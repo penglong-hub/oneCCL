@@ -565,6 +565,10 @@ atl_status_t atl_mpi::comm_split(const std::vector<atl_ep_t>& base_eps,
         snprintf(mpi_ep_idx_str, MPI_MAX_INFO_VAL, "%zd", mpi_ep_idx);
         MPI_Info_set(info, ctx.EP_IDX_KEY, mpi_ep_idx_str);
 
+        /* pre-requisite for pref-nic hint */
+        MPI_Info_set(info, "mpi_assert_no_any_source", "true");
+        MPI_Info_set(info, "mpi_assert_no_any_tag", "true");
+
         if (ctx.mnic_type != ATL_MNIC_NONE) {
             /* set NIC index */
             nic_idx = idx;
