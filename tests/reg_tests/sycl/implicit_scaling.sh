@@ -27,6 +27,12 @@ do
             do
                 for algo in ${algos}
                 do
+                    if [[ $algo == "topo" && $implicit_scaling_mode == 1 && $root_device_mode == 1 && $proc_count == 2 ]]
+                    then
+                        # WIP: MLSL-1515
+                        echo "WARN: algo=$algo, implicit_scaling_mode=$implicit_scaling_mode, root_device_mode=$root_device_mode, proc_count=$proc_count SKIPPED"
+                        continue
+                    fi
                     if [[ "${root_device_mode}" == "0" ]] && [[ "${implicit_scaling_mode}" == "1" ]]
                     then
                         continue
