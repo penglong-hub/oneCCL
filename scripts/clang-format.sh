@@ -131,6 +131,11 @@ process_files()
         if [[ $? -eq 1 ]]; then
             echo_log "Format checking... ${red_color}failed${no_color}"
             echo_log "$(git status --porcelain)"
+            echo_log ""
+            echo_log "-----------------------------------------------------"
+            echo_log "Required Formattting Changes"
+            echo_log "-----------------------------------------------------"
+            echo_log "$(git diff)"
             status=3
         else
             echo_log "Format checking... ${green_color}passed${no_color}"
