@@ -348,7 +348,7 @@ inline bool create_sycl_queue(const std::string& type,
     if (type == "gpu" || type == "cpu" || type == "host" || type == "default") {
         try {
             std::vector<int> ranks = { rank };
-            q = create_sycl_queues(type.c_str(), ranks, false, queue_props)[0];
+            q = create_sycl_queues(type, ranks, false, queue_props)[0];
             return true;
         }
         catch (std::exception& e) {
