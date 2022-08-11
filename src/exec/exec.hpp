@@ -53,7 +53,7 @@ public:
     void wait(const ccl_request* req);
     bool test(const ccl_request* req);
 
-    void start_workers();
+    void start_workers(atl_proc_coord_t& coord);
     bool are_workers_started() {
         return workers_started;
     };

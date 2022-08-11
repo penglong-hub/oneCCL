@@ -81,6 +81,13 @@ public:
         return local_proc_count;
     }
 
+    void set_local_proc_idx(int local_idx) {
+        local_proc_idx = local_idx;
+    }
+    void set_local_proc_count(int local_count) {
+        local_proc_count = local_count;
+    }
+
 private:
     global_data();
 
