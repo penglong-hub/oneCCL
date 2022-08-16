@@ -45,46 +45,68 @@ test_binaries="multi_comms benchmark"
 test_options=""
 multi_comms_options="-c direct -o direct"
 bench_options="-b sycl -w 1 -i 4 -c all -l allreduce -y 131072"
+none_mode_envs="set unset"
 
 for binary in ${test_binaries}
 do
     for proc_launcher in ${proc_launchers}
     do
-        cmd="CCL_ATL_TRANSPORT=mpi"
-        cmd+=" CCL_LOG_LEVEL=info"
-        cmd+=" CCL_WORKER_COUNT=2"
-        cmd+=" CCL_WORKER_AFFINITY=1,2,3,4"
-        if [ "$proc_launcher" == "none" ];
-        then
-            cmd+=" I_MPI_GTOOL=\"env CCL_LOCAL_RANK=0:0;env CCL_LOCAL_RANK=1:1;env CCL_LOCAL_RANK=0:2;env CCL_LOCAL_RANK=1:3\""
-            cmd+=" CCL_LOCAL_SIZE=2"
-        fi
-        cmd+=" CCL_PROCESS_LAUNCHER=${proc_launcher}"
-        cmd+=" mpiexec -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/${binary}"
+        for none_mode_env in ${none_mode_envs}
+        do
+            if [[ ${proc_launcher} == "hydra" ]] && [[ ${none_mode_env} == "set" || ${none_mode_env} == "unset" ]]
+            then
+                continue
+            fi
 
-        if [ "multi_comms" == ${binary} ];
-        then
-            test_options="${multi_comms_options}"
-        elif [ "benchmark" == ${binary} ];
-        then
-            test_options="${bench_options}"
-        else
-            echo "Failed: unexpected binary" >> ${TEST_LOG} 2>&1
+            cmd="CCL_ATL_TRANSPORT=mpi"
+            cmd+=" CCL_LOG_LEVEL=info"
+            cmd+=" CCL_WORKER_COUNT=2"
+            cmd+=" CCL_WORKER_AFFINITY=1,2,3,4"
+            if [ "$proc_launcher" == "none" ];
+            then
+                if [[ "$binary" == "multi_comms" ]] && [[ "$none_mode_env" == "unset" ]]
+                then
+                    continue
+                fi
+                if [ "$none_mode_env" == "set" ];
+                then
+                    cmd+=" I_MPI_GTOOL=\"env CCL_LOCAL_RANK=0:0;env CCL_LOCAL_RANK=1:1;env CCL_LOCAL_RANK=0:2;env CCL_LOCAL_RANK=1:3\""
+                    cmd+=" CCL_LOCAL_SIZE=2"
+                fi
+            fi
+            cmd+=" CCL_PROCESS_LAUNCHER=${proc_launcher}"
+            cmd+=" mpiexec -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/${binary}"
+
+            if [ "multi_comms" == ${binary} ];
+            then
+                test_options="${multi_comms_options}"
+            elif [ "benchmark" == ${binary} ];
+            then
+                test_options="${bench_options}"
+            else
+                echo "Failed: unexpected binary" >> ${TEST_LOG} 2>&1
+                check_log ${TEST_LOG}
+            fi
+            cmd+=" ${test_options} > ${TEST_LOG} 2>&1"
+            run_cmd "${cmd}"
+
+            parse_str "local process [0:2]: worker: 0, cpu: 1"
+            parse_str "local process [0:2]: worker: 1, cpu: 2"
+            parse_str "local process [1:2]: worker: 0, cpu: 3"
+            parse_str "local process [1:2]: worker: 1, cpu: 4"
+
+            if [[ "$proc_launcher" == "none" ]] && [[ "$none_mode_env" == "unset" ]]
+            then
+                parse_str "local_proc_idx: 0, local_proc_count: 2 are set by ATL transport"
+                parse_str "local_proc_idx: 1, local_proc_count: 2 are set by ATL transport"
+            else
+                parse_str ", local_proc_idx: 0, local_proc_count: 2"
+                parse_str ", local_proc_idx: 1, local_proc_count: 2"
+            fi
+
             check_log ${TEST_LOG}
-        fi
-        cmd+=" ${test_options} > ${TEST_LOG} 2>&1"
-        run_cmd "${cmd}"
-
-        parse_str "local process [0:2]: worker: 0, cpu: 1"
-        parse_str "local process [0:2]: worker: 1, cpu: 2"
-        parse_str "local process [1:2]: worker: 0, cpu: 3"
-        parse_str "local process [1:2]: worker: 1, cpu: 4"
-
-        parse_str ", local_proc_idx: 0, local_proc_count: 2"
-        parse_str ", local_proc_idx: 1, local_proc_count: 2"
-
-        check_log ${TEST_LOG}
-        rm ${TEST_LOG}
+            rm ${TEST_LOG}
+        done
     done
 done
 
