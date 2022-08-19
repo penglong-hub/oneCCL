@@ -51,6 +51,13 @@ ze_handle_exchange_entry::~ze_handle_exchange_entry() {
         close_sockets();
         unlink_sockets();
     }
+
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
+        for (auto& fd : opened_pidfds) {
+            close(fd);
+        }
+        opened_pidfds.clear();
+    }
 }
 
 void ze_handle_exchange_entry::start() {
@@ -67,6 +74,9 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
     if (comm_size == 1) {
         this->skip_rank = rank;
     }
+
+    // current pid of current rank
+    current_pid = getpid();
 
     handles.resize(comm_size);
     for (auto& buffers : handles) {
@@ -97,6 +107,13 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
                     mem_handle = ipc_to_mem_handle(
                         ipc_handle,
                         ccl::ze::get_parent_device_id(sched->coll_param.stream->get_ze_device()));
+                }
+                else if (ccl::global_data::env().ze_ipc_exchange ==
+                         ccl::ze::ipc_exchange_mode::pidfd) {
+                    mem_handle = ipc_to_mem_handle(ipc_handle);
+                }
+                else {
+                    LOG_DEBUG("don't need ipc_to_mem_handle in sockets mode");
                 }
             }
             else if (mem_type == ccl::ze::ipc_mem_type::pool) {
@@ -129,22 +146,47 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
 int ze_handle_exchange_entry::ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_handle,
                                                 const int parent_dev_id) {
     int dmabuf_fd;
-    // convert dma_buf fd to GEM handle
-    memcpy(&dmabuf_fd, &ipc_handle, sizeof(dmabuf_fd));
+    int mem_handle = ccl::utils::invalid_mem_handle;
 
-    int mem_handle = ccl::ze::fd_manager::fd_to_mem_handle(device_fds[parent_dev_id], dmabuf_fd);
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
+        // convert dma_buf fd to GEM handle
+        memcpy(&dmabuf_fd, &ipc_handle, sizeof(dmabuf_fd));
+        mem_handle = ccl::ze::fd_manager::fd_to_mem_handle(device_fds[parent_dev_id], dmabuf_fd);
+        LOG_DEBUG("device_fd: ", device_fds[parent_dev_id]);
+    }
+    else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
+        memcpy(&mem_handle, &ipc_handle, sizeof(int));
+    }
+    else {
+        CCL_THROW("unexpected ipc_exchange_mode");
+    }
+
     CCL_THROW_IF_NOT(mem_handle != ccl::utils::invalid_mem_handle,
-                     "fd_to_mem_handle: ivalid mem_handle: ",
+                     "convertation failed: invalid mem_handle: ",
                      mem_handle);
-    LOG_DEBUG("device_fd: ", device_fds[parent_dev_id], ", mem_handle: ", mem_handle);
+    LOG_DEBUG("mem_handle: ", mem_handle);
     return mem_handle;
 }
 
-ze_ipc_mem_handle_t ze_handle_exchange_entry::mem_to_ipc_handle(const int& mem_handle,
-                                                                const int parent_dev_id) {
-    int fd = ccl::ze::fd_manager::mem_handle_to_fd(device_fds[parent_dev_id], mem_handle);
+ze_ipc_mem_handle_t ze_handle_exchange_entry::mem_to_ipc_handle(const payload_t& payload,
+                                                                const int pidfd_fd) {
+    int fd = ccl::utils::invalid_fd;
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
+        auto parent_dev_id =
+            ccl::global_data::get().ze_data->devices[payload.remote_device_id].parent_idx;
+        fd = ccl::ze::fd_manager::mem_handle_to_fd(device_fds[parent_dev_id], payload.mem_handle);
+        LOG_DEBUG("device_fd: ", device_fds[parent_dev_id], ", parent_dev_id: ", parent_dev_id);
+    }
+    else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
+        fd = ccl::ze::fd_manager::mem_handle_to_fd(pidfd_fd, payload.mem_handle);
+        LOG_DEBUG("pidfd_fd: ", pidfd_fd, ", gotten fd from mem_handle_to_fd: ", fd);
+    }
+    else {
+        CCL_THROW("unexpected ipc_exchange_mode");
+    }
+
     CCL_THROW_IF_NOT(fd != ccl::utils::invalid_fd, "mem_handle_to_fd: invalid fd: ", fd);
-    LOG_DEBUG("device_fd: ", device_fds[parent_dev_id], ", mem_handle: ", mem_handle, ", fd: ", fd);
+    LOG_DEBUG("mem_handle: ", payload.mem_handle, ", fd: ", fd);
     return ccl::ze::get_handle_from_fd(fd);
 }
 
@@ -180,8 +222,8 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload,
 
 void ze_handle_exchange_entry::fill_remote_handle(const payload_t& payload,
                                                   ze_ipc_mem_handle_t ipc_handle,
-                                                  size_t idx,
-                                                  size_t buf_idx) {
+                                                  const size_t idx,
+                                                  const size_t buf_idx) {
     handles[idx][buf_idx] = {
         ipc_handle, payload.mem_offset, payload.mem_type, payload.mem_handle
     };
@@ -198,7 +240,7 @@ void ze_handle_exchange_entry::fill_remote_handle(const payload_t& payload,
               " }");
 }
 
-int ze_handle_exchange_entry::drmfd_mode_exchange(const std::vector<mem_desc_t>& bufs) {
+void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_desc_t>& bufs) {
     for (size_t buf_idx = 0; buf_idx < bufs.size(); buf_idx++) {
         std::vector<payload_t> payloads(comm_size);
         payload_t payload{};
@@ -213,18 +255,28 @@ int ze_handle_exchange_entry::drmfd_mode_exchange(const std::vector<mem_desc_t>&
             if (comm->rank() == (int)idx) {
                 continue;
             }
-            auto parent_dev_id =
-                ccl::global_data::get().ze_data->devices[payloads[idx].remote_device_id].parent_idx;
-            fill_remote_handle(payloads[idx],
-                               mem_to_ipc_handle(payloads[idx].mem_handle, parent_dev_id),
-                               idx,
-                               buf_idx);
+
+            ze_ipc_mem_handle_t ipc_handle{};
+            if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
+                ipc_handle = mem_to_ipc_handle(payloads[idx]);
+            }
+            else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
+                opened_pidfds.push_back(ccl::ze::fd_manager::pidfd_open(payloads[idx].remote_pid));
+                ipc_handle = mem_to_ipc_handle(payloads[idx], opened_pidfds.back());
+            }
+            else {
+                CCL_THROW("unexpected ipc_exchange_mode");
+            }
+            fill_remote_handle(payloads[idx], ipc_handle, idx, buf_idx);
         }
     }
 
-    LOG_DEBUG("handles size: ", handles.size(), ", in_buffers size: ", bufs.size());
+    LOG_DEBUG(ccl::ze::ipc_exchange_names[ccl::global_data::env().ze_ipc_exchange],
+              " mode completed, handles size: ",
+              handles.size(),
+              ", in_buffers size: ",
+              bufs.size());
     sched->get_memory().handle_manager.set(handles);
-    return 0;
 }
 
 int ze_handle_exchange_entry::sockets_mode_exchange(const std::vector<mem_desc_t>& bufs) {
@@ -347,6 +399,7 @@ int ze_handle_exchange_entry::sockets_mode_exchange(const std::vector<mem_desc_t
         // of waiting till destruction of the entry.
         close_sockets();
     }
+    LOG_DEBUG("sockets_mode_exchange completed");
     return 0;
 }
 
@@ -356,15 +409,13 @@ void ze_handle_exchange_entry::update() {
             return;
         }
     }
-    else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
-        if (drmfd_mode_exchange(in_buffers)) {
-            return;
-        }
+    else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd ||
+             ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
+        common_fd_mode_exchange(in_buffers);
     }
     else {
         CCL_THROW("unexpected ipc_exchange_mode");
     }
-
     status = ccl_sched_entry_status_complete;
     LOG_DEBUG("completed: ", name());
 }

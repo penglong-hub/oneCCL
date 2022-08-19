@@ -48,6 +48,7 @@ private:
     const int rank;
     const int comm_size;
     int skip_rank;
+    pid_t current_pid = ccl::utils::invalid_pid;
 
     int start_buf_idx{};
     int start_peer_idx{};
@@ -80,15 +81,17 @@ private:
     void fill_payload(payload_t& payload, const std::vector<mem_desc_t>& bufs, size_t buf_idx);
     void fill_remote_handle(const payload_t& payload,
                             ze_ipc_mem_handle_t ipc_handle,
-                            size_t idx,
-                            size_t buf_idx);
+                            const size_t idx,
+                            const size_t buf_idx);
 
-    int ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_handle, const int parent_dev_id);
-    ze_ipc_mem_handle_t mem_to_ipc_handle(const int& mem_handle, const int parent_dev_id);
+    int ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_handle,
+                          const int parent_dev_id = ccl::utils::invalid_device_id);
+    ze_ipc_mem_handle_t mem_to_ipc_handle(const payload_t& payload,
+                                          const int pidfd_fd = ccl::utils::invalid_fd);
 
     void create_local_ipc_handles(const std::vector<mem_desc_t>& bufs);
-    int drmfd_mode_exchange(const std::vector<mem_desc_t>& bufs);
     int sockets_mode_exchange(const std::vector<mem_desc_t>& bufs);
+    void common_fd_mode_exchange(const std::vector<mem_desc_t>& bufs);
 
     bool is_created{};
     bool is_connected{};
@@ -116,6 +119,7 @@ private:
     mem_info_t get_mem_info(const void* ptr);
 
     bool sockets_closed = false;
+    std::vector<int> opened_pidfds;
 
     void unlink_sockets();
     void close_sockets();

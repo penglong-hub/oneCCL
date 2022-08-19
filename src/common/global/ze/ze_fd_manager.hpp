@@ -13,9 +13,9 @@ enum class ipc_exchange_mode : int { sockets, drmfd, pidfd };
 static std::map<ipc_exchange_mode, std::string> ipc_exchange_names = {
     std::make_pair(ipc_exchange_mode::sockets, "sockets"),
 #ifdef CCL_ENABLE_DRM
-    std::make_pair(ipc_exchange_mode::drmfd, "drmfd")
+    std::make_pair(ipc_exchange_mode::drmfd, "drmfd"),
 #endif // CCL_ENABLE_DRM
-    //TODO: std::make_pair(ipc_exchange_mode::pidfd, "pidfd")
+    std::make_pair(ipc_exchange_mode::pidfd, "pidfd")
 };
 
 class fd_manager {
@@ -27,8 +27,11 @@ public:
     fd_manager& operator=(fd_manager&&) = delete;
     ~fd_manager();
 
-    static int mem_handle_to_fd(int dev_fd, int fd);
+    static int mem_handle_to_fd(int convert_from_fd, int fd);
     static int fd_to_mem_handle(int dev_fd, int handle);
+
+    static bool is_pidfd_supported();
+    static int pidfd_open(const int pid);
 
     std::vector<int> get_device_fds();
 
@@ -41,6 +44,9 @@ private:
     std::string get_shm_filename();
     void* create_shared_memory();
     void barrier(void* mem);
+
+    static int convert_fd_pidfd(int convert_from_fd, int handle);
+    static int convert_fd_drmfd(int convert_from_fd, int handle);
 
     const int counter_offset = sizeof(int);
     const int size_per_proc = sizeof(pid_t);
