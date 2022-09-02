@@ -60,12 +60,25 @@ ccl_executor::ccl_executor(const char* main_addr) {
     atl_comm_manager::set_executor(this);
 }
 
-void ccl_executor::start_workers() {
+void ccl_executor::start_workers(atl_proc_coord_t& coord) {
     auto& env = ccl::global_data::env();
     auto& global_data = ccl::global_data::get();
 
     auto worker_count = env.worker_count;
     auto ep_count = calculate_atl_ep_count(worker_count);
+
+    // firstly, check if an end user sets local coordinates.
+    // if it is not, take coordinates from ATL coord structure
+    if (global_data.get_local_proc_idx() == CCL_ENV_INT_NOT_SPECIFIED ||
+        global_data.get_local_proc_count() == CCL_ENV_INT_NOT_SPECIFIED) {
+        global_data.set_local_proc_idx(coord.local_idx);
+        global_data.set_local_proc_count(coord.local_count);
+        LOG_INFO("local_proc_idx: ",
+                 global_data.get_local_proc_idx(),
+                 ", local_proc_count: ",
+                 global_data.get_local_proc_count(),
+                 " are set by ATL transport");
+    }
 
     CCL_THROW_IF_NOT(env.env_2_worker_affinity(global_data.get_local_proc_idx(),
                                                global_data.get_local_proc_count()));

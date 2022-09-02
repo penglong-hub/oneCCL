@@ -132,7 +132,19 @@ void global_data::getenv_local_coord(const char* local_proc_idx_env_name,
                                      const char* local_proc_count_env_name) {
     char* local_idx_env = getenv(local_proc_idx_env_name);
     char* local_count_env = getenv(local_proc_count_env_name);
-    CCL_THROW_IF_NOT(local_idx_env && local_count_env, "local_idx and local_count must be set");
+    if (!(local_idx_env && local_count_env)) {
+        LOG_WARN("could not get local_idx/count from environment variables, "
+                 "trying to get them from ATL");
+#if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
+        //TODO: set PIDFD in the comments
+        LOG_WARN("fallback to 'sockets' mode of exchange mechanism, to use DRMFD "
+                 "set CCL_LOCAL_RANK/SIZE or use process launcher");
+        global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::sockets;
+#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+        local_proc_idx = CCL_ENV_INT_NOT_SPECIFIED;
+        local_proc_count = CCL_ENV_INT_NOT_SPECIFIED;
+        return;
+    }
 
     local_proc_idx = std::atoi(local_idx_env);
     local_proc_count = std::atoi(local_count_env);
