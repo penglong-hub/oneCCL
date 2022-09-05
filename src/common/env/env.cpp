@@ -119,6 +119,7 @@ env_data::env_data()
 #ifdef CCL_ENABLE_SYCL
           allgatherv_topo_large_scale(0),
           allgatherv_topo_read(1),
+          alltoallv_topo_read(1),
 #endif // CCL_ENABLE_SYCL
 
           allreduce_nreduce_buffering(0),
@@ -339,6 +340,7 @@ void env_data::parse() {
 #ifdef CCL_ENABLE_SYCL
     env_2_type(CCL_ALLGATHERV_TOPO_LARGE_SCALE, allgatherv_topo_large_scale);
     env_2_type(CCL_ALLGATHERV_TOPO_READ, allgatherv_topo_read);
+    env_2_type(CCL_ALLTOALLV_TOPO_READ, alltoallv_topo_read);
 #endif // CCL_ENABLE_SYCL
 
     env_2_type(CCL_ALLREDUCE_NREDUCE_BUFFERING, allreduce_nreduce_buffering);
@@ -613,6 +615,7 @@ void env_data::print(int rank) {
 #ifdef CCL_ENABLE_SYCL
     LOG_INFO(CCL_ALLGATHERV_TOPO_LARGE_SCALE, ": ", allgatherv_topo_large_scale);
     LOG_INFO(CCL_ALLGATHERV_TOPO_READ, ": ", allgatherv_topo_read);
+    LOG_INFO(CCL_ALLTOALLV_TOPO_READ, ": ", alltoallv_topo_read);
 #endif // CCL_ENABLE_SYCL
 
     LOG_INFO(CCL_ALLREDUCE_NREDUCE_BUFFERING, ": ", allreduce_nreduce_buffering);
