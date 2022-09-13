@@ -17,6 +17,12 @@ std::map<copy_engine_mode, std::string> copy_engine_names = {
     std::make_pair(copy_engine_mode::auto_mode, "auto")
 };
 
+std::map<h2d_copy_engine_mode, std::string> h2d_copy_engine_names = {
+    std::make_pair(h2d_copy_engine_mode::none, "none"),
+    std::make_pair(h2d_copy_engine_mode::main, "main"),
+    std::make_pair(h2d_copy_engine_mode::auto_mode, "auto")
+};
+
 std::string get_build_log_string(ze_module_build_log_handle_t build_log) {
     size_t log_size{};
     ZE_CALL(zeModuleBuildLogGetString, (build_log, &log_size, nullptr));

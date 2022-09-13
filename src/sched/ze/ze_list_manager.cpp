@@ -275,6 +275,8 @@ list_manager::list_manager(const ccl_sched_base* sched, const ccl_stream* stream
     CCL_THROW_IF_NOT(context, "no context");
     CCL_THROW_IF_NOT(sched->coll_param.comm, "no comm");
 
+    h2d_copy_engine_mode h2d_copy_mode = global_data::env().ze_h2d_copy_engine;
+
     comp_queue_factory =
         std::make_unique<queue_factory>(device, context, queue_group_type::compute, cmd_queue);
     comp_list_factory = std::make_unique<list_factory>(device, context, false);
@@ -283,6 +285,9 @@ list_manager::list_manager(const ccl_sched_base* sched, const ccl_stream* stream
 
     main_queue_available =
         queue_factory::can_use_queue_group(device, queue_group_type::main, copy_engine_mode);
+
+    main_queue_available = main_queue_available || (h2d_copy_mode == h2d_copy_engine_mode::main);
+
     if (main_queue_available) {
         main_queue_factory =
             std::make_unique<queue_factory>(device, context, queue_group_type::main, nullptr);
@@ -437,6 +442,7 @@ ze_command_list_handle_t list_manager::get_copy_list(
     copy_direction direction,
     uint32_t index) {
     if (link_queue_available || main_queue_available) {
+        LOG_INFO("main_queue_available = ", main_queue_available);
         auto list = get_list(entry, index, true, wait_events, direction);
         return list->get_native();
     }
