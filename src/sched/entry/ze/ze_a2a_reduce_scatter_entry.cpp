@@ -42,25 +42,40 @@ void ze_a2a_reduce_scatter_entry::kernel_init(size_t rank_buf_offset,
                                               ccl::reduction op,
                                               size_t worker_idx) {
     global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
-    std::string kernel_name =
-        "reduce_local_inplace_kernel_" + to_string(dtype.idx()) + "_" + ccl_reduction_to_str(op);
 
-    /* reduce peer values in tmp_buf only */
-    kernels.reserve(peer_count);
     unsigned long count = block_count;
-    for (int i = 1; i < peer_count; ++i) {
-        void* input_buf = static_cast<char*>(base_ptr) + i * block_count * dtype.size();
+    if (ccl::global_data::env().enable_kernel_single_reduce_peers) {
+        std::string kernel_name = "reduce_single_local_inplace_kernel_" + to_string(dtype.idx()) +
+                                  "_" + ccl_reduction_to_str(op);
+
+        // reduce peer values in tmp_buf and own values in send_buf into tmp_buf
+        kernels.reserve(1);
+        void* input_buf = static_cast<char*>(send_buf) + rank_buf_offset * dtype.size();
+        void* inoutput_buf = base_ptr;
+        kernels.emplace_back(module, kernel_name, worker_idx);
+        kernels.back().set_args({ &count, &peer_count, &input_buf, &inoutput_buf });
+    }
+    else {
+        std::string kernel_name = "reduce_local_inplace_kernel_" + to_string(dtype.idx()) + "_" +
+                                  ccl_reduction_to_str(op);
+
+        // reduce peer values in tmp_buf only
+        kernels.reserve(peer_count);
+        for (int i = 1; i < peer_count; ++i) {
+            void* input_buf = static_cast<char*>(base_ptr) + i * block_count * dtype.size();
+            void* inoutput_buf = base_ptr;
+            kernels.emplace_back(module, kernel_name, worker_idx);
+            kernels.back().set_args({ &count, &input_buf, &inoutput_buf });
+            kernels.back().calculate_group_size(count);
+        }
+
+        // reduce send_buf + tmp_buf
+        void* input_buf = static_cast<char*>(send_buf) + rank_buf_offset * dtype.size();
         void* inoutput_buf = base_ptr;
         kernels.emplace_back(module, kernel_name, worker_idx);
         kernels.back().set_args({ &count, &input_buf, &inoutput_buf });
-        kernels.back().calculate_group_size(count);
     }
 
-    /* reduce send_buf + tmp_buf */
-    void* input_buf = static_cast<char*>(send_buf) + rank_buf_offset * dtype.size();
-    void* inoutput_buf = base_ptr;
-    kernels.emplace_back(module, kernel_name, worker_idx);
-    kernels.back().set_args({ &count, &input_buf, &inoutput_buf });
     kernels.back().calculate_group_size(count);
 }
 
@@ -157,7 +172,13 @@ void ze_a2a_reduce_scatter_entry::init_ze_hook() {
         event = ze_base_entry::create_event();
     }
 
-    kernel_events.resize(peer_count);
+    // when kernel merge is used only one kernel is required
+    if (ccl::global_data::env().enable_kernel_single_reduce_peers) {
+        kernel_events.resize(1);
+    }
+    else {
+        kernel_events.resize(peer_count);
+    }
     for (auto& event : kernel_events) {
         event = ze_base_entry::create_event();
     }

@@ -94,7 +94,14 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
         event = ze_base_entry::create_event();
     }
 
-    kernel_events.resize(peer_count);
+    // when kernel merge is used only one kernel is required
+    if (ccl::global_data::env().enable_kernel_single_reduce_peers) {
+        kernel_events.resize(1);
+    }
+    else {
+        kernel_events.resize(peer_count);
+    }
+
     for (auto& event : kernel_events) {
         event = ze_base_entry::create_event();
     }
