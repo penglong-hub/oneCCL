@@ -157,6 +157,7 @@ env_data::env_data()
           // for gpus to avoid imbalance issue
           kernel_group_size(32),
           kernel_group_count(CCL_ENV_SIZET_NOT_SPECIFIED),
+          kernel_mem_align(128),
 
           enable_kernel_sync(1),
           kernel_1s_lead(0),
@@ -388,6 +389,7 @@ void env_data::parse() {
     env_2_type(CCL_KERNEL_DEBUG, kernel_debug);
     env_2_type(CCL_KERNEL_GROUP_SIZE, kernel_group_size);
     env_2_type(CCL_KERNEL_GROUP_COUNT, kernel_group_count);
+    env_2_type(CCL_KERNEL_MEM_ALIGN, kernel_mem_align);
     env_2_type(CCL_KERNEL_SYNC, enable_kernel_sync);
     env_2_type(CCL_KERNEL_1S_LEAD, kernel_1s_lead);
     env_2_type(CCL_KERNEL_1S_USE_COPY_OPS, enable_kernel_1s_copy_ops);
@@ -666,6 +668,7 @@ void env_data::print(int rank) {
              (kernel_group_count != CCL_ENV_SIZET_NOT_SPECIFIED)
                  ? std::to_string(kernel_group_count)
                  : CCL_ENV_STR_NOT_SPECIFIED);
+    LOG_INFO(CCL_KERNEL_MEM_ALIGN, ": ", kernel_mem_align);
     LOG_INFO(CCL_KERNEL_SYNC, ": ", enable_kernel_sync);
     LOG_INFO(CCL_KERNEL_1S_LEAD, ": ", kernel_1s_lead);
     LOG_INFO(CCL_KERNEL_1S_USE_COPY_OPS, ": ", enable_kernel_1s_copy_ops);

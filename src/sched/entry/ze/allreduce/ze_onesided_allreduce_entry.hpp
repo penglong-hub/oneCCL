@@ -59,4 +59,6 @@ private:
 
     ze_kernel_handle_t empty_kernel{};
     std::string empty_kernel_name{ "empty_kernel" };
+
+    std::vector<ze_kernel> kernels;
 };
