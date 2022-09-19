@@ -80,8 +80,8 @@ void print_times(size_t rank,
 
             ss << "Time between FWK kernels(additional time introduced by CCL AllReduce): "
                << convert_output(allreduce_time) << " us " << std::endl;
-            ss << "CCL Allreduce API call: " << convert_output(allreduce_api_times[j]) << " us "
-               << std::endl;
+            ss << "CCL Allreduce API call: "
+               << convert_output(allreduce_api_times[i * kernel_count + j]) << " us " << std::endl;
         }
 
         if (args.verbose_output)
