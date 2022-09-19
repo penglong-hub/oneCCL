@@ -62,6 +62,25 @@ __kernel void empty_kernel(int my_rank,
         } \
     }
 
+#define DEFINE_REDUCE_SINGLE_LOCAL_INPLACE_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void reduce_single_local_inplace_kernel_##DtypeName##_##OpName( \
+        ulong count, \
+        int peer_count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* inoutput_buffer) { \
+        DEBUG_BLOCK(printf("in reduce_single_local_inplace_kernel\n")); \
+        size_t work_group_size = get_global_size(0); \
+        size_t thread_id = get_global_id(0); \
+        for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
+            const size_t idx = thread_id + i; \
+            inoutput_buffer[idx] = OpFunc(input_buffer[idx], inoutput_buffer[idx]); \
+            for (int j = 1; j < peer_count; j++) { \
+                inoutput_buffer[idx] = \
+                    OpFunc(inoutput_buffer[j * count + idx], inoutput_buffer[idx]); \
+            } \
+        } \
+    }
+
 // Define kernels for a specific reduction operation for all supported datatypes
 #define DEFINE_KERNELS_WITH_OP(KernelName, OpName) \
     DEFINE_##KernelName##_KERNEL(int8, char, OpName, __##OpName##_##char) \
@@ -138,3 +157,4 @@ DEFINE_FP16OPS(half)
 DEFINE_ALL_KERNELS(ALLREDUCE)
 DEFINE_ALL_KERNELS(REDUCE_LOCAL_OUTOFPLACE)
 DEFINE_ALL_KERNELS(REDUCE_LOCAL_INPLACE)
+DEFINE_ALL_KERNELS(REDUCE_SINGLE_LOCAL_INPLACE)
