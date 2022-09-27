@@ -39,7 +39,7 @@ function check_log() {
     log_path=$1
     extra_passed_pattern=${2:-}
 
-    passed_pattern="passed|# all done"
+    passed_pattern="iteration|passed|# all done"
     if [ "${extra_passed_pattern}" != "" ]
     then
         passed_pattern+="|${extra_passed_pattern}"
