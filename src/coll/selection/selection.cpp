@@ -295,6 +295,8 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
             " is not supported for family1");
     }
 
+    RETURN_FALSE_IF(checkers::is_unknown_device_family(param),
+                    "topo algo is not supported for unknown device family");
 #ifndef CCL_BF16_GPU_TRUNCATE
     RETURN_FALSE_IF(checkers::is_unknown_device_family(param) &&
                         (param.dtype.idx() == ccl::datatype::bfloat16) &&
