@@ -73,7 +73,7 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
     /* alloc temp buffer */
     size_t tmp_buf_bytes = peer_count * block_count * dtype.size();
     ccl::alloc_param alloc_param(tmp_buf_bytes, buffer_type::ze, buffer_place::device);
-    void* tmp_buf = sched->alloc_buffer(alloc_param).get_ptr();
+    ccl_buffer tmp_buf = sched->alloc_buffer(alloc_param);
 
     LOG_DEBUG("rank ",
               comm_rank,
@@ -87,7 +87,7 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
               cnt);
 
     /* copy peer segments to temp buffer */
-    size_t block_bytes = block_count * dtype.size();
+    size_t block_byte = block_count * dtype.size();
 
     pre_copy_events.resize(peer_count);
     for (auto& event : pre_copy_events) {
@@ -109,7 +109,7 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
     barrier_event = ze_base_entry::create_event();
     ze_a2a_reduce_scatter_entry::fill_list(this,
                                            send_buf.get_ptr(),
-                                           tmp_buf,
+                                           tmp_buf.get_ptr(),
                                            peer_send_bufs,
                                            peer_count,
                                            comm_rank,
@@ -131,15 +131,24 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
     for (auto& event : post_copy_events) {
         event = ze_base_entry::create_event();
     }
+
+    size_t main_block_bytes = main_block_count * dtype.size();
+    std::vector<size_t> block_bytes(comm_size, main_block_bytes);
+    block_bytes.at(comm_size - 1) = block_byte;
+    std::vector<size_t> rank_buf_offsets(comm_size);
+    rank_buf_offsets.at(comm_rank) = comm_rank * main_block_count;
+    std::vector<ccl_buffer> recv_bufs;
+    for (int i = 0; i < comm_size; i++)
+        recv_bufs.push_back(recv_buf + i * main_block_bytes);
     ze_a2a_allgatherv_entry::fill_list(this,
                                        comm_rank,
                                        tmp_buf,
-                                       recv_buf.get_ptr(),
+                                       recv_bufs,
                                        peer_recv_bufs,
                                        peer_count,
                                        block_bytes,
                                        dtype,
-                                       comm_rank * main_block_count,
+                                       rank_buf_offsets,
                                        false,
                                        post_copy_events,
                                        kernel_events.back(),

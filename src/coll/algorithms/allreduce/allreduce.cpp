@@ -892,11 +892,14 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
 
         std::vector<size_t> recv_counts(even_comm_size, main_block_count);
         recv_counts.at(even_comm->rank()) = block_count;
+        std::vector<ccl_buffer> recv_bufs;
+        for (int i = 0; i < even_comm_size; i++)
+            recv_bufs.push_back(pair_comm_recv_buf + i * main_block_count * dtype.size());
         auto entry = entry_factory::create<ze_a2a_allgatherv_entry>(sched,
-                                                                    pair_comm_recv_buf,
+                                                                    recv_bufs[even_comm->rank()],
                                                                     block_count,
-                                                                    pair_comm_recv_buf,
-                                                                    recv_counts.data(),
+                                                                    recv_bufs,
+                                                                    recv_counts,
                                                                     dtype,
                                                                     even_comm,
                                                                     wait_events,
