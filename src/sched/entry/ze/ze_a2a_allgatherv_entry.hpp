@@ -34,7 +34,7 @@ public:
                           int comm_rank,
                           ccl_buffer send_buf,
                           const std::vector<ccl_buffer>& recv_bufs,
-                          const std::vector<ccl_buffer>& peer_recv_bufs,
+                          const std::vector<ccl_buffer>& peer_bufs,
                           int peer_count,
                           const std::vector<size_t>& copy_bytes,
                           const ccl_datatype& dtype,
@@ -42,7 +42,8 @@ public:
                           bool is_inplace,
                           std::vector<ze_event_handle_t>& copy_events,
                           ze_event_handle_t wait_event,
-                          size_t peer_buf_offset);
+                          size_t peer_buf_offset,
+                          bool is_read);
 
 protected:
     void dump_detail(std::stringstream& str) const override;
@@ -60,6 +61,20 @@ private:
     const int peer_count;
 
     std::vector<ze_event_handle_t> copy_events;
+
+    static void fill_list_read(const ze_base_entry* entry,
+                               int comm_rank,
+                               ccl_buffer send_buf,
+                               const std::vector<ccl_buffer>& recv_bufs,
+                               const std::vector<ccl_buffer>& peer_send_bufs,
+                               int peer_count,
+                               const std::vector<size_t>& copy_bytes,
+                               const ccl_datatype& dtype,
+                               const std::vector<size_t>& rank_buf_offsets,
+                               bool is_inplace,
+                               std::vector<ze_event_handle_t>& copy_events,
+                               ze_event_handle_t wait_event,
+                               size_t peer_buf_offset);
 
     static void fill_list_write(const ze_base_entry* entry,
                                 int comm_rank,

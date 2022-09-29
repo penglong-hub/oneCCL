@@ -839,9 +839,12 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     }
     sched->add_barrier();
 
+    bool is_read_allgatherv = ccl::global_data::env().allgatherv_topo_read;
     if (is_multi_card) {
         ccl::add_comm_barrier(sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
-        if (is_single_node) {
+        // cannot use ze_a2a_allreduce_entry with allgatherv_read
+        // since comm_barrier is not available inside the entry
+        if (is_single_node && !is_read_allgatherv) {
             LOG_DEBUG("topo/scale_up/intra: use ze_a2a_allreduce_entry");
             auto entry = entry_factory::create<ze_a2a_allreduce_entry>(sched,
                                                                        pair_comm_recv_buf,
@@ -855,13 +858,12 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                                                        recv_buf_idx,
                                                                        pair_comm_offset);
             wait_events.push_back(entry->entry_event);
-
             ccl::add_comm_barrier(sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
         }
         else {
             LOG_DEBUG("topo/scale_up/inter: use ze_a2a_reduce_scatter_entry");
             std::vector<size_t> block_counts(even_comm->size(), main_block_count);
-            block_counts.back() = block_count;
+            block_counts.back() += base_count % even_comm_size;
             auto entry = entry_factory::create<ze_a2a_reduce_scatter_entry>(sched,
                                                                             pair_comm_recv_buf,
                                                                             even_comm_recv_buf,
@@ -887,14 +889,22 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
 
     ccl::add_scaleout(sched, coll_param, is_single_node, wait_events);
 
-    if (is_multi_card && !is_single_node) {
+    if (is_multi_card && (!is_single_node || is_read_allgatherv)) {
         LOG_DEBUG("topo/scale_up/inter: use ze_a2a_allgatherv");
+        // for multinode with allgatherv_read, use a comm_barrier to make sure all
+        // r2r scaleout within even_comm has finished so that remote reads are valid
+        if (!is_single_node && is_read_allgatherv) {
+            ccl::add_comm_barrier(sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
+        }
 
         std::vector<size_t> recv_counts(even_comm_size, main_block_count);
-        recv_counts.at(even_comm->rank()) = block_count;
+        recv_counts.back() += base_count % even_comm_size;
+        // allgatherv entry takes an array of recv bufs with one buffer for each rank
+        // rather than a single large recv buf that needs to be divided
         std::vector<ccl_buffer> recv_bufs;
-        for (int i = 0; i < even_comm_size; i++)
+        for (int i = 0; i < even_comm_size; i++) {
             recv_bufs.push_back(pair_comm_recv_buf + i * main_block_count * dtype.size());
+        }
         auto entry = entry_factory::create<ze_a2a_allgatherv_entry>(sched,
                                                                     recv_bufs[even_comm->rank()],
                                                                     block_count,

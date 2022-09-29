@@ -48,14 +48,16 @@ ze_a2a_allreduce_entry::ze_a2a_allreduce_entry(ccl_sched* sched,
 void ze_a2a_allreduce_entry::init_ze_hook() {
     /* get peer buffers */
     std::vector<ccl_buffer> peer_send_bufs(peer_count);
-    std::vector<ccl_buffer> peer_recv_bufs(peer_count);
+    // allgatherv entry requires the peer_recv_bufs at the same index as rank
+    std::vector<ccl_buffer> peer_recv_bufs(comm->size());
 
     for (int i = 0; i < peer_count; ++i) {
         int peer_rank = (comm_rank + i + 1) % comm->size();
         sched->get_memory().handle_manager.get(peer_rank, send_buf_idx, peer_send_bufs[i], comm);
         CCL_THROW_IF_NOT(peer_send_bufs[i].get_ptr(), "null IPC buffer is received");
-        sched->get_memory().handle_manager.get(peer_rank, recv_buf_idx, peer_recv_bufs[i], comm);
-        CCL_THROW_IF_NOT(peer_recv_bufs[i].get_ptr(), "null IPC buffer is received");
+        sched->get_memory().handle_manager.get(
+            peer_rank, recv_buf_idx, peer_recv_bufs[peer_rank], comm);
+        CCL_THROW_IF_NOT(peer_recv_bufs[peer_rank].get_ptr(), "null IPC buffer is received");
     }
 
     size_t main_block_count = cnt / comm_size;
@@ -87,7 +89,6 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
               cnt);
 
     /* copy peer segments to temp buffer */
-    size_t block_byte = block_count * dtype.size();
 
     pre_copy_events.resize(peer_count);
     for (auto& event : pre_copy_events) {
@@ -127,6 +128,16 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
                                            worker_idx,
                                            peer_buf_offset);
 
+    CCL_THROW_IF_NOT(!ccl::global_data::env().allgatherv_topo_read,
+                     "ze_a2a_allreduce_entry with allgatherv_read not implemented for scaleup");
+    // TODO: For doing allgatherv_read, we need to copy the reduced part from
+    // tmp_buf to recv_bufs[comm_rank] and use in_place allgatherv because
+    // we do not have the remote address of tmp_buf. Else use ipc exchange for tmp_buf.
+    // Also we need to do a comm_barrier before allgatherv entry to make sure
+    // all remote ranks have finished reduce_scatter
+
+    // For write, we can directly use tmp_buf and do not need in_place.
+
     post_copy_events.resize(comm_size);
     for (auto& event : post_copy_events) {
         event = ze_base_entry::create_event();
@@ -134,12 +145,15 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
 
     size_t main_block_bytes = main_block_count * dtype.size();
     std::vector<size_t> block_bytes(comm_size, main_block_bytes);
-    block_bytes.at(comm_size - 1) = block_byte;
+    // last rank chunk may have a different size due to leftover data
+    block_bytes.back() += (cnt - main_block_count * comm_size) * dtype.size();
+
     std::vector<size_t> rank_buf_offsets(comm_size);
     rank_buf_offsets.at(comm_rank) = comm_rank * main_block_count;
     std::vector<ccl_buffer> recv_bufs;
-    for (int i = 0; i < comm_size; i++)
+    for (int i = 0; i < comm_size; i++) {
         recv_bufs.push_back(recv_buf + i * main_block_bytes);
+    }
     ze_a2a_allgatherv_entry::fill_list(this,
                                        comm_rank,
                                        tmp_buf,
@@ -152,7 +166,8 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
                                        false,
                                        post_copy_events,
                                        kernel_events.back(),
-                                       peer_buf_offset);
+                                       peer_buf_offset,
+                                       ccl::global_data::env().allgatherv_topo_read);
 }
 
 void ze_a2a_allreduce_entry::start() {
