@@ -27,19 +27,19 @@ ze_a2a_allgatherv_entry::ze_a2a_allgatherv_entry(ccl_sched* sched,
           peer_buf_offset(peer_buf_offset),
           peer_count(comm->size() - 1) {}
 
-void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
-                                        int comm_rank,
-                                        ccl_buffer send_buf,
-                                        const std::vector<ccl_buffer>& recv_bufs,
-                                        const std::vector<ccl_buffer>& peer_recv_bufs,
-                                        int peer_count,
-                                        const std::vector<size_t>& copy_bytes,
-                                        const ccl_datatype& dtype,
-                                        const std::vector<size_t>& rank_buf_offsets,
-                                        bool is_inplace,
-                                        std::vector<ze_event_handle_t>& copy_events,
-                                        ze_event_handle_t wait_event,
-                                        size_t peer_buf_offset) {
+void ze_a2a_allgatherv_entry::fill_list_write(const ze_base_entry* entry,
+                                              int comm_rank,
+                                              ccl_buffer send_buf,
+                                              const std::vector<ccl_buffer>& recv_bufs,
+                                              const std::vector<ccl_buffer>& peer_recv_bufs,
+                                              int peer_count,
+                                              const std::vector<size_t>& copy_bytes,
+                                              const ccl_datatype& dtype,
+                                              const std::vector<size_t>& rank_buf_offsets,
+                                              bool is_inplace,
+                                              std::vector<ze_event_handle_t>& copy_events,
+                                              ze_event_handle_t wait_event,
+                                              size_t peer_buf_offset) {
     /* copy send_buf to peer buffers */
     for (int i = 0; i < peer_count; ++i) {
         void* src = send_buf.get_ptr();
@@ -60,6 +60,34 @@ void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
                  (wait_event) ? 1 : 0,
                  &wait_event));
     }
+}
+
+void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
+                                        int comm_rank,
+                                        ccl_buffer send_buf,
+                                        const std::vector<ccl_buffer>& recv_bufs,
+                                        const std::vector<ccl_buffer>& peer_bufs,
+                                        int peer_count,
+                                        const std::vector<size_t>& copy_bytes,
+                                        const ccl_datatype& dtype,
+                                        const std::vector<size_t>& rank_buf_offsets,
+                                        bool is_inplace,
+                                        std::vector<ze_event_handle_t>& copy_events,
+                                        ze_event_handle_t wait_event,
+                                        size_t peer_buf_offset) {
+        fill_list_write(entry,
+                        comm_rank,
+                        send_buf,
+                        recv_bufs,
+                        peer_bufs,
+                        peer_count,
+                        copy_bytes,
+                        dtype,
+                        rank_buf_offsets,
+                        is_inplace,
+                        copy_events,
+                        wait_event,
+                        peer_buf_offset);
 
     if (!is_inplace) {
         /* copy send_buf to my buffer */
