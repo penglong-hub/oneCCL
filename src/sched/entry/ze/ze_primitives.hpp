@@ -106,7 +106,14 @@ struct ze_kernel_arg_t {
     constexpr ze_kernel_arg_t(const T* arg) noexcept
             : size{ sizeof(T) },
               ptr{ static_cast<const void*>(arg) } {}
+    template <class T>
+    constexpr ze_kernel_arg_t(const T* arg, const size_t count) noexcept
+            : size{ sizeof(T) },
+              count{ count },
+              ptr{ static_cast<const void*>(arg) } {}
     const size_t size;
+    //TODO: should we use a vector of ptr instead of keeping ptr and count
+    const size_t count = 1;
     const void* ptr;
 };
 

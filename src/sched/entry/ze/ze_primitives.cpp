@@ -140,16 +140,20 @@ void get_suggested_group_count(const ze_group_size_t& group_size,
 void set_kernel_args(ze_kernel_handle_t kernel, const ze_kernel_args_t& kernel_args) {
     uint32_t idx = 0;
     for (const auto& arg : kernel_args) {
-        auto res = zeKernelSetArgumentValue(kernel, idx, arg.size, arg.ptr);
-        if (res != ZE_RESULT_SUCCESS) {
-            CCL_THROW("zeKernelSetArgumentValue failed with error ",
-                      to_string(res),
-                      " on idx ",
-                      idx,
-                      " with value ",
-                      *((void**)arg.ptr));
+        //Each arg can be an array with arg.count elements
+        for (size_t i = 0; i < arg.count; i++) {
+            auto ptr = &((char*)arg.ptr)[i * arg.size];
+            auto res = zeKernelSetArgumentValue(kernel, idx, arg.size, ptr);
+            if (res != ZE_RESULT_SUCCESS) {
+                CCL_THROW("zeKernelSetArgumentValue failed with error ",
+                          to_string(res),
+                          " on idx ",
+                          idx,
+                          " with value ",
+                          *((void**)ptr));
+            }
+            ++idx;
         }
-        ++idx;
     }
 }
 
