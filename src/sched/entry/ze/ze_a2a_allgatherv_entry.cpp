@@ -10,8 +10,8 @@ using namespace ccl::ze;
 ze_a2a_allgatherv_entry::ze_a2a_allgatherv_entry(ccl_sched* sched,
                                                  ccl_buffer send_buf,
                                                  size_t send_count,
-                                                 ccl_buffer recv_buf,
-                                                 const size_t* recv_counts,
+                                                 std::vector<ccl_buffer> recv_bufs,
+                                                 std::vector<size_t> recv_counts,
                                                  const ccl_datatype& dtype,
                                                  ccl_comm* comm,
                                                  std::vector<ze_event_handle_t> wait_events,
@@ -20,74 +20,183 @@ ze_a2a_allgatherv_entry::ze_a2a_allgatherv_entry(ccl_sched* sched,
         : ze_base_entry(sched, comm, comm->size() * event_group_count, wait_events),
           send_buf(send_buf),
           send_count(send_count),
-          recv_buf(recv_buf),
-          recv_counts(recv_counts, recv_counts + comm->size()),
+          recv_bufs(recv_bufs),
+          recv_counts(recv_counts),
           dtype(dtype),
           peer_buf_idx(peer_buf_idx),
           peer_buf_offset(peer_buf_offset),
           peer_count(comm->size() - 1) {}
 
-void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
-                                        int comm_rank,
-                                        void* send_buf,
-                                        void* recv_buf,
-                                        const std::vector<ccl_buffer>& peer_recv_bufs,
-                                        int peer_count,
-                                        size_t copy_bytes,
-                                        const ccl_datatype& dtype,
-                                        size_t rank_buf_offset,
-                                        bool is_inplace,
-                                        std::vector<ze_event_handle_t>& copy_events,
-                                        ze_event_handle_t wait_event,
-                                        size_t peer_buf_offset) {
-    /* copy send_buf to peer buffers */
+void ze_a2a_allgatherv_entry::fill_list_read(const ze_base_entry* entry,
+                                             int comm_rank,
+                                             ccl_buffer send_buf,
+                                             const std::vector<ccl_buffer>& recv_bufs,
+                                             const std::vector<ccl_buffer>& peer_send_bufs,
+                                             int peer_count,
+                                             const std::vector<size_t>& copy_bytes,
+                                             const ccl_datatype& dtype,
+                                             const std::vector<size_t>& rank_buf_offsets,
+                                             bool is_inplace,
+                                             std::vector<ze_event_handle_t>& copy_events,
+                                             ze_event_handle_t wait_event,
+                                             size_t peer_buf_offset) {
+    const size_t comm_size = peer_count + 1;
     for (int i = 0; i < peer_count; ++i) {
-        void* src = send_buf;
+        const int peer_rank = (comm_rank + i + 1) % comm_size;
+        void* src = peer_send_bufs[peer_rank].get_ptr();
         if (is_inplace) {
-            src = static_cast<char*>(recv_buf) + rank_buf_offset * dtype.size();
+            // TODO: use peer_send_bufs directly without adding offset
+            src = (peer_send_bufs[peer_rank] +
+                   (rank_buf_offsets.at(peer_rank) + peer_buf_offset) * dtype.size())
+                      .get_ptr();
         }
-        void* dst = static_cast<char*>(peer_recv_bufs[i].get_ptr()) +
-                    (rank_buf_offset + peer_buf_offset) * dtype.size();
+
+        void* dst = recv_bufs[peer_rank].get_ptr();
+
+        auto list = entry->get_copy_list(copy_direction::c2c, i);
+        ZE_CALL(zeCommandListAppendMemoryCopy,
+                (list,
+                 dst,
+                 src,
+                 copy_bytes.at(peer_rank),
+                 copy_events.at(i),
+                 (wait_event) ? 1 : 0,
+                 &wait_event));
+    }
+}
+
+void ze_a2a_allgatherv_entry::fill_list_write(const ze_base_entry* entry,
+                                              int comm_rank,
+                                              ccl_buffer send_buf,
+                                              const std::vector<ccl_buffer>& recv_bufs,
+                                              const std::vector<ccl_buffer>& peer_recv_bufs,
+                                              int peer_count,
+                                              const std::vector<size_t>& copy_bytes,
+                                              const ccl_datatype& dtype,
+                                              const std::vector<size_t>& rank_buf_offsets,
+                                              bool is_inplace,
+                                              std::vector<ze_event_handle_t>& copy_events,
+                                              ze_event_handle_t wait_event,
+                                              size_t peer_buf_offset) {
+    /* copy send_buf to peer buffers */
+    const size_t comm_size = peer_count + 1;
+    for (int i = 0; i < peer_count; ++i) {
+        const int peer_rank = (comm_rank + i + 1) % comm_size;
+        void* src = send_buf.get_ptr();
+        if (is_inplace) {
+            src = recv_bufs.at(comm_rank).get_ptr();
+        }
+        // TODO: use peer_recv_bufs directly without adding offset
+        void* dst = static_cast<char*>(peer_recv_bufs[peer_rank].get_ptr()) +
+                    (rank_buf_offsets.at(comm_rank) + peer_buf_offset) * dtype.size();
         // TODO: if we on the same device, then use t2t direction
         auto list = entry->get_copy_list(copy_direction::c2c, i);
         ZE_CALL(zeCommandListAppendMemoryCopy,
-                (list, dst, src, copy_bytes, copy_events.at(i), (wait_event) ? 1 : 0, &wait_event));
+                (list,
+                 dst,
+                 src,
+                 copy_bytes.at(comm_rank),
+                 copy_events.at(i),
+                 (wait_event) ? 1 : 0,
+                 &wait_event));
+    }
+}
+
+void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
+                                        int comm_rank,
+                                        ccl_buffer send_buf,
+                                        const std::vector<ccl_buffer>& recv_bufs,
+                                        const std::vector<ccl_buffer>& peer_bufs,
+                                        int peer_count,
+                                        const std::vector<size_t>& copy_bytes,
+                                        const ccl_datatype& dtype,
+                                        const std::vector<size_t>& rank_buf_offsets,
+                                        bool is_inplace,
+                                        std::vector<ze_event_handle_t>& copy_events,
+                                        ze_event_handle_t wait_event,
+                                        size_t peer_buf_offset,
+                                        bool is_read) {
+    if (is_read) {
+        fill_list_read(entry,
+                       comm_rank,
+                       send_buf,
+                       recv_bufs,
+                       peer_bufs,
+                       peer_count,
+                       copy_bytes,
+                       dtype,
+                       rank_buf_offsets,
+                       is_inplace,
+                       copy_events,
+                       wait_event,
+                       peer_buf_offset);
+    }
+    else {
+        fill_list_write(entry,
+                        comm_rank,
+                        send_buf,
+                        recv_bufs,
+                        peer_bufs,
+                        peer_count,
+                        copy_bytes,
+                        dtype,
+                        rank_buf_offsets,
+                        is_inplace,
+                        copy_events,
+                        wait_event,
+                        peer_buf_offset);
     }
 
     if (!is_inplace) {
         /* copy send_buf to my buffer */
-        void* src = send_buf;
-        void* dst = static_cast<char*>(recv_buf) + rank_buf_offset * dtype.size();
+        void* src = send_buf.get_ptr();
+        void* dst = recv_bufs.at(comm_rank).get_ptr();
         auto list = entry->get_copy_list(copy_direction::t2t);
-        ZE_CALL(
-            zeCommandListAppendMemoryCopy,
-            (list, dst, src, copy_bytes, copy_events.back(), (wait_event) ? 1 : 0, &wait_event));
+        ZE_CALL(zeCommandListAppendMemoryCopy,
+                (list,
+                 dst,
+                 src,
+                 copy_bytes.at(comm_rank),
+                 copy_events.back(),
+                 (wait_event) ? 1 : 0,
+                 &wait_event));
     }
 }
 
 void ze_a2a_allgatherv_entry::init_ze_hook() {
     /* get peer recv buffers */
-    std::vector<ccl_buffer> peer_recv_bufs(peer_count);
+    std::vector<ccl_buffer> peer_recv_bufs(comm->size());
 
     for (int i = 0; i < peer_count; ++i) {
-        int peer_rank = (comm_rank + i + 1) % comm->size();
+        const int peer_rank = (comm_rank + i + 1) % comm->size();
         ccl_buffer buf{};
         sched->get_memory().handle_manager.get(peer_rank, peer_buf_idx, buf, comm);
         CCL_THROW_IF_NOT(buf.get_ptr(), "null IPC buffer is received");
-        peer_recv_bufs[i] = buf;
+        peer_recv_bufs[peer_rank] = buf;
     }
 
     bool is_inplace{};
-    if (send_buf == recv_buf) {
+    if (send_buf == recv_bufs.at(comm_rank)) {
         is_inplace = true;
     }
+    std::vector<size_t> rank_buf_offsets(comm_size);
+    for (int i = 1; i < comm_size; i++) {
+        rank_buf_offsets[i] = rank_buf_offsets[i - 1] + recv_counts[i - 1];
+    }
 
-    size_t rank_buf_offset =
-        std::accumulate(recv_counts.begin(), recv_counts.begin() + comm_rank, 0);
+    CCL_THROW_IF_NOT(send_count == recv_counts[comm_rank],
+                     "allgatherv send_count :",
+                     send_count,
+                     " and recv_count :",
+                     recv_counts[comm_rank],
+                     " does not match");
 
-    size_t block_bytes =
-        (!is_inplace) ? (send_count * dtype.size()) : recv_counts[comm_rank] * dtype.size();
-    LOG_DEBUG("rank: ", comm_rank, ", block_bytes: ", block_bytes);
+    std::vector<size_t> block_bytes(comm_size);
+    for (int i = 0; i < comm_size; i++) {
+        block_bytes[i] = recv_counts[i] * dtype.size();
+    }
+
+    LOG_DEBUG("rank: ", comm_rank, ", block_bytes: ", block_bytes.at(comm_rank));
 
     copy_events.resize((!is_inplace) ? comm_size : peer_count);
     for (auto& event : copy_events) {
@@ -96,17 +205,18 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
 
     fill_list(this,
               comm_rank,
-              send_buf.get_ptr(),
-              recv_buf.get_ptr(),
+              send_buf,
+              recv_bufs,
               peer_recv_bufs,
               peer_count,
               block_bytes,
               dtype,
-              rank_buf_offset,
+              rank_buf_offsets,
               is_inplace,
               copy_events,
               nullptr,
-              peer_buf_offset);
+              peer_buf_offset,
+              ccl::global_data::env().allgatherv_topo_read);
 }
 
 void ze_a2a_allgatherv_entry::update() {

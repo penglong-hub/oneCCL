@@ -55,7 +55,7 @@ export SYCL_DEVICE_FILTER=level_zero
 transports="mpi ofi"
 
 expected_non_topo_algos="direct ring recursive_doubling"
-bench_options="-w 1 -i 2 -c all -l allreduce -b sycl -t 131072 $(get_default_bench_dtype)"
+bench_options="-w 1 -i 2 -c all -l allreduce -b sycl -f 2 -t 131072 $(get_default_bench_dtype)"
 
 run_case() {
     expected_str=$1
