@@ -49,7 +49,9 @@ public:
                           ze_context_handle_t context,
                           ccl::reduction op,
                           size_t worker_idx,
-                          size_t peer_buf_offset);
+                          size_t peer_buf_offset,
+                          bool is_monolithic,
+                          bool is_single_kernel);
 
 private:
     static constexpr size_t event_group_count{ 3 }; // copy + kernel + copy
@@ -74,6 +76,7 @@ private:
                             size_t block_count,
                             void* send_buf,
                             void* base_ptr,
+                            const std::vector<ccl_buffer>& peer_send_bufs,
                             int peer_count,
                             const ccl_datatype& dtype,
                             int comm_rank,
@@ -82,5 +85,8 @@ private:
                             ze_device_handle_t device,
                             ze_context_handle_t context,
                             ccl::reduction op,
-                            size_t worker_idx);
+                            size_t worker_idx,
+                            size_t peer_buf_offset,
+                            bool is_monolithic,
+                            bool is_single_kernel);
 };
