@@ -148,6 +148,7 @@ constexpr const char* CCL_ZE_CACHE_IPC_HANDLES_THRESHOLD = "CCL_ZE_CACHE_IPC_HAN
 constexpr const char* CCL_ZE_SERIALIZE = "CCL_ZE_SERIALIZE";
 
 constexpr const char* CCL_ZE_COPY_ENGINE = "CCL_ZE_COPY_ENGINE";
+constexpr const char* CCL_ZE_H2D_COPY_ENGINE = "CCL_ZE_H2D_COPY_ENGINE";
 constexpr const char* CCL_ZE_MAX_COMPUTE_QUEUES = "CCL_ZE_MAX_COMPUTE_QUEUES";
 constexpr const char* CCL_ZE_MAX_COPY_QUEUES = "CCL_ZE_MAX_COPY_QUEUES";
 // use CCS for intra-card copy if main CE is not available
@@ -338,6 +339,7 @@ public:
     int disable_ze_port_check;
     int ze_serialize_mode;
     ccl::ze::copy_engine_mode ze_copy_engine;
+    ccl::ze::h2d_copy_engine_mode ze_h2d_copy_engine;
     ssize_t ze_max_compute_queues;
     ssize_t ze_max_copy_queues;
     int ze_enable_ccs_fallback_for_copy;

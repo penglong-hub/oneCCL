@@ -28,6 +28,7 @@ ccl_comm_env::ccl_comm_env(std::shared_ptr<ccl::device> device) : device(device)
 #ifdef CCL_ENABLE_SYCL
     enable_topo_algo = ccl::global_data::env().enable_topo_algo;
     ze_copy_engine = ccl::global_data::env().ze_copy_engine;
+    ze_h2d_copy_engine = ccl::global_data::env().ze_h2d_copy_engine;
 
     if (device &&
         (device.get()->get_native().get_backend() == ccl::utils::get_level_zero_backend())) {
@@ -43,11 +44,13 @@ ccl_comm_env::ccl_comm_env(std::shared_ptr<ccl::device> device) : device(device)
         if ((ccl::ze::get_device_family(ze_device) == ccl::device_family::unknown) ||
             (ccl::ze::get_device_family(ze_device) == ccl::device_family::family1)) {
             ze_copy_engine = ccl::ze::copy_engine_mode::none;
+            ze_h2d_copy_engine = ccl::ze::h2d_copy_engine_mode::none;
         }
     }
     else {
         enable_topo_algo = 0;
         ze_copy_engine = ccl::ze::copy_engine_mode::none;
+        ze_h2d_copy_engine = ccl::ze::h2d_copy_engine_mode::none;
     }
 #endif // CCL_ENABLE_SYCL
 }
@@ -60,6 +63,7 @@ std::string ccl_comm_env::to_string() const {
     if (device) {
         ss << " enable_topo_algo: " << enable_topo_algo;
         ss << ", ze_copy_engine: " << ccl::ze::copy_engine_names[ze_copy_engine];
+        ss << ", ze_h2d_copy_engine: " << ccl::ze::h2d_copy_engine_names[ze_h2d_copy_engine];
         ss << " ";
     }
 #endif // CCL_ENABLE_SYCL

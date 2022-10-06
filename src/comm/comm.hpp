@@ -78,6 +78,8 @@ private:
 #ifdef CCL_ENABLE_SYCL
     int enable_topo_algo;
     ccl::ze::copy_engine_mode ze_copy_engine;
+    ccl::ze::h2d_copy_engine_mode ze_h2d_copy_engine;
+
 #endif // CCL_ENABLE_SYCL
 };
 
