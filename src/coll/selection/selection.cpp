@@ -304,7 +304,6 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
                          param.ctype == ccl_coll_reduce_scatter),
                     "bfloat16 reduction is not supported for unknown device family");
 #endif // !CCL_BF16_GPU_TRUNCATE
-
 #endif // CCL_ENABLE_SYCL
 
     RETURN_FALSE_IF((((param.ctype == ccl_coll_allreduce) || (param.ctype == ccl_coll_bcast) ||
@@ -313,8 +312,7 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
                     "unsupported comm size for ",
                     ccl_coll_type_to_str(param.ctype));
 
-    RETURN_FALSE_IF((param.ctype == ccl_coll_allgatherv || param.ctype == ccl_coll_alltoall ||
-                     param.ctype == ccl_coll_alltoallv || param.ctype == ccl_coll_bcast ||
+    RETURN_FALSE_IF((param.ctype == ccl_coll_allgatherv || param.ctype == ccl_coll_bcast ||
                      param.ctype == ccl_coll_reduce_scatter) &&
                         !checkers::is_single_node(param),
                     "multi-node for ",

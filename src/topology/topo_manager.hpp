@@ -131,6 +131,7 @@ public:
     static bool is_sub_vector(const std::vector<ze_device_uuid_t>& vec,
                               const std::vector<ze_device_uuid_t>& sub_vec);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    rank_info_vec_t get_filtered_rank_info_vec(int filter_host_idx) const;
 
     static std::string generate_uuid();
     static domains_t parse_topo_env();
@@ -160,8 +161,6 @@ private:
 
     static void check_planes(const std::vector<plane_t>& planes);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-
-    rank_info_vec_t get_filtered_rank_info_vec(int filter_host_idx) const;
 
     static void check_invalid_color(int color);
     static void check_domain_count(size_t domain_count);

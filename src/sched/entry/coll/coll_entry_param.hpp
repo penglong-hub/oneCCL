@@ -8,6 +8,8 @@ struct ccl_coll_entry_param {
     ccl_buffer recv_buf{};
     size_t count{};
     size_t send_count{};
+    std::vector<ccl_buffer> send_bufs;
+    std::vector<ccl_buffer> recv_bufs;
     const size_t* send_counts{};
     const size_t* recv_counts{};
     ccl_datatype dtype{};

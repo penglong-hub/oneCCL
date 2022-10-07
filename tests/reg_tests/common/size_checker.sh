@@ -25,7 +25,7 @@ file_list=(
     "/lib/cpu/libccl.so 7047392 60091792"
     "/lib/cpu/libccl.a 16417716 212032324"
     "/lib/cpu_gpu_dpcpp/libccl.so 5145632 74595184"
-    "/lib/cpu_gpu_dpcpp/libccl.a 12791488 301711710"
+    "/lib/cpu_gpu_dpcpp/libccl.a 19196186 301711710"
 )
 
 for item in "${file_list[@]}" ; do
