@@ -294,38 +294,6 @@ device_family get_device_family(ze_device_handle_t device) {
     }
 }
 
-bool is_implicit_scaling(ze_device_handle_t device) {
-    bool result = false;
-    ze_queue_properties_t queue_props;
-    get_queues_properties(device, &queue_props);
-    CCL_THROW_IF_NOT(!queue_props.empty(), "empty queue_props");
-
-    ze_device_properties_t dev_props = ccl::ze::default_device_props;
-    ZE_CALL(zeDeviceGetProperties, (device, &dev_props));
-
-    uint32_t subdev_count = 0;
-    ZE_CALL(zeDeviceGetSubDevices, (device, &subdev_count, nullptr));
-
-    // (MLSL-1539) This is a temproray WA to detect implicit scaling on the node.
-    // When XDEPS-4813 is fixed, use the new mechanism here to detect implicit scaling.
-    char* enable_implicit_scaling_env = getenv("EnableImplicitScaling");
-    if (enable_implicit_scaling_env) {
-        auto enable_implicit_scaling = atoi(enable_implicit_scaling_env);
-        LOG_DEBUG("EnableImplicitScaling is set to ", enable_implicit_scaling);
-        CCL_THROW_IF_NOT(enable_implicit_scaling == 0 || enable_implicit_scaling == 1,
-                         "unexpected value of EnableImplicitScaling, "
-                         "expected values are 0 or 1");
-        // check if implicit scaling is enabled
-        if (enable_implicit_scaling == 1)
-            result = true;
-    }
-    else {
-        LOG_DEBUG("EnableImplicitScaling variable is not set");
-    }
-
-    return result;
-}
-
 bool is_same_pci_addr(const zes_pci_address_t& addr1, const zes_pci_address_t& addr2) {
     bool result = true;
     if (!(addr1.domain == addr2.domain && addr1.bus == addr2.bus && addr1.device == addr2.device &&

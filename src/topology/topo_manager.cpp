@@ -100,6 +100,36 @@ std::string to_string(const ze_rank_info_vec_t& ze_rank_info_vec,
     return ss.str();
 }
 
+bool topo_manager::has_oversubscription() const {
+    return is_oversubscription_detected;
+}
+
+bool topo_manager::oversubscription_detected(const ze_rank_info_vec_t& ze_rank_infos,
+                                             const host_info_vec_t& host_infos) {
+    size_t unique_device_uuids_count = topo_manager::invalid_device_uuids_count;
+    for (const auto& host_info : host_infos) {
+        std::vector<ze_device_uuid_t> unique_device_uuids;
+        for (auto rank : host_info.ranks) {
+            const auto& rank_info = ze_rank_infos[rank];
+            if (is_unique_uuid(unique_device_uuids, rank_info.device_uuid)) {
+                unique_device_uuids.push_back(rank_info.device_uuid);
+            }
+        }
+        unique_device_uuids_count += unique_device_uuids.size();
+    }
+
+    CCL_THROW_IF_NOT(unique_device_uuids_count != topo_manager::invalid_device_uuids_count,
+                     "invalid unique_device_uuids_count");
+    if (unique_device_uuids_count < rank_info_vec.size()) {
+        LOG_DEBUG("unique_device_uuids_count: ",
+                  unique_device_uuids_count,
+                  ", comm_size: ",
+                  rank_info_vec.size());
+        return true;
+    }
+    return false;
+}
+
 std::string to_string(const p2p_matrix_t& matrix) {
     CCL_THROW_IF_NOT(!matrix.empty());
 
@@ -299,13 +329,7 @@ bool topo_manager::is_sub_vector(const std::vector<ze_device_uuid_t>& vec,
 
     std::vector<ze_device_uuid_t> unique_sub_vec;
     for (const auto& uuid : sub_vec) {
-        bool is_unique_uuid =
-            (std::find_if(
-                 unique_sub_vec.begin(), unique_sub_vec.end(), [&uuid](const ze_device_uuid_t& u) {
-                     return ze::is_same_dev_uuid(uuid, u);
-                 }) == unique_sub_vec.end());
-
-        if (is_unique_uuid) {
+        if (is_unique_uuid(unique_sub_vec, uuid)) {
             unique_sub_vec.push_back(uuid);
         }
     }
@@ -1017,6 +1041,14 @@ void topo_manager::check_planes(const std::vector<plane_t>& planes) {
                      ", expected_size ",
                      expected_size);
 }
+
+bool topo_manager::is_unique_uuid(std::vector<ze_device_uuid_t>& unique_vec,
+                                  const ze_device_uuid_t& uuid) {
+    return (std::find_if(unique_vec.begin(), unique_vec.end(), [&uuid](const ze_device_uuid_t& u) {
+                return ze::is_same_dev_uuid(uuid, u);
+            }) == unique_vec.end());
+}
+
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 rank_info_vec_t topo_manager::get_filtered_rank_info_vec(int filter_host_idx) const {
@@ -1298,6 +1330,8 @@ void topo_manager::ze_base_init(std::shared_ptr<ccl::device> device,
     if (comm_rank == 0) {
         LOG_INFO("ze_rank_info_vec: ", ccl::to_string(ze_rank_info_vec, host_info_vec));
     }
+
+    is_oversubscription_detected = oversubscription_detected(ze_rank_info_vec, host_info_vec);
 }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 

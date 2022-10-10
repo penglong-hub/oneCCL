@@ -146,6 +146,8 @@ constexpr const char* CCL_ZE_BIDIR_ALGO = "CCL_ZE_BIDIR_ALGO";
 constexpr const char* CCL_ZE_CACHE = "CCL_ZE_CACHE";
 constexpr const char* CCL_ZE_CACHE_IPC_HANDLES = "CCL_ZE_CACHE_IPC_HANDLES";
 constexpr const char* CCL_ZE_CACHE_IPC_HANDLES_THRESHOLD = "CCL_ZE_CACHE_IPC_HANDLES_THRESHOLD";
+constexpr const char* CCL_ZE_DISABLE_OVERSUBSCRIPTION_CHECK =
+    "CCL_ZE_DISABLE_OVERSUBSCRIPTION_CHECK";
 constexpr const char* CCL_ZE_SERIALIZE = "CCL_ZE_SERIALIZE";
 
 constexpr const char* CCL_ZE_COPY_ENGINE = "CCL_ZE_COPY_ENGINE";
@@ -339,6 +341,7 @@ public:
     int enable_ze_single_list;
     int disable_ze_family_check;
     int disable_ze_port_check;
+    int ze_disable_oversubscription_check;
     int ze_serialize_mode;
     ccl::ze::copy_engine_mode ze_copy_engine;
     ccl::ze::h2d_copy_engine_mode ze_h2d_copy_engine;
