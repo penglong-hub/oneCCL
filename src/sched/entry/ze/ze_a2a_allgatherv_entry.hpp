@@ -42,8 +42,14 @@ public:
                           bool is_inplace,
                           std::vector<ze_event_handle_t>& copy_events,
                           std::vector<ze_event_handle_t>& wait_events,
+                          std::vector<ze_kernel>& kernels,
+                          ze_module_handle_t module,
+                          ze_device_handle_t device,
+                          ze_context_handle_t context,
+                          size_t worker_idx,
                           size_t peer_buf_offset,
-                          bool is_read);
+                          bool is_read,
+                          bool is_monolithic);
 
 protected:
     void dump_detail(std::stringstream& str) const override;
@@ -61,6 +67,8 @@ private:
     const int peer_count;
 
     std::vector<ze_event_handle_t> copy_events;
+    std::vector<ze_kernel> kernels;
+    std::vector<ze_event_handle_t> kernel_events;
 
     static void fill_list_read(const ze_base_entry* entry,
                                int comm_rank,
@@ -74,7 +82,8 @@ private:
                                bool is_inplace,
                                std::vector<ze_event_handle_t>& copy_events,
                                std::vector<ze_event_handle_t>& wait_events,
-                               size_t peer_buf_offset);
+                               size_t peer_buf_offset,
+                               bool is_monolithic);
 
     static void fill_list_write(const ze_base_entry* entry,
                                 int comm_rank,
@@ -88,5 +97,11 @@ private:
                                 bool is_inplace,
                                 std::vector<ze_event_handle_t>& copy_events,
                                 std::vector<ze_event_handle_t>& wait_events,
-                                size_t peer_buf_offset);
+                                std::vector<ze_kernel>& kernels,
+                                ze_module_handle_t module,
+                                ze_device_handle_t device,
+                                ze_context_handle_t context,
+                                size_t worker_idx,
+                                size_t peer_buf_offset,
+                                bool is_monolithic);
 };

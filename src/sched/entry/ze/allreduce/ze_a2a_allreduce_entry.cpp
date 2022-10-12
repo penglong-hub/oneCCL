@@ -141,15 +141,26 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
 
     CCL_THROW_IF_NOT(!ccl::global_data::env().allgatherv_topo_read,
                      "ze_a2a_allreduce_entry with allgatherv_read not implemented for scaleup");
-    // TODO: For doing allgatherv_read, we need to copy the reduced part from
+    // TODO: for doing allgatherv_read, we need to copy the reduced part from
     // tmp_buf to recv_bufs[comm_rank] and use in_place allgatherv because
     // we do not have the remote address of tmp_buf. Else use ipc exchange for tmp_buf.
-    // Also we need to do a comm_barrier before allgatherv entry to make sure
+    // also we need to do a comm_barrier before allgatherv entry to make sure
     // all remote ranks have finished reduce_scatter
 
-    // For write, we can directly use tmp_buf and do not need in_place.
+    // for write, we can directly use tmp_buf and do not need in_place as true.
 
-    post_copy_events.resize(comm_size);
+    bool is_monolithic_allgat = ccl::global_data::env().allgatherv_monolithic_kernel;
+    // TODO: MLSL-1651 make int8 work with allgatherv write monolithic kernel
+    if (dtype == ccl::datatype::int8) {
+        is_monolithic_allgat = false;
+    }
+    if (is_monolithic_allgat) {
+        // two for peer copy (unaligned and aligned kernel) and one for non-inplace tmp_buf copy
+        post_copy_events.resize((int)ccl::utils::align_kernels::count + 1);
+    }
+    else {
+        post_copy_events.resize(comm_size);
+    }
     for (auto& event : post_copy_events) {
         event = ze_base_entry::create_event();
     }
@@ -177,8 +188,14 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
                                        false,
                                        post_copy_events,
                                        kernel_events,
+                                       kernels,
+                                       module,
+                                       device,
+                                       context,
+                                       worker_idx,
                                        peer_buf_offset,
-                                       ccl::global_data::env().allgatherv_topo_read);
+                                       ccl::global_data::env().allgatherv_topo_read,
+                                       is_monolithic_allgat);
 }
 
 void ze_a2a_allreduce_entry::start() {
