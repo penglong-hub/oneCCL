@@ -123,6 +123,7 @@ set(CCL_SRC
     common/api_wrapper/api_wrapper.cpp
     common/api_wrapper/mpi_api_wrapper.cpp
     common/api_wrapper/ofi_api_wrapper.cpp
+    common/api_wrapper/pmix_api_wrapper.cpp
 
     comp/bf16/bf16.cpp
     comp/bf16/bf16_intrisics.cpp
@@ -252,6 +253,11 @@ list(APPEND SRC_INCLUDE_DIRS
 if (ENABLE_DRM)
     list(APPEND SRC_SYSTEM_INCLUDE_DIRS
          ${DRM_INCLUDE_DIR})
+endif()
+
+if (ENABLE_PMIX)
+    list(APPEND SRC_INCLUDE_DIRS
+         ${PMIX_INCLUDE_DIR})
 endif()
 
 list(APPEND SRC_LINK_LIBS

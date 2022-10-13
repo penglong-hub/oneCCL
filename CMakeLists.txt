@@ -55,6 +55,7 @@ option(ENABLE_SYCL_INTEROP_EVENT "Enable SYCL interop event support" TRUE)
 option(ENABLE_OFI_HMEM "Enable OFI HMEM support" TRUE)
 option(ENABLE_OFI_OOT_PROV "Enable OFI out-of-tree providers support" FALSE)
 option(ENABLE_ITT "Enable ITT profiling support" TRUE)
+option(ENABLE_PMIX "Enable PMIX support" TRUE)
 option(ENABLE_STUB_BACKEND "Enable stub backend" TRUE)
 option(ENABLE_LINKER_RUNPATH "Enable linker runpath flags" FALSE)
 
@@ -82,6 +83,7 @@ message(STATUS "Enable SYCL interop event support: ${ENABLE_SYCL_INTEROP_EVENT}"
 message(STATUS "Enable OFI HMEM support: ${ENABLE_OFI_HMEM}")
 message(STATUS "Enable OFI out-of-tree providers support: ${ENABLE_OFI_OOT_PROV}")
 message(STATUS "Enable ITT profiling support: ${ENABLE_ITT}")
+message(STATUS "Enable PMIX support: ${ENABLE_PMIX}")
 message(STATUS "Enable DRM support: ${ENABLE_DRM}")
 message(STATUS "Enable stub backend: ${ENABLE_STUB_BACKEND}")
 message(STATUS "Enable linker rpath flags: ${ENABLE_LINKER_RUNPATH}")
@@ -135,7 +137,11 @@ message(STATUS "ITT_LIB_DIR: ${ITT_LIB_DIR}")
 
 set(LEVEL_ZERO_INCLUDE_DIR "${DEPS_DIR}/level_zero/include/")
 message(STATUS "LEVEL_ZERO_INCLUDE_DIR: ${LEVEL_ZERO_INCLUDE_DIR}")
+
 message(STATUS "DRM_INCLUDE_DIR: ${DRM_INCLUDE_DIR}")
+
+set(PMIX_INCLUDE_DIR "${DEPS_DIR}/pmix/include/")
+message(STATUS "PMIX_INCLUDE_DIR: ${PMIX_INCLUDE_DIR}")
 
 set(CMAKE_SKIP_INSTALL_RPATH TRUE)
 set(CMAKE_SKIP_RPATH TRUE)
@@ -195,6 +201,11 @@ endif()
 if (ENABLE_ITT)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DCCL_ENABLE_ITT=1")
     message(STATUS "Enable ITT profiling support")
+endif()
+
+if (ENABLE_PMIX)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DCCL_ENABLE_PMIX=1")
+    message(STATUS "Enable PMIX support")
 endif()
 
 if (ENABLE_DRM)

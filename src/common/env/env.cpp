@@ -50,6 +50,9 @@ std::map<backend_mode, std::string> env_data::backend_names = {
 std::map<process_launcher_mode, std::string> env_data::process_launcher_names = {
     std::make_pair(process_launcher_mode::hydra, "hydra"),
     std::make_pair(process_launcher_mode::torch, "torch"),
+#ifdef CCL_ENABLE_PMIX
+    std::make_pair(process_launcher_mode::pmix, "pmix"),
+#endif // CCL_ENABLE_PMIX
     std::make_pair(process_launcher_mode::none, "none")
 };
 
@@ -203,6 +206,10 @@ env_data::env_data()
           ze_ipc_exchange(ccl::ze::ipc_exchange_mode::sockets),
 #endif // CCL_ENABLE_DRM
 #endif // CCL_ENABLE_SYCL
+
+#ifdef CCL_ENABLE_PMIX
+          pmix_lib_path(),
+#endif // CCL_ENABLE_PMIX
 
 #ifdef CCL_ENABLE_ITT
           itt_level(0),
@@ -462,6 +469,10 @@ void env_data::parse() {
     env_2_type(CCL_ZE_MULTI_WORKERS, ze_multi_workers);
     env_2_enum(CCL_ZE_IPC_EXCHANGE, ze::ipc_exchange_names, ze_ipc_exchange);
 #endif // CCL_ENABLE_SYCL
+
+#ifdef CCL_ENABLE_PMIX
+    env_2_type(CCL_PMIX_LIBRARY_PATH, pmix_lib_path);
+#endif // CCL_ENABLE_PMIX
 
 #ifdef CCL_ENABLE_ITT
     env_2_type(CCL_ITT_LEVEL, itt_level);
@@ -729,6 +740,12 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ZE_MULTI_WORKERS, ": ", ze_multi_workers);
     LOG_INFO(CCL_ZE_IPC_EXCHANGE, ": ", str_by_enum(ze::ipc_exchange_names, ze_ipc_exchange));
 #endif // CCL_ENABLE_SYCL
+
+#ifdef CCL_ENABLE_PMIX
+    LOG_INFO(CCL_PMIX_LIBRARY_PATH,
+             ": ",
+             (!pmix_lib_path.empty()) ? pmix_lib_path : CCL_ENV_STR_NOT_SPECIFIED);
+#endif // CCL_ENABLE_PMIX
 
 #ifdef CCL_ENABLE_ITT
     LOG_INFO(CCL_ITT_LEVEL, ": ", itt_level);

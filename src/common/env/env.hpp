@@ -170,6 +170,10 @@ constexpr const char* CCL_ZE_MULTI_WORKERS = "CCL_ZE_MULTI_WORKERS";
 constexpr const char* CCL_ZE_IPC_EXCHANGE = "CCL_ZE_IPC_EXCHANGE";
 #endif // CCL_ENABLE_SYCL
 
+#ifdef CCL_ENABLE_PMIX
+constexpr const char* CCL_PMIX_LIBRARY_PATH = "CCL_PMIX_LIBRARY_PATH";
+#endif // CCL_ENABLE_PMIX
+
 #ifdef CCL_ENABLE_ITT
 constexpr const char* CCL_ITT_LEVEL = "CCL_ITT_LEVEL";
 #endif // CCL_ENABLE_ITT
@@ -196,7 +200,14 @@ enum class backend_mode {
 #endif // CCL_ENABLE_STUB_BACKEND
 };
 
-enum class process_launcher_mode { hydra, torch, none };
+enum class process_launcher_mode {
+    hydra,
+    torch,
+#ifdef CCL_ENABLE_PMIX
+    pmix,
+#endif // CCL_ENABLE_PMIX
+    none
+};
 
 namespace ccl {
 
@@ -357,6 +368,10 @@ public:
     int ze_multi_workers;
     ccl::ze::ipc_exchange_mode ze_ipc_exchange;
 #endif // CCL_ENABLE_SYCL
+
+#ifdef CCL_ENABLE_PMIX
+    std::string pmix_lib_path;
+#endif // CCL_ENABLE_PMIX
 
 #ifdef CCL_ENABLE_ITT
     int itt_level;
