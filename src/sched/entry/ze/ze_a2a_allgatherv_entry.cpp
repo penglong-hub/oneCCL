@@ -38,7 +38,7 @@ void ze_a2a_allgatherv_entry::fill_list_read(const ze_base_entry* entry,
                                              const std::vector<size_t>& rank_buf_offsets,
                                              bool is_inplace,
                                              std::vector<ze_event_handle_t>& copy_events,
-                                             ze_event_handle_t wait_event,
+                                             std::vector<ze_event_handle_t>& wait_events,
                                              size_t peer_buf_offset) {
     const size_t comm_size = peer_count + 1;
     for (int i = 0; i < peer_count; ++i) {
@@ -60,8 +60,8 @@ void ze_a2a_allgatherv_entry::fill_list_read(const ze_base_entry* entry,
                  src,
                  copy_bytes.at(peer_rank),
                  copy_events.at(i),
-                 (wait_event) ? 1 : 0,
-                 &wait_event));
+                 wait_events.size(),
+                 wait_events.data()));
     }
 }
 
@@ -76,7 +76,7 @@ void ze_a2a_allgatherv_entry::fill_list_write(const ze_base_entry* entry,
                                               const std::vector<size_t>& rank_buf_offsets,
                                               bool is_inplace,
                                               std::vector<ze_event_handle_t>& copy_events,
-                                              ze_event_handle_t wait_event,
+                                              std::vector<ze_event_handle_t>& wait_events,
                                               size_t peer_buf_offset) {
     /* copy send_buf to peer buffers */
     const size_t comm_size = peer_count + 1;
@@ -97,8 +97,8 @@ void ze_a2a_allgatherv_entry::fill_list_write(const ze_base_entry* entry,
                  src,
                  copy_bytes.at(comm_rank),
                  copy_events.at(i),
-                 (wait_event) ? 1 : 0,
-                 &wait_event));
+                 wait_events.size(),
+                 wait_events.data()));
     }
 }
 
@@ -113,7 +113,7 @@ void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
                                         const std::vector<size_t>& rank_buf_offsets,
                                         bool is_inplace,
                                         std::vector<ze_event_handle_t>& copy_events,
-                                        ze_event_handle_t wait_event,
+                                        std::vector<ze_event_handle_t>& wait_events,
                                         size_t peer_buf_offset,
                                         bool is_read) {
     if (is_read) {
@@ -128,7 +128,7 @@ void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
                        rank_buf_offsets,
                        is_inplace,
                        copy_events,
-                       wait_event,
+                       wait_events,
                        peer_buf_offset);
     }
     else {
@@ -143,7 +143,7 @@ void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
                         rank_buf_offsets,
                         is_inplace,
                         copy_events,
-                        wait_event,
+                        wait_events,
                         peer_buf_offset);
     }
 
@@ -158,8 +158,8 @@ void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
                  src,
                  copy_bytes.at(comm_rank),
                  copy_events.back(),
-                 (wait_event) ? 1 : 0,
-                 &wait_event));
+                 wait_events.size(),
+                 wait_events.data()));
     }
 }
 
@@ -203,6 +203,7 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
         event = ze_base_entry::create_event();
     }
 
+    std::vector<ze_event_handle_t> empty_wait_events;
     fill_list(this,
               comm_rank,
               send_buf,
@@ -214,7 +215,7 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
               rank_buf_offsets,
               is_inplace,
               copy_events,
-              nullptr,
+              empty_wait_events,
               peer_buf_offset,
               ccl::global_data::env().allgatherv_topo_read);
 }

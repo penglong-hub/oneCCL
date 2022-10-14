@@ -41,7 +41,7 @@ public:
                           const std::vector<size_t>& rank_buf_offsets,
                           bool is_inplace,
                           std::vector<ze_event_handle_t>& copy_events,
-                          ze_event_handle_t wait_event,
+                          std::vector<ze_event_handle_t>& wait_events,
                           size_t peer_buf_offset,
                           bool is_read);
 
@@ -73,7 +73,7 @@ private:
                                const std::vector<size_t>& rank_buf_offsets,
                                bool is_inplace,
                                std::vector<ze_event_handle_t>& copy_events,
-                               ze_event_handle_t wait_event,
+                               std::vector<ze_event_handle_t>& wait_events,
                                size_t peer_buf_offset);
 
     static void fill_list_write(const ze_base_entry* entry,
@@ -87,6 +87,6 @@ private:
                                 const std::vector<size_t>& rank_buf_offsets,
                                 bool is_inplace,
                                 std::vector<ze_event_handle_t>& copy_events,
-                                ze_event_handle_t wait_event,
+                                std::vector<ze_event_handle_t>& wait_events,
                                 size_t peer_buf_offset);
 };
