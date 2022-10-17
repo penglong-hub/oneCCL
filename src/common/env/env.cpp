@@ -108,7 +108,11 @@ env_data::env_data()
           enable_buffer_cache(1),
           enable_strict_order(0),
           staging_buffer(ccl_staging_regular),
+#ifdef CCL_ENABLE_SYCL
+          enable_op_sync(1),
+#else // CCL_ENABLE_SYCL
           enable_op_sync(0),
+#endif // CCL_ENABLE_SYCL
           enable_external_queue(0),
 
           chunk_count(1),
@@ -186,7 +190,7 @@ env_data::env_data()
           ze_max_copy_queues(CCL_ENV_SIZET_NOT_SPECIFIED),
           ze_enable_ccs_fallback_for_copy(1),
           enable_ze_list_dump(0),
-          ze_queue_index_offset(1),
+          ze_queue_index_offset(0),
           ze_close_ipc_wa(0),
           ze_lib_path(),
           ze_enable(1),

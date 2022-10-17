@@ -13,6 +13,9 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 export CCL_SYCL_OUTPUT_EVENT=1
 export CCL_ZE_CLOSE_IPC_WA=1
 export EnableDirectSubmission=1
+export CCL_ZE_QUEUE_INDEX_OFFSET=1
+export CCL_OP_SYNC=0
+export ZEX_NUMBER_OF_CCS=0:4,1:4
 
 mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
 rc=$?

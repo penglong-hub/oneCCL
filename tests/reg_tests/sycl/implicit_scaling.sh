@@ -36,6 +36,7 @@ do
                     cmd+=" CCL_ALLREDUCE=${algo}"
                     cmd+=" CCL_BCAST=${algo}"
                     cmd+=" SYCL_DEVICE_FILTER=level_zero"
+                    cmd+=" NEOReadDebugKeys=1"
                     cmd+=" EnableImplicitScaling=${implicit_scaling_mode}"
                     cmd+=" mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/benchmark"
                     cmd+=" ${bench_options} -g ${root_device_mode} > ${TEST_LOG} 2>&1"
