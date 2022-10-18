@@ -28,8 +28,9 @@ __kernel void empty_kernel(int my_rank,
         size_t thread_id = get_global_id(0); \
         for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
             const size_t idx = thread_id + i; \
-            output_buffer[idx] = OpFunc(input_buffer[idx], peer_input_buffer[idx]); \
-            peer_output_buffer[idx] = output_buffer[idx]; \
+            Dtype ret = OpFunc(input_buffer[idx], peer_input_buffer[idx]); \
+            output_buffer[idx] = ret; \
+            peer_output_buffer[idx] = ret; \
         } \
     }
 
@@ -73,11 +74,11 @@ __kernel void empty_kernel(int my_rank,
         size_t thread_id = get_global_id(0); \
         for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
             const size_t idx = thread_id + i; \
-            inoutput_buffer[idx] = OpFunc(input_buffer[idx], inoutput_buffer[idx]); \
+            Dtype ret = OpFunc(input_buffer[idx], inoutput_buffer[idx]); \
             for (int j = 1; j < peer_count; j++) { \
-                inoutput_buffer[idx] = \
-                    OpFunc(inoutput_buffer[j * count + idx], inoutput_buffer[idx]); \
+                ret = OpFunc(inoutput_buffer[j * count + idx], ret); \
             } \
+            inoutput_buffer[idx] = ret; \
         } \
     }
 
