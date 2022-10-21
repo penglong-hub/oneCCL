@@ -1,6 +1,6 @@
 Intel Simplified Software License (Version October 2022)
 
-Intel(R)oneAPI Collective Communications Library: Copyright (C) 2016 Intel Corporation
+Intel(R) oneAPI Collective Communications Library: Copyright (C) 2016 Intel Corporation
 
 Use and Redistribution.  You may use and redistribute the software, which is
 provided in binary form only, (the “Software”), without modification, provided the
