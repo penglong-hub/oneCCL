@@ -335,11 +335,6 @@ run_bench() {
                                 continue
                             fi
 
-                            if [[ ${coll} = "alltoall"* ]]
-                            then
-                                extra_env="CCL_ZE_BIDIR_ALGO=1"
-                            fi
-
                             exec_env="${base_env} ${extra_env}"
                             exec_env+=" CCL_ALLGATHERV=${algo}"
                             exec_env+=" CCL_ALLREDUCE=${algo}"
