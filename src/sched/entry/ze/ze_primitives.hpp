@@ -136,8 +136,6 @@ ze_ipc_mem_handle_t get_handle_from_fd(int fd);
 
 device_family get_device_family(ze_device_handle_t device);
 
-bool is_implicit_scaling(ze_device_handle_t device);
-
 bool is_same_pci_addr(const zes_pci_address_t& addr1, const zes_pci_address_t& addr2);
 bool is_same_dev_uuid(const ze_device_uuid_t& uuid1, const ze_device_uuid_t& uuid2);
 bool is_same_fabric_port(const zes_fabric_port_id_t& port1, const zes_fabric_port_id_t& port2);

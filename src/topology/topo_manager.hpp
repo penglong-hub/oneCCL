@@ -97,6 +97,7 @@ public:
     static constexpr int max_ranks_per_card = 2;
     static constexpr int max_ranks_per_plane = 8;
     static constexpr int max_domain_count = 2;
+    static constexpr size_t invalid_device_uuids_count = 0;
 
     static constexpr int card_domain_idx = 0;
     static constexpr int plane_domain_idx = 1;
@@ -130,6 +131,9 @@ public:
     static p2p_matrix_t build_p2p_matrix(const std::vector<ze_device_handle_t>& devices);
     static bool is_sub_vector(const std::vector<ze_device_uuid_t>& vec,
                               const std::vector<ze_device_uuid_t>& sub_vec);
+
+    bool has_oversubscription() const;
+    bool is_oversubscription_detected = false;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     rank_info_vec_t get_filtered_rank_info_vec(int filter_host_idx) const;
 
@@ -160,6 +164,8 @@ private:
     fabric_ports_t get_fabric_ports();
 
     static void check_planes(const std::vector<plane_t>& planes);
+    static bool is_unique_uuid(std::vector<ze_device_uuid_t>& unique_vec,
+                               const ze_device_uuid_t& uuid);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     static void check_invalid_color(int color);
@@ -176,6 +182,9 @@ private:
                    std::shared_ptr<ccl::context> context);
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     void ze_base_init(std::shared_ptr<ccl::device> device, std::shared_ptr<ccl::context> context);
+
+    bool oversubscription_detected(const ze_rank_info_vec_t& ze_rank_infos,
+                                   const host_info_vec_t& host_infos);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     void post_init();
 

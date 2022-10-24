@@ -36,11 +36,6 @@ ccl_comm_env::ccl_comm_env(std::shared_ptr<ccl::device> device) : device(device)
             sycl::get_native<ccl::utils::get_level_zero_backend()>(device.get()->get_native());
         CCL_THROW_IF_NOT(ze_device, "null ze device");
 
-        if (ccl::ze::is_implicit_scaling(ze_device)) {
-            LOG_DEBUG("detected device in implicit scaling mode");
-            enable_topo_algo = 0;
-        }
-
         if ((ccl::ze::get_device_family(ze_device) == ccl::device_family::unknown) ||
             (ccl::ze::get_device_family(ze_device) == ccl::device_family::family1)) {
             ze_copy_engine = ccl::ze::copy_engine_mode::none;

@@ -272,6 +272,11 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_same_domains(),
                     "processes are not properly distributed among domains");
 
+    if (!ccl::global_data::env().ze_disable_oversubscription_check) {
+        RETURN_FALSE_IF(param.comm->get_topo_manager().has_oversubscription(),
+                        "oversubscription case: one rank per device is only supported");
+    }
+
     RETURN_FALSE_IF(!ccl::global_data::env().enable_ze_bidir_algo &&
                         (param.ctype == ccl_coll_alltoall || param.ctype == ccl_coll_alltoallv),
                     "alltoall(v) is supported with bidir only");
