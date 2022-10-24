@@ -7,6 +7,12 @@
 #include "sched/sched.hpp"
 
 size_t ccl_executor::get_worker_idx_by_sched_id(ccl_sched* sched) {
+    if (sched->get_scaleout_flag()) {
+        // sched->sched_id is same as master sched id for all sub schedules
+        // so use the op_id to get different workers for different sub schedules
+        return sched->get_op_id() % workers.size();
+    }
+
     return sched->sched_id % workers.size();
 }
 
