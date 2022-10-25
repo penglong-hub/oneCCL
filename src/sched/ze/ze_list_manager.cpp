@@ -442,7 +442,6 @@ ze_command_list_handle_t list_manager::get_copy_list(
     copy_direction direction,
     uint32_t index) {
     if (link_queue_available || main_queue_available) {
-        LOG_INFO("main_queue_available = ", main_queue_available);
         auto list = get_list(entry, index, true, wait_events, direction);
         return list->get_native();
     }

@@ -186,7 +186,7 @@ env_data::env_data()
           ze_disable_oversubscription_check(0),
           ze_serialize_mode(0),
           ze_copy_engine(ccl::ze::copy_engine_mode::link),
-          ze_h2d_copy_engine(ccl::ze::h2d_copy_engine_mode::main),
+          ze_h2d_copy_engine(ccl::ze::h2d_copy_engine_mode::none),
           ze_max_compute_queues(1),
           ze_max_copy_queues(CCL_ENV_SIZET_NOT_SPECIFIED),
           ze_enable_ccs_fallback_for_copy(1),
