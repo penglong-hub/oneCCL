@@ -6,11 +6,10 @@ The documentation is written using the restructured text markup language (also r
 
 ## How to generate documentation ##
 
-Install docker if absent, go to the `doc` directory, build and run docker image using below commmands
+Install docker if absent and invoke
 
 ```bash
-docker build -t ccldocgen .
-docker run -v $(pwd)/rst:/app/rst ccldocgen
+doc/build_doc_by_docker.sh
 ```
 
 Generated documentation can be found in: `doc/rst/build/html` directory.
