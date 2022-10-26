@@ -16,7 +16,6 @@ cd ${SCRIPT_DIR}
 export CCL_ALLREDUCE=topo
 export CCL_ALLTOALL=topo
 export CCL_ALLTOALLV=topo
-export CCL_ZE_BIDIR_ALGO=1
 
 transports="ofi mpi"
 proc_counts="2 4"

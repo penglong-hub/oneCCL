@@ -176,7 +176,7 @@ env_data::env_data()
           use_hmem(1),
 
           enable_ze_barrier(0),
-          enable_ze_bidir_algo(0),
+          enable_ze_bidir_algo(1),
           enable_ze_cache(1),
           enable_ze_cache_ipc_handles(1),
           ze_cache_ipc_handles_threshold(100),

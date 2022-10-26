@@ -25,7 +25,6 @@ function common_env() {
     export EnableDirectSubmission=1
     export CCL_ZE_QUEUE_INDEX_OFFSET=0
     export CCL_OP_SYNC=1
-    export CCL_ZE_BIDIR_ALGO=1
 }
 
 function run_cmd() {
