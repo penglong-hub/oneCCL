@@ -140,7 +140,7 @@ void get_suggested_group_count(const ze_group_size_t& group_size,
 void set_kernel_args(ze_kernel_handle_t kernel, const ze_kernel_args_t& kernel_args) {
     uint32_t idx = 0;
     for (const auto& arg : kernel_args) {
-        //Each arg can be an array with arg.count elements
+        // each arg can be an array with arg.count elements
         for (size_t i = 0; i < arg.count; i++) {
             auto ptr = &((char*)arg.ptr)[i * arg.size];
             auto res = zeKernelSetArgumentValue(kernel, idx, arg.size, ptr);

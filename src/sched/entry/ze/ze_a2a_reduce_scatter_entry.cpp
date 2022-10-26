@@ -48,13 +48,7 @@ void ze_a2a_reduce_scatter_entry::kernel_init(size_t rank_buf_offset,
     global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
 
     unsigned long count = block_count;
-    if (is_monolithic) {
-        //TODO: add fallback path for peer_count > max_peer_count
-        CCL_THROW_IF_NOT(size_t(peer_count) <= ccl::ze::max_peer_count,
-                         "monolithic kernel not supported for peer_count ",
-                         peer_count,
-                         " > ",
-                         ccl::ze::max_peer_count);
+    if (is_monolithic && peer_count <= (int)ccl::ze::max_peer_count) {
         std::string monolithic_kernel_name =
             "reduce_monolithic_kernel_" + std::to_string(peer_count) + "_" +
             to_string(dtype.idx()) + "_" + ccl_reduction_to_str(op);
@@ -93,14 +87,21 @@ void ze_a2a_reduce_scatter_entry::kernel_init(size_t rank_buf_offset,
                                  (rank_buf_offset + peer_buf_offset) * dtype.size() + offsets[i];
                 peer_bufs.push_back(peer_buf);
             }
+            ze_kernel_arg_t peer_bufs_ze_arg(peer_bufs.data(), peer_bufs.size());
             void* output_buf = static_cast<char*>(base_ptr) + offsets[i];
             kernels.emplace_back(module, monolithic_kernel_name, worker_idx);
-            ze_kernel_arg_t peer_bufs_ze_arg(peer_bufs.data(), peer_bufs.size());
             kernels.back().set_args({ &count_local, &input_buf, peer_bufs_ze_arg, &output_buf });
             kernels.back().calculate_group_size(count_local);
         }
     }
-    else if (is_single_kernel) {
+    else if (is_single_kernel || (is_monolithic && peer_count > (int)ccl::ze::max_peer_count)) {
+        // fallback path for monolithic kernel if peer_count > max_peer_count
+        if (is_monolithic) {
+            LOG_WARN("monolithic kernel not supported for peer_count ",
+                     peer_count,
+                     " > ",
+                     ccl::ze::max_peer_count);
+        }
         std::string kernel_name = "reduce_single_local_inplace_kernel_" + to_string(dtype.idx()) +
                                   "_" + ccl_reduction_to_str(op);
 
@@ -174,7 +175,7 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
                 is_monolithic,
                 is_single_kernel);
 
-    if (is_monolithic) {
+    if (is_monolithic && peer_count <= (int)ccl::ze::max_peer_count) {
         // reduce stage
         for (size_t i = 0; i < kernels.size(); ++i) {
             ZE_CALL(zeCommandListAppendLaunchKernel,
@@ -187,8 +188,14 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
         }
         // if only unaligned kernel is executed, then fill the event for
         // aligned kernel also since calling function expect two events
-        if (kernels.size() == 1) {
-            kernel_events[1] = kernel_events[0];
+        if (kernels.size() < (int)ccl::utils::align_kernels::count) {
+            CCL_THROW_IF_NOT(kernel_events.size() == (int)ccl::utils::align_kernels::count,
+                             "monolithic kernel event count ",
+                             kernel_events.size(),
+                             " != ",
+                             (int)ccl::utils::align_kernels::count);
+            // assign kernel_events[1] = kernel_events[0]
+            kernel_events.back() = kernel_events.front();
         }
     }
     else {
@@ -257,8 +264,8 @@ void ze_a2a_reduce_scatter_entry::init_ze_hook() {
     }
 
     if (ccl::global_data::env().reduce_scatter_monolithic_kernel) {
-        //leftover kernel and aligned kernel
-        kernel_events.resize(2);
+        // leftover kernel and aligned kernel
+        kernel_events.resize((int)ccl::utils::align_kernels::count);
     }
     else if (ccl::global_data::env().enable_kernel_single_reduce_peers) {
         // when kernel merge is used only one kernel is required
