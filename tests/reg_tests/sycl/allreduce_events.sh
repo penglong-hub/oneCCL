@@ -14,18 +14,24 @@ export CCL_SYCL_OUTPUT_EVENT=1
 export CCL_ZE_CLOSE_IPC_WA=1
 export EnableDirectSubmission=1
 export CCL_ZE_QUEUE_INDEX_OFFSET=1
-export CCL_OP_SYNC=0
 export ZEX_NUMBER_OF_CCS=0:4,1:4
 
-mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
-rc=$?
-if [[ ${rc} -ne 0 ]]
-then
-    echo "Fail"
-    exit 1
-fi
+sync="0 1"
 
-check_log ${TEST_LOG}
+for op_sync in $sync
+do
+    export CCL_OP_SYNC=${op_sync}
+    TEST_LOG="${BASENAME}_op_sync_${op_sync}.log"
+    mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
+    rc=$?
+    if [[ ${rc} -ne 0 ]]
+    then
+        echo "Fail"
+        exit 1
+    fi
+    
+    check_log ${TEST_LOG}
+done
 
 rm -f ${BINFILE} ${TEST_LOG}
 echo "Pass"
