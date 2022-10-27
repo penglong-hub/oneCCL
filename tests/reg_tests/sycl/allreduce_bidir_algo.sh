@@ -26,7 +26,7 @@ do
             for bidir_algo_mode in ${bidir_algo_modes}
             do
                 cmd="CCL_ZE_BIDIR_ALGO=${bidir_algo_mode}"
-                cmd+="CCL_KERNEL_1S_USE_COPY_OPS=${copy_ops_mode}"
+                cmd+=" CCL_KERNEL_1S_USE_COPY_OPS=${copy_ops_mode}"
                 cmd+=" mpiexec -l -n $((2*ppn)) -ppn ${ppn} ${SCRIPT_DIR}/benchmark"
                 cmd+=" ${bench_options} -q ${inplace_mode}"
                 cmd+=" > ${TEST_LOG} 2>&1"
