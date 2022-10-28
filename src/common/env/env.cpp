@@ -124,6 +124,7 @@ env_data::env_data()
           allgatherv_topo_large_scale(0),
           allgatherv_topo_read(1),
           alltoallv_topo_read(1),
+          reduce_scatter_monolithic_kernel(0),
 #endif // CCL_ENABLE_SYCL
 
           allreduce_nreduce_buffering(0),
@@ -343,6 +344,7 @@ void env_data::parse() {
     env_2_type(CCL_ALLGATHERV_TOPO_LARGE_SCALE, allgatherv_topo_large_scale);
     env_2_type(CCL_ALLGATHERV_TOPO_READ, allgatherv_topo_read);
     env_2_type(CCL_ALLTOALLV_TOPO_READ, alltoallv_topo_read);
+    env_2_type(CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL, reduce_scatter_monolithic_kernel);
 #endif // CCL_ENABLE_SYCL
 
     env_2_type(CCL_ALLREDUCE_NREDUCE_BUFFERING, allreduce_nreduce_buffering);
@@ -620,6 +622,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ALLGATHERV_TOPO_LARGE_SCALE, ": ", allgatherv_topo_large_scale);
     LOG_INFO(CCL_ALLGATHERV_TOPO_READ, ": ", allgatherv_topo_read);
     LOG_INFO(CCL_ALLTOALLV_TOPO_READ, ": ", alltoallv_topo_read);
+    LOG_INFO(CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL, ": ", reduce_scatter_monolithic_kernel);
 #endif // CCL_ENABLE_SYCL
 
     LOG_INFO(CCL_ALLREDUCE_NREDUCE_BUFFERING, ": ", allreduce_nreduce_buffering);

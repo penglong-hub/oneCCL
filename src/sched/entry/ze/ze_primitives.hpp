@@ -101,12 +101,23 @@ void get_suggested_group_count(const ze_group_size_t& group_size,
                                size_t elem_count,
                                ze_group_count_t* group_count);
 
+// use a maximum peer size of 5 since for 6 PVCs in Aurora.
+// TODO: Need to generalize the peer count for other configs.
+constexpr size_t max_peer_count = 5;
+
 struct ze_kernel_arg_t {
     template <class T>
     constexpr ze_kernel_arg_t(const T* arg) noexcept
             : size{ sizeof(T) },
               ptr{ static_cast<const void*>(arg) } {}
+    template <class T>
+    constexpr ze_kernel_arg_t(const T* arg, const size_t count) noexcept
+            : size{ sizeof(T) },
+              count{ count },
+              ptr{ static_cast<const void*>(arg) } {}
     const size_t size;
+    //TODO: should we use a vector of ptr instead of keeping ptr and count
+    const size_t count = 1;
     const void* ptr;
 };
 

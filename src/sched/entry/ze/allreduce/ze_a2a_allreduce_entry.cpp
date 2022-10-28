@@ -90,13 +90,20 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
 
     /* copy peer segments to temp buffer */
 
-    pre_copy_events.resize(peer_count);
-    for (auto& event : pre_copy_events) {
-        event = ze_base_entry::create_event();
+    // do no need separate memcpys when using monolithic kernel
+    if (!ccl::global_data::env().reduce_scatter_monolithic_kernel) {
+        pre_copy_events.resize(peer_count);
+        for (auto& event : pre_copy_events) {
+            event = ze_base_entry::create_event();
+        }
     }
 
-    // when kernel merge is used only one kernel is required
-    if (ccl::global_data::env().enable_kernel_single_reduce_peers) {
+    if (ccl::global_data::env().reduce_scatter_monolithic_kernel) {
+        // two kernels. one leftover kernel and an aligned kernel
+        kernel_events.resize((int)ccl::utils::align_kernels::count);
+    }
+    else if (ccl::global_data::env().enable_kernel_single_reduce_peers) {
+        // when kernel merge is used only one kernel is required
         kernel_events.resize(1);
     }
     else {
@@ -108,6 +115,8 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
     }
 
     barrier_event = ze_base_entry::create_event();
+    bool is_monolithic = ccl::global_data::env().reduce_scatter_monolithic_kernel;
+    bool is_single_kernel = ccl::global_data::env().enable_kernel_single_reduce_peers;
     ze_a2a_reduce_scatter_entry::fill_list(this,
                                            send_buf.get_ptr(),
                                            tmp_buf.get_ptr(),
@@ -126,7 +135,9 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
                                            context,
                                            op,
                                            worker_idx,
-                                           peer_buf_offset);
+                                           peer_buf_offset,
+                                           is_monolithic,
+                                           is_single_kernel);
 
     CCL_THROW_IF_NOT(!ccl::global_data::env().allgatherv_topo_read,
                      "ze_a2a_allreduce_entry with allgatherv_read not implemented for scaleup");
@@ -165,7 +176,7 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
                                        rank_buf_offsets,
                                        false,
                                        post_copy_events,
-                                       kernel_events.back(),
+                                       kernel_events,
                                        peer_buf_offset,
                                        ccl::global_data::env().allgatherv_topo_read);
 }

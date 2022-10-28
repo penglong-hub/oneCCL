@@ -82,6 +82,106 @@ __kernel void empty_kernel(int my_rank,
         } \
     }
 
+#define DEFINE_REDUCE_MONOLITHIC_1_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void reduce_monolithic_kernel_1_##DtypeName##_##OpName( \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        const __global Dtype* peer_buffer1, \
+        __global Dtype* output_buffer) { \
+        DEBUG_BLOCK(printf("in reduce_monolithic_kernel_1\n")); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            Dtype sum = input_buffer[idx]; \
+            sum = OpFunc(sum, peer_buffer1[idx]); \
+            output_buffer[idx] = sum; \
+        } \
+    }
+
+#define DEFINE_REDUCE_MONOLITHIC_2_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void reduce_monolithic_kernel_2_##DtypeName##_##OpName( \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        const __global Dtype* peer_buffer1, \
+        const __global Dtype* peer_buffer2, \
+        __global Dtype* output_buffer) { \
+        DEBUG_BLOCK(printf("in reduce_monolithic_kernel_2\n")); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            Dtype sum = input_buffer[idx]; \
+            sum = OpFunc(sum, peer_buffer1[idx]); \
+            sum = OpFunc(sum, peer_buffer2[idx]); \
+            output_buffer[idx] = sum; \
+        } \
+    }
+
+#define DEFINE_REDUCE_MONOLITHIC_3_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void reduce_monolithic_kernel_3_##DtypeName##_##OpName( \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        const __global Dtype* peer_buffer1, \
+        const __global Dtype* peer_buffer2, \
+        const __global Dtype* peer_buffer3, \
+        __global Dtype* output_buffer) { \
+        DEBUG_BLOCK(printf("in reduce_monolithic_kernel_3\n")); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            Dtype sum = input_buffer[idx]; \
+            sum = OpFunc(sum, peer_buffer1[idx]); \
+            sum = OpFunc(sum, peer_buffer2[idx]); \
+            sum = OpFunc(sum, peer_buffer3[idx]); \
+            output_buffer[idx] = sum; \
+        } \
+    }
+
+#define DEFINE_REDUCE_MONOLITHIC_4_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void reduce_monolithic_kernel_4_##DtypeName##_##OpName( \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        const __global Dtype* peer_buffer1, \
+        const __global Dtype* peer_buffer2, \
+        const __global Dtype* peer_buffer3, \
+        const __global Dtype* peer_buffer4, \
+        __global Dtype* output_buffer) { \
+        DEBUG_BLOCK(printf("in reduce_monolithic_kernel_4\n")); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            Dtype sum = input_buffer[idx]; \
+            sum = OpFunc(sum, peer_buffer1[idx]); \
+            sum = OpFunc(sum, peer_buffer2[idx]); \
+            sum = OpFunc(sum, peer_buffer3[idx]); \
+            sum = OpFunc(sum, peer_buffer4[idx]); \
+            output_buffer[idx] = sum; \
+        } \
+    }
+
+#define DEFINE_REDUCE_MONOLITHIC_5_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void reduce_monolithic_kernel_5_##DtypeName##_##OpName( \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        const __global Dtype* peer_buffer1, \
+        const __global Dtype* peer_buffer2, \
+        const __global Dtype* peer_buffer3, \
+        const __global Dtype* peer_buffer4, \
+        const __global Dtype* peer_buffer5, \
+        __global Dtype* output_buffer) { \
+        DEBUG_BLOCK(printf("in reduce_monolithic_kernel_5\n")); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            Dtype sum = input_buffer[idx]; \
+            sum = OpFunc(sum, peer_buffer1[idx]); \
+            sum = OpFunc(sum, peer_buffer2[idx]); \
+            sum = OpFunc(sum, peer_buffer3[idx]); \
+            sum = OpFunc(sum, peer_buffer4[idx]); \
+            sum = OpFunc(sum, peer_buffer5[idx]); \
+            output_buffer[idx] = sum; \
+        } \
+    }
+
 // Define kernels for a specific reduction operation for all supported datatypes
 #define DEFINE_KERNELS_WITH_OP(KernelName, OpName) \
     DEFINE_##KernelName##_KERNEL(int8, char, OpName, __##OpName##_##char) \
@@ -159,3 +259,8 @@ DEFINE_ALL_KERNELS(ALLREDUCE)
 DEFINE_ALL_KERNELS(REDUCE_LOCAL_OUTOFPLACE)
 DEFINE_ALL_KERNELS(REDUCE_LOCAL_INPLACE)
 DEFINE_ALL_KERNELS(REDUCE_SINGLE_LOCAL_INPLACE)
+DEFINE_ALL_KERNELS(REDUCE_MONOLITHIC_1)
+DEFINE_ALL_KERNELS(REDUCE_MONOLITHIC_2)
+DEFINE_ALL_KERNELS(REDUCE_MONOLITHIC_3)
+DEFINE_ALL_KERNELS(REDUCE_MONOLITHIC_4)
+DEFINE_ALL_KERNELS(REDUCE_MONOLITHIC_5)
