@@ -9,7 +9,7 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
-ipc_exchange_modes="sockets drmfd"
+ipc_exchange_modes="sockets drmfd pidfd"
 transports="ofi mpi"
 proc_counts="2 4"
 

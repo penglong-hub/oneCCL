@@ -62,6 +62,16 @@ global_data_desc::global_data_desc() {
 
     cache = std::make_unique<ze::cache>(global_data::env().worker_count);
 
+    if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
+        if (!ze::fd_manager::is_pidfd_supported()) {
+            global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::drmfd;
+            LOG_WARN("pidfd exchange mode is not supported, fallbacks to drmfd");
+        }
+        else {
+            LOG_DEBUG("pidfd exchange mode is verified successfully");
+        }
+    }
+
     if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
         fd_manager = std::make_unique<ze::fd_manager>();
     }

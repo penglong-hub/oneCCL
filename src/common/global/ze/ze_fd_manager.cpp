@@ -10,6 +10,14 @@
 #include "i915_drm.h"
 #endif // CCL_ENABLE_DRM
 
+// pidfd system calls
+#ifndef __NR_pidfd_open
+#define __NR_pidfd_open 434
+#endif // __NR_pidfd_open
+#ifndef __NR_pidfd_getfd
+#define __NR_pidfd_getfd 438
+#endif // __NR_pidfd_getfd
+
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -35,6 +43,35 @@ fd_manager::~fd_manager() {
         close(fd);
     }
     device_fds.clear();
+}
+
+bool fd_manager::is_pidfd_supported() {
+    int pid = getpid();
+    char filename[] = "/tmp/oneccl_pidfd_check_getXXXXXXXXXX";
+    std::vector<int> fds;
+    bool result = true;
+
+    auto check_fd = [&](int fd) {
+        if (fd == ccl::utils::invalid_fd) {
+            result = false;
+        }
+        fds.push_back(fd);
+    };
+
+    int file_fd = mkstemp(filename);
+    check_fd(file_fd);
+
+    int pidfd = syscall(__NR_pidfd_open, pid, 0);
+    check_fd(pidfd);
+
+    int dupfd = syscall(__NR_pidfd_getfd, pidfd, file_fd, 0);
+    check_fd(dupfd);
+
+    for (auto &fd : fds) {
+        close(fd);
+    }
+    unlink(filename);
+    return result;
 }
 
 void fd_manager::barrier(void *mem) {
@@ -129,6 +166,19 @@ std::vector<int> fd_manager::init_device_fds() {
     return fds;
 }
 
+int fd_manager::pidfd_open(const int pid) {
+    int fd = syscall(__NR_pidfd_open, pid, 0);
+    CCL_THROW_IF_NOT(fd != ccl::utils::invalid_pid,
+                     "pidfd_open failed: fd: ",
+                     fd,
+                     ", pid: ",
+                     pid,
+                     ", errno: ",
+                     strerror(errno));
+    LOG_DEBUG("pidfd_open: pid: ", pid, ", fd: ", fd);
+    return fd;
+}
+
 int fd_manager::fd_to_mem_handle(int dev_fd, int fd) {
 #ifdef CCL_ENABLE_DRM
     struct drm_prime_handle req = { 0, 0, 0 };
@@ -147,33 +197,62 @@ int fd_manager::fd_to_mem_handle(int dev_fd, int fd) {
     LOG_DEBUG("dev_fd: ", dev_fd, ", req.fd: ", req.fd, ", handle: ", req.handle);
     return req.handle;
 #else // CCL_ENABLE_DRM
-    //TODO: pidfd
     return ccl::utils::invalid_mem_handle;
 #endif // CCL_ENABLE_DRM
 }
 
-int fd_manager::mem_handle_to_fd(int dev_fd, int handle) {
+int fd_manager::convert_fd_drmfd(int convert_from_fd, int handle) {
 #ifdef CCL_ENABLE_DRM
     struct drm_prime_handle req = { 0, 0, 0 };
     req.flags = DRM_CLOEXEC | DRM_RDWR;
     req.handle = handle;
 
-    int ret = ioctl(dev_fd, DRM_IOCTL_PRIME_HANDLE_TO_FD, &req);
+    int ret = ioctl(convert_from_fd, DRM_IOCTL_PRIME_HANDLE_TO_FD, &req);
     CCL_THROW_IF_NOT(ret != ccl::utils::invalid_err_code,
                      "ioctl failed: ret: ",
                      ret,
                      ", errno: ",
                      strerror(errno),
                      ", dev_fd: ",
-                     dev_fd,
+                     convert_from_fd,
                      ", handle: ",
                      handle);
-    LOG_DEBUG("dev_fd: ", dev_fd, ", req.handle: ", handle, ", fd: ", req.fd);
+    LOG_DEBUG("drm: dev_fd: ", convert_from_fd, ", req.handle: ", handle, ", fd: ", req.fd);
     return req.fd;
 #else // CCL_ENABLE_DRM
-    //TODO: pidfd
     return ccl::utils::invalid_fd;
 #endif // CCL_ENABLE_DRM
+}
+
+int fd_manager::convert_fd_pidfd(int convert_from_fd, int handle) {
+    int fd = syscall(__NR_pidfd_getfd, convert_from_fd, handle, 0);
+    CCL_THROW_IF_NOT(fd != ccl::utils::invalid_fd,
+                     "pidfd_getfd failed: "
+                     "convert_from_fd: ",
+                     convert_from_fd,
+                     ", fd: ",
+                     fd,
+                     ", handle: ",
+                     handle,
+                     ", errno: ",
+                     strerror(errno));
+    LOG_DEBUG(
+        "pidfd_getfd: convert_from_fd: ", convert_from_fd, ", handle: ", handle, ", fd: ", fd);
+    return fd;
+}
+
+int fd_manager::mem_handle_to_fd(int convert_from_fd, int handle) {
+    int fd = ccl::utils::invalid_fd;
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
+        fd = convert_fd_drmfd(convert_from_fd, handle);
+    }
+    else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
+        fd = convert_fd_pidfd(convert_from_fd, handle);
+    }
+    else {
+        CCL_THROW("unexpected ipc_exchange_mode");
+    }
+    return fd;
 }
 
 std::vector<int> fd_manager::setup_device_fds(int local_count, int proc_idx) {
