@@ -39,7 +39,11 @@ void ze_a2a_allgatherv_entry::fill_list_read(const ze_base_entry* entry,
                                              bool is_inplace,
                                              std::vector<ze_event_handle_t>& copy_events,
                                              std::vector<ze_event_handle_t>& wait_events,
-                                             size_t peer_buf_offset) {
+                                             size_t peer_buf_offset,
+                                             bool is_monolithic) {
+    if (is_monolithic) {
+        LOG_INFO("allgatherv read not allowed with monolithic kernel");
+    }
     const size_t comm_size = peer_count + 1;
     for (int i = 0; i < peer_count; ++i) {
         const int peer_rank = (comm_rank + i + 1) % comm_size;
@@ -77,28 +81,101 @@ void ze_a2a_allgatherv_entry::fill_list_write(const ze_base_entry* entry,
                                               bool is_inplace,
                                               std::vector<ze_event_handle_t>& copy_events,
                                               std::vector<ze_event_handle_t>& wait_events,
-                                              size_t peer_buf_offset) {
+                                              std::vector<ze_kernel>& kernels,
+                                              ze_module_handle_t module,
+                                              ze_device_handle_t device,
+                                              ze_context_handle_t context,
+                                              size_t worker_idx,
+                                              size_t peer_buf_offset,
+                                              bool is_monolithic) {
     /* copy send_buf to peer buffers */
     const size_t comm_size = peer_count + 1;
+
+    std::vector<ccl_buffer> peer_bufs;
+    ccl_buffer src_buf = send_buf;
+    if (is_inplace) {
+        src_buf = recv_bufs.at(comm_rank);
+    }
     for (int i = 0; i < peer_count; ++i) {
         const int peer_rank = (comm_rank + i + 1) % comm_size;
-        void* src = send_buf.get_ptr();
-        if (is_inplace) {
-            src = recv_bufs.at(comm_rank).get_ptr();
-        }
         // TODO: use peer_recv_bufs directly without adding offset
-        void* dst = static_cast<char*>(peer_recv_bufs[peer_rank].get_ptr()) +
-                    (rank_buf_offsets.at(comm_rank) + peer_buf_offset) * dtype.size();
-        // TODO: if we on the same device, then use t2t direction
-        auto list = entry->get_copy_list(copy_direction::c2c, i);
-        ZE_CALL(zeCommandListAppendMemoryCopy,
-                (list,
-                 dst,
-                 src,
-                 copy_bytes.at(comm_rank),
-                 copy_events.at(i),
-                 wait_events.size(),
-                 wait_events.data()));
+        ccl_buffer dst_buf = peer_recv_bufs[peer_rank] +
+                             (rank_buf_offsets.at(comm_rank) + peer_buf_offset) * dtype.size();
+
+        if (is_monolithic) {
+            peer_bufs.push_back(dst_buf);
+        }
+        else {
+            // TODO: if we on the same device, then use t2t direction
+            auto list = entry->get_copy_list(copy_direction::c2c, i);
+            ZE_CALL(zeCommandListAppendMemoryCopy,
+                    (list,
+                     dst_buf.get_ptr(),
+                     src_buf.get_ptr(),
+                     copy_bytes.at(comm_rank),
+                     copy_events.at(i),
+                     wait_events.size(),
+                     wait_events.data()));
+        }
+    }
+    if (is_monolithic) {
+        //TODO: add fallback path for peer_count > max_peer_count
+        CCL_THROW_IF_NOT(size_t(peer_count) <= ccl::ze::max_peer_count,
+                         "monolithic kernel not supported for peer_count ",
+                         peer_count,
+                         " > ",
+                         ccl::ze::max_peer_count);
+        global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
+        std::string monolithic_kernel_name =
+            "write_monolithic_kernel_" + std::to_string(peer_count) + "_" + to_string(dtype.idx()) +
+            "_" + ccl_reduction_to_str(ccl::reduction::custom);
+        LOG_DEBUG("allgatherv monolithic kernel name: ", monolithic_kernel_name);
+
+        // use src instead of peer dst since we cannot make sure
+        // peer dst got using ipc has the same alignment as remote buffer
+        // we assume local buffer and remote buffer has the same alignment
+        size_t buf_size_bytes = copy_bytes.at(comm_rank);
+        unsigned long pre_align_offset_byte =
+            ccl::utils::get_aligned_offset_byte(recv_bufs.at(comm_rank).get_ptr(),
+                                                buf_size_bytes,
+                                                ccl::global_data::env().kernel_mem_align);
+
+        // First kernel starts from location 0 to pre_align_offset_byte
+        // and the second kernel starts from location pre_align_offset_byte to the rest
+        const size_t copy_count = copy_bytes.at(comm_rank) / dtype.size();
+        constexpr int kernel_count = (int)ccl::utils::align_kernels::count;
+        const unsigned long offsets[kernel_count] = { 0, pre_align_offset_byte };
+        const unsigned long counts[kernel_count] = {
+            pre_align_offset_byte / dtype.size(), copy_count - pre_align_offset_byte / dtype.size()
+        };
+
+        // Start two kernels, first kernel for the part of the array before the aligned start offset
+        // and second kernel for the rest of the array from the aligned start offset to the end
+        for (int i = 0; i < kernel_count; i++) {
+            unsigned long count_local = counts[i];
+            // data count is small and there is no need to execute the second aligned kernel
+            if (i == (int)ccl::utils::align_kernels::aligned && count_local == 0) {
+                copy_events.at(i) = copy_events.at(i - 1);
+                break;
+            }
+            void* src = (src_buf + offsets[i]).get_ptr();
+            std::vector<void*> dsts;
+            for (auto& peer_buf : peer_bufs) {
+                dsts.push_back((peer_buf + offsets[i]).get_ptr());
+            }
+            kernels.emplace_back(module, monolithic_kernel_name, worker_idx);
+            ze_kernel_arg_t peer_bufs_ze_arg(dsts.data(), dsts.size());
+            kernels.back().set_args({ &count_local, &src, peer_bufs_ze_arg });
+            kernels.back().calculate_group_size(count_local);
+
+            ZE_CALL(zeCommandListAppendLaunchKernel,
+                    (entry->get_comp_list(),
+                     kernels.back().get_kernel(),
+                     kernels.back().get_group_count(),
+                     copy_events.at(i),
+                     wait_events.size(),
+                     wait_events.data()));
+        }
     }
 }
 
@@ -114,8 +191,14 @@ void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
                                         bool is_inplace,
                                         std::vector<ze_event_handle_t>& copy_events,
                                         std::vector<ze_event_handle_t>& wait_events,
+                                        std::vector<ze_kernel>& kernels,
+                                        ze_module_handle_t module,
+                                        ze_device_handle_t device,
+                                        ze_context_handle_t context,
+                                        size_t worker_idx,
                                         size_t peer_buf_offset,
-                                        bool is_read) {
+                                        bool is_read,
+                                        bool is_monolithic) {
     if (is_read) {
         fill_list_read(entry,
                        comm_rank,
@@ -129,7 +212,8 @@ void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
                        is_inplace,
                        copy_events,
                        wait_events,
-                       peer_buf_offset);
+                       peer_buf_offset,
+                       is_monolithic);
     }
     else {
         fill_list_write(entry,
@@ -144,7 +228,13 @@ void ze_a2a_allgatherv_entry::fill_list(const ze_base_entry* entry,
                         is_inplace,
                         copy_events,
                         wait_events,
-                        peer_buf_offset);
+                        kernels,
+                        module,
+                        device,
+                        context,
+                        worker_idx,
+                        peer_buf_offset,
+                        is_monolithic);
     }
 
     if (!is_inplace) {
@@ -198,7 +288,22 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
 
     LOG_DEBUG("rank: ", comm_rank, ", block_bytes: ", block_bytes.at(comm_rank));
 
-    copy_events.resize((!is_inplace) ? comm_size : peer_count);
+    bool is_monolithic = ccl::global_data::env().allgatherv_monolithic_kernel;
+    bool is_read = ccl::global_data::env().allgatherv_topo_read;
+    // TODO: MLSL-1651 make int8 work with allgatherv write monolithic kernel
+    if (dtype == ccl::datatype::int8) {
+        is_monolithic = false;
+    }
+    size_t copy_events_size = peer_count;
+    // write requires two kernels, unaligned and aligned kernel
+    if (is_monolithic && !is_read) {
+        copy_events_size = (int)ccl::utils::align_kernels::count;
+    }
+    // need additional memcpy for non inplace data
+    if (!is_inplace) {
+        copy_events_size++;
+    }
+    copy_events.resize(copy_events_size);
     for (auto& event : copy_events) {
         event = ze_base_entry::create_event();
     }
@@ -216,8 +321,14 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
               is_inplace,
               copy_events,
               empty_wait_events,
+              kernels,
+              module,
+              device,
+              context,
+              worker_idx,
               peer_buf_offset,
-              ccl::global_data::env().allgatherv_topo_read);
+              is_read,
+              is_monolithic);
 }
 
 void ze_a2a_allgatherv_entry::update() {

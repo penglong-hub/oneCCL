@@ -182,6 +182,94 @@ __kernel void empty_kernel(int my_rank,
         } \
     }
 
+#define DEFINE_WRITE_MONOLITHIC_1_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void write_monolithic_kernel_1_##DtypeName##_##OpName( \
+        ulong count, const __global Dtype* input_buffer, __global Dtype* peer_buffer1) { \
+        DEBUG_BLOCK(printf("in write_monolithic_kernel_1 count %d\n", count)); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            const Dtype val = input_buffer[idx]; \
+            peer_buffer1[idx] = val; \
+        } \
+    }
+
+#define DEFINE_WRITE_MONOLITHIC_2_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void write_monolithic_kernel_2_##DtypeName##_##OpName( \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* peer_buffer1, \
+        __global Dtype* peer_buffer2) { \
+        DEBUG_BLOCK(printf("in write_monolithic_kernel_2 count %d\n", count)); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            const Dtype val = input_buffer[idx]; \
+            peer_buffer1[idx] = val; \
+            peer_buffer2[idx] = val; \
+        } \
+    }
+
+#define DEFINE_WRITE_MONOLITHIC_3_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void write_monolithic_kernel_3_##DtypeName##_##OpName( \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* peer_buffer1, \
+        __global Dtype* peer_buffer2, \
+        __global Dtype* peer_buffer3) { \
+        DEBUG_BLOCK(printf("in write_monolithic_kernel_3 count %d\n", count)); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            const Dtype val = input_buffer[idx]; \
+            peer_buffer1[idx] = val; \
+            peer_buffer2[idx] = val; \
+            peer_buffer3[idx] = val; \
+        } \
+    }
+
+#define DEFINE_WRITE_MONOLITHIC_4_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void write_monolithic_kernel_4_##DtypeName##_##OpName( \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* peer_buffer1, \
+        __global Dtype* peer_buffer2, \
+        __global Dtype* peer_buffer3, \
+        __global Dtype* peer_buffer4) { \
+        DEBUG_BLOCK(printf("in write_monolithic_kernel_4 count %d\n", count)); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            const Dtype val = input_buffer[idx]; \
+            peer_buffer1[idx] = val; \
+            peer_buffer2[idx] = val; \
+            peer_buffer3[idx] = val; \
+            peer_buffer4[idx] = val; \
+        } \
+    }
+
+#define DEFINE_WRITE_MONOLITHIC_5_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void write_monolithic_kernel_5_##DtypeName##_##OpName( \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* peer_buffer1, \
+        __global Dtype* peer_buffer2, \
+        __global Dtype* peer_buffer3, \
+        __global Dtype* peer_buffer4, \
+        __global Dtype* peer_buffer5) { \
+        DEBUG_BLOCK(printf("in write_monolithic_kernel_5 count %d\n", count)); \
+        const size_t work_group_size = get_global_size(0); \
+        const size_t thread_id = get_global_id(0); \
+        for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+            const Dtype val = input_buffer[idx]; \
+            peer_buffer1[idx] = val; \
+            peer_buffer2[idx] = val; \
+            peer_buffer3[idx] = val; \
+            peer_buffer4[idx] = val; \
+            peer_buffer5[idx] = val; \
+        } \
+    }
+
 // Define kernels for a specific reduction operation for all supported datatypes
 #define DEFINE_KERNELS_WITH_OP(KernelName, OpName) \
     DEFINE_##KernelName##_KERNEL(int8, char, OpName, __##OpName##_##char) \
@@ -264,3 +352,15 @@ DEFINE_ALL_KERNELS(REDUCE_MONOLITHIC_2)
 DEFINE_ALL_KERNELS(REDUCE_MONOLITHIC_3)
 DEFINE_ALL_KERNELS(REDUCE_MONOLITHIC_4)
 DEFINE_ALL_KERNELS(REDUCE_MONOLITHIC_5)
+
+DEFINE_KERNELS_WITH_OP(WRITE_MONOLITHIC_1, custom)
+DEFINE_KERNELS_WITH_OP(WRITE_MONOLITHIC_2, custom)
+DEFINE_KERNELS_WITH_OP(WRITE_MONOLITHIC_3, custom)
+DEFINE_KERNELS_WITH_OP(WRITE_MONOLITHIC_4, custom)
+DEFINE_KERNELS_WITH_OP(WRITE_MONOLITHIC_5, custom)
+
+DEFINE_KERNELS_WITH_LP_OP(WRITE_MONOLITHIC_1, custom)
+DEFINE_KERNELS_WITH_LP_OP(WRITE_MONOLITHIC_2, custom)
+DEFINE_KERNELS_WITH_LP_OP(WRITE_MONOLITHIC_3, custom)
+DEFINE_KERNELS_WITH_LP_OP(WRITE_MONOLITHIC_4, custom)
+DEFINE_KERNELS_WITH_LP_OP(WRITE_MONOLITHIC_5, custom)
