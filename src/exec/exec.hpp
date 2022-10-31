@@ -96,13 +96,14 @@ inline void ccl_release_sched(ccl_sched* sched) {
 }
 
 inline void ccl_release_request(ccl_request* req) {
-    CCL_THROW_IF_NOT(req->get_sched(), "sched is not set for request");
-
     auto* sched = req->get_sched();
+
+    CCL_THROW_IF_NOT(sched, "sched is not set for request");
+
     // if the released request is not the current active one, then we need
     // to explicitly delete it, otherwise it's going to be deleted in sched's
     // destructor
-    if (req != req->get_sched()->get_request()) {
+    if (req != sched->get_request()) {
         LOG_DEBUG("deleting req ", req, " detached from sched ", sched);
         delete req;
     }
@@ -119,7 +120,8 @@ inline void ccl_wait_impl(ccl_executor* exec, ccl_request* request) {
             request,
             " completed, sched ",
             ccl_coll_type_to_str(static_cast<sched_type*>(request->get_sched())->coll_param.ctype));
-        ccl_release_request(request);
+        if (!request->synchronous)
+            ccl_release_request(request);
     }
 }
 

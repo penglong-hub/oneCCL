@@ -32,6 +32,8 @@ public:
 
     mutable bool urgent = false;
 
+    bool synchronous = false;
+
 #ifdef CCL_ENABLE_SYCL
     void set_native_event(sycl::event new_event) {
         native_event = new_event;
