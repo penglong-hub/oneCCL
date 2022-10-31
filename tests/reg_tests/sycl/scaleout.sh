@@ -9,6 +9,7 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
+export CCL_ALLGATHERV=topo
 export CCL_ALLREDUCE=topo
 export CCL_ALLTOALLV=topo
 export CCL_ALLTOALL=topo
@@ -27,7 +28,7 @@ multi_workers="0 1"
 ppns="2 4"
 cache_modes="0 1"
 bidir_algo_modes="0 1"
-colls="allreduce,reduce alltoallv,alltoall"
+colls="allreduce,reduce alltoallv,alltoall,allgatherv"
 
 bench_options="-w 1 -i 2 -c all -b sycl -y 1024,131072 $(get_default_bench_dtype)"
 for coll in ${colls}

@@ -170,6 +170,17 @@ void add_coll(ccl_sched* sched,
 
                 break;
             }
+            case ccl_coll_allgatherv: {
+                coll_param = ccl_coll_param::create_allgatherv_param(param.send_buf.get_src(),
+                                                                     param.send_count,
+                                                                     param.recv_buf.get_src(),
+                                                                     param.recv_counts,
+                                                                     param.dtype.idx(),
+                                                                     attr,
+                                                                     param.comm,
+                                                                     param.stream);
+                break;
+            }
             default: CCL_THROW("unexpected coll type", ccl_coll_type_to_str(param.ctype));
         }
         LOG_DEBUG("scaleout/multi_workers: created params for: ",
@@ -199,17 +210,17 @@ void add_scaleout(ccl_sched* sched,
                   int global_root) {
     ccl_coll_entry_param coll_param(in_coll_param);
 
-    bool multi_node = (!is_single_node && (coll_param.count || coll_param.send_counts));
+    bool multi_node = (!is_single_node && (coll_param.count || coll_param.recv_counts));
     bool enable_hmem = (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
     bool do_h2d_copy =
         ((coll_param.ctype == ccl_coll_allreduce || coll_param.ctype == ccl_coll_alltoallv ||
-          coll_param.ctype == ccl_coll_alltoall) &&
+          coll_param.ctype == ccl_coll_alltoall || coll_param.ctype == ccl_coll_allgatherv) &&
          multi_node && !enable_hmem) ||
         (coll_param.ctype == ccl_coll_reduce && coll_param.comm->rank() == coll_param.root);
 
     auto copy_entry =
         [&](ccl_buffer src, ccl_buffer dst, const size_t count, const copy_attr& copy_attr) {
-            LOG_DEBUG("topo/scale_up/intra: use ze_copy_entry");
+            LOG_DEBUG("topo/scale_out/intra: use ze_copy_entry");
             auto entry = entry_factory::create<ze_copy_entry>(
                 sched, src, dst, count, coll_param.dtype, copy_attr, wait_events);
             wait_events.push_back(entry->entry_event);
@@ -243,10 +254,13 @@ void add_scaleout(ccl_sched* sched,
             LOG_DEBUG("topo/scale_out: use host_", ccl_coll_type_to_str(coll_param.ctype));
 
             size_t host_buf_size = 0;
-            if (coll_param.ctype == ccl_coll_alltoallv || coll_param.ctype == ccl_coll_alltoall) {
-                for (int idx = 0; idx < coll_param.comm->size(); idx++) {
-                    host_buf_size += coll_param.send_counts[idx] * coll_param.dtype.size();
-                }
+            if (coll_param.ctype == ccl_coll_alltoallv || coll_param.ctype == ccl_coll_alltoall ||
+                coll_param.ctype == ccl_coll_allgatherv) {
+                // assume sum of send_counts and recv_counts are equal for alltoallv
+                host_buf_size = std::accumulate(coll_param.recv_counts,
+                                                coll_param.recv_counts + coll_param.comm->size(),
+                                                0) *
+                                coll_param.dtype.size();
                 LOG_DEBUG("alltoall(v) scale_out host buf size: ", host_buf_size);
             }
             else {
@@ -265,6 +279,16 @@ void add_scaleout(ccl_sched* sched,
                                        coll_param.send_buf,
                                        coll_param.send_counts,
                                        copy_attr(copy_direction::d2h));
+            }
+            else if (coll_param.ctype == ccl_coll_allgatherv) {
+                size_t offset = std::accumulate(coll_param.recv_counts,
+                                                coll_param.recv_counts + coll_param.comm->rank(),
+                                                0) *
+                                coll_param.dtype.size();
+                copy_entry(in_coll_param.send_buf,
+                           coll_param.send_buf + offset,
+                           coll_param.send_count,
+                           copy_attr(copy_direction::d2h));
             }
             else {
                 copy_entry(in_coll_param.send_buf,
@@ -294,7 +318,8 @@ void add_scaleout(ccl_sched* sched,
         dst_copy_buf = (global_comm->rank() == global_root) ? global_recv_buf : ccl_buffer();
     }
 
-    if (coll_param.ctype == ccl_coll_alltoallv || coll_param.ctype == ccl_coll_alltoall) {
+    if (coll_param.ctype == ccl_coll_alltoallv || coll_param.ctype == ccl_coll_alltoall ||
+        coll_param.ctype == ccl_coll_allgatherv) {
         copy_entry_with_offset(
             in_coll_param.recv_bufs, coll_param.recv_buf, coll_param.recv_counts, h2d_copy_attr);
     }
