@@ -194,6 +194,7 @@ env_data::env_data()
           enable_ze_list_dump(0),
           ze_queue_index_offset(0),
           ze_close_ipc_wa(0),
+          ze_close_handle_fd_wa(0),
           ze_lib_path(),
           ze_enable(1),
           ze_fini_wa(0),
@@ -454,6 +455,7 @@ void env_data::parse() {
                      " ",
                      ze_queue_index_offset);
     env_2_type(CCL_ZE_CLOSE_IPC_WA, ze_close_ipc_wa);
+    env_2_type(CCL_ZE_CLOSE_HANDLE_FD_WA, ze_close_handle_fd_wa);
     env_2_type(CCL_ZE_LIBRARY_PATH, ze_lib_path);
     env_2_type(CCL_ZE_ENABLE, ze_enable);
     env_2_type(CCL_ZE_FINI_WA, ze_fini_wa);
@@ -720,6 +722,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ZE_LIST_DUMP, ": ", enable_ze_list_dump);
     LOG_INFO(CCL_ZE_QUEUE_INDEX_OFFSET, ": ", ze_queue_index_offset);
     LOG_INFO(CCL_ZE_CLOSE_IPC_WA, ": ", ze_close_ipc_wa);
+    LOG_INFO(CCL_ZE_CLOSE_HANDLE_FD_WA, ": ", ze_close_handle_fd_wa);
     LOG_INFO(CCL_ZE_LIBRARY_PATH,
              ": ",
              (!ze_lib_path.empty()) ? ze_lib_path : CCL_ENV_STR_NOT_SPECIFIED);
