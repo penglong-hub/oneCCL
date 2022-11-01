@@ -90,6 +90,7 @@ struct ccl_coll_param {
     ccl_stream* stream;
     ccl_comm* comm;
     std::vector<ccl::event> deps;
+    bool is_scaleout;
 
     ccl_coll_param();
     ccl_coll_param(const ccl_coll_param& other);

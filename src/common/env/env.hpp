@@ -61,6 +61,7 @@ constexpr const char* CCL_MNIC_OFFSET = "CCL_MNIC_OFFSET";
 constexpr const char* CCL_ALGO_FALLBACK = "CCL_ALGO_FALLBACK";
 constexpr const char* CCL_ALLGATHERV = "CCL_ALLGATHERV";
 constexpr const char* CCL_ALLREDUCE = "CCL_ALLREDUCE";
+constexpr const char* CCL_ALLREDUCE_SCALEOUT = "CCL_ALLREDUCE_SCALEOUT";
 constexpr const char* CCL_ALLTOALL = "CCL_ALLTOALL";
 constexpr const char* CCL_ALLTOALLV = "CCL_ALLTOALLV";
 constexpr const char* CCL_BARRIER = "CCL_BARRIER";
@@ -255,6 +256,7 @@ public:
        and store only raw strings in env_data
     */
     int enable_algo_fallback;
+    // main algorithm selection
     std::string allgatherv_algo_raw;
     std::string allreduce_algo_raw;
     std::string alltoall_algo_raw;
@@ -263,6 +265,15 @@ public:
     std::string bcast_algo_raw;
     std::string reduce_algo_raw;
     std::string reduce_scatter_algo_raw;
+    // scale-out selection part
+    std::string allgatherv_scaleout_algo_raw;
+    std::string allreduce_scaleout_algo_raw;
+    std::string alltoall_scaleout_algo_raw;
+    std::string alltoallv_scaleout_algo_raw;
+    std::string barrier_scaleout_algo_raw;
+    std::string bcast_scaleout_algo_raw;
+    std::string reduce_scaleout_algo_raw;
+    std::string reduce_scatter_scaleout_algo_raw;
     int enable_unordered_coll;
 
     int enable_fusion;

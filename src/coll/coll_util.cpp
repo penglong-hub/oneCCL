@@ -26,6 +26,7 @@ void add_coll_entry(ccl_sched* sched, const ccl_coll_entry_param& param) {
     selector_param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
     selector_param.hint_algo = param.hint_algo;
+    selector_param.is_scaleout = param.is_scaleout;
 
     if (ccl_is_device_side_algo(selector_param)) {
         sched->strict_order = true;
@@ -186,6 +187,8 @@ void add_coll(ccl_sched* sched,
         LOG_DEBUG("scaleout/multi_workers: created params for: ",
                   ccl_coll_type_to_str(param.ctype),
                   " coll");
+        // pass the scale-out selection param through factory
+        coll_param.is_scaleout = param.is_scaleout;
         ccl_sched_create_param sched_param(sched->sched_id, coll_param);
         entry_factory::create<subsched_entry>(sched, 0, sched_param, "SCALEOUT");
     }
@@ -302,6 +305,8 @@ void add_scaleout(ccl_sched* sched,
                       ccl_coll_type_to_str(coll_param.ctype),
                       " done");
         }
+        // pass the scale-out selection param directly
+        coll_param.is_scaleout = true;
         // do inplace collective
         ccl::add_coll(sched, coll_param, wait_events);
     }

@@ -83,6 +83,7 @@ ccl_coll_param::ccl_coll_param() {
     recv_counts.reserve(1);
     stream = nullptr;
     comm = nullptr;
+    is_scaleout = false;
 }
 void ccl_coll_param::copy(const ccl_coll_param& other) {
     ctype = other.ctype;
@@ -97,6 +98,7 @@ void ccl_coll_param::copy(const ccl_coll_param& other) {
     root = other.root;
     comm = other.comm;
     stream = other.stream;
+    is_scaleout = other.is_scaleout;
     copy_deps(other.deps);
     validate();
 }

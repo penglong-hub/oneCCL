@@ -18,4 +18,5 @@ struct ccl_coll_entry_param {
     ccl_comm* comm{};
     ccl_stream* stream{};
     ccl_coll_algo hint_algo{};
+    bool is_scaleout{ false };
 };
