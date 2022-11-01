@@ -58,15 +58,11 @@ void ipc_handle_manager::init(const ccl_comm* init_comm, const ccl_stream* init_
 void ipc_handle_manager::clear() {
     for (int rank = 0; rank < static_cast<int>(handles.size()); rank++) {
         for (size_t buf_idx = 0; buf_idx < handles[rank].size(); buf_idx++) {
-            auto& handle_info = handles[rank][buf_idx];
+            const auto& handle_info = handles[rank][buf_idx];
             ze_ipc_mem_handle_t ipc_handle = handle_info.ipc_handle;
             auto mem_ptr = handle_info.mem_ptr;
             auto mem_type = handle_info.mem_type;
             size_t mem_offset = handle_info.mem_offset;
-            if (global_data::env().enable_ze_cache &&
-                global_data::env().enable_ze_cache_ipc_handles) {
-                handle_info.is_cached = true;
-            }
 
             LOG_DEBUG("close ipc_handle: { base_ptr: ",
                       mem_ptr,
@@ -124,7 +120,7 @@ void ipc_handle_manager::clear() {
                 }
             }
 
-            if (!handle_info.is_cached) {
+            if (!handle_info.is_cached && !global_data::env().ze_close_handle_fd_wa) {
                 // ensure that fd is closed
                 close_handle_fd(ipc_handle);
             }
@@ -243,6 +239,7 @@ void ipc_handle_manager::open_handle(ipc_handle_desc& info, void** ptr) {
         CCL_THROW_IF_NOT(value != nullptr, "unable to open ipc_handle");
         *ptr = const_cast<void*>(value->get_ptr());
         cached_handles.push_back(value);
+        info.is_cached = true;
     }
     else {
         ZE_CALL(zeMemOpenIpcHandle,

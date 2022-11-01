@@ -163,6 +163,7 @@ constexpr const char* CCL_ZE_ENABLE_CCS_FALLBACK_FOR_COPY = "CCL_ZE_ENABLE_CCS_F
 constexpr const char* CCL_ZE_LIST_DUMP = "CCL_ZE_LIST_DUMP";
 constexpr const char* CCL_ZE_QUEUE_INDEX_OFFSET = "CCL_ZE_QUEUE_INDEX_OFFSET";
 constexpr const char* CCL_ZE_CLOSE_IPC_WA = "CCL_ZE_CLOSE_IPC_WA";
+constexpr const char* CCL_ZE_CLOSE_HANDLE_FD_WA = "CCL_ZE_CLOSE_HANDLE_FD_WA";
 constexpr const char* CCL_ZE_SINGLE_LIST = "CCL_ZE_SINGLE_LIST";
 constexpr const char* CCL_ZE_DISABLE_FAMILY_CHECK = "CCL_ZE_DISABLE_FAMILY_CHECK";
 constexpr const char* CCL_ZE_DISABLE_PORT_CHECK = "CCL_ZE_DISABLE_PORT_CHECK";
@@ -366,6 +367,7 @@ public:
     int enable_ze_list_dump;
     int ze_queue_index_offset;
     int ze_close_ipc_wa;
+    int ze_close_handle_fd_wa;
     std::string ze_lib_path;
     int ze_enable;
     int ze_fini_wa;
