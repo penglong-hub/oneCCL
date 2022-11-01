@@ -1,5 +1,6 @@
 #include "coll/selection/selection.hpp"
 #include "common/api_wrapper/api_wrapper.hpp"
+#include "common/api_wrapper/pmix_api_wrapper.hpp"
 #include "common/datatype/datatype.hpp"
 #include "common/global/global.hpp"
 #include "exec/exec.hpp"
@@ -67,6 +68,8 @@ ccl::status global_data::reset() {
     ze_data.reset();
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
+    pmix_api_fini();
+
     api_wrappers_fini();
 
     return ccl::status::success;
@@ -74,6 +77,8 @@ ccl::status global_data::reset() {
 
 ccl::status global_data::init() {
     env_object.parse();
+
+    pmix_api_init();
 
     set_local_coord();
     api_wrappers_init();
@@ -164,6 +169,28 @@ void global_data::set_local_coord() {
     else if (env.process_launcher == process_launcher_mode::torch) {
         getenv_local_coord("LOCAL_RANK", "LOCAL_WORLD_SIZE");
     }
+#ifdef CCL_ENABLE_PMIX
+    else if (env.process_launcher == process_launcher_mode::pmix) {
+        if (!get_pmix_local_coord(&local_proc_idx, &local_proc_count)) {
+            if (local_proc_idx == CCL_ENV_INT_NOT_SPECIFIED ||
+                local_proc_count == CCL_ENV_INT_NOT_SPECIFIED) {
+                LOG_WARN("could not get local_idx/count from environment variables, "
+                         "trying to get them from ATL");
+#if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
+                LOG_WARN("fallback to 'sockets' mode of exchange mechanism, to use DRMFD "
+                         "set CCL_LOCAL_RANK/SIZE or use process launcher");
+                global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::sockets;
+#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+            }
+            else {
+                CCL_THROW("unexpected behaviour of get_pmix_local_coord local_proc_idx: ",
+                          local_proc_idx,
+                          ", local_proc_count: ",
+                          local_proc_count);
+            }
+        }
+    }
+#endif // CCL_ENABLE_PMIX
     else if (env.process_launcher == process_launcher_mode::none) {
         getenv_local_coord("CCL_LOCAL_RANK", "CCL_LOCAL_SIZE");
     }
