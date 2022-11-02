@@ -20,6 +20,11 @@ enum class ipc_mem_type : int { unknown = 0, memory, pool };
 
 std::string to_string(ipc_mem_type type);
 
+struct ipc_get_handle_desc {
+    void* ptr{ nullptr };
+    uint64_t mem_id{ ccl::utils::invalid_mem_id };
+};
+
 struct ipc_handle_desc {
     ze_ipc_mem_handle_t ipc_handle{};
     size_t mem_offset{};
@@ -28,8 +33,10 @@ struct ipc_handle_desc {
     int mem_handle{ ccl::utils::invalid_mem_handle };
     pid_t remote_pid{ ccl::utils::invalid_pid };
     ssize_t remote_context_id{ ccl::utils::invalid_context_id };
-    uint64_t remote_mem_alloc_id{};
+    uint64_t remote_mem_alloc_id{ ccl::utils::invalid_mem_id };
     ssize_t remote_device_id{ ccl::utils::invalid_device_id };
+    int pidfd_fd{ ccl::utils::invalid_fd };
+    int device_fd{ ccl::utils::invalid_fd };
 
     bool is_cached = false;
 
@@ -40,6 +47,8 @@ struct ipc_handle_desc {
                     int mem_handle = ccl::utils::invalid_mem_handle);
     ipc_handle_desc(const ipc_handle_desc&) = default;
     ipc_handle_desc& operator=(const ipc_handle_desc&) = default;
+
+    ze_ipc_mem_handle_t mem_to_ipc_handle() const;
 };
 
 class ipc_handle_manager {
@@ -61,7 +70,7 @@ public:
     void get(int rank, size_t buf_idx, ccl_buffer& buf, const ccl_comm* map_comm = nullptr);
     void get(int rank, size_t buf_idx, ze_event_pool_handle_t& buf, const ccl_comm* map_comm);
 
-    void get_handle(const void* buffer, ze_ipc_mem_handle_t* ipc_handle);
+    void get_handle(void* ptr, ze_ipc_mem_handle_t* ipc_handle);
     void get_handle(ze_event_pool_handle_t pool, ze_ipc_event_pool_handle_t* ipc_handle);
     void open_handle(ipc_handle_desc& info, void** ptr);
     void open_handle(const ze_ipc_event_pool_handle_t& ipc_handle, ze_event_pool_handle_t* pool);

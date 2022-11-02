@@ -168,28 +168,6 @@ int ze_handle_exchange_entry::ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_h
     return mem_handle;
 }
 
-ze_ipc_mem_handle_t ze_handle_exchange_entry::mem_to_ipc_handle(const payload_t& payload,
-                                                                const int pidfd_fd) {
-    int fd = ccl::utils::invalid_fd;
-    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
-        auto parent_dev_id =
-            ccl::global_data::get().ze_data->devices[payload.remote_device_id].parent_idx;
-        fd = ccl::ze::fd_manager::mem_handle_to_fd(device_fds[parent_dev_id], payload.mem_handle);
-        LOG_DEBUG("device_fd: ", device_fds[parent_dev_id], ", parent_dev_id: ", parent_dev_id);
-    }
-    else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
-        fd = ccl::ze::fd_manager::mem_handle_to_fd(pidfd_fd, payload.mem_handle);
-        LOG_DEBUG("pidfd_fd: ", pidfd_fd, ", gotten fd from mem_handle_to_fd: ", fd);
-    }
-    else {
-        CCL_THROW("unexpected ipc_exchange_mode");
-    }
-
-    CCL_THROW_IF_NOT(fd != ccl::utils::invalid_fd, "mem_handle_to_fd: invalid fd: ", fd);
-    LOG_DEBUG("mem_handle: ", payload.mem_handle, ", fd: ", fd);
-    return ccl::ze::get_handle_from_fd(fd);
-}
-
 void ze_handle_exchange_entry::fill_payload(payload_t& payload,
                                             const std::vector<mem_desc_t>& bufs,
                                             size_t buf_idx) {
@@ -231,6 +209,8 @@ void ze_handle_exchange_entry::fill_remote_handle(const payload_t& payload,
     handles[idx][buf_idx].remote_context_id = payload.remote_context_id;
     handles[idx][buf_idx].remote_pid = payload.remote_pid;
     handles[idx][buf_idx].remote_device_id = payload.remote_device_id;
+    handles[idx][buf_idx].pidfd_fd = payload.pidfd_fd;
+    handles[idx][buf_idx].device_fd = payload.device_fd;
     LOG_DEBUG("get IPC handle: { peer: ",
               idx,
               ", buf_idx: ",
@@ -256,18 +236,23 @@ void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_des
                 continue;
             }
 
-            ze_ipc_mem_handle_t ipc_handle{};
             if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
-                ipc_handle = mem_to_ipc_handle(payloads[idx]);
+                int remote_device_id = payloads[idx].remote_device_id;
+                payloads[idx].device_fd = device_fds
+                    [ccl::global_data::get().ze_data->devices[remote_device_id].parent_idx];
             }
             else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
                 opened_pidfds.push_back(ccl::ze::fd_manager::pidfd_open(payloads[idx].remote_pid));
-                ipc_handle = mem_to_ipc_handle(payloads[idx], opened_pidfds.back());
+                payloads[idx].pidfd_fd = opened_pidfds.back();
             }
             else {
                 CCL_THROW("unexpected ipc_exchange_mode");
             }
-            fill_remote_handle(payloads[idx], ipc_handle, idx, buf_idx);
+            fill_remote_handle(
+                payloads[idx],
+                {}, // ipc_handle is empty, it's initialized immeadiately before calling zeMemOpenIpcHandle
+                idx,
+                buf_idx);
         }
     }
 
