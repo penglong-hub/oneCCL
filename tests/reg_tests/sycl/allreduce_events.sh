@@ -3,7 +3,6 @@
 SCRIPT_DIR=$(cd $(dirname "${BASH_SOURCE}") && pwd -P)
 ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
 BASENAME="$(basename $0 .sh)"
-TEST_LOG="${BASENAME}.log"
 BINFILE="${BASENAME}"
 
 source ${ROOT_DIR}/utils.sh
@@ -32,6 +31,20 @@ do
     
     check_log ${TEST_LOG}
 done
+
+unset ZEX_NUMBER_OF_CCS
+export CCL_ZE_QUEUE_INDEX_OFFSET=0
+export CCL_OP_SYNC=1
+
+TEST_LOG="${BASENAME}.log"
+mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
+rc=$?
+if [[ ${rc} -ne 0 ]]
+then
+    echo "Fail"
+    exit 1
+fi
+check_log ${TEST_LOG}
 
 rm -f ${BINFILE} ${TEST_LOG}
 echo "Pass"
