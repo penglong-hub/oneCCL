@@ -29,8 +29,13 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_entry_param
             break;
         }
         case ccl_coll_alltoall: {
-            res = ccl_coll_build_alltoall(
-                sched, param.send_buf, param.recv_buf, param.count, param.dtype, param.comm, param.is_scaleout);
+            res = ccl_coll_build_alltoall(sched,
+                                          param.send_buf,
+                                          param.recv_buf,
+                                          param.count,
+                                          param.dtype,
+                                          param.comm,
+                                          param.is_scaleout);
             break;
         }
         case ccl_coll_alltoallv: {

@@ -292,7 +292,6 @@ public:
     std::string bcast_scaleout_algo_raw;
     std::string reduce_scaleout_algo_raw;
     std::string reduce_scatter_scaleout_algo_raw;
-    std::string empty_string;
     int enable_unordered_coll;
 
     int enable_fusion;

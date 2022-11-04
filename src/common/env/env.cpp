@@ -625,18 +625,24 @@ void env_data::print(int rank) {
         CCL_REDUCE, ": ", (reduce_algo_raw.length()) ? reduce_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_ALLGATHERV_SCALEOUT,
              ": ",
-             (allgatherv_scaleout_algo_raw.length()) ? allgatherv_scaleout_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
+             (allgatherv_scaleout_algo_raw.length()) ? allgatherv_scaleout_algo_raw
+                                                     : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_ALLREDUCE_SCALEOUT,
              ": ",
-             (allreduce_scaleout_algo_raw.length()) ? allreduce_scaleout_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
+             (allreduce_scaleout_algo_raw.length()) ? allreduce_scaleout_algo_raw
+                                                    : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_ALLTOALL_SCALEOUT,
              ": ",
-             (alltoall_scaleout_algo_raw.length()) ? alltoall_scaleout_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
+             (alltoall_scaleout_algo_raw.length()) ? alltoall_scaleout_algo_raw
+                                                   : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_ALLTOALLV_SCALEOUT,
              ": ",
-             (alltoallv_scaleout_algo_raw.length()) ? alltoallv_scaleout_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
-    LOG_INFO(CCL_REDUCE_SCALEOUT,
-             ": ", (reduce_scaleout_algo_raw.length()) ? reduce_scaleout_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
+             (alltoallv_scaleout_algo_raw.length()) ? alltoallv_scaleout_algo_raw
+                                                    : CCL_ENV_STR_NOT_SPECIFIED);
+    LOG_INFO(
+        CCL_REDUCE_SCALEOUT,
+        ": ",
+        (reduce_scaleout_algo_raw.length()) ? reduce_scaleout_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_UNORDERED_COLL, ": ", enable_unordered_coll);
 
     LOG_INFO(CCL_FUSION, ": ", enable_fusion);
