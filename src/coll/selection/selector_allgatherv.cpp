@@ -25,21 +25,18 @@ ccl_algorithm_selector<ccl_coll_allgatherv>::ccl_algorithm_selector() {
                CCL_ALLGATHERV_SHORT_MSG_SIZE + 1,
                CCL_SELECTION_MAX_COLL_SIZE,
                ccl_coll_allgatherv_ring);
+        insert(scaleout_table, 0, CCL_ALLGATHERV_SHORT_MSG_SIZE, ccl_coll_allgatherv_naive);
+        insert(scaleout_table,
+               CCL_ALLGATHERV_SHORT_MSG_SIZE + 1,
+               CCL_SELECTION_MAX_COLL_SIZE,
+               ccl_coll_allgatherv_ring);
     }
     else if (ccl::global_data::env().atl_transport == ccl_atl_mpi) {
         insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_allgatherv_direct);
+        insert(scaleout_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_allgatherv_direct);
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-
     insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_allgatherv_flat);
-
-    // scale-out table by default duplicates the main table
-    // TODO: fill the table with algorithms which is suitable for the better scale-out performance.
-    // Explanation: when implementing it was a simple scenario that does not contradict with the selection logic.
-    // If there are no environemnt variable provided, scale-out path will go through the scaleout_table like it is a main_table
-    // and use fallback path if nothing is suitable. Correct default behavior of each algorithm`s scale-out path is another task with discussion
-    // and performance measurements.
-    scaleout_table = main_table;
 }
 
 template <>

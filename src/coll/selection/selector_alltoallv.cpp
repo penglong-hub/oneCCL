@@ -14,21 +14,16 @@ std::map<ccl_coll_alltoallv_algo, std::string>
 ccl_algorithm_selector<ccl_coll_alltoallv>::ccl_algorithm_selector() {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_topo);
+    insert(scaleout_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_scatter);
 #else // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_scatter);
+    insert(scaleout_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_scatter);
     if (ccl::global_data::env().atl_transport == ccl_atl_mpi) {
         insert(main_table, 0, CCL_ALLTOALL_MEDIUM_MSG_SIZE, ccl_coll_alltoallv_direct);
+        insert(scaleout_table, 0, CCL_ALLTOALL_MEDIUM_MSG_SIZE, ccl_coll_alltoallv_direct);
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_scatter);
-
-    // scale-out table by default duplicates the main table
-    // TODO: fill the table with algorithms which is suitable for the better scale-out performance.
-    // Explanation: when implementing it was a simple scenario that does not contradict with the selection logic.
-    // If there are no environemnt variable provided, scale-out path will go through the scaleout_table like it is a main_table
-    // and use fallback path if nothing is suitable. Correct default behavior of each algorithm`s scale-out path is another task with discussion
-    // and performance measurements.
-    scaleout_table = main_table;
 }
 
 template <>

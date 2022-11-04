@@ -144,7 +144,8 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
                                       ccl_buffer recv_buf,
                                       const size_t* recv_counts,
                                       const ccl_datatype& dtype,
-                                      ccl_comm* comm) {
+                                      ccl_comm* comm,
+                                      bool is_scaleout) {
     ccl::status status = ccl::status::success;
 
     ccl_selector_param selector_param;
@@ -159,6 +160,7 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
     selector_param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
     selector_param.hint_algo = sched->hint_algo;
+    selector_param.is_scaleout = is_scaleout;
 
     auto algo =
         ccl::global_data::get().algorithm_selector->get<ccl_coll_allgatherv>(selector_param);
@@ -297,7 +299,8 @@ ccl::status ccl_coll_build_alltoall(ccl_sched* sched,
                                     ccl_buffer recv_buf,
                                     size_t count,
                                     const ccl_datatype& dtype,
-                                    ccl_comm* comm) {
+                                    ccl_comm* comm,
+                                    bool is_scaleout) {
     ccl::status status = ccl::status::success;
 
     ccl_selector_param param;
@@ -310,6 +313,7 @@ ccl::status ccl_coll_build_alltoall(ccl_sched* sched,
     param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
     param.hint_algo = sched->hint_algo;
+    param.is_scaleout = is_scaleout;
 
     auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_alltoall>(param);
 
@@ -331,7 +335,8 @@ ccl::status ccl_coll_build_alltoallv(ccl_sched* sched,
                                      ccl_buffer recv_buf,
                                      const size_t* recv_counts,
                                      const ccl_datatype& dtype,
-                                     ccl_comm* comm) {
+                                     ccl_comm* comm,
+                                     bool is_scaleout) {
     ccl::status status = ccl::status::success;
 
     ccl_selector_param param;
@@ -343,6 +348,7 @@ ccl::status ccl_coll_build_alltoallv(ccl_sched* sched,
     param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
     param.hint_algo = sched->hint_algo;
+    param.is_scaleout = is_scaleout;
 
     auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_alltoallv>(param);
 
@@ -448,7 +454,8 @@ ccl::status ccl_coll_build_reduce(ccl_sched* sched,
                                   const ccl_datatype& dtype,
                                   ccl::reduction reduction,
                                   int root,
-                                  ccl_comm* comm) {
+                                  ccl_comm* comm,
+                                  bool is_scaleout) {
     ccl::status status = ccl::status::success;
     CCL_THROW_IF_NOT(root >= 0 && root < comm->size(), "wrong root");
 
@@ -463,6 +470,7 @@ ccl::status ccl_coll_build_reduce(ccl_sched* sched,
     param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
     param.hint_algo = sched->hint_algo;
+    param.is_scaleout = is_scaleout;
 
     auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_reduce>(param);
 
