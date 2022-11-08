@@ -504,7 +504,10 @@ void ccl_sched::set_output_event(ccl_request* request) {
     }
     else {
         request->set_sync_event(sync_event);
-        request->set_native_event(ccl::utils::submit_barrier(q, sync_event));
+        if (this->coll_attr.synchronous)
+            request->set_native_event(ccl::utils::submit_barrier(q));
+        else
+            request->set_native_event(ccl::utils::submit_barrier(q, sync_event));
     }
     CCL_THROW_IF_NOT(!(request->get_native_event().is_host()), "something is wrong");
 
