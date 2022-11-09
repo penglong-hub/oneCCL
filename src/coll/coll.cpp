@@ -475,6 +475,10 @@ ccl::status ccl_coll_build_reduce(ccl_sched* sched,
             CCL_CALL(ccl_coll_build_rabenseifner_reduce(
                 sched, send_buf, recv_buf, count, dtype, reduction, root, comm));
             break;
+        case ccl_coll_reduce_ring:
+            CCL_CALL(ccl_coll_build_ring_reduce(
+                sched, send_buf, recv_buf, count, dtype, reduction, root, comm));
+            break;
         case ccl_coll_reduce_tree:
             CCL_CALL(ccl_coll_build_binomial_reduce(
                 sched, send_buf, recv_buf, count, dtype, reduction, root, comm));
