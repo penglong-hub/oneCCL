@@ -2,12 +2,15 @@
 
 runtime_path=`pwd`
 
-#git clone https://github.com/ofiwg/libfabric.git
+git clone https://github.com/ofiwg/libfabric.git
 cd ./libfabric
-git checkout tags/v1.16.1
-ARTEFACT_DIR="/p/pdsd/scratch/jenkins/artefacts_impi_2019"                                                 
-PSM2_ARTEFACT_DIR="${ARTEFACT_DIR}/psm2"
 
+# latest libfabric release
+git checkout tags/v1.16.1
+
+# path to psm2 library
+ARTEFACT_DIR="/p/pdsd/scratch/jenkins/artefacts_impi_2019"
+PSM2_ARTEFACT_DIR="${ARTEFACT_DIR}/psm2"
 
 ./autogen.sh
 install_path=`pwd`/_install
