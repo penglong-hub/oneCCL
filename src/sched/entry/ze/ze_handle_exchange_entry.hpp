@@ -76,6 +76,8 @@ private:
         uint64_t remote_mem_alloc_id{};
         ssize_t remote_context_id{ ccl::utils::invalid_context_id };
         ssize_t remote_device_id{ ccl::utils::invalid_device_id };
+        int pidfd_fd{ ccl::utils::invalid_fd };
+        int device_fd{ ccl::utils::invalid_fd };
     };
 
     void fill_payload(payload_t& payload, const std::vector<mem_desc_t>& bufs, size_t buf_idx);
@@ -86,8 +88,6 @@ private:
 
     int ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_handle,
                           const int parent_dev_id = ccl::utils::invalid_device_id);
-    ze_ipc_mem_handle_t mem_to_ipc_handle(const payload_t& payload,
-                                          const int pidfd_fd = ccl::utils::invalid_fd);
 
     void create_local_ipc_handles(const std::vector<mem_desc_t>& bufs);
     int sockets_mode_exchange(const std::vector<mem_desc_t>& bufs);

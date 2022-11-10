@@ -183,8 +183,9 @@ env_data::env_data()
           enable_ze_barrier(0),
           enable_ze_bidir_algo(1),
           enable_ze_cache(1),
-          enable_ze_cache_ipc_handles(1),
-          ze_cache_ipc_handles_threshold(100),
+          enable_ze_cache_open_ipc_handles(1),
+          ze_cache_open_ipc_handles_threshold(100),
+          enable_ze_cache_get_ipc_handles(1),
           enable_ze_single_list(1),
           disable_ze_family_check(0),
           disable_ze_port_check(0),
@@ -198,7 +199,6 @@ env_data::env_data()
           enable_ze_list_dump(0),
           ze_queue_index_offset(0),
           ze_close_ipc_wa(0),
-          ze_close_handle_fd_wa(0),
           ze_lib_path(),
           ze_enable(1),
           ze_fini_wa(0),
@@ -422,18 +422,19 @@ void env_data::parse() {
     env_2_type(CCL_ZE_BARRIER, enable_ze_barrier);
     env_2_type(CCL_ZE_BIDIR_ALGO, enable_ze_bidir_algo);
     env_2_type(CCL_ZE_CACHE, enable_ze_cache);
-    env_2_type(CCL_ZE_CACHE_IPC_HANDLES, enable_ze_cache_ipc_handles);
-    env_2_type(CCL_ZE_CACHE_IPC_HANDLES_THRESHOLD, ze_cache_ipc_handles_threshold);
+    env_2_type(CCL_ZE_CACHE_OPEN_IPC_HANDLES, enable_ze_cache_open_ipc_handles);
+    env_2_type(CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD, ze_cache_open_ipc_handles_threshold);
     if (enable_ze_cache == 0) {
-        enable_ze_cache_ipc_handles = 0;
+        enable_ze_cache_open_ipc_handles = 0;
     }
-    else if (enable_ze_cache && enable_ze_cache_ipc_handles) {
-        CCL_THROW_IF_NOT(ze_cache_ipc_handles_threshold > 0,
+    else if (enable_ze_cache && enable_ze_cache_open_ipc_handles) {
+        CCL_THROW_IF_NOT(ze_cache_open_ipc_handles_threshold > 0,
                          "incorrect ",
-                         CCL_ZE_CACHE_IPC_HANDLES_THRESHOLD,
+                         CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD,
                          " ",
-                         ze_cache_ipc_handles_threshold);
+                         ze_cache_open_ipc_handles_threshold);
     }
+    env_2_type(CCL_ZE_CACHE_GET_IPC_HANDLES, enable_ze_cache_get_ipc_handles);
     env_2_type(CCL_ZE_SINGLE_LIST, enable_ze_single_list);
     env_2_type(CCL_ZE_DISABLE_FAMILY_CHECK, disable_ze_family_check);
     env_2_type(CCL_ZE_DISABLE_PORT_CHECK, disable_ze_port_check);
@@ -465,7 +466,6 @@ void env_data::parse() {
                      " ",
                      ze_queue_index_offset);
     env_2_type(CCL_ZE_CLOSE_IPC_WA, ze_close_ipc_wa);
-    env_2_type(CCL_ZE_CLOSE_HANDLE_FD_WA, ze_close_handle_fd_wa);
     env_2_type(CCL_ZE_LIBRARY_PATH, ze_lib_path);
     env_2_type(CCL_ZE_ENABLE, ze_enable);
     env_2_type(CCL_ZE_FINI_WA, ze_fini_wa);
@@ -716,8 +716,9 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ZE_BARRIER, ": ", enable_ze_barrier);
     LOG_INFO(CCL_ZE_BIDIR_ALGO, ": ", enable_ze_bidir_algo);
     LOG_INFO(CCL_ZE_CACHE, ": ", enable_ze_cache);
-    LOG_INFO(CCL_ZE_CACHE_IPC_HANDLES, ": ", enable_ze_cache_ipc_handles);
-    LOG_INFO(CCL_ZE_CACHE_IPC_HANDLES_THRESHOLD, ": ", ze_cache_ipc_handles_threshold);
+    LOG_INFO(CCL_ZE_CACHE_OPEN_IPC_HANDLES, ": ", enable_ze_cache_open_ipc_handles);
+    LOG_INFO(CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD, ": ", ze_cache_open_ipc_handles_threshold);
+    LOG_INFO(CCL_ZE_CACHE_GET_IPC_HANDLES, ": ", enable_ze_cache_get_ipc_handles);
     LOG_INFO(CCL_ZE_SINGLE_LIST, ": ", enable_ze_single_list);
     LOG_INFO(CCL_ZE_DISABLE_FAMILY_CHECK, ": ", disable_ze_family_check);
     LOG_INFO(CCL_ZE_DISABLE_PORT_CHECK, ": ", disable_ze_port_check);
@@ -741,7 +742,6 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ZE_LIST_DUMP, ": ", enable_ze_list_dump);
     LOG_INFO(CCL_ZE_QUEUE_INDEX_OFFSET, ": ", ze_queue_index_offset);
     LOG_INFO(CCL_ZE_CLOSE_IPC_WA, ": ", ze_close_ipc_wa);
-    LOG_INFO(CCL_ZE_CLOSE_HANDLE_FD_WA, ": ", ze_close_handle_fd_wa);
     LOG_INFO(CCL_ZE_LIBRARY_PATH,
              ": ",
              (!ze_lib_path.empty()) ? ze_lib_path : CCL_ENV_STR_NOT_SPECIFIED);

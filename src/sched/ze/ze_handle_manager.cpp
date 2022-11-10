@@ -21,6 +21,7 @@ std::string to_string(ipc_mem_type mem_type) {
     }
 }
 
+// ipc_handle_desc
 ipc_handle_desc::ipc_handle_desc() {
     memset(&ipc_handle, 0, sizeof(ipc_handle));
 }
@@ -34,6 +35,34 @@ ipc_handle_desc::ipc_handle_desc(const ze_ipc_mem_handle_t& ipc_handle,
           mem_type(mem_type),
           mem_handle(mem_handle) {}
 
+ze_ipc_mem_handle_t ipc_handle_desc::mem_to_ipc_handle() const {
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::sockets) {
+        // for the sockets mode, we don't need to do mem_handle_to_fd
+        // we return immediately the ipc handle which was already inited
+        return ipc_handle;
+    }
+
+    int fd = ccl::utils::invalid_fd;
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
+        CCL_THROW_IF_NOT(device_fd != ccl::utils::invalid_fd, "device_fd is invalid value");
+        fd = ccl::ze::fd_manager::mem_handle_to_fd(device_fd, mem_handle);
+        LOG_DEBUG("device_fd: ", device_fd, " gotten fd from mem_handle_to_fd: ", fd);
+    }
+    else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
+        CCL_THROW_IF_NOT(pidfd_fd != ccl::utils::invalid_fd, "pidfd_fd is invalid value");
+        fd = ccl::ze::fd_manager::mem_handle_to_fd(pidfd_fd, mem_handle);
+        LOG_DEBUG("pidfd_fd: ", pidfd_fd, ", gotten fd from mem_handle_to_fd: ", fd);
+    }
+    else {
+        CCL_THROW("unexpected ipc_exchange_mode");
+    }
+
+    CCL_THROW_IF_NOT(fd != ccl::utils::invalid_fd, "mem_handle_to_fd: invalid fd: ", fd);
+    LOG_DEBUG("mem_handle: ", mem_handle, ", fd: ", fd);
+    return ccl::ze::get_handle_from_fd(fd);
+}
+
+// ipc_handle_manager
 ipc_handle_manager::~ipc_handle_manager() {
     clear();
 }
@@ -119,11 +148,6 @@ void ipc_handle_manager::clear() {
                               mem_ptr);
                 }
             }
-
-            if (!handle_info.is_cached && !global_data::env().ze_close_handle_fd_wa) {
-                // ensure that fd is closed
-                close_handle_fd(ipc_handle);
-            }
         }
     }
 
@@ -171,7 +195,7 @@ void* ipc_handle_manager::get_ptr(int rank, size_t buf_idx, const ccl_comm* map_
     }
     CCL_THROW_IF_NOT(buf_idx < handles[rank].size(), "buf_idx is not valid value: ", buf_idx);
 
-    // Must be a non-const ref so it can be updated when ipc_handle is opened
+    // must be a non-const ref so it can be updated when ipc_handle is opened
     ipc_handle_desc& handle_info = handles[rank][buf_idx];
     auto& ipc_handle = handle_info.ipc_handle;
     auto& mem_ptr = handle_info.mem_ptr;
@@ -221,9 +245,18 @@ void ipc_handle_manager::get(int rank,
     buf = (ze_event_pool_handle_t)get_ptr(rank, buf_idx, map_comm);
 }
 
-void ipc_handle_manager::get_handle(const void* ptr, ze_ipc_mem_handle_t* ipc_handle) {
+void ipc_handle_manager::get_handle(void* ptr, ze_ipc_mem_handle_t* ipc_handle) {
     CCL_THROW_IF_NOT(ptr, "no mem pointer");
-    ZE_CALL(zeMemGetIpcHandle, (context, ptr, ipc_handle));
+    if (global_data::env().enable_ze_cache && global_data::env().enable_ze_cache_get_ipc_handles) {
+        ze_memory_allocation_properties_t alloc_props = ccl::ze::default_alloc_props;
+        ZE_CALL(zeMemGetAllocProperties, (context, ptr, &alloc_props, &device));
+
+        ipc_get_handle_desc ipc_desc = { ptr, alloc_props.id };
+        global_data::get().ze_data->cache->get(context, device, ipc_desc, ipc_handle);
+    }
+    else {
+        ZE_CALL(zeMemGetIpcHandle, (context, ptr, ipc_handle));
+    }
 }
 
 void ipc_handle_manager::get_handle(ze_event_pool_handle_t pool,
@@ -233,7 +266,7 @@ void ipc_handle_manager::get_handle(ze_event_pool_handle_t pool,
 }
 
 void ipc_handle_manager::open_handle(ipc_handle_desc& info, void** ptr) {
-    if (global_data::env().enable_ze_cache && global_data::env().enable_ze_cache_ipc_handles) {
+    if (global_data::env().enable_ze_cache && global_data::env().enable_ze_cache_open_ipc_handles) {
         mem_handle_cache::value_t value{};
         global_data::get().ze_data->cache->get(context, device, info, &value);
         CCL_THROW_IF_NOT(value != nullptr, "unable to open ipc_handle");
@@ -243,7 +276,7 @@ void ipc_handle_manager::open_handle(ipc_handle_desc& info, void** ptr) {
     }
     else {
         ZE_CALL(zeMemOpenIpcHandle,
-                (context, device, info.ipc_handle, 0 /* cache allocation */, ptr));
+                (context, device, info.mem_to_ipc_handle(), 0 /* cache allocation */, ptr));
     }
 }
 

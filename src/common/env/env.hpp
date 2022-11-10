@@ -147,8 +147,10 @@ constexpr const char* CCL_USE_HMEM = "CCL_USE_HMEM";
 constexpr const char* CCL_ZE_BARRIER = "CCL_ZE_BARRIER";
 constexpr const char* CCL_ZE_BIDIR_ALGO = "CCL_ZE_BIDIR_ALGO";
 constexpr const char* CCL_ZE_CACHE = "CCL_ZE_CACHE";
-constexpr const char* CCL_ZE_CACHE_IPC_HANDLES = "CCL_ZE_CACHE_IPC_HANDLES";
-constexpr const char* CCL_ZE_CACHE_IPC_HANDLES_THRESHOLD = "CCL_ZE_CACHE_IPC_HANDLES_THRESHOLD";
+constexpr const char* CCL_ZE_CACHE_OPEN_IPC_HANDLES = "CCL_ZE_CACHE_OPEN_IPC_HANDLES";
+constexpr const char* CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD =
+    "CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD";
+constexpr const char* CCL_ZE_CACHE_GET_IPC_HANDLES = "CCL_ZE_CACHE_GET_IPC_HANDLES";
 constexpr const char* CCL_ZE_DISABLE_OVERSUBSCRIPTION_CHECK =
     "CCL_ZE_DISABLE_OVERSUBSCRIPTION_CHECK";
 constexpr const char* CCL_ZE_SERIALIZE = "CCL_ZE_SERIALIZE";
@@ -163,7 +165,6 @@ constexpr const char* CCL_ZE_ENABLE_CCS_FALLBACK_FOR_COPY = "CCL_ZE_ENABLE_CCS_F
 constexpr const char* CCL_ZE_LIST_DUMP = "CCL_ZE_LIST_DUMP";
 constexpr const char* CCL_ZE_QUEUE_INDEX_OFFSET = "CCL_ZE_QUEUE_INDEX_OFFSET";
 constexpr const char* CCL_ZE_CLOSE_IPC_WA = "CCL_ZE_CLOSE_IPC_WA";
-constexpr const char* CCL_ZE_CLOSE_HANDLE_FD_WA = "CCL_ZE_CLOSE_HANDLE_FD_WA";
 constexpr const char* CCL_ZE_SINGLE_LIST = "CCL_ZE_SINGLE_LIST";
 constexpr const char* CCL_ZE_DISABLE_FAMILY_CHECK = "CCL_ZE_DISABLE_FAMILY_CHECK";
 constexpr const char* CCL_ZE_DISABLE_PORT_CHECK = "CCL_ZE_DISABLE_PORT_CHECK";
@@ -363,8 +364,9 @@ public:
     int enable_ze_barrier;
     int enable_ze_bidir_algo;
     int enable_ze_cache;
-    int enable_ze_cache_ipc_handles;
-    int ze_cache_ipc_handles_threshold;
+    int enable_ze_cache_open_ipc_handles;
+    int ze_cache_open_ipc_handles_threshold;
+    int enable_ze_cache_get_ipc_handles;
     int enable_ze_single_list;
     int disable_ze_family_check;
     int disable_ze_port_check;
@@ -378,7 +380,6 @@ public:
     int enable_ze_list_dump;
     int ze_queue_index_offset;
     int ze_close_ipc_wa;
-    int ze_close_handle_fd_wa;
     std::string ze_lib_path;
     int ze_enable;
     int ze_fini_wa;

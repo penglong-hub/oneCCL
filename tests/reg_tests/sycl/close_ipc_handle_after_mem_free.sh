@@ -20,7 +20,7 @@ do
     for allocator_mode in ${allocator_modes}
     do
         export CCL_ZE_CACHE=${cache_mode}
-        export CCL_ZE_CACHE_IPC_HANDLES=${cache_mode}
+        export CCL_ZE_CACHE_OPEN_IPC_HANDLES=${cache_mode}
         export SYCL_PI_LEVEL_ZERO_DISABLE_USM_ALLOCATOR=${allocator_mode}
         mpiexec -n 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
         rc=$?
