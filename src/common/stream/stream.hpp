@@ -9,7 +9,6 @@
 #include "oneapi/ccl/type_traits.hpp"
 
 #ifdef CCL_ENABLE_SYCL
-//#include <CL/sycl/backend_types.hpp>
 #include "common/utils/sycl_utils.hpp"
 #endif // CCL_ENABLE_SYCL
 

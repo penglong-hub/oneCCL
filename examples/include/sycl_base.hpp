@@ -1,8 +1,6 @@
 #pragma once
 
 #include <algorithm>
-//#include <CL/sycl.hpp>
-//#include "CL/sycl/property_list.hpp"
 #if __has_include(<sycl/sycl.hpp>)
 #include <sycl/sycl.hpp>
 #elif __has_include(<CL/sycl.hpp>)
