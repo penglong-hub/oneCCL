@@ -547,7 +547,7 @@ void ccl_sched::release_sync_event(ccl_request* request) {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     if (use_output_event) {
         // check if the event has been reset already(is_host is true for an empty one)
-        if (request->get_sync_event().is_host()) {
+        if (!request->has_sync_event()) {
             LOG_DEBUG("request's event has been released already, skipping");
         }
         else {
