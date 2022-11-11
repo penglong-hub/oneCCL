@@ -856,7 +856,8 @@ install_ccl() {
     mkdir build
     cd build
     cmake .. -DBUILD_FT=0 -DBUILD_EXAMPLES=0 \
-        -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=dpcpp
+        -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx \
+        -DCOMPUTE_BACKEND=dpcpp
     CheckCommandExitCode $? "Configure CCL failed"
 
     make -j install

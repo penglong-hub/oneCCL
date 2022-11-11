@@ -1,8 +1,22 @@
 #pragma once
 
 #include <algorithm>
+//#include <CL/sycl.hpp>
+//#include "CL/sycl/property_list.hpp"
+#if __has_include(<sycl/sycl.hpp>)
+#include <sycl/sycl.hpp>
+#elif __has_include(<CL/sycl.hpp>)
 #include <CL/sycl.hpp>
-#include "CL/sycl/property_list.hpp"
+#else
+#error "Unsupported compiler"
+#endif
+#if __has_include(<CL/sycl/property_list.hpp>)
+#include <CL/sycl/property_list.hpp>
+#elif __has_include(<sycl/property_list.hpp>)
+#include <sycl/property_list.hpp>
+#else
+#error "Unsupported compiler"
+#endif
 #include <iostream>
 #include <map>
 #include <mpi.h>
@@ -15,9 +29,37 @@
 #include "base_utils.hpp"
 #include "oneapi/ccl.hpp"
 
+#if defined(__INTEL_LLVM_COMPILER)
+#if (__INTEL_LLVM_COMPILER < 20230000)
+#define CCL_USE_SYCL121_API 1
+#else // (__INTEL_LLVM_COMPILER < 20230000)
+#define CCL_USE_SYCL121_API 0
+#endif // (__INTEL_LLVM_COMPILER < 20230000)
+#elif defined(__LIBSYCL_MAJOR_VERSION)
+#if (__LIBSYCL_MAJOR_VERSION < 6)
+#define CCL_USE_SYCL121_API 1
+#else // (__LIBSYCL_MAJOR_VERSION < 6)
+#define CCL_USE_SYCL121_API 0
+#endif // (__LIBSYCL_MAJOR_VERSION < 6)
+#else // __INTEL_LLVM_COMPILER || __LIBSYCL_MAJOR_VERSION
+#error "Unsupported compiler"
+#endif
+
 using namespace std;
 using namespace sycl;
 using namespace sycl::access;
+
+namespace ccl {
+#if CCL_USE_SYCL121_API
+const auto cpu_selector_v = ::sycl::cpu_selector{};
+const auto gpu_selector_v = ::sycl::gpu_selector{};
+const auto default_selector_v = ::sycl::default_selector{};
+#else // CCL_USE_SYCL121_API
+inline const auto& cpu_selector_v = ::sycl::cpu_selector_v;
+inline const auto& gpu_selector_v = ::sycl::gpu_selector_v;
+inline const auto& default_selector_v = ::sycl::default_selector_v;
+#endif // CCL_USE_SYCL121_API
+} // namespace ccl
 
 /* help functions for sycl-specific base implementation */
 inline bool has_gpu() {
@@ -219,29 +261,23 @@ inline std::vector<sycl::queue> create_sycl_queues(const std::string& device_typ
             devices = create_sycl_gpu_devices(select_root_devices);
         }
         else {
-            unique_ptr<device_selector> selector;
-
             if (device_type.compare("cpu") == 0) {
-                selector.reset(new cpu_selector());
-            }
-            else if (device_type.compare("host") == 0) {
-                selector.reset(new host_selector());
+                devices.push_back(device(ccl::cpu_selector_v));
             }
             else if (device_type.compare("default") == 0) {
                 if (!has_accelerator()) {
-                    selector.reset(new default_selector());
+                    devices.push_back(device(ccl::default_selector_v));
                 }
                 else {
-                    selector.reset(new host_selector());
+                    devices.push_back(device(ccl::cpu_selector_v));
                     cout
                         << "Accelerator is the first in device list, but unavailable for multiprocessing "
-                        << " host_selector has been created instead of default_selector.\n";
+                        << " cpu_selector has been created instead of default_selector.\n";
                 }
             }
             else {
-                throw std::runtime_error("Please provide device type: cpu | gpu | host | default");
+                throw std::runtime_error("Please provide device type: cpu | gpu | default");
             }
-            devices.push_back(sycl::device(*selector));
         }
     }
     catch (...) {

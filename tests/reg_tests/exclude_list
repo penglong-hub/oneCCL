@@ -11,6 +11,7 @@ shell_support_check platform=* transport=*
 # sycl
 allgatherv_vector platform=gen transport=*
 allreduce_events platform=gen transport=*
+allreduce_events platform=pvc transport=*
 allreduce_events_inorder platform=gen transport=*
 allreduce_bidir_algo platform=ats transport=*
 # TODO: after fixing IMPI-3210 make mpi transport valid for ats

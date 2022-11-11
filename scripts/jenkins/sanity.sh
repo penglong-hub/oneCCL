@@ -395,7 +395,7 @@ function set_environment()
     if [[ ${IS_GPU_NODE} = "yes" ]]
     then
         BUILD_COMPILER_TYPE="dpcpp"
-    elif [[ ${IS_GPU_NODE} = "no" ]] || [[ ${build_compiler} = "gnu" ]]
+    elif [[ ${build_compiler} = "gnu" ]]
     then
         BUILD_COMPILER_TYPE="gnu"
     elif [[ ${build_compiler} = "intel" ]]
@@ -504,9 +504,14 @@ function make_tests()
     cd ${CURRENT_WORK_DIR}/tests/functional
     mkdir -p build
     cd ./build
+    if [[ ! -z ${COMPUTE_BACKEND} ]]
+    then
+        FT_COMPUTE_BACKEND="-DCOMPUTE_BACKEND=${COMPUTE_BACKEND}"
+    fi
     cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="${C_COMPILER}" \
         -DCMAKE_CXX_COMPILER="${CXX_COMPILER}" \
-        -DPROC_MAPS="`echo ${PROC_MAPS} | tr '/' ';'`"
+        -DPROC_MAPS="`echo ${PROC_MAPS} | tr '/' ';'`" \
+        ${FT_COMPUTE_BACKEND}
     make all
     check_command_exit_code $? "Compilation of functional tests is FAILED"
 }

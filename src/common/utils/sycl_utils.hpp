@@ -2,9 +2,37 @@
 
 #include "common/api_wrapper/ze_api_wrapper.hpp"
 
+#if __has_include(<sycl/sycl.hpp>)
+#include <sycl/sycl.hpp>
+#elif __has_include(<CL/sycl.hpp>)
 #include <CL/sycl.hpp>
+#else
+#error "Unsupported compiler"
+#endif
+
+#if defined(__INTEL_LLVM_COMPILER)
+#if (__INTEL_LLVM_COMPILER < 20230000)
+#define CCL_USE_SYCL121_API 1
+#else // (__INTEL_LLVM_COMPILER < 20230000)
+#define CCL_USE_SYCL121_API 0
+#endif // (__INTEL_LLVM_COMPILER < 20230000)
+#elif defined(__LIBSYCL_MAJOR_VERSION)
+#if (__LIBSYCL_MAJOR_VERSION < 6)
+#define CCL_USE_SYCL121_API 1
+#else // (__LIBSYCL_MAJOR_VERSION < 6)
+#define CCL_USE_SYCL121_API 0
+#endif // (__LIBSYCL_MAJOR_VERSION < 6)
+#else // __INTEL_LLVM_COMPILER || __LIBSYCL_MAJOR_VERSION
+#error "Unsupported compiler"
+#endif
+
+#if CCL_USE_SYCL121_API
 #include <CL/sycl/backend_types.hpp>
 #include <CL/sycl/backend/level_zero.hpp>
+#else // CCL_USE_SYCL121_API
+#include <sycl/backend_types.hpp>
+#include <sycl/backend/level_zero.hpp>
+#endif // CCL_USE_SYCL121_API
 
 #ifdef SYCL_LANGUAGE_VERSION
 #define DPCPP_VERSION __clang_major__ * 10000 + __clang_minor__ * 100 + __clang_patchlevel__

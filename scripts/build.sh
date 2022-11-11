@@ -217,7 +217,7 @@ check_dpcpp_path()
 {
     if [ -z "${SYCL_BUNDLE_ROOT}" ]
     then
-        SYCL_BUNDLE_ROOT="/p/pdsd/scratch/Uploads/CCL_oneAPI/compiler/last/compiler/latest/linux/"
+        SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/oneapi/compiler/2023.0.0/linux"
         echo "WARNING: SYCL_BUNDLE_ROOT is not defined, will be used default: ${SYCL_BUNDLE_ROOT}"
     fi
     source ${SYCL_BUNDLE_ROOT}/../env/vars.sh intel64
@@ -236,7 +236,7 @@ check_icc_path()
 {
     if [ -z "${ICC_BUNDLE_ROOT}" ]
     then
-        ICC_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/parallel_studio/parallel_studio_xe_2020.0.088/compilers_and_libraries_2020/linux/"
+        ICC_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/oneapi/compiler/2023.0.0/linux/"
         echo "WARNING: ICC_BUNDLE_ROOT is not defined, will be used default: ${ICC_BUNDLE_ROOT}"
     fi
     source ${ICC_BUNDLE_ROOT}/bin/compilervars.sh intel64
@@ -246,7 +246,7 @@ check_icx_path()
 {
     if [ -z "${ICX_BUNDLE_ROOT}" ]
     then
-        ICX_BUNDLE_ROOT="/p/pdsd/scratch/Uploads/CCL_oneAPI/compiler/last/compiler/latest/linux/"
+        ICX_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/oneapi/compiler/2023.0.0/linux/"
         echo "WARNING: ICX_BUNDLE_ROOT is not defined, will be used default: ${ICX_BUNDLE_ROOT}"
     fi
     source ${ICX_BUNDLE_ROOT}/../env/vars.sh intel64
@@ -283,7 +283,8 @@ define_compiler()
     then
         check_dpcpp_path
         C_COMPILER=${SYCL_BUNDLE_ROOT}/bin/icx
-        CXX_COMPILER=${SYCL_BUNDLE_ROOT}/bin/dpcpp
+        CXX_COMPILER=${SYCL_BUNDLE_ROOT}/bin/icpx
+        COMPUTE_BACKEND="dpcpp"
     fi
 }
 
@@ -308,6 +309,11 @@ build()
     echo "BUILD_FOLDER =" ${BUILD_FOLDER}
 
     log mkdir -p ${WORKSPACE}/${BUILD_FOLDER} && cd ${WORKSPACE}/${BUILD_FOLDER} && echo ${PWD}
+
+    if [[ ! -z ${COMPUTE_BACKEND} ]]
+    then
+        CMAKE_ADDITIONAL_OPTIONS="-DCOMPUTE_BACKEND=${COMPUTE_BACKEND} ${CMAKE_ADDITIONAL_OPTIONS}"
+    fi
 
     if [[ ${ENABLE_CONF} = "yes" ]]
     then

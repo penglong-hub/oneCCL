@@ -290,9 +290,14 @@ build()
     cd ${EXAMPLE_WORK_DIR}
     # please use line below for manual testing by run.sh
     # cp ${EXAMPLE_WORK_DIR}/../../ccl_oneapi/CMakeLists.txt ${EXAMPLE_WORK_DIR}/../
+    if [[ ! -z ${COMPUTE_BACKEND} ]]
+    then
+        EX_COMPUTE_BACKEND="-DCOMPUTE_BACKEND=${COMPUTE_BACKEND}"
+    fi
     echo "Building"
     cmake .. -DCMAKE_C_COMPILER="${C_COMPILER}" \
                 -DCMAKE_CXX_COMPILER="${CXX_COMPILER}" \
+                ${EX_COMPUTE_BACKEND} \
                 2>&1 | tee ${EXAMPLE_WORK_DIR}/build_output.log
     make -j 2>&1 | tee -a ${EXAMPLE_WORK_DIR}/build_output.log
     error_count=`grep -E -i -c 'error|abort|fail'  ${EXAMPLE_WORK_DIR}/build_output.log` > /dev/null 2>&1
@@ -704,7 +709,11 @@ check_mode()
         fi
         if [ -z "${CXX_COMPILER}" ]
         then
-            CXX_COMPILER=dpcpp
+            CXX_COMPILER=icpx
+        fi
+        if [ -z "${COMPUTE_BACKEND}" ]
+        then
+            COMPUTE_BACKEND=dpcpp
         fi
         ;;
     esac

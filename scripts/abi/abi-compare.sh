@@ -81,10 +81,15 @@ check_command()
 
 set_env()
 {
-    source /p/pdsd/scratch/Uploads/CCL_oneAPI/compiler/last/compiler/latest/env/vars.sh intel64
+    if [[ "${node_label}" == "ccl_test_cpu" ]]; then
+        source /home2/sys_ctlab/oneapi/compiler/last/compiler/latest/env/vars.sh intel64
+    else
+        source /home/sys_ctlab/oneapi/compiler/last/compiler/latest/env/vars.sh intel64
+    fi
+
     check_command dpcpp
 
-    UTILS_DIR=/nfs/inn/disks/nn-ssg_tcar_mpi_2Tb_unix/Uploads/CCL/jenkins-utils/abi
+    UTILS_DIR=/home/sys_ctlab/Software/abi
     export PATH=${UTILS_DIR}/abi-compliance-checker/bin:$PATH
     check_command abi-compliance-checker
 

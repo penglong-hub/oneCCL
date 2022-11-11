@@ -286,8 +286,9 @@ build_ccl() {
     mkdir build
     cd build
 
-    cmake .. -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=dpcpp \
-        -DBUILD_CONFIG=0 -DBUILD_FT=0 -DBUILD_EXAMPLES=1
+    cmake .. -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx \
+        -DBUILD_CONFIG=0 -DBUILD_FT=0 -DBUILD_EXAMPLES=1 \
+        -DCOMPUTE_BACKEND=dpcpp
     check_command_exit_code $? "Configure CCL failed"
 
     make -j16 install
