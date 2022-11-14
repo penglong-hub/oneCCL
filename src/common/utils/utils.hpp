@@ -136,7 +136,6 @@ static constexpr int invalid_device_id = -1;
 static constexpr int invalid_err_code = -1;
 static constexpr int invalid_fd = -1;
 static constexpr int invalid_mem_handle = -1;
-static constexpr uint64_t invalid_mem_id = -1;
 static constexpr int invalid_pid = -1;
 
 enum class align_kernels { unaligned, aligned, count };

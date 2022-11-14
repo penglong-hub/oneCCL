@@ -22,7 +22,7 @@ std::string to_string(ipc_mem_type type);
 
 struct ipc_get_handle_desc {
     void* ptr{ nullptr };
-    uint64_t mem_id{ ccl::utils::invalid_mem_id };
+    uint64_t mem_id{};
 };
 
 struct ipc_handle_desc {
@@ -33,7 +33,7 @@ struct ipc_handle_desc {
     int mem_handle{ ccl::utils::invalid_mem_handle };
     pid_t remote_pid{ ccl::utils::invalid_pid };
     ssize_t remote_context_id{ ccl::utils::invalid_context_id };
-    uint64_t remote_mem_alloc_id{ ccl::utils::invalid_mem_id };
+    uint64_t remote_mem_alloc_id{};
     ssize_t remote_device_id{ ccl::utils::invalid_device_id };
     int pidfd_fd{ ccl::utils::invalid_fd };
     int device_fd{ ccl::utils::invalid_fd };
