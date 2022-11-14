@@ -14,7 +14,7 @@ host_event_impl::host_event_impl(ccl_request* r) : req(r) {
         return;
     }
 #ifdef CCL_ENABLE_SYCL
-    native_event = req->get_native_event();
+    native_event = req->share_native_event();
 #endif // CCL_ENABLE_SYCL
     if (req->synchronous) {
         if (!ccl::global_data::get().executor.get()->is_locked) {
@@ -72,7 +72,7 @@ bool host_event_impl::cancel() {
 event::native_t& host_event_impl::get_native() {
 #ifdef CCL_ENABLE_SYCL
     if (ccl::global_data::env().enable_sycl_output_event) {
-        return native_event;
+        return *native_event;
     }
     else {
         CCL_THROW("get_native() is not available without CCL_SYCL_OUTPUT_EVENT=1 env variable");
