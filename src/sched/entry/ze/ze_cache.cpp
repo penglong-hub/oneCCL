@@ -506,7 +506,6 @@ void ipc_handle_cache::get(ze_context_handle_t context,
     CCL_THROW_IF_NOT(context);
     CCL_THROW_IF_NOT(device);
     CCL_THROW_IF_NOT(ipc_desc.ptr);
-    CCL_THROW_IF_NOT(ipc_desc.mem_id != ccl::utils::invalid_mem_id);
 
     std::lock_guard<std::mutex> lock(mutex);
 
