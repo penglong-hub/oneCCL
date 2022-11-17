@@ -9,7 +9,7 @@ if [[ ${node_label} == "ccl_test_cpu" && ${site} == "an" ]]
 then
     VALGRIND_DIR="/home2/sys_ctlab/prog/valgrind/last"
 else
-    VALGRIND_DIR="/p/pdsd/opt/tools/valgrind/last"
+    VALGRIND_DIR="/home/sys_ctlab/prog/valgrind/last"
 fi
 SCRIPT_DIR=$(cd $(dirname "$BASH_SOURCE") && pwd -P)
 EXAMPLE_WORK_DIR=${SCRIPT_DIR}/../../examples/build
@@ -159,7 +159,7 @@ run_benchmark()
                 buf_count=1
             fi
             options="${options} --sycl_mem_type usm"
-            usm_list="device shared"
+            usm_list="device"
         fi
     fi
     options="${options} --buf_count ${buf_count}"
@@ -209,8 +209,8 @@ build()
         VAL_COMPUTE_BACKEND="-DCOMPUTE_BACKEND=${COMPUTE_BACKEND}"
     fi
     cmake .. -DCMAKE_C_COMPILER=${C_COMPILER} \
-             -DCMAKE_CXX_COMPILER=${CXX_COMPILER} 2>&1 | tee ${EXAMPLE_WORK_DIR}/build_output.log \
-             ${VAL_COMPUTE_BACKEND}
+             -DCMAKE_CXX_COMPILER=${CXX_COMPILER} \
+              ${VAL_COMPUTE_BACKEND} 2>&1 | tee ${EXAMPLE_WORK_DIR}/build_output.log
     make -j  benchmark 2>&1 | tee -a ${EXAMPLE_WORK_DIR}/build_output.log
     error_count=`grep -E -i -c 'invalid|abort|fail'  ${EXAMPLE_WORK_DIR}/build_output.log` > /dev/null 2>&1
     if [ "${error_count}" != "0" ]
