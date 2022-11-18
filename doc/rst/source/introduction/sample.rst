@@ -15,11 +15,11 @@ Build details
 
 #. :ref:`Set up <prerequisites>` the library environment.
 
-#. Use ``dpcpp`` compiler to build the sample:
+#. Use the C++ driver with the -fsycl option to build the sample:
 
    ::
 
-      dpcpp -o sample sample.cpp -lccl -lmpi
+      icpx -o sample sample.cpp -lccl -lmpi
 
 
 Run the sample
