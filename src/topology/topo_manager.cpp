@@ -800,8 +800,8 @@ fabric_ports_t topo_manager::get_fabric_ports() {
     uint32_t port_count{};
 
     // ZE_CALL(zesDeviceEnumFabricPorts, ((zes_device_handle_t)ze_device, &port_count, NULL));
-    if (zesDeviceEnumFabricPorts((zes_device_handle_t)ze_device, &port_count, NULL) ==
-        ZE_RESULT_ERROR_UNINITIALIZED) {
+    if (zesDeviceEnumFabricPorts((zes_device_handle_t)ze_device, &port_count, NULL) !=
+        ZE_RESULT_SUCCESS) {
         LOG_INFO("can not retrieve ze fabric ports");
         return {};
     }
@@ -1301,8 +1301,8 @@ void topo_manager::ze_base_init(std::shared_ptr<ccl::device> device,
     zes_pci_properties_t pci_props = {};
 
     // ZE_CALL(zesDevicePciGetProperties, ((zes_device_handle_t)ze_device, &pci_props));
-    if (zesDevicePciGetProperties((zes_device_handle_t)ze_device, &pci_props) ==
-        ZE_RESULT_ERROR_UNINITIALIZED) {
+    if (zesDevicePciGetProperties((zes_device_handle_t)ze_device, &pci_props) !=
+        ZE_RESULT_SUCCESS) {
         LOG_INFO("can not retrieve ze pci properties");
     }
     else {
