@@ -13,6 +13,7 @@ export CCL_YIELD=sched_yield
 
 export CCL_ALLGATHERV=topo
 export CCL_ALLREDUCE=topo
+export CCL_ALLTOALLV=topo
 export CCL_BCAST=topo
 export CCL_REDUCE=topo
 
@@ -23,13 +24,15 @@ then
     proc_counts="2 4"
 fi
 
-colls="allgatherv,alltoallv,allreduce,reduce,bcast"
-single_list_modes="0 1"
-#TODO: merge with allreduce_bidir_algo.sh
+colls="allgatherv,allreduce,alltoallv,bcast,reduce"
+
 bidir_algo_modes="0 1"
 cache_modes="0 1"
+copy_ops_modes="0 1"
+single_list_modes="0 1"
 
-bench_options="-w 2 -i 4 -j off -c all -b sycl -y 17,1024,131072 $(get_default_bench_dtype)"
+bench_options="-w 2 -i 4 -j off -b sycl -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"
+bench_options+=" -c all -d int8,int32,float16,float32,bfloat16"
 
 for transport in ${transports}
 do
@@ -37,18 +40,22 @@ do
     do
         for bidir_algo_mode in ${bidir_algo_modes}
         do
-            for single_list_mode in ${single_list_modes}
+            for copy_ops_mode in ${copy_ops_modes}
             do
-                for cache_mode in ${cache_modes}
+                for single_list_mode in ${single_list_modes}
                 do
-                    cmd="CCL_ZE_SINGLE_LIST=${single_list_mode}"
-                    cmd+=" CCL_ZE_BIDIR_ALGO=${bidir_algo_mode}"
-                    cmd+=" CCL_ATL_TRANSPORT=${transport}"
-                    cmd+=" mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/benchmark"
-                    cmd+=" ${bench_options} -l ${colls} -p ${cache_mode}"
-                    cmd+=" > ${TEST_LOG} 2>&1"
-                    run_cmd "${cmd}"
-                    check_log ${TEST_LOG}
+                    for cache_mode in ${cache_modes}
+                    do
+                        cmd="CCL_ZE_SINGLE_LIST=${single_list_mode}"
+                        cmd+=" CCL_ZE_BIDIR_ALGO=${bidir_algo_mode}"
+                        cmd+=" CCL_KERNEL_1S_USE_COPY_OPS=${copy_ops_mode}"
+                        cmd+=" CCL_ATL_TRANSPORT=${transport}"
+                        cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
+                        cmd+=" ${bench_options} -l ${colls} -p ${cache_mode}"
+                        cmd+=" > ${TEST_LOG} 2>&1"
+                        run_cmd "${cmd}"
+                        check_log ${TEST_LOG}
+                    done
                 done
             done
         done
