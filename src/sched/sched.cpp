@@ -509,7 +509,6 @@ void ccl_sched::set_output_event(ccl_request* request) {
         else
             request->set_native_event(ccl::utils::submit_barrier(q, sync_event));
     }
-    CCL_THROW_IF_NOT(!(request->get_native_event().is_host()), "something is wrong");
 
 #else // CCL_ENABLE_SYCL_INTEROP_EVENT
     CCL_THROW("interop event functionality is not available with current configuration, "

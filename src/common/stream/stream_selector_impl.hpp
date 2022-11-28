@@ -12,10 +12,7 @@ std::unique_ptr<ccl_stream> stream_selector::create(stream_native_t& native_stre
     stream_type type = stream_type::host;
 
 #ifdef CCL_ENABLE_SYCL
-    if (native_stream.get_device().is_host()) {
-        type = stream_type::host;
-    }
-    else if (native_stream.get_device().is_cpu()) {
+    if (native_stream.get_device().is_cpu()) {
         type = stream_type::cpu;
     }
     else if (native_stream.get_device().is_gpu()) {
