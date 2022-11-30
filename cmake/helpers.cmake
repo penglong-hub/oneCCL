@@ -269,13 +269,13 @@ function(set_compute_backend COMMON_CMAKE_DIR)
         set(CCL_ENABLE_ZE ON PARENT_SCOPE)
         message(STATUS "Enable CCL Level Zero support")
 
-        execute_process(COMMAND dpcpp -v
-            OUTPUT_VARIABLE DPCPP_VERSION
-            ERROR_VARIABLE DPCPP_VERSION
+        execute_process(COMMAND icpx -v
+            OUTPUT_VARIABLE ICPX_VERSION
+            ERROR_VARIABLE ICPX_VERSION
             OUTPUT_STRIP_TRAILING_WHITESPACE
             ERROR_STRIP_TRAILING_WHITESPACE
         )
-        message(STATUS "DPC++ compiler version:\n" "${DPCPP_VERSION}")
+        message(STATUS "DPC++ compiler version:\n" "${ICPX_VERSION}")
     endif()
 
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${COMPUTE_BACKEND_FLAGS}")

@@ -31,13 +31,13 @@
 #include <CL/sycl/backend/level_zero.hpp>
 #else // CCL_USE_SYCL121_API
 #include <sycl/backend_types.hpp>
-#include <sycl/backend/level_zero.hpp>
+#include <sycl/ext/oneapi/backend/level_zero.hpp>
 #endif // CCL_USE_SYCL121_API
 
 #ifdef SYCL_LANGUAGE_VERSION
-#define DPCPP_VERSION __clang_major__ * 10000 + __clang_minor__ * 100 + __clang_patchlevel__
+#define ICPX_VERSION __clang_major__ * 10000 + __clang_minor__ * 100 + __clang_patchlevel__
 #else // SYCL_LANGUAGE_VERSION
-#define DPCPP_VERSION 0
+#define ICPX_VERSION 0
 #endif // SYCL_LANGUAGE_VERSION
 
 class ccl_stream;
@@ -52,11 +52,11 @@ std::string usm_type_to_str(sycl::usm::alloc type);
 std::string sycl_device_to_str(const sycl::device& dev);
 
 constexpr sycl::backend get_level_zero_backend() {
-#if DPCPP_VERSION >= 140000
+#if ICPX_VERSION >= 140000
     return sycl::backend::ext_oneapi_level_zero;
-#elif DPCPP_VERSION < 140000
+#elif ICPX_VERSION < 140000
     return sycl::backend::level_zero;
-#endif // DPCPP_VERSION
+#endif // ICPX_VERSION
 }
 
 sycl::event submit_barrier(sycl::queue queue);
