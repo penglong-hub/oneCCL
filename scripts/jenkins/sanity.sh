@@ -302,8 +302,9 @@ function set_ats_environment()
     ATS_WORKSPACE_DIR="/home/sys_ctlab/jenkins/workspace/workspace/"
     ATS_ARTEFACT_DIR="${ATS_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
     CCL_ONEAPI_DIR="/home/sys_ctlab/oneapi"
+    CCL_ONEAPI_MPI_DIR="/home/sys_ctlab/oneapi_prerelease"
     export BUILD_COMPILER_TYPE="dpcpp"
-    export IMPI_PATH="${CCL_ONEAPI_DIR}/mpi_oneapi/last/mpi/latest/"
+    export IMPI_PATH="${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/last/"
 
     if [ -z ${CCL_ROOT} ]
     then
@@ -318,8 +319,9 @@ function set_pvc_environment()
     PVC_WORKSPACE_DIR="/home/sys_ctlab/jenkins/workspace/workspace/"
     PVC_ARTEFACT_DIR="${PVC_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
     CCL_ONEAPI_DIR="/home/sys_ctlab/oneapi"
+    CCL_ONEAPI_MPI_DIR="/home/sys_ctlab/oneapi_prerelease"
     export BUILD_COMPILER_TYPE="dpcpp"
-    export IMPI_PATH="${CCL_ONEAPI_DIR}/mpi_oneapi/last/mpi/latest/"
+    export IMPI_PATH="${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/last/"
 
     if [ -z ${CCL_ROOT} ]
     then
@@ -359,13 +361,14 @@ function set_cpu_environment()
     WORKSPACE_DIR="/home2/sys_ctlab/jenkins_an/workspace/"
     ARTEFACT_DIR="${WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
     CCL_ONEAPI_DIR="/home2/sys_ctlab/oneapi/"
+    CCL_ONEAPI_MPI_DIR="/home2/sys_ctlab/oneapi_prerelease/"
 
     if [[ -z ${CCL_ROOT} ]]
     then
         source ${ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu
     fi
 
-    export IMPI_PATH="${CCL_ONEAPI_DIR}/mpi_oneapi/last/mpi/latest/"
+    export IMPI_PATH="${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/last/"
 }
 
 function set_environment()

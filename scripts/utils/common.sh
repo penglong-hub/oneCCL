@@ -186,18 +186,18 @@ function set_impi_environment()
             weekly_mpiexec_version=$(${ARTEFACT_ROOT_DIR}/impi-ch4-weekly/last/oneapi_impi/bin/mpiexec --version)
             weekly_build_date=$(echo ${weekly_mpiexec_version#*Build} | awk '{print $1;}')
 
-            lkg_mpiexec_version=$(${CCL_ONEAPI_DIR}/mpi_oneapi/last/mpi/latest/bin/mpiexec --version)
+            lkg_mpiexec_version=$(${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/last/bin/mpiexec --version)
             lkg_build_date=$(echo ${lkg_mpiexec_version#*Build} | awk '{print $1;}')
 
             if [ "$weekly_build_date" = "$lkg_build_date" ]; then
-                export IMPI_PATH="${CCL_ONEAPI_DIR}/mpi_oneapi/last/mpi/latest/"
+                export IMPI_PATH="${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/last/"
             elif expr "$weekly_build_date" "<" "$lkg_build_date" >/dev/null; then
-                export IMPI_PATH="${CCL_ONEAPI_DIR}/mpi_oneapi/last/mpi/latest/"
+                export IMPI_PATH="${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/last/"
             else
                 export IMPI_PATH="${ARTEFACT_ROOT_DIR}/impi-ch4-weekly/last/oneapi_impi"
             fi
         else
-            export IMPI_PATH="${CCL_ONEAPI_DIR}/mpi_oneapi/last/mpi/latest/"
+            export IMPI_PATH="${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/last/"
         fi
     fi
     source ${IMPI_PATH}/env/vars.sh

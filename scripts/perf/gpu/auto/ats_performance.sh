@@ -33,7 +33,7 @@ set_default_values()
     GIT_REPOSITORY="https://github.com/intel-innersource/libraries.performance.communication.oneccl.git"
     GIT_BRANCH="master"
     COMPILER_PATH="/home/sys_ctlab/oneapi/compiler/last"
-    MPI_PATH="/home/sys_ctlab/oneapi/mpi_oneapi/last"
+    MPI_PATH="/home/sys_ctlab/oneapi_prerelease/mpi_oneapi/last"
     TEST_SCOPE="default"
 }
 
