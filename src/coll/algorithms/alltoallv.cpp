@@ -439,7 +439,28 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
     };
 
     if (ccl::global_data::env().alltoallv_monolithic_kernel && is_single_node) {
-        CCL_THROW("alltoallv support for monolithic kernel is not implemented yet");
+        auto buf_idx_start = send_buf_idx_start;
+        auto counts = send_counts;
+        auto in_bufs = send_bufs;
+        auto out_bufs = recv_bufs;
+
+        if (is_inplace) {
+            // copy from all recvs to tmps
+            for (int idx = 0; idx < comm_size; idx++) {
+                copy_to_self(recv_bufs[idx], tmp_bufs[idx], send_counts[idx]);
+            }
+            add_sched_barrier_for_parallel_copies();
+            ccl::add_comm_barrier(sched, node_comm, wait_events);
+
+            buf_idx_start = tmp_buf_idx_start;
+            counts = recv_counts;
+            in_bufs = tmp_bufs;
+            out_bufs = recv_bufs;
+        }
+        auto entry = entry_factory::create<ze_alltoall_entry>(
+            sched, in_bufs, out_bufs, counts, buf_idx_start, dtype, comm, wait_events);
+        wait_events.push_back(entry->entry_event);
+        sched->add_barrier();
     }
     else {
         auto copy_to_peers = [&](std::vector<ccl_buffer>& bufs,
@@ -599,8 +620,8 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
                 }
             }
         }
+        add_sched_barrier_for_parallel_copies();
     }
-    add_sched_barrier_for_parallel_copies();
     ccl::add_comm_barrier(sched, node_comm, wait_events);
 
     return ccl::status::success;
