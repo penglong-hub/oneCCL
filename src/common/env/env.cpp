@@ -7,6 +7,7 @@
 
 #include "coll/selection/selection.hpp"
 #include "common/env/env.hpp"
+#include "common/env/env_parser.hpp"
 #include "common/global/global.hpp"
 #include "common/log/log.hpp"
 #include "exec/exec.hpp"
@@ -287,14 +288,15 @@ env_data::env_data()
 }
 
 void env_data::parse() {
-    env_2_enum(CCL_LOG_LEVEL, ccl_logger::level_names, log_level);
-    env_2_type(CCL_ABORT_ON_THROW, abort_on_throw);
+    env_parser p;
+    p.env_2_enum(CCL_LOG_LEVEL, ccl_logger::level_names, log_level);
+    p.env_2_type(CCL_ABORT_ON_THROW, abort_on_throw);
     ccl_logger::set_log_level(log_level);
     ccl_logger::set_abort_on_throw(abort_on_throw);
-    env_2_type(CCL_QUEUE_DUMP, queue_dump);
-    env_2_type(CCL_SCHED_DUMP, sched_dump);
-    env_2_type(CCL_SCHED_PROFILE, sched_profile);
-    env_2_type(CCL_ENTRY_MAX_UPDATE_TIME_SEC, entry_max_update_time_sec);
+    p.env_2_type(CCL_QUEUE_DUMP, queue_dump);
+    p.env_2_type(CCL_SCHED_DUMP, sched_dump);
+    p.env_2_type(CCL_SCHED_PROFILE, sched_profile);
+    p.env_2_type(CCL_ENTRY_MAX_UPDATE_TIME_SEC, entry_max_update_time_sec);
     CCL_THROW_IF_NOT(
         entry_max_update_time_sec == CCL_ENV_SIZET_NOT_SPECIFIED || entry_max_update_time_sec > 0,
         "incorrect ",
@@ -316,7 +318,7 @@ void env_data::parse() {
             fw_type = ccl_framework_horovod;
         }
     }
-    env_2_enum(CCL_FRAMEWORK, ccl_framework_type_names, fw_type);
+    p.env_2_enum(CCL_FRAMEWORK, ccl_framework_type_names, fw_type);
 
     if (fw_type == ccl_framework_horovod) {
         // enable_sync_coll = 1;
@@ -325,63 +327,63 @@ void env_data::parse() {
         yield_type = ccl_yield_sched_yield;
     }
 
-    env_2_type(CCL_WORKER_COUNT, worker_count);
+    p.env_2_type(CCL_WORKER_COUNT, worker_count);
     CCL_THROW_IF_NOT(worker_count >= 1, "incorrect ", CCL_WORKER_COUNT, " ", worker_count);
-    env_2_type(CCL_WORKER_OFFLOAD, worker_offload);
-    env_2_type(CCL_WORKER_WAIT, worker_wait);
+    p.env_2_type(CCL_WORKER_OFFLOAD, worker_offload);
+    p.env_2_type(CCL_WORKER_WAIT, worker_wait);
 
-    env_2_atl_transport();
-    env_2_type(CCL_ATL_SHM, enable_shm);
-    env_2_type(CCL_ATL_RMA, enable_rma);
-    env_2_type(CCL_ATL_HMEM, enable_hmem);
+    p.env_2_atl_transport(atl_transport_names, atl_transport);
+    p.env_2_type(CCL_ATL_SHM, enable_shm);
+    p.env_2_type(CCL_ATL_RMA, enable_rma);
+    p.env_2_type(CCL_ATL_HMEM, enable_hmem);
     if (atl_transport == ccl_atl_mpi && enable_hmem) {
         LOG_INFO("atl hmem requested, switch to single worker");
         worker_count = 1;
     }
-    env_2_enum(CCL_ATL_SEND_PROXY, atl_send_proxy_names, atl_send_proxy);
-    env_2_type(CCL_ATL_CACHE, enable_atl_cache);
-    env_2_type(CCL_ATL_SYNC_COLL, enable_sync_coll);
-    env_2_type(CCL_ATL_EXTRA_EP, enable_extra_ep);
+    p.env_2_enum(CCL_ATL_SEND_PROXY, atl_send_proxy_names, atl_send_proxy);
+    p.env_2_type(CCL_ATL_CACHE, enable_atl_cache);
+    p.env_2_type(CCL_ATL_SYNC_COLL, enable_sync_coll);
+    p.env_2_type(CCL_ATL_EXTRA_EP, enable_extra_ep);
 
-    env_2_enum(CCL_MNIC, mnic_type_names, mnic_type);
-    env_2_type(CCL_MNIC_NAME, mnic_name_raw);
-    env_2_type(CCL_MNIC_COUNT, mnic_count);
+    p.env_2_enum(CCL_MNIC, mnic_type_names, mnic_type);
+    p.env_2_type(CCL_MNIC_NAME, mnic_name_raw);
+    p.env_2_type(CCL_MNIC_COUNT, mnic_count);
     if (mnic_count == CCL_ENV_SIZET_NOT_SPECIFIED) {
         mnic_count = worker_count;
     }
-    env_2_enum(CCL_MNIC_OFFSET, mnic_offset_names, mnic_offset);
+    p.env_2_enum(CCL_MNIC_OFFSET, mnic_offset_names, mnic_offset);
 
-    env_2_type(CCL_ALGO_FALLBACK, enable_algo_fallback);
+    p.env_2_type(CCL_ALGO_FALLBACK, enable_algo_fallback);
     // main algorithm selection
-    env_2_type(CCL_ALLGATHERV, allgatherv_algo_raw);
-    env_2_type(CCL_ALLREDUCE, allreduce_algo_raw);
-    env_2_type(CCL_ALLTOALL, alltoall_algo_raw);
-    env_2_type(CCL_ALLTOALLV, alltoallv_algo_raw);
-    env_2_type(CCL_BARRIER, barrier_algo_raw);
-    env_2_type(CCL_BCAST, bcast_algo_raw);
-    env_2_type(CCL_BCASTEXT, bcastExt_algo_raw);
-    env_2_type(CCL_RECV, recv_algo_raw);
-    env_2_type(CCL_REDUCE, reduce_algo_raw);
-    env_2_type(CCL_REDUCE_SCATTER, reduce_scatter_algo_raw);
-    env_2_type(CCL_SEND, send_algo_raw);
+    p.env_2_type(CCL_ALLGATHERV, allgatherv_algo_raw);
+    p.env_2_type(CCL_ALLREDUCE, allreduce_algo_raw);
+    p.env_2_type(CCL_ALLTOALL, alltoall_algo_raw);
+    p.env_2_type(CCL_ALLTOALLV, alltoallv_algo_raw);
+    p.env_2_type(CCL_BARRIER, barrier_algo_raw);
+    p.env_2_type(CCL_BCAST, bcast_algo_raw);
+    p.env_2_type(CCL_BCASTEXT, bcastExt_algo_raw);
+    p.env_2_type(CCL_RECV, recv_algo_raw);
+    p.env_2_type(CCL_REDUCE, reduce_algo_raw);
+    p.env_2_type(CCL_REDUCE_SCATTER, reduce_scatter_algo_raw);
+    p.env_2_type(CCL_SEND, send_algo_raw);
     // scale-out selection part
-    env_2_type(CCL_ALLGATHERV_SCALEOUT, allgatherv_scaleout_algo_raw);
-    env_2_type(CCL_ALLREDUCE_SCALEOUT, allreduce_scaleout_algo_raw);
-    env_2_type(CCL_ALLTOALL_SCALEOUT, alltoall_scaleout_algo_raw);
-    env_2_type(CCL_ALLTOALLV_SCALEOUT, alltoallv_scaleout_algo_raw);
-    env_2_type(CCL_REDUCE_SCALEOUT, reduce_scaleout_algo_raw);
-    env_2_type(CCL_REDUCE_SCATTER_SCALEOUT, reduce_scatter_scaleout_algo_raw);
+    p.env_2_type(CCL_ALLGATHERV_SCALEOUT, allgatherv_scaleout_algo_raw);
+    p.env_2_type(CCL_ALLREDUCE_SCALEOUT, allreduce_scaleout_algo_raw);
+    p.env_2_type(CCL_ALLTOALL_SCALEOUT, alltoall_scaleout_algo_raw);
+    p.env_2_type(CCL_ALLTOALLV_SCALEOUT, alltoallv_scaleout_algo_raw);
+    p.env_2_type(CCL_REDUCE_SCALEOUT, reduce_scaleout_algo_raw);
+    p.env_2_type(CCL_REDUCE_SCATTER_SCALEOUT, reduce_scatter_scaleout_algo_raw);
 
-    env_2_type(CCL_UNORDERED_COLL, enable_unordered_coll);
+    p.env_2_type(CCL_UNORDERED_COLL, enable_unordered_coll);
     if (enable_unordered_coll && atl_transport != ccl_atl_ofi) {
         CCL_THROW("unordered collectives are supported for OFI transport only");
     }
 
-    env_2_type(CCL_FUSION, enable_fusion);
-    env_2_type(CCL_FUSION_BYTES_THRESHOLD, fusion_bytes_threshold);
-    env_2_type(CCL_FUSION_COUNT_THRESHOLD, fusion_count_threshold);
-    env_2_type(CCL_FUSION_CHECK_URGENT, fusion_check_urgent);
-    env_2_type(CCL_FUSION_CYCLE_MS, fusion_cycle_ms);
+    p.env_2_type(CCL_FUSION, enable_fusion);
+    p.env_2_type(CCL_FUSION_BYTES_THRESHOLD, fusion_bytes_threshold);
+    p.env_2_type(CCL_FUSION_COUNT_THRESHOLD, fusion_count_threshold);
+    p.env_2_type(CCL_FUSION_CHECK_URGENT, fusion_check_urgent);
+    p.env_2_type(CCL_FUSION_CYCLE_MS, fusion_cycle_ms);
     if (enable_fusion) {
         CCL_THROW_IF_NOT(fusion_bytes_threshold >= 1,
                          "incorrect ",
@@ -401,110 +403,110 @@ void env_data::parse() {
     if (worker_wait)
         spin_count = 1000;
 
-    env_2_enum(CCL_PRIORITY, priority_mode_names, priority_mode);
-    env_2_type(CCL_SPIN_COUNT, spin_count);
-    env_2_enum(CCL_YIELD, ccl_yield_type_names, yield_type);
-    env_2_type(CCL_MAX_SHORT_SIZE, max_short_size);
-    env_2_type(CCL_BCAST_PART_COUNT, (size_t&)bcast_part_count);
-    env_2_enum(CCL_CACHE_KEY, ccl_sched_key::key_type_names, cache_key_type);
-    env_2_type(CCL_CACHE_FLUSH, enable_cache_flush);
-    env_2_type(CCL_BUFFER_CACHE, enable_buffer_cache);
-    env_2_type(CCL_STRICT_ORDER, enable_strict_order);
+    p.env_2_enum(CCL_PRIORITY, priority_mode_names, priority_mode);
+    p.env_2_type(CCL_SPIN_COUNT, spin_count);
+    p.env_2_enum(CCL_YIELD, ccl_yield_type_names, yield_type);
+    p.env_2_type(CCL_MAX_SHORT_SIZE, max_short_size);
+    p.env_2_type(CCL_BCAST_PART_COUNT, (size_t&)bcast_part_count);
+    p.env_2_enum(CCL_CACHE_KEY, ccl_sched_key::key_type_names, cache_key_type);
+    p.env_2_type(CCL_CACHE_FLUSH, enable_cache_flush);
+    p.env_2_type(CCL_BUFFER_CACHE, enable_buffer_cache);
+    p.env_2_type(CCL_STRICT_ORDER, enable_strict_order);
     if (enable_unordered_coll && enable_strict_order) {
         LOG_INFO("unordered collectives are requested, disable strict order");
         enable_strict_order = 0;
     }
-    env_2_enum(CCL_STAGING_BUFFER, staging_buffer_names, staging_buffer);
-    env_2_type(CCL_OP_SYNC, enable_op_sync);
+    p.env_2_enum(CCL_STAGING_BUFFER, staging_buffer_names, staging_buffer);
+    p.env_2_type(CCL_OP_SYNC, enable_op_sync);
 
-    env_2_type(CCL_CHUNK_COUNT, chunk_count);
+    p.env_2_type(CCL_CHUNK_COUNT, chunk_count);
     CCL_THROW_IF_NOT(chunk_count >= 1, "incorrect ", CCL_CHUNK_COUNT, " ", chunk_count);
-    env_2_type(CCL_MIN_CHUNK_SIZE, min_chunk_size);
+    p.env_2_type(CCL_MIN_CHUNK_SIZE, min_chunk_size);
     CCL_THROW_IF_NOT(min_chunk_size >= 1, "incorrect ", CCL_MIN_CHUNK_SIZE, " ", min_chunk_size);
 
-    env_2_type(CCL_RS_CHUNK_COUNT, rs_chunk_count);
+    p.env_2_type(CCL_RS_CHUNK_COUNT, rs_chunk_count);
     CCL_THROW_IF_NOT(rs_chunk_count >= 1, "incorrect ", CCL_RS_CHUNK_COUNT, " ", rs_chunk_count);
-    env_2_type(CCL_RS_MIN_CHUNK_SIZE, rs_min_chunk_size);
+    p.env_2_type(CCL_RS_MIN_CHUNK_SIZE, rs_min_chunk_size);
     CCL_THROW_IF_NOT(
         rs_min_chunk_size >= 1, "incorrect ", CCL_RS_MIN_CHUNK_SIZE, " ", rs_min_chunk_size);
 
 #ifdef CCL_ENABLE_SYCL
-    env_2_type(CCL_ALLGATHERV_TOPO_LARGE_SCALE, allgatherv_topo_large_scale);
-    env_2_type(CCL_ALLGATHERV_TOPO_READ, allgatherv_topo_read);
-    env_2_type(CCL_ALLTOALLV_TOPO_READ, alltoallv_topo_read);
-    env_2_type(CCL_REDUCE_SCATTER_TOPO_READ, reduce_scatter_topo_read);
-    env_2_type(CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL, reduce_scatter_monolithic_kernel);
-    env_2_type(CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL,
-               reduce_scatter_monolithic_pipeline_kernel);
-    env_2_type(CCL_REDUCE_SCATTER_FALLBACK_ALGO, reduce_scatter_fallback_algo);
-    env_2_type(CCL_ALLGATHERV_MONOLITHIC_KERNEL, allgatherv_monolithic_kernel);
-    env_2_type(CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL, allgatherv_monolithic_pipeline_kernel);
-    env_2_type(CCL_ALLTOALLV_MONOLITHIC_KERNEL, alltoallv_monolithic_kernel);
-    env_2_type(CCL_ALLTOALLV_MONOLITHIC_READ_KERNEL, alltoallv_monolithic_read_kernel);
+    p.env_2_type(CCL_ALLGATHERV_TOPO_LARGE_SCALE, allgatherv_topo_large_scale);
+    p.env_2_type(CCL_ALLGATHERV_TOPO_READ, allgatherv_topo_read);
+    p.env_2_type(CCL_ALLTOALLV_TOPO_READ, alltoallv_topo_read);
+    p.env_2_type(CCL_REDUCE_SCATTER_TOPO_READ, reduce_scatter_topo_read);
+    p.env_2_type(CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL, reduce_scatter_monolithic_kernel);
+    p.env_2_type(CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL,
+                 reduce_scatter_monolithic_pipeline_kernel);
+    p.env_2_type(CCL_REDUCE_SCATTER_FALLBACK_ALGO, reduce_scatter_fallback_algo);
+    p.env_2_type(CCL_ALLGATHERV_MONOLITHIC_KERNEL, allgatherv_monolithic_kernel);
+    p.env_2_type(CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL, allgatherv_monolithic_pipeline_kernel);
+    p.env_2_type(CCL_ALLTOALLV_MONOLITHIC_KERNEL, alltoallv_monolithic_kernel);
+    p.env_2_type(CCL_ALLTOALLV_MONOLITHIC_READ_KERNEL, alltoallv_monolithic_read_kernel);
 
-    env_2_type(CCL_ALLGATHERV_PIPE_CHUNK_COUNT, allgatherv_pipe_chunk_count);
-    env_2_type(CCL_ALLREDUCE_PIPE_CHUNK_COUNT, allreduce_pipe_chunk_count);
-    env_2_type(CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT, reduce_scatter_pipe_chunk_count);
-    env_2_type(CCL_REDUCE_PIPE_CHUNK_COUNT, reduce_pipe_chunk_count);
+    p.env_2_type(CCL_ALLGATHERV_PIPE_CHUNK_COUNT, allgatherv_pipe_chunk_count);
+    p.env_2_type(CCL_ALLREDUCE_PIPE_CHUNK_COUNT, allreduce_pipe_chunk_count);
+    p.env_2_type(CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT, reduce_scatter_pipe_chunk_count);
+    p.env_2_type(CCL_REDUCE_PIPE_CHUNK_COUNT, reduce_pipe_chunk_count);
 
-    env_2_type(CCL_SYCL_ALLREDUCE_TMP_BUF, sycl_allreduce_tmp_buf);
-    env_2_type(CCL_SYCL_ALLREDUCE_SMALL_THRESHOLD, sycl_allreduce_small_threshold);
-    env_2_type(CCL_SYCL_ALLREDUCE_MEDIUM_THRESHOLD, sycl_allreduce_medium_threshold);
+    p.env_2_type(CCL_SYCL_ALLREDUCE_TMP_BUF, sycl_allreduce_tmp_buf);
+    p.env_2_type(CCL_SYCL_ALLREDUCE_SMALL_THRESHOLD, sycl_allreduce_small_threshold);
+    p.env_2_type(CCL_SYCL_ALLREDUCE_MEDIUM_THRESHOLD, sycl_allreduce_medium_threshold);
 
-    env_2_type(CCL_SYCL_REDUCE_SCATTER_TMP_BUF, sycl_reduce_scatter_tmp_buf);
-    env_2_type(CCL_SYCL_REDUCE_SCATTER_SMALL_THRESHOLD, sycl_reduce_scatter_small_threshold);
-    env_2_type(CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD, sycl_reduce_scatter_medium_threshold);
+    p.env_2_type(CCL_SYCL_REDUCE_SCATTER_TMP_BUF, sycl_reduce_scatter_tmp_buf);
+    p.env_2_type(CCL_SYCL_REDUCE_SCATTER_SMALL_THRESHOLD, sycl_reduce_scatter_small_threshold);
+    p.env_2_type(CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD, sycl_reduce_scatter_medium_threshold);
 
-    env_2_type(CCL_SYCL_ALLGATHERV_TMP_BUF, sycl_allgatherv_tmp_buf);
-    env_2_type(CCL_ALLGATHERV_CHUNK_SIZE, allgatherv_chunk_size);
-    env_2_type(CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD, sycl_allgatherv_small_threshold);
-    env_2_type(CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD, sycl_allgatherv_medium_threshold);
+    p.env_2_type(CCL_SYCL_ALLGATHERV_TMP_BUF, sycl_allgatherv_tmp_buf);
+    p.env_2_type(CCL_ALLGATHERV_CHUNK_SIZE, allgatherv_chunk_size);
+    p.env_2_type(CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD, sycl_allgatherv_small_threshold);
+    p.env_2_type(CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD, sycl_allgatherv_medium_threshold);
 
-    env_2_type(CCL_ENABLE_SYCL_KERNELS, enable_sycl_kernels);
-    env_2_type(CCL_USE_CCL_BARRIER, use_ccl_barrier);
-    env_2_type(CCL_USE_SYCL_BARRIER, use_sycl_barrier);
+    p.env_2_type(CCL_ENABLE_SYCL_KERNELS, enable_sycl_kernels);
+    p.env_2_type(CCL_USE_CCL_BARRIER, use_ccl_barrier);
+    p.env_2_type(CCL_USE_SYCL_BARRIER, use_sycl_barrier);
 #endif // CCL_ENABLE_SYCL
 
-    env_2_type(CCL_ALLREDUCE_NREDUCE_BUFFERING, allreduce_nreduce_buffering);
-    env_2_type(CCL_ALLREDUCE_NREDUCE_SEGMENT_SIZE, (size_t&)allreduce_nreduce_segment_size);
+    p.env_2_type(CCL_ALLREDUCE_NREDUCE_BUFFERING, allreduce_nreduce_buffering);
+    p.env_2_type(CCL_ALLREDUCE_NREDUCE_SEGMENT_SIZE, (size_t&)allreduce_nreduce_segment_size);
 
-    env_2_type(CCL_ALLREDUCE_2D_CHUNK_COUNT, allreduce_2d_chunk_count);
+    p.env_2_type(CCL_ALLREDUCE_2D_CHUNK_COUNT, allreduce_2d_chunk_count);
     CCL_THROW_IF_NOT(allreduce_2d_chunk_count >= 1,
                      "incorrect ",
                      CCL_ALLREDUCE_2D_CHUNK_COUNT,
                      " ",
                      allreduce_2d_chunk_count);
-    env_2_type(CCL_ALLREDUCE_2D_MIN_CHUNK_SIZE, allreduce_2d_min_chunk_size);
+    p.env_2_type(CCL_ALLREDUCE_2D_MIN_CHUNK_SIZE, allreduce_2d_min_chunk_size);
     CCL_THROW_IF_NOT(allreduce_2d_min_chunk_size >= 1,
                      "incorrect ",
                      CCL_ALLREDUCE_2D_MIN_CHUNK_SIZE,
                      " ",
                      allreduce_2d_min_chunk_size);
-    env_2_type(CCL_ALLREDUCE_2D_SWITCH_DIMS, allreduce_2d_switch_dims);
+    p.env_2_type(CCL_ALLREDUCE_2D_SWITCH_DIMS, allreduce_2d_switch_dims);
 
-    env_2_type(CCL_CHECK_INPLACE_ALIASING, check_inplace_aliasing);
+    p.env_2_type(CCL_CHECK_INPLACE_ALIASING, check_inplace_aliasing);
 
-    env_2_type(CCL_ALLTOALL_SCATTER_MAX_OPS, (size_t&)alltoall_scatter_max_ops);
+    p.env_2_type(CCL_ALLTOALL_SCATTER_MAX_OPS, (size_t&)alltoall_scatter_max_ops);
 
-    env_2_enum(CCL_BACKEND, backend_names, backend);
+    p.env_2_enum(CCL_BACKEND, backend_names, backend);
 
-    env_2_type(CCL_LOCAL_RANK, local_rank);
-    env_2_type(CCL_LOCAL_SIZE, local_size);
+    p.env_2_type(CCL_LOCAL_RANK, local_rank);
+    p.env_2_type(CCL_LOCAL_SIZE, local_size);
 
-    env_2_enum(CCL_PROCESS_LAUNCHER, process_launcher_names, process_launcher);
+    p.env_2_enum(CCL_PROCESS_LAUNCHER, process_launcher_names, process_launcher);
 
-    env_2_type(CCL_TOPO_ALGO, enable_topo_algo);
-    env_2_topo(CCL_TOPO_COLOR, topo_color_names, topo_color);
-    env_2_type(CCL_TOPO_P2P_ACCESS, enable_p2p_access);
-    env_2_type(CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK, enable_fabric_vertex_connection_check);
+    p.env_2_type(CCL_TOPO_ALGO, enable_topo_algo);
+    p.env_2_topo(CCL_TOPO_COLOR, topo_color_names, topo_color);
+    p.env_2_type(CCL_TOPO_P2P_ACCESS, enable_p2p_access);
+    p.env_2_type(CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK, enable_fabric_vertex_connection_check);
 
 #ifdef CCL_ENABLE_MPI
-    env_2_type(CCL_MPI_LIBRARY_PATH, mpi_lib_path);
+    p.env_2_type(CCL_MPI_LIBRARY_PATH, mpi_lib_path);
 #endif // CCL_ENABLE_MPI
-    env_2_type(CCL_OFI_LIBRARY_PATH, ofi_lib_path);
+    p.env_2_type(CCL_OFI_LIBRARY_PATH, ofi_lib_path);
 
 #ifdef CCL_ENABLE_SYCL
-    env_2_type(CCL_KERNEL_PATH, kernel_path);
+    p.env_2_type(CCL_KERNEL_PATH, kernel_path);
     if (kernel_path.empty()) {
         std::string ccl_root;
         char* ccl_root_env_value = getenv("CCL_ROOT");
@@ -520,35 +522,35 @@ void env_data::parse() {
         kernel_path = ccl_root + "/lib/ccl/kernels/";
     }
 
-    env_2_type(CCL_KERNEL_DEBUG, kernel_debug);
-    env_2_type(CCL_KERNEL_MODULE_CACHE, kernel_module_cache);
-    env_2_type(CCL_KERNEL_GROUP_SIZE, kernel_group_size);
-    env_2_type(CCL_KERNEL_GROUP_COUNT, kernel_group_count);
-    env_2_type(CCL_KERNEL_MEM_ALIGN, kernel_mem_align);
-    env_2_type(CCL_KERNEL_SYNC, enable_kernel_sync);
-    env_2_type(CCL_KERNEL_1S_LEAD, kernel_1s_lead);
-    env_2_type(CCL_KERNEL_1S_USE_COPY_OPS, enable_kernel_1s_copy_ops);
-    env_2_type(CCL_KERNEL_1S_IPC_WA, enable_kernel_1s_ipc_wa);
-    env_2_type(CCL_KERNEL_SINGLE_REDUCE_PEERS, enable_kernel_single_reduce_peers);
-    env_2_type(CCL_KERNEL_CLOSE_FD_WA, enable_close_fd_wa);
+    p.env_2_type(CCL_KERNEL_DEBUG, kernel_debug);
+    p.env_2_type(CCL_KERNEL_MODULE_CACHE, kernel_module_cache);
+    p.env_2_type(CCL_KERNEL_GROUP_SIZE, kernel_group_size);
+    p.env_2_type(CCL_KERNEL_GROUP_COUNT, kernel_group_count);
+    p.env_2_type(CCL_KERNEL_MEM_ALIGN, kernel_mem_align);
+    p.env_2_type(CCL_KERNEL_SYNC, enable_kernel_sync);
+    p.env_2_type(CCL_KERNEL_1S_LEAD, kernel_1s_lead);
+    p.env_2_type(CCL_KERNEL_1S_USE_COPY_OPS, enable_kernel_1s_copy_ops);
+    p.env_2_type(CCL_KERNEL_1S_IPC_WA, enable_kernel_1s_ipc_wa);
+    p.env_2_type(CCL_KERNEL_SINGLE_REDUCE_PEERS, enable_kernel_single_reduce_peers);
+    p.env_2_type(CCL_KERNEL_CLOSE_FD_WA, enable_close_fd_wa);
 
-    env_2_type(CCL_SYCL_OUTPUT_EVENT, enable_sycl_output_event);
-    env_2_type(CCL_USE_HMEM, use_hmem);
+    p.env_2_type(CCL_SYCL_OUTPUT_EVENT, enable_sycl_output_event);
+    p.env_2_type(CCL_USE_HMEM, use_hmem);
 
-    env_2_type(CCL_BARRIER_SYNC, sync_barrier);
+    p.env_2_type(CCL_BARRIER_SYNC, sync_barrier);
 
-    env_2_type(CCL_ZE_BARRIER, enable_ze_barrier);
-    env_2_type(CCL_ZE_BIDIR_ALGO, enable_ze_bidir_algo);
-    env_2_type(CCL_ZE_CACHE, enable_ze_cache);
-    env_2_type(CCL_ZE_DEVICE_CACHE_EVICT_SMALLEST, ze_device_cache_evict_smallest);
-    env_2_type(CCL_ZE_DEVICE_CACHE_UPPER_LIMIT, ze_device_cache_upper_limit);
-    env_2_type(CCL_ZE_DEVICE_CACHE_NUM_BLOCKS_IN_CHUNK, ze_device_cache_num_blocks_in_chunk);
-    env_2_enum(CCL_ZE_DEVICE_CACHE_POLICY, ccl::ze::device_cache_policy_names, ze_device_cache_policy);
-    env_2_type(CCL_ZE_DEVICE_MEM_DISABLE_CLEAR, ze_device_mem_disable_clear);
-    env_2_type(CCL_ZE_DEVICE_MEM_ALLOC_SIZE, ze_device_mem_alloc_size);
-    env_2_type(CCL_ZE_DEVICE_MEM_ENABLE, ze_device_mem_enable);
-    env_2_type(CCL_ZE_CACHE_OPEN_IPC_HANDLES, enable_ze_cache_open_ipc_handles);
-    env_2_type(CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD, ze_cache_open_ipc_handles_threshold);
+    p.env_2_type(CCL_ZE_BARRIER, enable_ze_barrier);
+    p.env_2_type(CCL_ZE_BIDIR_ALGO, enable_ze_bidir_algo);
+    p.env_2_type(CCL_ZE_CACHE, enable_ze_cache);
+    p.env_2_type(CCL_ZE_DEVICE_CACHE_EVICT_SMALLEST, ze_device_cache_evict_smallest);
+    p.env_2_type(CCL_ZE_DEVICE_CACHE_UPPER_LIMIT, ze_device_cache_upper_limit);
+    p.env_2_type(CCL_ZE_DEVICE_CACHE_NUM_BLOCKS_IN_CHUNK, ze_device_cache_num_blocks_in_chunk);
+    p.env_2_enum(CCL_ZE_DEVICE_CACHE_POLICY, ccl::ze::device_cache_policy_names, ze_device_cache_policy);
+    p.env_2_type(CCL_ZE_DEVICE_MEM_DISABLE_CLEAR, ze_device_mem_disable_clear);
+    p.env_2_type(CCL_ZE_DEVICE_MEM_ALLOC_SIZE, ze_device_mem_alloc_size);
+    p.env_2_type(CCL_ZE_DEVICE_MEM_ENABLE, ze_device_mem_enable);
+    p.env_2_type(CCL_ZE_CACHE_OPEN_IPC_HANDLES, enable_ze_cache_open_ipc_handles);
+    p.env_2_type(CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD, ze_cache_open_ipc_handles_threshold);
     if (enable_ze_cache == 0) {
         enable_ze_cache_open_ipc_handles = 0;
     }
@@ -559,25 +561,25 @@ void env_data::parse() {
                          " ",
                          ze_cache_open_ipc_handles_threshold);
     }
-    env_2_type(CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD, ze_cache_get_ipc_handles_threshold);
-    env_2_type(CCL_ZE_CACHE_GET_IPC_HANDLES, enable_ze_cache_get_ipc_handles);
-    env_2_type(CCL_ZE_SINGLE_LIST, enable_ze_single_list);
-    env_2_type(CCL_ZE_DISABLE_FAMILY_CHECK, disable_ze_family_check);
-    env_2_type(CCL_ZE_DISABLE_PORT_CHECK, disable_ze_port_check);
-    env_2_type(CCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK, ze_enable_oversubscription_fallback);
-    env_2_type(CCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW, ze_enable_oversubscription_throw);
-    env_2_type(CCL_ZE_SERIALIZE, ze_serialize_mode);
-    env_2_enum(CCL_ZE_COPY_ENGINE, ccl::ze::copy_engine_names, ze_copy_engine);
-    env_2_enum(CCL_ZE_H2D_COPY_ENGINE, ccl::ze::h2d_copy_engine_names, ze_h2d_copy_engine);
-    env_2_enum(CCL_ZE_D2D_COPY_ENGINE, ccl::ze::d2d_copy_engine_names, ze_d2d_copy_engine);
-    env_2_type(CCL_ZE_MAX_COMPUTE_QUEUES, ze_max_compute_queues);
+    p.env_2_type(CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD, ze_cache_get_ipc_handles_threshold);
+    p.env_2_type(CCL_ZE_CACHE_GET_IPC_HANDLES, enable_ze_cache_get_ipc_handles);
+    p.env_2_type(CCL_ZE_SINGLE_LIST, enable_ze_single_list);
+    p.env_2_type(CCL_ZE_DISABLE_FAMILY_CHECK, disable_ze_family_check);
+    p.env_2_type(CCL_ZE_DISABLE_PORT_CHECK, disable_ze_port_check);
+    p.env_2_type(CCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK, ze_enable_oversubscription_fallback);
+    p.env_2_type(CCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW, ze_enable_oversubscription_throw);
+    p.env_2_type(CCL_ZE_SERIALIZE, ze_serialize_mode);
+    p.env_2_enum(CCL_ZE_COPY_ENGINE, ccl::ze::copy_engine_names, ze_copy_engine);
+    p.env_2_enum(CCL_ZE_H2D_COPY_ENGINE, ccl::ze::h2d_copy_engine_names, ze_h2d_copy_engine);
+    p.env_2_enum(CCL_ZE_D2D_COPY_ENGINE, ccl::ze::d2d_copy_engine_names, ze_d2d_copy_engine);
+    p.env_2_type(CCL_ZE_MAX_COMPUTE_QUEUES, ze_max_compute_queues);
     CCL_THROW_IF_NOT(
         ze_max_compute_queues == CCL_ENV_SIZET_NOT_SPECIFIED || ze_max_compute_queues > 0,
         "incorrect ",
         CCL_ZE_MAX_COMPUTE_QUEUES,
         " ",
         ze_max_compute_queues);
-    env_2_type(CCL_ZE_MAX_COPY_QUEUES, ze_max_copy_queues);
+    p.env_2_type(CCL_ZE_MAX_COPY_QUEUES, ze_max_copy_queues);
     CCL_THROW_IF_NOT(ze_copy_engine == ccl::ze::copy_engine_mode::none ||
                          ze_max_copy_queues == CCL_ENV_SIZET_NOT_SPECIFIED ||
                          ze_max_copy_queues > 0,
@@ -585,42 +587,43 @@ void env_data::parse() {
                      CCL_ZE_MAX_COPY_QUEUES,
                      " ",
                      ze_max_copy_queues);
-    env_2_type(CCL_ZE_ENABLE_CCS_FALLBACK_FOR_COPY, ze_enable_ccs_fallback_for_copy);
-    env_2_type(CCL_ZE_LIST_DUMP, enable_ze_list_dump);
-    env_2_type(CCL_ZE_QUEUE_INDEX_OFFSET, ze_queue_index_offset);
+    p.env_2_type(CCL_ZE_ENABLE_CCS_FALLBACK_FOR_COPY, ze_enable_ccs_fallback_for_copy);
+    p.env_2_type(CCL_ZE_LIST_DUMP, enable_ze_list_dump);
+    p.env_2_type(CCL_ZE_QUEUE_INDEX_OFFSET, ze_queue_index_offset);
     CCL_THROW_IF_NOT(ze_queue_index_offset >= 0,
                      "incorrect ",
                      CCL_ZE_QUEUE_INDEX_OFFSET,
                      " ",
                      ze_queue_index_offset);
-    env_2_type(CCL_ZE_CLOSE_IPC_WA, ze_close_ipc_wa);
-    env_2_type(CCL_ZE_LIBRARY_PATH, ze_lib_path);
-    env_2_type(CCL_ZE_ENABLE, ze_enable);
-    env_2_type(CCL_ZE_FINI_WA, ze_fini_wa);
-    env_2_type(CCL_ZE_MULTI_WORKERS, ze_multi_workers);
-    env_2_type(CCL_ZE_AUTO_TUNE_PORTS, enable_ze_auto_tune_ports);
-    env_2_enum(CCL_ZE_IPC_EXCHANGE, ze::ipc_exchange_names, ze_ipc_exchange);
-    env_2_type(CCL_ZE_DRM_BDF_SUPPORT, ze_drm_bdf_support);
-    env_2_type(CCL_ZE_PT2PT_READ, ze_pt2pt_read);
-    env_2_enum(CCL_ZE_TYPE2_TUNE_PORTS, type2_tune_mode_names, type2_mode);
+
+    p.env_2_type(CCL_ZE_CLOSE_IPC_WA, ze_close_ipc_wa);
+    p.env_2_type(CCL_ZE_LIBRARY_PATH, ze_lib_path);
+    p.env_2_type(CCL_ZE_ENABLE, ze_enable);
+    p.env_2_type(CCL_ZE_FINI_WA, ze_fini_wa);
+    p.env_2_type(CCL_ZE_MULTI_WORKERS, ze_multi_workers);
+    p.env_2_type(CCL_ZE_AUTO_TUNE_PORTS, enable_ze_auto_tune_ports);
+    p.env_2_enum(CCL_ZE_IPC_EXCHANGE, ze::ipc_exchange_names, ze_ipc_exchange);
+    p.env_2_type(CCL_ZE_DRM_BDF_SUPPORT, ze_drm_bdf_support);
+    p.env_2_type(CCL_ZE_PT2PT_READ, ze_pt2pt_read);
+    p.env_2_enum(CCL_ZE_TYPE2_TUNE_PORTS, type2_tune_mode_names, type2_mode);
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX
-    env_2_type(CCL_PMIX_LIBRARY_PATH, pmix_lib_path);
+    p.env_2_type(CCL_PMIX_LIBRARY_PATH, pmix_lib_path);
 #endif // CCL_ENABLE_PMIX
 
 #ifdef CCL_ENABLE_ITT
-    env_2_type(CCL_ITT_LEVEL, itt_level);
+    p.env_2_type(CCL_ITT_LEVEL, itt_level);
 #endif // CCL_ENABLE_ITT
 
     auto bf16_impl_types = ccl_bf16_get_impl_types();
-    if (!env_2_enum(CCL_BF16, bf16_impl_names, bf16_impl_type)) {
+    if (!p.env_2_enum(CCL_BF16, bf16_impl_names, bf16_impl_type)) {
         bf16_impl_type = *bf16_impl_types.rbegin();
     }
 
     auto fp16_impl_types = ccl_fp16_get_impl_types();
     ccl_fp16_impl_type fp16_env_impl_type;
-    if (env_2_enum(CCL_FP16, fp16_env_impl_names, fp16_env_impl_type)) {
+    if (p.env_2_enum(CCL_FP16, fp16_env_impl_names, fp16_env_impl_type)) {
         CCL_THROW_IF_NOT(fp16_impl_types.find(fp16_env_impl_type) != fp16_impl_types.end(),
                          "unsupported FP16 impl type: ",
                          fp16_env_impl_names[fp16_env_impl_type]);
@@ -1208,26 +1211,6 @@ int env_data::env_2_worker_mem_affinity(int local_proc_count) {
                      "failed to parse worker memory affinity");
 
     return 1;
-}
-
-void env_data::env_2_atl_transport() {
-#ifdef CCL_ENABLE_MPI
-    if (!getenv(CCL_ATL_TRANSPORT) && !with_mpirun()) {
-        LOG_WARN("did not find MPI-launcher specific variables, switch to ATL/OFI, "
-                 "to force enable ATL/MPI set CCL_ATL_TRANSPORT=mpi");
-
-        atl_transport = ccl_atl_ofi;
-    }
-    else
-#endif // CCL_ENABLE_MPI
-        env_2_enum(CCL_ATL_TRANSPORT, atl_transport_names, atl_transport);
-}
-
-bool env_data::with_mpirun() {
-    return (getenv("MPI_LOCALRANKID") || getenv("MPI_LOCALNRANKS") || getenv("PMI_RANK") ||
-            getenv("PMI_SIZE") || getenv("PMIX_RANK"))
-               ? true
-               : false;
 }
 
 } // namespace ccl
