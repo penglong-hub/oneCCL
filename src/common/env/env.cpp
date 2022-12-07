@@ -632,6 +632,7 @@ void env_data::parse() {
     else {
         fp16_impl_type = *fp16_impl_types.rbegin();
     }
+    p.warn_about_unused_var();
 }
 
 void env_data::print(int rank) {

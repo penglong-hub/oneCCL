@@ -5,14 +5,17 @@ namespace ccl {
 
 class env_parser {
 public:
+    env_parser();
+
     template <class T>
     int env_2_type(const char* env_name, T& val) {
         const char* env_val = getenv(env_name);
         if (env_val) {
+            T new_val;
             std::stringstream ss;
             ss << env_val;
-            ss >> val;
-            return 1;
+            ss >> new_val;
+            set_value(env_name, val, new_val);
         }
         return 0;
     }
@@ -21,7 +24,8 @@ public:
     int env_2_enum(const char* env_name, const std::map<T, std::string>& values, T& val) {
         const char* env_val = getenv(env_name);
         if (env_val) {
-            val = enum_by_str(env_name, values, env_val);
+            T const new_val = enum_by_str(env_name, values, env_val);
+            set_enum(env_name, val, new_val, values);
             return 1;
         }
         return 0;
@@ -35,7 +39,7 @@ public:
             std::string const env_str(env_to_parse);
             if (env_str.find(std::string(topo_manager::card_domain_name)) != std::string::npos &&
                 env_str.find(std::string(topo_manager::plane_domain_name)) != std::string::npos) {
-                val = topo_color_mode::env;
+                set_enum(env_name, val, topo_color_mode::env, values);
                 status = 1;
             }
             else {
@@ -48,35 +52,83 @@ public:
     void env_2_atl_transport(std::map<ccl_atl_transport, std::string> const& atl_transport_names,
                              ccl_atl_transport& atl_transport);
 
+    void warn_about_unused_var() const;
+
 private:
     template <class T>
     static T enum_by_str(const std::string& env_name,
-                         const std::map<T, std::string>& e2s_map,
+                         const std::map<T, std::string>& enum2str,
                          std::string str) {
         std::transform(str.begin(), str.end(), str.begin(), ::tolower);
-        for (const auto& pair : e2s_map) {
+        for (const auto& pair : enum2str) {
             if (!str.compare(pair.second)) {
+                // string found, return coresponding enum
                 return pair.first;
             }
         }
+        // string not found, perform error handling:
+        // aggregate a list of expected strings and throw it
 
-        std::vector<std::string> values;
-        std::transform(e2s_map.begin(),
-                       e2s_map.end(),
-                       std::back_inserter(values),
+        std::vector<std::string> env_names;
+        std::transform(enum2str.begin(),
+                       enum2str.end(),
+                       std::back_inserter(env_names),
                        [](const typename std::map<T, std::string>::value_type& pair) {
                            return pair.second;
                        });
 
         std::string expected_values;
-        for (size_t idx = 0; idx < values.size(); idx++) {
-            expected_values += values[idx];
-            if (idx != values.size() - 1)
+        for (size_t idx = 0; idx < env_names.size(); idx++) {
+            expected_values += env_names[idx];
+            if (idx != env_names.size() - 1) {
                 expected_values += ", ";
+            }
         }
 
         CCL_THROW(env_name, ": unexpected value: ", str, ", expected values: ", expected_values);
     }
+
+    // logs warning when value changes
+    template <class T>
+    void set_value(std::string env_name, T& value, T const new_value) {
+        unused_check_skip.insert(env_name);
+        if (value != new_value) { // warn if reset to a different value
+            LOG_WARN("value of ", env_name, " changed to be ", new_value, " (default:", value, ")");
+        }
+        value = new_value;
+    }
+
+    // logs warning when value changes
+    template <class T>
+    void set_enum(std::string env_name,
+                  T& value,
+                  T const new_value,
+                  std::map<T, std::string> const& value2name) {
+        unused_check_skip.insert(env_name);
+        if (value != new_value) {
+            LOG_WARN("value of ",
+                     env_name,
+                     " changed to be ",
+                     value2name.at(new_value),
+                     " (default:",
+                     value2name.at(value),
+                     ")");
+        }
+        value = new_value;
+    }
+
+    // CCL_* environment variables that should not be reported as "unused":
+    // Contains two types of vars:
+    //
+    //  1. Created and declared by the user, but not parsed or used by oneCCL
+    //  2. Already parsed (used) by oneCCL
+    //
+    //  At the end of parsing, oneCCL checks if all variables belong
+    //  to either of the categories above, i.e. are added to this set
+    //
+    //  All CCL_* variables that are not a part of this set at the end
+    //  of parsing are reported to the user as incorrect.
+    std::set<std::string> unused_check_skip;
 };
 
-} // ns ccl
+} // namespace ccl
