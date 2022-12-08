@@ -617,21 +617,16 @@ void env_data::parse() {
 #endif // CCL_ENABLE_ITT
 
     auto bf16_impl_types = ccl_bf16_get_impl_types();
-    if (!p.env_2_enum(CCL_BF16, bf16_impl_names, bf16_impl_type)) {
-        bf16_impl_type = *bf16_impl_types.rbegin();
-    }
+    bf16_impl_type = *bf16_impl_types.rbegin();
+    p.env_2_enum(CCL_BF16, bf16_impl_names, bf16_impl_type);
 
     auto fp16_impl_types = ccl_fp16_get_impl_types();
-    ccl_fp16_impl_type fp16_env_impl_type;
-    if (p.env_2_enum(CCL_FP16, fp16_env_impl_names, fp16_env_impl_type)) {
-        CCL_THROW_IF_NOT(fp16_impl_types.find(fp16_env_impl_type) != fp16_impl_types.end(),
-                         "unsupported FP16 impl type: ",
-                         fp16_env_impl_names[fp16_env_impl_type]);
-        fp16_impl_type = fp16_env_impl_type;
-    }
-    else {
-        fp16_impl_type = *fp16_impl_types.rbegin();
-    }
+    fp16_impl_type = *fp16_impl_types.rbegin();
+    p.env_2_enum(CCL_FP16, fp16_env_impl_names, fp16_impl_type);
+    CCL_THROW_IF_NOT(fp16_impl_types.find(fp16_impl_type) != fp16_impl_types.end(),
+                     "unsupported FP16 impl type: ",
+                     fp16_env_impl_names[fp16_impl_type]);
+
     p.warn_about_unused_var();
 }
 

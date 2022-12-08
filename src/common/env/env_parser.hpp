@@ -8,7 +8,7 @@ public:
     env_parser();
 
     template <class T>
-    int env_2_type(const char* env_name, T& val) {
+    void env_2_type(const char* env_name, T& val) {
         const char* env_val = getenv(env_name);
         if (env_val) {
             T new_val;
@@ -17,36 +17,30 @@ public:
             ss >> new_val;
             set_value(env_name, val, new_val);
         }
-        return 0;
     }
 
     template <class T>
-    int env_2_enum(const char* env_name, const std::map<T, std::string>& values, T& val) {
+    void env_2_enum(const char* env_name, const std::map<T, std::string>& values, T& val) {
         const char* env_val = getenv(env_name);
         if (env_val) {
             T const new_val = enum_by_str(env_name, values, env_val);
             set_enum(env_name, val, new_val, values);
-            return 1;
         }
-        return 0;
     }
 
     template <class T>
-    int env_2_topo(const char* env_name, const std::map<T, std::string>& values, T& val) {
-        int status = 0;
+    void env_2_topo(const char* env_name, const std::map<T, std::string>& values, T& val) {
         char* env_to_parse = getenv(env_name);
         if (env_to_parse) {
             std::string const env_str(env_to_parse);
             if (env_str.find(std::string(topo_manager::card_domain_name)) != std::string::npos &&
                 env_str.find(std::string(topo_manager::plane_domain_name)) != std::string::npos) {
                 set_enum(env_name, val, topo_color_mode::env, values);
-                status = 1;
             }
             else {
-                status = env_2_enum(env_name, values, val);
+                env_2_enum(env_name, values, val);
             }
         }
-        return status;
     }
 
     void env_2_atl_transport(std::map<ccl_atl_transport, std::string> const& atl_transport_names,
