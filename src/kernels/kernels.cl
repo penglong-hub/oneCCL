@@ -15,6 +15,36 @@ __kernel void empty_kernel(int my_rank,
 // OpName - e.g. sum, prod
 // OpFunc - e.g. __sum_int, __prod_float (convention __<OpName>_<Dtype>)
 
+#define ALLTOALL_ARGS(Dtype, b) __global Dtype *in_buf##b, __global Dtype *out_buf##b,
+
+#define ALLTOALL_ARGS2(Dtype)  ALLTOALL_ARGS(Dtype, 0) ALLTOALL_ARGS(Dtype, 1)
+#define ALLTOALL_ARGS4(Dtype)  ALLTOALL_ARGS2(Dtype) ALLTOALL_ARGS(Dtype, 2) ALLTOALL_ARGS(Dtype, 3)
+#define ALLTOALL_ARGS6(Dtype)  ALLTOALL_ARGS4(Dtype) ALLTOALL_ARGS(Dtype, 4) ALLTOALL_ARGS(Dtype, 5)
+#define ALLTOALL_ARGS8(Dtype)  ALLTOALL_ARGS6(Dtype) ALLTOALL_ARGS(Dtype, 6) ALLTOALL_ARGS(Dtype, 7)
+#define ALLTOALL_ARGS10(Dtype) ALLTOALL_ARGS8(Dtype) ALLTOALL_ARGS(Dtype, 8) ALLTOALL_ARGS(Dtype, 9)
+#define ALLTOALL_ARGS12(Dtype) \
+    ALLTOALL_ARGS10(Dtype) ALLTOALL_ARGS(Dtype, 10) ALLTOALL_ARGS(Dtype, 11)
+
+#define ALLTOALL_COPY(b) \
+    for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+        out_buf##b[idx] = in_buf##b[idx]; \
+    }
+
+#define ALLTOALL_COPY2  ALLTOALL_COPY(0) ALLTOALL_COPY(1)
+#define ALLTOALL_COPY4  ALLTOALL_COPY2 ALLTOALL_COPY(2) ALLTOALL_COPY(3)
+#define ALLTOALL_COPY6  ALLTOALL_COPY4 ALLTOALL_COPY(4) ALLTOALL_COPY(5)
+#define ALLTOALL_COPY8  ALLTOALL_COPY6 ALLTOALL_COPY(6) ALLTOALL_COPY(7)
+#define ALLTOALL_COPY10 ALLTOALL_COPY8 ALLTOALL_COPY(8) ALLTOALL_COPY(9)
+#define ALLTOALL_COPY12 ALLTOALL_COPY10 ALLTOALL_COPY(10) ALLTOALL_COPY(11)
+
+#define DEFINE_ALLTOALL_KERNEL(DtypeName, Dtype, OpName, OpFunc, N) \
+    __kernel void alltoall_kernel_##N##_##DtypeName##_##OpName( \
+        ALLTOALL_ARGS##N(Dtype) int comm_size, unsigned long count) { \
+        size_t work_group_size = get_global_size(0); \
+        size_t thread_id = get_global_id(0); \
+        ALLTOALL_COPY##N \
+    }
+
 #define DEFINE_ALLREDUCE_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
     __kernel void allreduce_kernel_##DtypeName##_##OpName(int my_rank, \
                                                           int comm_size, \
@@ -290,9 +320,34 @@ __kernel void empty_kernel(int my_rank,
                                         DEFINE_##KernelName##_KERNEL( \
                                             float64, double, OpName, __##OpName##_##double)
 
+//Define kernels for a specific reduction operation for all supported datatypes
+#define DEFINE_KERNELS_WITH_OP_N(KernelName, OpName, N) \
+    DEFINE_##KernelName##_KERNEL(int8, char, OpName, __##OpName##_##char, N) \
+        DEFINE_##KernelName##_KERNEL(uint8, uchar, OpName, __##OpName##_##uchar, N) \
+\
+            DEFINE_##KernelName##_KERNEL(int16, short, OpName, __##OpName##_##short, N) \
+                DEFINE_##KernelName##_KERNEL(uint16, ushort, OpName, __##OpName##_##ushort, N) \
+\
+                    DEFINE_##KernelName##_KERNEL(int32, int, OpName, __##OpName##_##int, N) \
+                        DEFINE_##KernelName##_KERNEL(uint32, uint, OpName, __##OpName##_##uint, N) \
+\
+                            DEFINE_##KernelName##_KERNEL( \
+                                int64, long, OpName, __##OpName##_##long, N) \
+                                DEFINE_##KernelName##_KERNEL( \
+                                    uint64, ulong, OpName, __##OpName##_##ulong, N) \
+\
+                                    DEFINE_##KernelName##_KERNEL( \
+                                        float32, float, OpName, __##OpName##_##float, N) \
+                                        DEFINE_##KernelName##_KERNEL( \
+                                            float64, double, OpName, __##OpName##_##double, N)
+
 #define DEFINE_KERNELS_WITH_LP_OP(KernelName, OpName) \
     DEFINE_##KernelName##_KERNEL(bfloat16, ushort, OpName, __bf16_##OpName##_##ushort) \
         DEFINE_##KernelName##_KERNEL(float16, half, OpName, __##OpName##_##half)
+
+#define DEFINE_KERNELS_WITH_LP_OP_N(KernelName, OpName, N) \
+    DEFINE_##KernelName##_KERNEL(bfloat16, ushort, OpName, __bf16_##OpName##_##ushort, N) \
+        DEFINE_##KernelName##_KERNEL(float16, half, OpName, __##OpName##_##half, N)
 
 #define DEFINE_OPS(T) \
     DEFINE_SUM_OP(T) \
@@ -342,6 +397,23 @@ DEFINE_FP16OPS(half)
     DEFINE_KERNELS_WITH_LP_OP(KernelName, prod) \
     DEFINE_KERNELS_WITH_LP_OP(KernelName, min) \
     DEFINE_KERNELS_WITH_LP_OP(KernelName, max)
+
+//Define the actual kernels with peer_count
+#define DEFINE_ALL_KERNELS_N(KernelName, N) \
+    DEFINE_KERNELS_WITH_OP_N(KernelName, custom, N) \
+\
+    DEFINE_KERNELS_WITH_LP_OP_N(KernelName, custom, N)
+
+// Define the actual kernels for all peer_counts
+#define DEFINE_ALL_KERNELS_PEERS(KernelName) \
+    DEFINE_ALL_KERNELS_N(KernelName, 2) \
+    DEFINE_ALL_KERNELS_N(KernelName, 4) \
+    DEFINE_ALL_KERNELS_N(KernelName, 6) \
+    DEFINE_ALL_KERNELS_N(KernelName, 8) \
+    DEFINE_ALL_KERNELS_N(KernelName, 10) \
+    DEFINE_ALL_KERNELS_N(KernelName, 12)
+
+DEFINE_ALL_KERNELS_PEERS(ALLTOALL)
 
 DEFINE_ALL_KERNELS(ALLREDUCE)
 DEFINE_ALL_KERNELS(REDUCE_LOCAL_OUTOFPLACE)
