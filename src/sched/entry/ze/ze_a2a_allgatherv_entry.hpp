@@ -31,27 +31,6 @@ public:
 
     void update() override;
 
-    static void fill_list(const ze_base_entry* entry,
-                          int comm_rank,
-                          ccl_buffer send_buf,
-                          const std::vector<ccl_buffer>& recv_bufs,
-                          const std::vector<ccl_buffer>& peer_bufs,
-                          int peer_count,
-                          const std::vector<size_t>& copy_bytes,
-                          const ccl_datatype& dtype,
-                          const std::vector<size_t>& rank_buf_offsets,
-                          bool is_inplace,
-                          std::vector<ze_event_handle_t>& copy_events,
-                          std::vector<ze_event_handle_t>& wait_events,
-                          std::vector<ze_kernel>& kernels,
-                          ze_module_handle_t module,
-                          ze_device_handle_t device,
-                          ze_context_handle_t context,
-                          size_t worker_idx,
-                          size_t peer_buf_offset,
-                          bool is_read,
-                          bool is_monolithic);
-
 protected:
     void dump_detail(std::stringstream& str) const override;
 
@@ -70,39 +49,53 @@ private:
     std::vector<ze_event_handle_t> copy_events;
     std::vector<ze_kernel> kernels;
     std::vector<ze_event_handle_t> kernel_events;
+};
 
-    static void fill_list_read(const ze_base_entry* entry,
-                               int comm_rank,
-                               ccl_buffer send_buf,
-                               const std::vector<ccl_buffer>& recv_bufs,
-                               const std::vector<ccl_buffer>& peer_send_bufs,
-                               int peer_count,
-                               const std::vector<size_t>& copy_bytes,
-                               const ccl_datatype& dtype,
-                               const std::vector<size_t>& rank_buf_offsets,
-                               bool is_inplace,
-                               std::vector<ze_event_handle_t>& copy_events,
-                               std::vector<ze_event_handle_t>& wait_events,
-                               size_t peer_buf_offset,
-                               bool is_monolithic);
+// ze_a2a_allgatherv_op
+class ze_a2a_allgatherv_op {
+public:
+    ze_a2a_allgatherv_op() = delete;
+    ze_a2a_allgatherv_op(const ze_a2a_allgatherv_op&) = delete;
+    ze_a2a_allgatherv_op(ccl_sched* sched,
+                         const ze_base_entry* entry,
+                         ccl_comm* comm,
+                         const ccl_datatype& dtype,
+                         ccl_buffer send_buf,
+                         const std::vector<ccl_buffer>& recv_bufs,
+                         const std::vector<ccl_buffer>& peer_bufs,
+                         const std::vector<size_t>& copy_bytes,
+                         int peer_count,
+                         const std::vector<size_t>& rank_buf_offsets,
+                         size_t peer_buf_offset,
+                         std::vector<ze_event_handle_t>& copy_events,
+                         std::vector<ze_event_handle_t>& wait_events,
+                         bool is_monolithic,
+                         bool is_inplace = false);
+    // methods
+    static void select(ze_a2a_allgatherv_op& args, std::vector<ze_kernel>& kernels);
+    // common
+    ccl_sched* sched;
+    const ze_base_entry* entry;
+    ccl_comm* comm;
+    const ccl_datatype& dtype;
+    // bufs
+    ccl_buffer send_buf;
+    const std::vector<ccl_buffer>& recv_bufs;
+    const std::vector<ccl_buffer>& peer_bufs;
+    // other
+    const std::vector<size_t>& copy_bytes;
+    int peer_count;
+    // offsets
+    const std::vector<size_t>& rank_buf_offsets;
+    size_t peer_buf_offset;
+    // events
+    std::vector<ze_event_handle_t>& copy_events;
+    std::vector<ze_event_handle_t>& wait_events;
+    // flags
+    bool is_monolithic;
+    bool is_inplace;
 
-    static void fill_list_write(const ze_base_entry* entry,
-                                int comm_rank,
-                                ccl_buffer send_buf,
-                                const std::vector<ccl_buffer>& recv_bufs,
-                                const std::vector<ccl_buffer>& peer_recv_bufs,
-                                int peer_count,
-                                const std::vector<size_t>& copy_bytes,
-                                const ccl_datatype& dtype,
-                                const std::vector<size_t>& rank_buf_offsets,
-                                bool is_inplace,
-                                std::vector<ze_event_handle_t>& copy_events,
-                                std::vector<ze_event_handle_t>& wait_events,
-                                std::vector<ze_kernel>& kernels,
-                                ze_module_handle_t module,
-                                ze_device_handle_t device,
-                                ze_context_handle_t context,
-                                size_t worker_idx,
-                                size_t peer_buf_offset,
-                                bool is_monolithic);
+private:
+    static void read(ze_a2a_allgatherv_op& args);
+    static void write(ze_a2a_allgatherv_op& args, std::vector<ze_kernel>& kernels);
 };
