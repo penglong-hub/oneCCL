@@ -670,7 +670,7 @@ function run_pytorch_tests()
         return
     fi
 
-    PYTORCH_WORK_DIR=${CURRENT_WORK_DIR}/scripts/framework/pytorch/work_dir_pytorch
+    PYTORCH_WORK_DIR=${CURRENT_WORK_DIR}/../work_dir_pytorch
     pushd ${CURRENT_WORK_DIR}/scripts/framework/pytorch/
     if [[ ${FW_DOWNLOAD_COMPONENTS} = "yes" ]]
     then

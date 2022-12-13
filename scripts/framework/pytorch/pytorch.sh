@@ -53,14 +53,15 @@ set_run_env() {
 
     # OFI
     #export FI_LOG_LEVEL=INFO
-    export FI_PROVIDER=verbs
-    export FI_VERBS_DEVICE_NAME=hfi
-    #export FI_VERBS_IFACE=ib0
+
     if [[ ${CLUSTER} = "fabric" ]]
     then
         export FI_PROVIDER=verbs
         #export CCL_KVS_IFACE=ib0
+        #export FI_VERBS_DEVICE_NAME=hfi
+        #export FI_VERBS_IFACE=ib0
     else
+        # TODO: enable PSM3 back, see MLSL-1739
         #export FI_PROVIDER=psm3
         export PSM3_MULTI_EP=1 # to handle case when MPI initializes PSM3 before CCL
         export PSM3_RDMA=2 # enables user space RC QP RDMA
@@ -69,33 +70,35 @@ set_run_env() {
     fi
 }
 
-PSM3_BASE_LINK="github.com/otcshare/psm3.git"
-PSM3_BRANCH="v11.1.0.0.84"
-
 OFI_LINK="https://github.com/ofiwg/libfabric.git"
 OFI_BRANCH="v1.13.2"
-
-CCL_LINK="https://github.com/otcshare/oneccl.git"
-CCL_BRANCH="main"
 
 UCX_LINK="https://github.com/openucx/ucx.git"
 UCX_BRANCH="v1.11.1-rc1"
 
-UCC_BASE_LINK="github.com/otcshare/ucc.git"
-UCC_BRANCH="ccl-master"
+UCC_BASE_LINK="github.com/openucx/ucc.git"
+# newer branches of UCC do not compile with torch_ucc due to API changes in UCC
+UCC_BRANCH="v0.1.x"
 
-CONDA_LINK="https://repo.anaconda.com/miniconda/Miniconda3-py37_4.9.2-Linux-x86_64.sh"
+CONDA_LINK="https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh"
 
-TORCH_UCC_LINK="https://github.com/facebookresearch/torch_ucc.git"
-TORCH_UCC_BRANCH="main"
-# TODO: remove after UCC rebase
-TORCH_UCC_COMMIT="18fc9a1ca2f6ec4d5924922b89c09e68a86d904b"
+TORCH_LINK=https://github.com/pytorch/pytorch
+TORCH_VERSION=1.12.1
+
+# forked from some old commit of https://github.com/facebookresearch/torch_ucc.git
+# and added one trival method to support torch 1.12
+# torch 1.13 is released with native UCC support, whole torch_ucc may be removed,
+# dependecy of this private repo will be removed too, see MLSL-1734 task
+TORCH_UCC_LINK="https://github.com/lslusarczyk/torch_ucc.git"
+TORCH_UCC_BRANCH="onecclpttest"
+
+TORCH_CCL_LINK="https://github.com/intel/torch-ccl.git"
+TORCH_CCL_BRANCH="ccl_torch1.12.100"
 
 PARAM_LINK="https://github.com/facebookresearch/param.git"
 PARAM_BRANCH="main"
 
 TRACE_LINK="https://intel.sharepoint.com/sites/Facebook-CSPcollaboration/Shared%20Documents/SPR%20HBM%20Program/param_traces/trace_replay_files_040721.tgz"
-
 
 DEFAULT_SCRIPT_WORK_DIR="${SCRIPT_DIR}/work_dir_${current_date}"
 DEFAULT_FULL_SCOPE="0"
@@ -105,7 +108,6 @@ DEFAULT_PREPARE="0"
 DEFAULT_DOWNLOAD_OFI="0"
 DEFAULT_INSTALL_OFI="0"
 
-DEFAULT_DOWNLOAD_CCL="0"
 DEFAULT_INSTALL_CCL="0"
 
 DEFAULT_DOWNLOAD_UCC="0"
@@ -155,8 +157,6 @@ print_help() {
     echo_log "      Download OFI"
     echo_log "  -install_ofi <bool_flag>"
     echo_log "      Install OFI"
-    echo_log "  -download_ccl <bool_flag>"
-    echo_log "      Download oneCCL"
     echo_log "  -install_ccl <bool_flag>"
     echo_log "      Install oneCCL"
     echo_log "  -download_ucc <bool_flag>"
@@ -206,7 +206,6 @@ parse_arguments() {
     DOWNLOAD_OFI=${DEFAULT_DOWNLOAD_OFI}
     INSTALL_OFI=${DEFAULT_INSTALL_OFI}
 
-    DOWNLOAD_CCL=${DEFAULT_DOWNLOAD_CCL}
     INSTALL_CCL=${DEFAULT_INSTALL_CCL}
 
     DOWNLOAD_UCC=${DEFAULT_DOWNLOAD_UCC}
@@ -221,6 +220,9 @@ parse_arguments() {
 
     DOWNLOAD_TORCH_UCC=${DEFAULT_DOWNLOAD_TORCH_UCC}
     INSTALL_TORCH_UCC=${DEFAULT_INSTALL_TORCH_UCC}
+
+    DOWNLOAD_TORCH_CCL=0
+    INSTALL_TORCH_CCL=0
 
     TRACE_PATH=${DEFAULT_TRACE_PATH}
     RUN_TESTS=${DEFAULT_RUN_TESTS}
@@ -251,10 +253,6 @@ parse_arguments() {
                 ;;
             "-install_ofi")
                 INSTALL_OFI=${2}
-                shift
-                ;;
-            "-download_ccl")
-                DOWNLOAD_CCL=${2}
                 shift
                 ;;
             "-install_ccl")
@@ -336,14 +334,11 @@ parse_arguments() {
 
     mkdir -p ${SCRIPT_WORK_DIR}
 
-    PSM3_SRC_DIR=${SCRIPT_WORK_DIR}/psm3
-    PSM3_INSTALL_DIR=${PSM3_SRC_DIR}/_install
-
     OFI_SRC_DIR=${SCRIPT_WORK_DIR}/ofi
     OFI_INSTALL_DIR=${OFI_SRC_DIR}/_install
 
-    CCL_SRC_DIR=${SCRIPT_WORK_DIR}/ccl
-    CCL_INSTALL_DIR=${CCL_SRC_DIR}/_install
+    CCL_SRC_DIR=${SCRIPT_DIR}/../../..
+    CCL_INSTALL_DIR=${SCRIPT_WORK_DIR}/ccl_install
 
     UCX_SRC_DIR=${SCRIPT_WORK_DIR}/ucx
     UCX_INSTALL_DIR=${UCX_SRC_DIR}/_install
@@ -353,7 +348,9 @@ parse_arguments() {
 
     CONDA_INSTALL_DIR="${SCRIPT_WORK_DIR}/conda"
 
+    TORCH_SRC_DIR=${SCRIPT_WORK_DIR}/pytorch
     TORCH_UCC_SRC_DIR=${SCRIPT_WORK_DIR}/torch_ucc
+    TORCH_CCL_SRC_DIR=${SCRIPT_WORK_DIR}/torch_ccl
 
     PARAM_SRC_DIR=${SCRIPT_WORK_DIR}/param
 
@@ -362,7 +359,6 @@ parse_arguments() {
         DOWNLOAD_OFI="1"
         INSTALL_OFI="1"
 
-        DOWNLOAD_CCL="1"
         INSTALL_CCL="1"
 
         DOWNLOAD_UCC="1"
@@ -375,6 +371,9 @@ parse_arguments() {
 
         DOWNLOAD_TORCH_UCC="1"
         INSTALL_TORCH_UCC="1"
+
+        DOWNLOAD_TORCH_CCL="1"
+        INSTALL_TORCH_CCL="1"
 
         RUN_TESTS="1"
 
@@ -391,7 +390,6 @@ parse_arguments() {
         DOWNLOAD_OFI="1"
         INSTALL_OFI="1"
 
-        DOWNLOAD_CCL="1"
         INSTALL_CCL="1"
 
         DOWNLOAD_UCC="1"
@@ -405,11 +403,14 @@ parse_arguments() {
         DOWNLOAD_TORCH_UCC="1"
         INSTALL_TORCH_UCC="1"
 
+        DOWNLOAD_TORCH_CCL="1"
+        INSTALL_TORCH_CCL="1"
+
         if [[ -d ${PARAM_SRC_DIR} ]]
         then
             rm -rf ${PARAM_SRC_DIR}
         fi
-        cmd="git clone --branch ${PARAM_BRANCH} --single-branch ${PARAM_LINK} ${PARAM_SRC_DIR}"
+        cmd="git clone --depth 1 --branch ${PARAM_BRANCH} --single-branch ${PARAM_LINK} ${PARAM_SRC_DIR}"
         echo_log "exec cmd: $cmd"
         eval ${cmd}
         check_exit_code $? "Download PARAM failed"
@@ -437,7 +438,6 @@ parse_arguments() {
     echo_log "DOWNLOAD_OFI       = ${DOWNLOAD_OFI}"
     echo_log "INSTALL_OFI        = ${INSTALL_OFI}"
 
-    echo_log "DOWNLOAD_CCL       = ${DOWNLOAD_CCL}"
     echo_log "INSTALL_CCL        = ${INSTALL_CCL}"
 
     echo_log "DOWNLOAD_UCC       = ${DOWNLOAD_UCC}"
@@ -452,6 +452,9 @@ parse_arguments() {
 
     echo_log "DOWNLOAD_TORCH_UCC = ${DOWNLOAD_TORCH_UCC}"
     echo_log "INSTALL_TORCH_UCC  = ${INSTALL_TORCH_UCC}"
+
+    echo_log "DOWNLOAD_TORCH_CCL = ${DOWNLOAD_TORCH_CCL}"
+    echo_log "INSTALL_TORCH_CCL  = ${INSTALL_TORCH_CCL}"
 
     echo_log "TRACE_PATH         = ${TRACE_PATH}"
     echo_log "RUN_TESTS          = ${RUN_TESTS}"
@@ -480,19 +483,11 @@ download_ofi() {
 
     cd ${SCRIPT_WORK_DIR}
 
-    if [[ -d ${PSM3_SRC_DIR} ]]
-    then
-        rm -rf ${PSM3_SRC_DIR}
-    fi
-    GIT_ASKPASS=${PATH_TO_TOKEN_FILE_1S} git clone --branch ${PSM3_BRANCH} --single-branch \
-        https://${USERNAME_1S}${PSM3_BASE_LINK} ${PSM3_SRC_DIR}
-    check_exit_code $? "Download PSM3 failed"
-
     if [[ -d ${OFI_SRC_DIR} ]]
     then
         rm -rf ${OFI_SRC_DIR}
     fi
-    git clone --branch ${OFI_BRANCH} --single-branch ${OFI_LINK} ${OFI_SRC_DIR}
+    git clone --depth 1 --branch ${OFI_BRANCH} --single-branch ${OFI_LINK} ${OFI_SRC_DIR}
     check_exit_code $? "Download OFI failed"
 }
 
@@ -502,23 +497,11 @@ install_ofi() {
         return
     fi
 
-    if [[ ! -d ${PSM3_SRC_DIR} ]] || [[ ! -d ${OFI_SRC_DIR} ]]
+    if [[ ! -d ${OFI_SRC_DIR} ]]
     then
-        echo_log "ERROR: PSM3_SRC_DIR (${PSM3_SRC_DIR}) or OFI_SRC_DIR (${OFI_SRC_DIR}) is not directory, try to run script with \"-download_ofi 1\""
+        echo_log "ERROR: OFI_SRC_DIR (${OFI_SRC_DIR}) is not directory, try to run script with \"-download_ofi 1\""
         check_exit_code 1 "Install OFI failed"
     fi
-
-    if [[ ${CLUSTER} != "fabric" ]]
-    then
-        cd ${PSM3_SRC_DIR}
-
-        ./configure --prefix=${PSM3_INSTALL_DIR} --without-psm3-rv
-        check_exit_code $? "Configure PSM3 failed"
-
-        make -j && make install
-        check_exit_code $? "Install PSM3 failed"
-    fi
-
 
     cd ${OFI_SRC_DIR}
 
@@ -527,30 +510,15 @@ install_ofi() {
 
     ./configure --prefix=${OFI_INSTALL_DIR} --libdir="${OFI_INSTALL_DIR}/lib" --enable-atomics=no \
         --enable-rxm --enable-shm --enable-sockets --enable-tcp --enable-verbs${RDMA_CORE_DIR_OPTION} \
+        --enable-ze-dlopen \
         --disable-bgq --disable-efa --disable-gni --disable-hook_debug --disable-mrail \
         --disable-perf --disable-psm --disable-psm2 --disable-psm3 --disable-rxd \
         --disable-rstream --disable-udp --disable-usnic --disable-xpmem
-    # --enable-debug
+
     check_exit_code $? "Configure OFI failed"
 
     make -j all && make install
     check_exit_code $? "Install OFI failed"
-}
-
-download_ccl() {
-    if [[ ${DOWNLOAD_CCL} != "1" ]]
-    then
-        return
-    fi
-
-    if [[ -d ${CCL_SRC_DIR} ]]
-    then
-        rm -rf ${CCL_SRC_DIR}
-    fi
-
-    cd ${SCRIPT_WORK_DIR}
-    git clone --branch ${CCL_BRANCH} --single-branch ${CCL_LINK} ${CCL_SRC_DIR}
-    check_exit_code $? "Download CCL failed"
 }
 
 install_ccl() {
@@ -561,21 +529,22 @@ install_ccl() {
 
     if [[ ! -d ${CCL_SRC_DIR} ]]
     then
-        echo_log "ERROR: CCL_SRC_DIR (${CCL_SRC_DIR}) is not directory, try to run script with \"-download_ccl 1\""
+        echo_log "ERROR: CCL_SRC_DIR (${CCL_SRC_DIR}) is not directory"
         check_exit_code 1 "Install CCL failed"
     fi
 
-    cd ${CCL_SRC_DIR}
+    cd ${SCRIPT_WORK_DIR}
 
-    rm -rf build
-    mkdir build
-    cd build
+    BUILD_DIR_NAME=ccl_build
+    rm -rf ${BUILD_DIR_NAME}
+    mkdir ${BUILD_DIR_NAME}
+    cd ${BUILD_DIR_NAME}
 
     # intentionally build with MPI support
     # to get MPI launcher in CCL install dir to be used for test launches below
-    cmake .. -DBUILD_FT=0 -DBUILD_EXAMPLES=1 -DBUILD_CONFIG=0 -DCMAKE_INSTALL_PREFIX=${CCL_INSTALL_DIR} \
+    cmake ${CCL_SRC_DIR} -DBUILD_FT=0 -DBUILD_EXAMPLES=1 -DBUILD_CONFIG=0 -DCMAKE_INSTALL_PREFIX=${CCL_INSTALL_DIR} \
         -DENABLE_MPI=1 -DENABLE_MPI_TESTS=1 -DLIBFABRIC_DIR=${OFI_INSTALL_DIR} \
-        -DENABLE_OFI_OOT_PROV=1
+        -DENABLE_OFI_OOT_PROV=1 # -DCMAKE_BUILD_TYPE=Debug
     check_exit_code $? "Configure CCL failed"
 
     make -j install
@@ -594,14 +563,14 @@ download_ucc() {
     then
         rm -rf ${UCX_SRC_DIR}
     fi
-    git clone --branch ${UCX_BRANCH} --single-branch ${UCX_LINK} ${UCX_SRC_DIR}
+    git clone --depth 1 --branch ${UCX_BRANCH} --single-branch ${UCX_LINK} ${UCX_SRC_DIR}
     check_exit_code $? "Download UCX failed"
 
     if [[ -d ${UCC_SRC_DIR} ]]
     then
         rm -rf ${UCC_SRC_DIR}
     fi
-    GIT_ASKPASS=${PATH_TO_TOKEN_FILE_1S} git clone --branch ${UCC_BRANCH} --single-branch \
+    GIT_ASKPASS=${PATH_TO_TOKEN_FILE_1S} git clone --depth 1 --branch ${UCC_BRANCH} --single-branch \
         https://${USERNAME_1S}${UCC_BASE_LINK} ${UCC_SRC_DIR}
     check_exit_code $? "Download UCC failed"
 }
@@ -628,7 +597,6 @@ install_ucc() {
 
     make -j install
     check_exit_code $? "Install UCX failed"
-
 
     cd ${UCC_SRC_DIR}
 
@@ -691,7 +659,7 @@ create_conda() {
         echo_log "found conda env ${CONDA_ENV_NAME}"
     else
         echo_log "didn't find conda env ${CONDA_ENV_NAME}, create new one"
-        https_proxy=${PROXY} conda create -y -n ${CONDA_ENV_NAME} python=3.7
+        https_proxy=${PROXY} conda create -y -n ${CONDA_ENV_NAME} python=3.10
     fi
 
     activate_conda
@@ -758,8 +726,13 @@ install_pt() {
         return
     fi
 
-    https_proxy=${PROXY} conda install -y pytorch==1.10.2 torchvision==0.11.3 torchaudio==0.10.2 cpuonly -c pytorch
+    https_proxy=${PROXY} conda install -y pytorch=$TORCH_VERSION torchvision torchaudio cpuonly -c pytorch
     check_exit_code $? "PT install failed"
+
+    cd $SCRIPT_WORK_DIR
+    if [[ -d pytorch ]]; then rm -rf pytorch; fi
+    git clone -b v$TORCH_VERSION --single-branch --depth 1 $TORCH_LINK
+    check_exit_code $? "PT sources install failed"
 }
 
 check_pt() {
@@ -783,9 +756,8 @@ download_torch_ucc() {
     then
         rm -rf ${TORCH_UCC_SRC_DIR}
     fi
-    git clone --branch ${TORCH_UCC_BRANCH} --single-branch ${TORCH_UCC_LINK} ${TORCH_UCC_SRC_DIR}
-    cd ${TORCH_UCC_SRC_DIR}
-    git checkout ${TORCH_UCC_COMMIT}
+
+    git clone --depth 1 --branch ${TORCH_UCC_BRANCH} --single-branch ${TORCH_UCC_LINK} ${TORCH_UCC_SRC_DIR}
     check_exit_code $? "Download torch-ucc failed"
 }
 
@@ -803,7 +775,9 @@ install_torch_ucc() {
 
     cd ${TORCH_UCC_SRC_DIR}
 
-    UCX_HOME=${UCX_INSTALL_DIR} UCC_HOME=${UCC_INSTALL_DIR} python setup.py clean --all install
+    python setup.py clean --all
+    UCX_HOME=${UCX_INSTALL_DIR} UCC_HOME=${UCC_INSTALL_DIR} \
+        python setup.py build_ext --include-dirs=${TORCH_SRC_DIR}/torch/csrc/distributed install
     check_exit_code $? "Install torch-ucc failed"
 }
 
@@ -816,31 +790,90 @@ check_torch_ucc() {
     echo_log "================ ****************** ================"
 }
 
+download_torch_ccl() {
+
+    if [[ ${DOWNLOAD_TORCH_CCL} != "1" ]]
+    then
+        return
+    fi
+
+    cd ${SCRIPT_WORK_DIR}
+
+    if [[ -d ${TORCH_CCL_SRC_DIR} ]]
+    then
+        rm -rf ${TORCH_CCL_SRC_DIR}
+    fi
+
+    git clone --depth 1 --branch ${TORCH_CCL_BRANCH} --single-branch ${TORCH_CCL_LINK} ${TORCH_CCL_SRC_DIR}
+    check_exit_code $? "Download torch-ccl failed"
+
+    # do not clone recursively but use currently tested oneCCL as binding source for torch_ccl
+    cp -r ${CCL_SRC_DIR}/ ${TORCH_CCL_SRC_DIR}/third_party/oneCCL
+    check_exit_code $? "could not copy oneCCL to torch_ccl"
+}
+
+install_torch_ccl() {
+
+    if [[ ${INSTALL_TORCH_CCL} != "1" ]]
+    then
+        return
+    fi
+
+    if [[ ! -d ${TORCH_CCL_SRC_DIR} ]]
+    then
+        echo_log "ERROR: TORCH_CCL_SRC_DIR (${TORCH_CCL_SRC_DIR}) is not directory"
+        check_exit_code 1 "Install torch-ccl failed"
+    fi
+
+    cd ${TORCH_CCL_SRC_DIR}
+
+    python setup.py clean --all
+    python setup.py install
+    check_exit_code $? "Install torch-ccl failed"
+}
+
+check_torch_ccl() {
+    echo_log "================ Basic torch-ccl test ================"
+    cd ${SCRIPT_WORK_DIR}  # anything different than TORCH_CCL_SRC_DIR, because imports work wrong from there
+    cmd="python -c \"import torch.nn.parallel; import torch.distributed as dist; import oneccl_bindings_for_pytorch;\""
+    echo_log ${cmd}
+    eval ${cmd}
+    check_exit_code $? "Basic torch-ccl test failed"
+    echo_log "================ ****************** ================"
+}
+
+run_by_mpi_with_paramenv() {
+    paramenv=$1
+    shift
+    cmd="${paramenv} mpiexec -n 2 -ppn 1 $@ 2>&1 | tee -a ${TESTS_LOG_FILE}"
+    # if you want to see backtraces of threads uncomment line below
+    # cmd="${paramenv} mpiexec -n 2 -ppn 1 -l gdb -ex r -ex \"thread apply all bt\" --batch --args $@ 2>&1 | tee -a ${TESTS_LOG_FILE}"
+    echo_log "exec cmd: $cmd"
+
+    eval ${cmd}
+    check_exit_code $? "running cmd: $cmd failed"
+}
+
+run_by_mpi() {
+    run_by_mpi_with_paramenv "" "$@"
+}
+
 run_tests() {
     if [[ ${RUN_TESTS} != "1" ]]
     then
         return
     fi
 
-    N="-n 2"
-    PPN="-ppn 1"
-    EXTRA_ARGS="-l"
-
     cd ${SCRIPT_WORK_DIR}
 
-    # if [[ ${CLUSTER} != "fabric" ]]
     if [[ ${CLUSTER} = "unknown" ]]
     then
         echo "================ 1. UCC test ================" | tee -a ${TESTS_LOG_FILE}
         cd ${UCC_SRC_DIR}/test/mpi
         make
         check_exit_code $? "Build UCC test failed"
-        cmd="mpiexec ${N} ${PPN} ${EXTRA_ARGS} ./ucc_test_mpi \
-            --colls allgather,allgatherv,allreduce,alltoall,alltoallv,bcast \
-            --teams world --dtypes float32 --ops sum --inplace 2 --msgsize 64:1024 2>&1 | tee -a ${TESTS_LOG_FILE}"
-        echo_log "exec cmd: $cmd"
-        # eval ${cmd}
-        # check_exit_code $? "Run UCC test failed"
+        run_by_mpi ./ucc_test_mpi --colls allgather,allgatherv,allreduce,alltoall,alltoallv,bcast \
+            --teams world --dtypes float32 --ops sum --inplace 2 --msgsize 64:1024
         echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
 
         echo "================ 2. torch-ucc test ================" | tee -a ${TESTS_LOG_FILE}
@@ -855,10 +888,7 @@ run_tests() {
 
     echo "================ 3. CCL test ================" | tee -a ${TESTS_LOG_FILE}
     cd ${CCL_INSTALL_DIR}/examples/benchmark
-    cmd="mpiexec ${N} ${PPN} ${EXTRA_ARGS} ./benchmark -l all 2>&1 | tee -a ${TESTS_LOG_FILE}"
-    echo_log "exec cmd: $cmd"
-    eval ${cmd}
-    check_exit_code $? "Run CCL test failed"
+    run_by_mpi_with_paramenv CCL_LOG_LEVEL=debug ./benchmark -l all
     echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
 
     echo "================ 4. PARAM test ================" | tee -a ${TESTS_LOG_FILE}
@@ -875,37 +905,26 @@ run_tests() {
     master_ip_value=`ssh ${first_host} ifconfig | grep "inet " | head -n 1 | awk '{print $2}'`
     echo_log "master_ip: ${master_ip_value}"
 
-    MASTER_IP_ENV="MASTER_ADDR=${master_ip_value}"
-    PARAM_ENV="${MASTER_IP_ENV}"
-
     # param_coll_list="all_reduce all_to_all all_to_allv"
     param_coll_list="all_reduce"
 
     for coll in ${param_coll_list}
     do
-        cmd="${PARAM_ENV} mpiexec ${N} ${PPN} ${EXTRA_ARGS} python ./comms.py \
-            --b 8 --e 8M --n 64 --f 2 --z 1 \
-            --collective ${coll} --backend ucc --log INFO 2>&1 | tee -a ${TESTS_LOG_FILE}"
-        echo_log "exec cmd: $cmd"
-        eval ${cmd}
-        check_exit_code $? "Run PARAM/${coll} failed"
+        run_by_mpi_with_paramenv "MASTER_ADDR=${master_ip_value}" \
+            python ./comms.py --b 8 --e 8M --n 64 --f 2 --z 1 --collective ${coll} --backend ucc --log INFO
     done
     echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
 
     echo "================ 5. PARAM trace ================" | tee -a ${TESTS_LOG_FILE}
     TRACE_OUTPUT_PATH="${SCRIPT_WORK_DIR}/trace_output"
     rm "${TRACE_OUTPUT_PATH}/*"
-    cmd="${PARAM_ENV} mpiexec ${N} ${PPN} ${EXTRA_ARGS} python ./commsTraceReplay.py \
+    run_by_mpi_with_paramenv "MASTER_ADDR=${master_ip_value}" python ./commsTraceReplay.py \
         --trace-path ${TRACE_PATH} --output-path ${TRACE_OUTPUT_PATH} \
-        --no-warm-up --max-msg-cnt 1024 --auto-shrink \
-        --backend ucc --log INFO 2>&1 | tee -a ${TESTS_LOG_FILE}"
-    echo_log "exec cmd: $cmd"
-    eval ${cmd}
-    check_exit_code $? "Run PARAM/trace failed"
+        --no-warm-up --max-msg-cnt 1024 --auto-shrink --backend ucc --log INFO
     echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
 
-    fail_pattern="abort|^bad$|corrupt|^fault$|invalid|kill|runtime_error|terminate|timed|unexpected"
-    ignore_fail_pattern="UCX  DEBUG"
+    fail_pattern="abort|^bad$|corrupt|^fault$|invalid|kill|runtime_error|terminate|timed|unexpected|SIGSEGV"
+    ignore_fail_pattern="UCX  DEBUG|CCL_ABORT_ON_THROW|abstimed"
 
     fail_strings=`grep -E -i "${fail_pattern}" ${TESTS_LOG_FILE}`
     if [[ ! -z ${ignore_fail_pattern} ]]
@@ -939,7 +958,6 @@ check_base_env
 download_ofi
 install_ofi
 
-download_ccl
 install_ccl
 
 download_ucc
@@ -951,6 +969,10 @@ activate_conda
 
 install_pt
 check_pt
+
+download_torch_ccl
+install_torch_ccl
+check_torch_ccl
 
 download_torch_ucc
 install_torch_ucc
