@@ -777,7 +777,7 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     size_t pair_comm_offset = 0;
     size_t pair_comm_offset_bytes = 0;
 
-    if (ccl::global_data::env().enable_ze_bidir_algo) {
+    if (ccl::global_data::env().enable_ze_bidir_algo && (base_count / pair_comm->size()) > 0) {
         base_count = count / pair_comm->size();
         pair_comm_offset = base_count * pair_comm->rank();
         pair_comm_offset_bytes = pair_comm_offset * dtype.size();
@@ -785,7 +785,6 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
         if (pair_comm->rank() == pair_comm->size() - 1)
             base_count += count % pair_comm->size();
     }
-
     else if (pair_comm->rank() != ccl::global_data::env().kernel_1s_lead) {
         ccl::add_comm_barrier(sched, pair_comm, ipc_event_pool, ipc_event_count++);
         CCL_THROW_IF_NOT(ipc_event_count <= max_ipc_event_count,

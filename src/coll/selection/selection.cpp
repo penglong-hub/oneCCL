@@ -335,11 +335,6 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
     RETURN_FALSE_IF(!checkers::is_single_card(param) && !checkers::is_single_node(param) &&
                         (local_proc_count % 2 != 0),
                     "odd proc count per node is not supported");
-
-    RETURN_FALSE_IF((param.ctype == ccl_coll_reduce || param.ctype == ccl_coll_allreduce) &&
-                        (param.count < size_t(param.comm->size())),
-                    "reduce with count < comm_size not supported");
-
     return true;
 }
 
