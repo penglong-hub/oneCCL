@@ -457,14 +457,8 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
             in_bufs = tmp_bufs;
             out_bufs = recv_bufs;
         }
-        auto entry = entry_factory::create<ze_alltoall_entry>(sched,
-                                                              in_bufs,
-                                                              out_bufs,
-                                                              counts,
-                                                              buf_idx_start,
-                                                              dtype,
-                                                              comm,
-                                                              wait_events);
+        auto entry = entry_factory::create<ze_alltoallv_entry>(
+            sched, in_bufs, out_bufs, counts, buf_idx_start, dtype, comm, wait_events);
         wait_events.push_back(entry->entry_event);
         sched->add_barrier();
     }

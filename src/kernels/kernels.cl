@@ -15,35 +15,39 @@ __kernel void empty_kernel(int my_rank,
 // OpName - e.g. sum, prod
 // OpFunc - e.g. __sum_int, __prod_float (convention __<OpName>_<Dtype>)
 
-#define ALLTOALL_ARGS(Dtype, b) \
+#define ALLTOALLV_ARGS(Dtype, b) \
     __global Dtype *in_buf##b, __global Dtype *out_buf##b, unsigned long count##b,
 
-#define ALLTOALL_ARGS2(Dtype)  ALLTOALL_ARGS(Dtype, 0) ALLTOALL_ARGS(Dtype, 1)
-#define ALLTOALL_ARGS4(Dtype)  ALLTOALL_ARGS2(Dtype) ALLTOALL_ARGS(Dtype, 2) ALLTOALL_ARGS(Dtype, 3)
-#define ALLTOALL_ARGS6(Dtype)  ALLTOALL_ARGS4(Dtype) ALLTOALL_ARGS(Dtype, 4) ALLTOALL_ARGS(Dtype, 5)
-#define ALLTOALL_ARGS8(Dtype)  ALLTOALL_ARGS6(Dtype) ALLTOALL_ARGS(Dtype, 6) ALLTOALL_ARGS(Dtype, 7)
-#define ALLTOALL_ARGS10(Dtype) ALLTOALL_ARGS8(Dtype) ALLTOALL_ARGS(Dtype, 8) ALLTOALL_ARGS(Dtype, 9)
-#define ALLTOALL_ARGS12(Dtype) \
-    ALLTOALL_ARGS10(Dtype) ALLTOALL_ARGS(Dtype, 10) ALLTOALL_ARGS(Dtype, 11)
+#define ALLTOALLV_ARGS2(Dtype) ALLTOALLV_ARGS(Dtype, 0) ALLTOALLV_ARGS(Dtype, 1)
+#define ALLTOALLV_ARGS4(Dtype) \
+    ALLTOALLV_ARGS2(Dtype) ALLTOALLV_ARGS(Dtype, 2) ALLTOALLV_ARGS(Dtype, 3)
+#define ALLTOALLV_ARGS6(Dtype) \
+    ALLTOALLV_ARGS4(Dtype) ALLTOALLV_ARGS(Dtype, 4) ALLTOALLV_ARGS(Dtype, 5)
+#define ALLTOALLV_ARGS8(Dtype) \
+    ALLTOALLV_ARGS6(Dtype) ALLTOALLV_ARGS(Dtype, 6) ALLTOALLV_ARGS(Dtype, 7)
+#define ALLTOALLV_ARGS10(Dtype) \
+    ALLTOALLV_ARGS8(Dtype) ALLTOALLV_ARGS(Dtype, 8) ALLTOALLV_ARGS(Dtype, 9)
+#define ALLTOALLV_ARGS12(Dtype) \
+    ALLTOALLV_ARGS10(Dtype) ALLTOALLV_ARGS(Dtype, 10) ALLTOALLV_ARGS(Dtype, 11)
 
-#define ALLTOALL_COPY(b) \
+#define ALLTOALLV_COPY(b) \
     for (size_t idx = thread_id; idx < count##b; idx += work_group_size) { \
         out_buf##b[idx] = in_buf##b[idx]; \
     }
 
-#define ALLTOALL_COPY2  ALLTOALL_COPY(0) ALLTOALL_COPY(1)
-#define ALLTOALL_COPY4  ALLTOALL_COPY2 ALLTOALL_COPY(2) ALLTOALL_COPY(3)
-#define ALLTOALL_COPY6  ALLTOALL_COPY4 ALLTOALL_COPY(4) ALLTOALL_COPY(5)
-#define ALLTOALL_COPY8  ALLTOALL_COPY6 ALLTOALL_COPY(6) ALLTOALL_COPY(7)
-#define ALLTOALL_COPY10 ALLTOALL_COPY8 ALLTOALL_COPY(8) ALLTOALL_COPY(9)
-#define ALLTOALL_COPY12 ALLTOALL_COPY10 ALLTOALL_COPY(10) ALLTOALL_COPY(11)
+#define ALLTOALLV_COPY2  ALLTOALLV_COPY(0) ALLTOALLV_COPY(1)
+#define ALLTOALLV_COPY4  ALLTOALLV_COPY2 ALLTOALLV_COPY(2) ALLTOALLV_COPY(3)
+#define ALLTOALLV_COPY6  ALLTOALLV_COPY4 ALLTOALLV_COPY(4) ALLTOALLV_COPY(5)
+#define ALLTOALLV_COPY8  ALLTOALLV_COPY6 ALLTOALLV_COPY(6) ALLTOALLV_COPY(7)
+#define ALLTOALLV_COPY10 ALLTOALLV_COPY8 ALLTOALLV_COPY(8) ALLTOALLV_COPY(9)
+#define ALLTOALLV_COPY12 ALLTOALLV_COPY10 ALLTOALLV_COPY(10) ALLTOALLV_COPY(11)
 
-#define DEFINE_ALLTOALL_KERNEL(DtypeName, Dtype, OpName, OpFunc, N) \
-    __kernel void alltoall_kernel_##N##_##DtypeName##_##OpName( \
-        ALLTOALL_ARGS##N(Dtype) int comm_size) { \
+#define DEFINE_ALLTOALLV_KERNEL(DtypeName, Dtype, OpName, OpFunc, N) \
+    __kernel void alltoallv_kernel_##N##_##DtypeName##_##OpName( \
+        ALLTOALLV_ARGS##N(Dtype) int comm_size) { \
         size_t work_group_size = get_global_size(0); \
         size_t thread_id = get_global_id(0); \
-        ALLTOALL_COPY##N \
+        ALLTOALLV_COPY##N \
     }
 
 #define DEFINE_ALLREDUCE_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
@@ -414,7 +418,7 @@ DEFINE_FP16OPS(half)
     DEFINE_ALL_KERNELS_N(KernelName, 10) \
     DEFINE_ALL_KERNELS_N(KernelName, 12)
 
-DEFINE_ALL_KERNELS_PEERS(ALLTOALL)
+DEFINE_ALL_KERNELS_PEERS(ALLTOALLV)
 
 DEFINE_ALL_KERNELS(ALLREDUCE)
 DEFINE_ALL_KERNELS(REDUCE_LOCAL_OUTOFPLACE)
