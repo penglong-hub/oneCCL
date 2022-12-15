@@ -129,7 +129,7 @@ env_data::env_data()
           alltoallv_topo_read(1),
           reduce_scatter_monolithic_kernel(0),
           allgatherv_monolithic_kernel(0),
-          alltoallv_monolithic_kernel(0),
+          alltoallv_monolithic_kernel(1),
 #endif // CCL_ENABLE_SYCL
 
           allreduce_nreduce_buffering(0),
