@@ -15,7 +15,8 @@ __kernel void empty_kernel(int my_rank,
 // OpName - e.g. sum, prod
 // OpFunc - e.g. __sum_int, __prod_float (convention __<OpName>_<Dtype>)
 
-#define ALLTOALL_ARGS(Dtype, b) __global Dtype *in_buf##b, __global Dtype *out_buf##b,
+#define ALLTOALL_ARGS(Dtype, b) \
+    __global Dtype *in_buf##b, __global Dtype *out_buf##b, unsigned long count##b,
 
 #define ALLTOALL_ARGS2(Dtype)  ALLTOALL_ARGS(Dtype, 0) ALLTOALL_ARGS(Dtype, 1)
 #define ALLTOALL_ARGS4(Dtype)  ALLTOALL_ARGS2(Dtype) ALLTOALL_ARGS(Dtype, 2) ALLTOALL_ARGS(Dtype, 3)
@@ -26,7 +27,7 @@ __kernel void empty_kernel(int my_rank,
     ALLTOALL_ARGS10(Dtype) ALLTOALL_ARGS(Dtype, 10) ALLTOALL_ARGS(Dtype, 11)
 
 #define ALLTOALL_COPY(b) \
-    for (size_t idx = thread_id; idx < count; idx += work_group_size) { \
+    for (size_t idx = thread_id; idx < count##b; idx += work_group_size) { \
         out_buf##b[idx] = in_buf##b[idx]; \
     }
 
@@ -39,7 +40,7 @@ __kernel void empty_kernel(int my_rank,
 
 #define DEFINE_ALLTOALL_KERNEL(DtypeName, Dtype, OpName, OpFunc, N) \
     __kernel void alltoall_kernel_##N##_##DtypeName##_##OpName( \
-        ALLTOALL_ARGS##N(Dtype) int comm_size, unsigned long count) { \
+        ALLTOALL_ARGS##N(Dtype) int comm_size) { \
         size_t work_group_size = get_global_size(0); \
         size_t thread_id = get_global_id(0); \
         ALLTOALL_COPY##N \
