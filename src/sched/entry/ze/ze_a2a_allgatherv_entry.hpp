@@ -3,6 +3,7 @@
 #include "common/utils/buffer.hpp"
 #include "sched/entry/ze/ze_base_entry.hpp"
 
+// ze_a2a_allgatherv_entry
 class ze_a2a_allgatherv_entry : public ze_base_entry {
 public:
     static constexpr const char* class_name() noexcept {

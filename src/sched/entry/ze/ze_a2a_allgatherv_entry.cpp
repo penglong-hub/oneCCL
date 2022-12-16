@@ -7,6 +7,7 @@
 using namespace ccl;
 using namespace ccl::ze;
 
+// ze_a2a_allgatherv_entry
 ze_a2a_allgatherv_entry::ze_a2a_allgatherv_entry(ccl_sched* sched,
                                                  ccl_buffer send_buf,
                                                  size_t send_count,

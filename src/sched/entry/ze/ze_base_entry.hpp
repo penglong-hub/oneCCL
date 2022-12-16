@@ -9,6 +9,7 @@ class ccl_comm;
 
 using namespace ccl::ze;
 
+// ze_base_entry
 class ze_base_entry : public sched_entry {
 public:
     ze_base_entry() = delete;
@@ -74,6 +75,7 @@ private:
     std::vector<ze_event_handle_t> wait_events;
 };
 
+// ze_kernel
 class ze_kernel {
 public:
     ze_kernel(ze_module_handle_t module, const std::string &kernel_name, size_t worker_idx = 0);
