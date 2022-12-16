@@ -440,7 +440,7 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
 
     if (ccl::global_data::env().alltoallv_monolithic_kernel && is_single_node) {
         auto buf_idx_start = send_buf_idx_start;
-        auto counts = send_counts;
+        auto counts = recv_counts;
         auto in_bufs = send_bufs;
         auto out_bufs = recv_bufs;
 
@@ -453,11 +453,11 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
             ccl::add_comm_barrier(sched, node_comm, wait_events);
 
             buf_idx_start = tmp_buf_idx_start;
-            counts = recv_counts;
+            counts = send_counts;
             in_bufs = tmp_bufs;
             out_bufs = recv_bufs;
         }
-        auto entry = entry_factory::create<ze_alltoall_entry>(
+        auto entry = entry_factory::create<ze_alltoallv_entry>(
             sched, in_bufs, out_bufs, counts, buf_idx_start, dtype, comm, wait_events);
         wait_events.push_back(entry->entry_event);
         sched->add_barrier();
