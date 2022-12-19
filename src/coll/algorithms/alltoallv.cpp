@@ -440,29 +440,99 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
         LOG_DEBUG("copy_to_self phase done")
     };
 
-    if (ccl::global_data::env().alltoallv_monolithic_kernel && is_single_node) {
-        auto buf_idx_start = send_buf_idx_start;
-        auto counts = recv_counts;
+    auto add_scaleout_op = [&](std::vector<ccl_buffer>& send_bufs,
+                               std::vector<ccl_buffer>& recv_bufs) {
+        LOG_DEBUG("topo/scale_out: scale-out op");
+        // set it by default to use
+        // scatter algo for scale out phase
+        auto ze_multi_workers_saved = ccl::global_data::env().ze_multi_workers;
+        ccl::global_data::env().ze_multi_workers = 1;
+
+        auto tmp_send_counts = send_counts;
+        auto tmp_recv_counts = recv_counts;
+
+        // skip the parts for scale up phase via nullifying
+        // those send/recv_counts which are placed on one node
+        // checking if ranks from global comm is a local one
+        auto rank_info = topo_manager.get_filtered_rank_info_vec(topo_manager.get_host_idx());
+        for (int rank_idx = 0; rank_idx < comm_size; rank_idx++) {
+            for (auto& local_info : rank_info) {
+                if (rank_idx == local_info.rank) {
+                    tmp_send_counts[rank_idx] = 0;
+                    tmp_recv_counts[rank_idx] = 0;
+                }
+            }
+        }
+
         auto in_bufs = send_bufs;
         auto out_bufs = recv_bufs;
-
         if (is_inplace) {
             // copy from all recvs to tmps
-            for (int idx = 0; idx < comm_size; idx++) {
+            for (int idx = 0; idx < comm->size(); idx++) {
                 copy_to_self(recv_bufs[idx], tmp_bufs[idx], send_counts[idx]);
             }
             add_sched_barrier_for_parallel_copies();
             ccl::add_comm_barrier(sched, node_comm, wait_events);
 
-            buf_idx_start = tmp_buf_idx_start;
-            counts = send_counts;
             in_bufs = tmp_bufs;
             out_bufs = recv_bufs;
         }
-        auto entry = entry_factory::create<ze_alltoallv_entry>(
-            sched, in_bufs, out_bufs, counts, buf_idx_start, dtype, comm, wait_events);
-        wait_events.push_back(entry->entry_event);
-        sched->add_barrier();
+
+        // preparation for host alltoall coll
+        ccl_coll_entry_param host_coll_param{ .ctype = ccl_coll_alltoallv,
+                                              .send_bufs = in_bufs,
+                                              .recv_bufs = out_bufs,
+                                              .send_counts = tmp_send_counts.data(),
+                                              .recv_counts = tmp_recv_counts.data(),
+                                              .dtype = dtype,
+                                              .comm = comm };
+
+        host_coll_param.hint_algo.alltoallv = ccl_coll_alltoallv_direct;
+
+        // do alltoall on the host (scale out) using global comm
+        ccl::add_scaleout(sched, host_coll_param, is_single_node, wait_events);
+        // returned back saved value
+        ccl::global_data::env().ze_multi_workers = ze_multi_workers_saved;
+    };
+
+    if (ccl::global_data::env().alltoallv_monolithic_kernel) {
+        auto add_scaleup_mono_op = [&](std::vector<ccl_buffer>& send_bufs,
+                                       std::vector<ccl_buffer>& recv_bufs,
+                                       ccl_comm* comm) {
+            auto buf_idx_start = send_buf_idx_start;
+            auto counts = recv_counts;
+            auto in_bufs = send_bufs;
+            auto out_bufs = recv_bufs;
+
+            if (is_inplace) {
+                // copy from all recvs to tmps
+                for (int idx = 0; idx < comm->size(); idx++) {
+                    copy_to_self(recv_bufs[idx], tmp_bufs[idx], send_counts[idx]);
+                }
+                add_sched_barrier_for_parallel_copies();
+                ccl::add_comm_barrier(sched, node_comm, wait_events);
+
+                buf_idx_start = tmp_buf_idx_start;
+                counts = send_counts;
+                in_bufs = tmp_bufs;
+                out_bufs = recv_bufs;
+            }
+            auto entry = entry_factory::create<ze_alltoallv_entry>(
+                sched, in_bufs, out_bufs, counts, buf_idx_start, dtype, comm, wait_events);
+            wait_events.push_back(entry->entry_event);
+            sched->add_barrier();
+        };
+
+        if (is_single_node) {
+            add_scaleup_mono_op(send_bufs, recv_bufs, comm);
+        }
+        else if (!is_single_node) {
+            add_scaleout_op(send_bufs, recv_bufs);
+            add_scaleup_mono_op(send_bufs, recv_bufs, node_comm);
+        }
+        else {
+            CCL_THROW("unexpected case for alltoallv");
+        }
     }
     else {
         auto copy_to_peers = [&](std::vector<ccl_buffer>& bufs,
@@ -562,43 +632,8 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
             // 2r 8  9  10 11   |2  6  x  x    |x  x  10 14  |2  6  10 14
             // 3r 12 13 14 15   |3  7  x  x    |x  x  11 15  |3  7  11 15
 
-            // set it by default to use
-            // scatter algo for scale out phase
-            auto ze_multi_workers_saved = ccl::global_data::env().ze_multi_workers;
-            ccl::global_data::env().ze_multi_workers = 1;
-
-            auto tmp_send_counts = send_counts;
-            auto tmp_recv_counts = recv_counts;
-
-            // skip the parts for scale up phase via nullifying
-            // those send/recv_counts which are placed on one node
-            // checking if ranks from global comm is a local one
-            auto rank_info = topo_manager.get_filtered_rank_info_vec(topo_manager.get_host_idx());
-            for (int rank_idx = 0; rank_idx < comm_size; rank_idx++) {
-                for (auto& local_info : rank_info) {
-                    if (rank_idx == local_info.rank) {
-                        tmp_send_counts[rank_idx] = 0;
-                        tmp_recv_counts[rank_idx] = 0;
-                    }
-                }
-            }
-
-            // preparation for host alltoall coll
-            ccl_coll_entry_param host_coll_param{ .ctype = ccl_coll_alltoallv,
-                                                  .send_bufs = send_bufs,
-                                                  .recv_bufs = recv_bufs,
-                                                  .send_counts = tmp_send_counts.data(),
-                                                  .recv_counts = tmp_recv_counts.data(),
-                                                  .dtype = dtype,
-                                                  .comm = comm };
-            if (is_inplace) {
-                host_coll_param.recv_bufs = send_bufs;
-            }
-
-            // do alltoall on the host (scale out) using global comm
-            ccl::add_scaleout(sched, host_coll_param, is_single_node, wait_events);
-            // returned back saved value
-            ccl::global_data::env().ze_multi_workers = ze_multi_workers_saved;
+            // add scaleout part
+            add_scaleout_op(send_bufs, recv_bufs);
 
             LOG_DEBUG("topo/scale_up/intra: in scale out case");
             if (is_inplace) {
