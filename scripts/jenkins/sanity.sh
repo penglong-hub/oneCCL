@@ -818,7 +818,7 @@ function run_functional_tests()
                 alltoall_algos="naive scatter"
                 alltoallv_algos=${alltoall_algos}
                 bcast_algos="ring double_tree naive"
-                reduce_algos="rabenseifner tree"
+                reduce_algos="rabenseifner ring tree"
                 reduce_scatter_algos="ring"
 
                 if [ ${runtime} == "mpi_adjust" ]
