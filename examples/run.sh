@@ -491,9 +491,6 @@ run()
                                 ccl_extra_env="CCL_KERNEL_SINGLE_REDUCE_PEERS=0 ${ccl_runtime_env}"
                                 run_benchmark "${ccl_extra_env}" ${dir_name} ${transport} ${example} ${backend} ${runtime} ${n} ${ppn} ${coll_list}
 
-                                ccl_extra_env="CCL_ALLGATHERV_TOPO_READ=0 ${ccl_runtime_env}"
-                                run_benchmark "${ccl_extra_env}" ${dir_name} ${transport} ${example} ${backend} ${runtime} ${n} ${ppn} ${coll_list}
-
                                 if [ "$runtime" != "opencl" ];
                                 then
                                     # TODO: fix issue with OCL host usm, ticket to be filled

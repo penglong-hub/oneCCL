@@ -12,6 +12,7 @@
 using namespace ccl;
 using namespace ccl::ze;
 
+// ze_base_entry
 ze_base_entry::ze_base_entry(ccl_sched *sched,
                              ccl_comm *comm,
                              uint32_t add_event_count,
@@ -267,6 +268,7 @@ void ze_base_entry::destroy_events() {
     events.clear();
 }
 
+// ze_kernel
 ze_kernel::ze_kernel(ze_module_handle_t module, const std::string &kernel_name, size_t worker_idx)
         : module(module),
           kernel_name(kernel_name),
