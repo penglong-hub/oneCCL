@@ -1,9 +1,17 @@
 #!/bin/bash
 
-touch main_ouput.txt
-exec | tee ./main_ouput.txt
+touch main_output.txt
+exec | tee ./main_output.txt
 
 BASENAME=`basename $0 .sh`
+
+create_logs_dir()
+{
+    SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
+    export LOGS_DIR=${SCRIPT_DIR}/logs/$(date +%Y-%m-%d_%H%M%S)
+    mkdir -p $LOGS_DIR
+    echo "LOGS_DIR = " ${LOGS_DIR}
+}
 
 set_example_work_dir()
 {
@@ -166,7 +174,7 @@ run_benchmark()
     echo "================ENVIRONMENT=================="
 
     log_idx=${log_idx}+1
-    base_test_log="$EXAMPLE_WORK_DIR/$dir_name/run"
+    base_test_log="$LOGS_DIR/$dir_name/run"
     base_test_log="${base_test_log}_${transport}_${example}_b_${backend}_r_${runtime}_l_${coll}_d_${dtype}_${log_idx}"
 
     options="--check last"
@@ -222,6 +230,7 @@ run_benchmark()
         echo "usm: " $usm
 
         local test_log="${base_test_log}_${usm}.log"
+        mkdir -p $(dirname "${test_log}")
 
         if [ "${backend}" == "sycl" ];
         then
@@ -277,7 +286,8 @@ run_example()
     echo "================ENVIRONMENT=================="
 
     log_idx=${log_idx}+1
-    local test_log="$EXAMPLE_WORK_DIR/$dir_name/run_${dir_name}_${transport}_${example}_${log_idx}.log"
+    local test_log="$LOGS_DIR/$dir_name/run_${dir_name}_${transport}_${example}_${log_idx}.log"
+    mkdir -p $(dirname "${test_log}")
 
     cmd=`echo $ccl_extra_env mpiexec.hydra -n $n -ppn $ppn -l ./$example $arg`
     echo "Running $cmd"
@@ -295,16 +305,18 @@ build()
         EX_COMPUTE_BACKEND="-DCOMPUTE_BACKEND=${COMPUTE_BACKEND}"
     fi
     echo "Building"
+    local BUILD_OUTPUT_LOG=${LOGS_DIR}/build_output.log
+    mkdir -p $(dirname "${BUILD_OUTPUT_LOG}")
     cmake .. -DCMAKE_C_COMPILER="${C_COMPILER}" \
                 -DCMAKE_CXX_COMPILER="${CXX_COMPILER}" \
                 ${EX_COMPUTE_BACKEND} \
-                2>&1 | tee ${EXAMPLE_WORK_DIR}/build_output.log
-    make -j 2>&1 | tee -a ${EXAMPLE_WORK_DIR}/build_output.log
-    error_count=`grep -E -i -c 'error|abort|fail'  ${EXAMPLE_WORK_DIR}/build_output.log` > /dev/null 2>&1
+                2>&1 | tee ${BUILD_OUTPUT_LOG}
+    make -j 2>&1 | tee -a ${BUILD_OUTPUT_LOG}
+    error_count=`grep -E -i -c 'error|abort|fail'  ${BUILD_OUTPUT_LOG}` > /dev/null 2>&1
     if [ "${error_count}" != "0" ]
     then
         echo "building ... NOK"
-        echo "See logs ${EXAMPLE_WORK_DIR}/build_output.log"
+        echo "See logs ${BUILD_OUTPUT_LOG}"
         exit 1
     else
         echo "OK"
@@ -572,7 +584,8 @@ run()
                             ccl_vars="${CCL_ROOT}/env/vars.sh"
                         fi
 
-                        test_log="$EXAMPLE_WORK_DIR/$dir_name/log.txt"
+                        test_log="$LOGS_DIR/$dir_name/log.txt"
+                        mkdir -p $(dirname "${test_log}")
                         ${EXAMPLE_WORK_DIR}/${dir_name}/run.sh -v $ccl_vars -h $ccl_hosts -s $ccl_world_size 2>&1 | tee ${test_log}
                         check_test ${test_log} "external_launcher"
 
@@ -739,6 +752,7 @@ check_scope()
 parse_arguments $@
 check_environment
 check_mode
+create_logs_dir
 
 if [[ ${RUN_ONLY} != "yes" ]]
 then
