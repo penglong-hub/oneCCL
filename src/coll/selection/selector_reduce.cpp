@@ -5,6 +5,7 @@ std::map<ccl_coll_reduce_algo, std::string>
     ccl_algorithm_selector_helper<ccl_coll_reduce_algo>::algo_names = {
         std::make_pair(ccl_coll_reduce_direct, "direct"),
         std::make_pair(ccl_coll_reduce_rabenseifner, "rabenseifner"),
+        std::make_pair(ccl_coll_reduce_ring, "ring"),
         std::make_pair(ccl_coll_reduce_tree, "tree"),
         std::make_pair(ccl_coll_reduce_double_tree, "double_tree"),
 #ifdef CCL_ENABLE_SYCL
