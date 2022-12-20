@@ -616,6 +616,13 @@ function run_regular_tests()
     fi
 }
 
+function load_agama_modulefiles() {
+    local AGAMA_VERSION="agama-prq-54"
+    echo "[DEBUG] Loading modulefiles for ${AGAMA_VERSION}..."
+    module use -a /opt/intel/graphics-compute-runtime/modulefiles
+    module load graphics-compute-runtime/${AGAMA_VERSION}
+}
+
 function run_hvd_rn50_test()
 {
     local fw="${1}"
@@ -638,7 +645,8 @@ function run_hvd_rn50_test()
                      -token "${CURRENT_WORK_DIR}/gitpass.sh" -username ${USERNAME_1S}
         check_command_exit_code $? "ERROR: prepare Horovod/${fw} failed"
     else
-        ./horovod.sh -install_hvd 1 -install_ccl 1 "-install_${fw}" 1 "-run_model_${fw}" 1 \
+        load_agama_modulefiles
+        ./horovod.sh -install_hvd 1 -install_ccl 1 "-install_${fw}" 1 -set_extra_proxy 1 "-run_model_${fw}" 1 \
                      "-check_hvd_${fw}" 1 "-check_${fw}" 1 -remove_conda 1 -with_mpich ${enable_mpich} \
                      -transport mpi -provider ${FI_PROVIDER} -work_dir "${HVD_WORK_DIR}" \
                      -proc_maps ${PROC_MAPS}
@@ -655,8 +663,8 @@ function run_horovod_tests()
     fi
 
     # IPEX has a dependency for mkl and tbb
-    source ${CCL_ONEAPI_DIR}/onemkl/last/mkl/latest/env/vars.sh
-    source ${CCL_ONEAPI_DIR}/tbb_oneapi/last/tbb/latest/env/vars.sh
+    source ${CCL_ONEAPI_DIR}/onemkl/2022.2.1/mkl/latest/env/vars.sh
+    source ${CCL_ONEAPI_DIR}/tbb_oneapi/2021.7.1/tbb/latest/env/vars.sh
 
     run_hvd_rn50_test "${fw}" "${enable_mpich}"
 

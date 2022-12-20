@@ -86,34 +86,26 @@ CONDA_FILENAME="conda.sh"
 CCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl"
 HOROVOD_BASE_LINK="github.com/intel-innersource/frameworks.ai.horovod.git"
 MODEL_TF_BASE_LINK="github.com/intel-innersource/frameworks.ai.models.intel-models"
-MODEL_TF_SRC_BRANCH="yang/resnet50-training-tmp"
-MODEL_TF_SRC_COMMIT="20a8b0075cd75a5534007df5ba8cfc112a5a41c3"
+MODEL_TF_SRC_BRANCH="tf-gpu"
+MODEL_TF_SRC_COMMIT="9b6abf116074147513e46c13bc35bfc6f03d92f5"
 
 MODEL_PT_FILE="bench_pt.py"
-MODEL_PT_TOKEN="token=GHSAT0AAAAAABORQUKBMBDPQUJWIRRNYZOQYSKX2IQ"
-MODEL_PT_BASE_LINK="https://raw.githubusercontent.com/intel-sandbox/dlutils/master"
-
-if [ -z "$TF_LINK" ]
-then
-    TF_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/PVC/ww08/suse/for-hvd/tensorflow-2.8.0-cp39-cp39-linux_x86_64.whl"
-fi
 
 if [ -z "$ITEX_LINK" ]
 then
-    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/PVC/ww08/ubuntu/intel_extension_for_tensorflow-0.3.0-cp39-cp39-linux_x86_64.whl"
+    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/PVC/ww39/intel_extension_for_tensorflow-1.0.0-cp39-cp39-linux_x86_64.whl"
 fi
 
-TF_NAME=`basename $TF_LINK`
 ITEX_NAME=`basename $ITEX_LINK`
 
 if [ -z "$PT_LINK" ]
 then
-    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/ww11/py39/torch-1.10.0a0+gitf335324-cp39-cp39-linux_x86_64.whl"
+    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/releases/PVC_NDA_2022ww45/IPEX/RC3/torch-1.10.0a0+git90332b4-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_LINK" ]
 then
-    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/ww11/py39/intel_extension_for_pytorch-1.10.100+769c22be-cp39-cp39-linux_x86_64.whl"
+    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/releases/PVC_NDA_2022ww45/IPEX/RC3/intel_extension_for_pytorch-1.10.200+gpu-cp39-cp39-linux_x86_64.whl"
 fi
 
 PT_NAME=`basename $PT_LINK`
@@ -554,7 +546,7 @@ parse_arguments() {
     MODEL_TF_SRC_DIR=${SCRIPT_WORK_DIR}/model
     RN50_MODEL_TF_DIR=${MODEL_TF_SRC_DIR}/models/image_recognition/tensorflow/resnet50v1_5/training
     RN50_OUTPUT_DIR=${MODEL_TF_SRC_DIR}/resnet50_chk
-    MODEL_PT_SRC=${SCRIPT_WORK_DIR}/${MODEL_PT_FILE}
+    MODEL_PT_SRC=${HVD_SRC_DIR}/benchmark/${MODEL_PT_FILE}
     CONDA_INSTALL_DIR="${SCRIPT_WORK_DIR}/conda"
 
     if [[ ${FULL_SCOPE} = "1" ]]
@@ -729,8 +721,7 @@ hvd_test() {
 
         echo_log "============================= Basic Horovod/TF test =================================="
         cmd="python -c \"import horovod.tensorflow as hvd; hvd.init(); print(hvd.local_rank())\""
-        echo_log ${cmd}
-        eval ${cmd}
+        mpiexec_args="${BOOTSTRAP_OPTIONS}" app="${cmd}" proc_map_iterator
         CheckCommandExitCode $? "Basic Horovod/TF test failed"
         echo_log "============================= ****************** =================================="
 
@@ -755,8 +746,7 @@ hvd_test() {
     then
         echo_log "============================= Basic Horovod/PT test =================================="
         cmd="python -c \"import horovod.torch as hvd; hvd.init(); print(hvd.local_rank())\""
-        echo_log ${cmd}
-        eval ${cmd}
+        mpiexec_args="${BOOTSTRAP_OPTIONS}" app="${cmd}" proc_map_iterator
         CheckCommandExitCode $? "Basic Horovod/PT test failed"
         echo_log "============================= ****************** =================================="
 
@@ -874,24 +864,28 @@ download_fw() {
     if [[ ${DOWNLOAD_TF} = "1" ]]
     then
         echo_log "\n=== download TF ===\n"
+        echo "[DEBUG] command: wget -nv -e use_proxy=no ${TF_LINK}"
         wget -nv -e use_proxy=no ${TF_LINK}
     fi
 
     if [[ ${DOWNLOAD_ITEX} = "1" ]]
     then
         echo_log "\n=== download ITEX ===\n"
+        echo "[DEBUG] command: wget -nv -e use_proxy=no ${ITEX_LINK}"
         wget -nv -e use_proxy=no ${ITEX_LINK}
     fi
 
     if [[ ${DOWNLOAD_PT} = "1" ]]
     then
         echo_log "\n=== download PT ===\n"
+        echo "[DEBUG] command: wget -nv -e use_proxy=no ${PT_LINK}"
         wget -nv -e use_proxy=no ${PT_LINK}
     fi
 
     if [[ ${DOWNLOAD_IPEX} = "1" ]]
     then
         echo_log "\n=== download IPEX ===\n"
+        echo "[DEBUG] command: wget -nv -e use_proxy=no ${IPEX_LINK}"
         wget -nv -e use_proxy=no ${IPEX_LINK}
     fi
 }
@@ -903,13 +897,9 @@ install_fw() {
     if [[ ${INSTALL_TF} = "1" ]]
     then
         echo_log "\n=== install TF ===\n"
-        if [[ -f ${TF_PATH} ]]
-        then
-            install_name=$(realpath ${TF_PATH})
-        else
-            install_name=$(realpath ${TF_NAME})
-        fi
-        pip install ${install_name}
+
+        # Since agama-prq-17, a TF library newer than 2.8.0 has not been uploaded on the mlpc website
+        python -m pip install tensorflow==2.10.0
         CheckCommandExitCode $? "TF install failed"
     fi
 
@@ -931,8 +921,8 @@ install_fw() {
         echo_log "\n=== install pybind11 ===\n"
         pip install pybind11
 
-        echo_log "\n=== install torchvision==0.8.2 ===\n"
-        pip install torchvision==0.8.2 --no-deps
+        echo_log "\n=== install torchvision==0.11.1 ===\n"
+        pip install torchvision==0.11.1 --no-deps
 
         echo_log "\n=== install pillow ===\n"
         pip install --no-cache-dir -I pillow
@@ -1010,19 +1000,22 @@ download_hvd() {
         ${HVD_SRC_DIR} "GIT_ASKPASS=${PATH_TO_TOKEN_FILE_1S}"
 
     cd ${HVD_SRC_DIR}
+    echo "[DEBUG] HVD_SRC_DIR=${HVD_SRC_DIR}"
 
     mkdir benchmark
     if [[ ${PREPARE_PT} == "1" ]]
     then
-        wget -O benchmark/hvd_allreduce_pt.py \
-            https://raw.githubusercontent.com/intel-sandbox/dlutils/master/hvd_allreduce_pt.py?token=GHSAT0AAAAAABORQUKA55P64PJMGP3TFKLWYRZ3AJA
+        echo "[DEBUG] command: curl -H \"Authorization: token ${GITHUB_TOKEN}\" -H \"Accept: application/vnd.github.v3.raw\" \
+            https://api.github.com/repos/intel-sandbox/dlutils/contents/hvd_allreduce_pt.py > benchmark/hvd_allreduce_pt.py"
+        curl -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3.raw" \
+            https://api.github.com/repos/intel-sandbox/dlutils/contents/hvd_allreduce_pt.py > benchmark/hvd_allreduce_pt.py
     fi
     if [[ ${PREPARE_TF} == "1" ]]
     then
-        # using private token as the repo is private
-        https_proxy="" curl --header "PRIVATE-TOKEN: Ayxmiwc_C6TGd4H1Cso8" \
-            "https://gitlab.devtools.intel.com/api/v4/projects/101266/repository/files/tests%2Fhvd_bench%2Fhvd_allreduce_tf.py/raw?ref=master" \
-            > benchmark/hvd_allreduce_tf.py
+        echo "[DEBUG] command: curl -H \"Authorization: token ${GITHUB_TOKEN}\" -H \"Accept: application/vnd.github.v3.raw\" \
+            https://api.github.com/repos/intel-sandbox/dlutils/contents/hvd_allreduce_tf.py > benchmark/hvd_allreduce_tf.py"
+        curl -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3.raw" \
+            https://api.github.com/repos/intel-sandbox/dlutils/contents/hvd_allreduce_tf.py > benchmark/hvd_allreduce_tf.py
     fi
 
     if [[ ${PREPARE_PT} == "1" || ${PREPARE_TF} == "1" ]]
@@ -1129,8 +1122,12 @@ download_model_pt() {
         rm ${MODEL_PT_SRC}
     fi
 
-    cd ${SCRIPT_WORK_DIR}
-    wget -O bench_pt.py ${MODEL_PT_BASE_LINK}/${MODEL_PT_FILE}?${MODEL_PT_TOKEN}
+    cd ${HVD_SRC_DIR}
+
+    echo "[DEBUG] command: curl -H \"Authorization: token ${GITHUB_TOKEN}\" -H \"Accept: application/vnd.github.v3.raw\" \
+        https://api.github.com/repos/intel-sandbox/dlutils/contents/${MODEL_PT_FILE} > benchmark/${MODEL_PT_FILE}"
+    curl -H "Authorization: token ${GITHUB_TOKEN}" -H "Accept: application/vnd.github.v3.raw" \
+        https://api.github.com/repos/intel-sandbox/dlutils/contents/${MODEL_PT_FILE} > benchmark/${MODEL_PT_FILE}
 }
 
 run_model_tf() {
@@ -1186,7 +1183,7 @@ run_model_pt() {
     rn50_log_file="rn50_"$current_date".txt"
     rn50_log_file_pt="pt_rn50_"$current_date".txt"
 
-    mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${MODEL_PT_FILE}" \
+    mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${SCRIPT_WORK_DIR}/horovod/benchmark/${MODEL_PT_FILE}" \
         app_args="--iter=${ITER_COUNT} --warm=20 --bs ${BATCH_SIZE} --arch resnet50 --sycl --horovod" \
         logging="2>&1 | tee ${rn50_log_file_pt}" \
         proc_map_iterator
