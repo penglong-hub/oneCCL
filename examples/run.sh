@@ -223,8 +223,16 @@ run_benchmark()
     options="${options} --buf_count ${buf_count} --iters ${iter_count} ${extra_options}"
 
     # run benchmark with arbitraty sizes that should cover all the cases
-    options="${options} -y 1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387"
-
+    if [ "${DASHBOARD_PLATFORM_HW_MACHINE_TYPE}" == "virtual" ]
+    then
+        # reduce list of sizes for virtual machines to avoid high load the system
+        options="${options} -y 1,2,8,133,16387"
+        log_level="info"
+    else
+        # run benchmark with arbitraty sizes that should cover all the cases
+        options="${options} -y 1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387"
+        log_level="debug"
+    fi
     for usm in $usm_list;
     do
         echo "usm: " $usm
