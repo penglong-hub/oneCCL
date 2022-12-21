@@ -69,7 +69,7 @@ struct ccl_sched_create_param {
 static size_t lifo_priority = 0;
 
 struct ccl_sched_base {
-    template <ccl_sched_add_mode mode = ccl_sched_add_mode_last_value>
+    template <ccl_sched_add_mode mode>
     using add_entry_mode_t = std::integral_constant<ccl_sched_add_mode, mode>;
 
     using add_entry_front_t = add_entry_mode_t<ccl_sched_add_front>;

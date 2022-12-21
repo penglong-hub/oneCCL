@@ -137,7 +137,6 @@ public:
 
     using ccl_sched_base::add_entry_front_t;
     using ccl_sched_base::add_entry_back_t;
-    using add_entry_default_t = add_entry_mode_t<ccl_sched_add_mode_last_value>;
 
     sched_entry* add_entry(std::unique_ptr<sched_entry>&& entry) {
         entry->set_exec_mode(exec_mode);
