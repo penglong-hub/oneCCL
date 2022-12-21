@@ -981,7 +981,13 @@ function set_mpich_ofi_env()
         return
     fi
 
-    set_ats_mpich_ofi_env
+    if [[ ${node_label} == "ccl_test_ats" ]]
+    then
+        set_ats_mpich_ofi_env
+    elif [[ ${node_label} == "ccl_test_pvc" ]]
+    then
+        set_pvc_mpich_ofi_env
+    fi
 }
 
 download_hvd() {

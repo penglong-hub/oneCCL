@@ -180,6 +180,9 @@ function set_mpich_ofi_env() {
     if [[ ${node_label} = "ccl_test_ats" ]]
     then
         set_ats_mpich_ofi_env
+    elif [[ ${node_label} == "ccl_test_pvc" ]]
+    then
+        set_pvc_mpich_ofi_env
     elif [[ ${node_label} = "ccl_test_aurora" ]]
     then
         set_aurora_mpich_ofi_env
@@ -187,19 +190,15 @@ function set_mpich_ofi_env() {
 }
 
 function set_provider_env() {
-
-    if [[ "${node_label}" = "ccl_test_ats" ]]
+    if [[ ${node_label} == "ccl_test_ats" || ${node_label} == "ccl_test_pvc" ]]
     then
-        if [[ ${ENABLE_MPICH_OFI_TESTS} = "yes" ]]
+        if [[ ${ENABLE_MPICH_OFI_TESTS} == "yes" ]]
         then
             export FI_PROVIDER=sockets
         else
             export FI_PROVIDER=psm3
         fi
     elif [[ "${node_label}" = "ccl_test_gen9" ]]
-    then
-        export FI_PROVIDER=tcp
-    elif [[ "${node_label}" = "ccl_test_pvc" ]]
     then
         export FI_PROVIDER=tcp
     elif [[ "${node_label}" = "ccl_test_aurora" ]]
