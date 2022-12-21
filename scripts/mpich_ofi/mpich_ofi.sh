@@ -64,6 +64,15 @@ parse_arguments()
     echo "-----------------------------------------------------------"
 }
 
+set_proxies() {
+    INTEL_PROXY='http://proxy-dmz.intel.com:911'
+    INTEL_HTTPS_PROXY='http://proxy-dmz.intel.com:912'
+    export {http,ftp,socks,all,npm_config,npm_config_https}_proxy=$INTEL_PROXY
+    export {HTTP,FTP,SOCKS,ALL}_proxy=$INTEL_PROXY
+    export {HTTPS,https}_proxy=$INTEL_HTTPS_PROXY
+    export no_proxy=intel.com,.intel.com,10.0.0.0/8,192.168.0.0/16,localhost,127.0.0.0/8,134.134.0.0/16
+}
+
 load_package() {
     pushd ${SCRIPT_DIR}
     if [[ ${USE_DEFAULT_MPICH_OFI} = "yes" ]]
@@ -93,6 +102,7 @@ load_package() {
             echo "ERROR: package loading failed"
             exit 1
         fi
+        PACKAGE_NAME="$(basename ${PACKAGE_LINK})"
     fi
     popd
 }
@@ -104,6 +114,7 @@ install_package() {
     then
         PACKAGE_PATH=${SCRIPT_DIR}/${PACKAGE_NAME}
     fi
+    echo "DEBUG: SCRIPT_DIR = ${SCRIPT_DIR}"
     echo "DEBUG: PACKAGE_PATH = ${PACKAGE_PATH}"
     rpm2cpio ${PACKAGE_PATH} | cpio -idv
     popd
@@ -111,5 +122,6 @@ install_package() {
 
 set_default_values
 parse_arguments "$@"
+set_proxies
 load_package
 install_package
