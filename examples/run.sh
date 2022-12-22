@@ -223,8 +223,16 @@ run_benchmark()
     options="${options} --buf_count ${buf_count} --iters ${iter_count} ${extra_options}"
 
     # run benchmark with arbitraty sizes that should cover all the cases
-    options="${options} -y 1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387"
-
+    if [ "${DASHBOARD_PLATFORM_HW_MACHINE_TYPE}" == "virtual" ]
+    then
+        # reduce list of sizes for virtual machines to avoid high load the system
+        options="${options} -y 1,2,8,133,16387"
+        log_level="info"
+    else
+        # run benchmark with arbitraty sizes that should cover all the cases
+        options="${options} -y 1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387"
+        log_level="debug"
+    fi
     for usm in $usm_list;
     do
         echo "usm: " $usm
@@ -331,9 +339,21 @@ run()
     n=`echo ${PROC_MAP%:*}`
     ppns=`echo ${PROC_MAP#*:} | tr ',' ' '`
     base_dtype_list="int8,int32,float16,float32"
-    reduction_list="sum"
     ccl_base_env="FI_PROVIDER=${provider} CCL_WORKER_COUNT=${worker_count}"
+    reduction_list="sum"
     sycl_example_selector_list="none"
+    # fix for https://jira.devtools.intel.com/browse/MLSL-1764
+    if [[ ${DASHBOARD_PLATFORM_HW_CPU_INSTRUCTION_SET_EXTENTIONS} != *"f16c"* ]]
+    then
+        base_dtype_list="int8,int32,float32"
+        echo "WARNING: float16 datatype was skipped since DASHBOARD_PLATFORM_HW_CPU_INSTRUCTION_SET_EXTENTIONS doesn't have f16c instruction"
+    fi
+
+    if [[ "${DASHBOARD_PLATFORM_SW_LINUX_KERNEL_VERSION}" == *"WSL2"* ]]
+    then
+       echo "WARNING: CCL_ZE_IPC_EXCHANGE=sockets was set up for WSL2"
+       ccl_base_env+=" CCL_ZE_IPC_EXCHANGE=sockets"
+    fi
 
     if [[ ${MODE} = "cpu" ]]
     then
