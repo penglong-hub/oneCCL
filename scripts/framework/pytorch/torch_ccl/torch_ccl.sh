@@ -16,11 +16,13 @@ SCRIPTS_ROOT_DIR=$(realpath ${SCRIPT_DIR}/../../../)
 source ${SCRIPTS_ROOT_DIR}/utils/common.sh
 
 DEFAULT_SCRIPT_WORK_DIR="${SCRIPT_DIR}/work_dir_${current_date}"
+ONECCL_BASE_DIR=$(realpath ${SCRIPTS_ROOT_DIR}/../)
 
-TORCH_CCL_BRANCH="chengjun/xpu_torch_ccl_1.7"
+# up to date wheels are available here https://wiki.ith.intel.com/pages/viewpage.action?pageId=2700391422
+TORCH_CCL_BRANCH="internal_master"
 TORCH_CCL_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.torch-ccl.git"
-TORCH_LINK="http://mlpc.intel.com/downloads/gpu-new/releases/v0.3.0/IPEX/v0.3.0-rc3_py39_pvc/rc3_new/torch-1.7.0a0+0ecf0b5-cp39-cp39-linux_x86_64.whl"
-IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/releases/v0.3.0/IPEX/v0.3.0-rc3_py39_pvc/rc3_new/ipex-0.3.0+b7b201da-cp39-cp39-linux_x86_64.whl"
+TORCH_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/nightly/PVC/UBUNTU/20221208-dpcpp20221129160000/torch-2022.11.30.b1dde16468-cp39-cp39-linux_x86_64.whl"
+IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/nightly/PVC/UBUNTU/20221208-dpcpp20221129160000/intel_extension_for_pytorch-2022.12.08.7489c6b7e-cp39-cp39-linux_x86_64.whl"
 
 TORCH_NAME=$(basename ${TORCH_LINK})
 IPEX_NAME=$(basename ${IPEX_LINK})
@@ -77,7 +79,7 @@ set_run_env() {
     export CCL_LOG_LEVEL=INFO
     export CCL_SYCL_OUTPUT_EVENT=1
     export CCL_ATL_TRANSPORT="${TRANSPORT}"
-    source "$(python -c 'import torch_ccl; print(torch_ccl.cwd)')/env/setvars.sh"
+    source "$(python -c 'import oneccl_bindings_for_pytorch; print(oneccl_bindings_for_pytorch.cwd)')/env/setvars.sh"
 
     # OFI
     export FI_PROVIDER=tcp
@@ -290,7 +292,7 @@ parse_arguments() {
                 shift
                 ;;
             "-download_model")
-                DOWNLOAD_MODELs=${2}
+                DOWNLOAD_MODEL=${2}
                 shift
                 ;;
             "-run_ut")
@@ -447,10 +449,13 @@ download_torch_ccl() {
     clone_repo "Torch-ccl" "https://${USERNAME_1S}${TORCH_CCL_BASE_LINK}" "${TORCH_CCL_BRANCH}" \
         "${SCRIPT_WORK_DIR}/torch_ccl" "GIT_ASKPASS=${PATH_TO_TOKEN_FILE_1S}"
 
+
     pushd "${SCRIPT_WORK_DIR}/torch_ccl" || exit 1
     rm -rf third_party/oneCCL
-    clone_repo "oneCCL" "https://${USERNAME_1S}${ONECCL_BASE_LINK}" "${ONECCL_BRANCH}" \
-        "third_party/oneCCL" "GIT_ASKPASS=${PATH_TO_TOKEN_FILE_1S}"
+    pushd "third_party"
+    # created symlink to current oneCCL base directory
+    ln -s ${ONECCL_BASE_DIR} oneCCL
+    popd
 
     if [[ ! -z "${CCL_PR_NUMBER}" ]]; then
         pushd "third_party/oneCCL"
@@ -464,7 +469,7 @@ download_torch_ccl() {
 
 install_torch_ccl() {
     pushd "${SCRIPT_WORK_DIR}/torch_ccl" || exit 1
-    COMPUTE_BACKEND=dpcpp_level_zero python setup.py install
+    COMPUTE_BACKEND=dpcpp python setup.py install
     popd
 }
 
@@ -488,6 +493,10 @@ download_fw() {
 install_fw() {
     if [[ ${INSTALL_PT} == "1" ]]
     then
+        echo_log "\n=== upgrade numpy ===\n"
+        pip install numpy --upgrade
+        echo_log "\n=== install expecttest ===\n"
+        pip install expecttest
         if [[ -f ${TORCH_PATH} ]]
         then
             install_name=$(realpath ${TORCH_PATH})
@@ -524,7 +533,7 @@ check_fw() {
     fi
     if [[ ${CHECK_IPEX} == "1" ]]
     then
-        cmd="python -c 'import torch; import ipex; print(f\"IPEX Version: {ipex.version()}\"); print(f\"IPEX oneMKL: {torch.xpu.settings.has_onemkl()}\")'"
+        cmd="python -c 'import intel_extension_for_pytorch; print(f\"IPEX Version: {intel_extension_for_pytorch.__version__}\")'"
         echo_log ${cmd}
         eval ${cmd}
         CheckCommandExitCode $? "Basic IPEX test failed"
@@ -543,7 +552,7 @@ download_models() {
         "${SCRIPT_WORK_DIR}/models" "GIT_ASKPASS=${PATH_TO_TOKEN_FILE_1S}"
 
     python -m pip install --no-cache-dir -I pillow
-    python -m pip install torchvision==0.8.2 --no-deps
+    python -m pip install torchvision==0.14 --no-deps
 }
 
 run_torch_ccl_ut() {
