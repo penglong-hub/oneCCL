@@ -581,7 +581,7 @@ static void ccl_allreduce_2d_add_allreduce_allgather(ccl_sched* sched,
     // with different order on different ranks
     sched->hint_algo.allgatherv = ccl_coll_allgatherv_ring;
     ccl_coll_build_allgatherv(
-        sched, rbuf, ar_count, rbuf, ag_recv_counts.data(), dtype, first_dim_comm);
+        sched, rbuf, ar_count, rbuf, ag_recv_counts.data(), dtype, first_dim_comm, false);
     sched->hint_algo.allgatherv = ccl_coll_allgatherv_undefined;
 }
 

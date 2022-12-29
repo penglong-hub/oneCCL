@@ -592,7 +592,6 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
             if (is_inplace) {
                 host_coll_param.recv_bufs = send_bufs;
             }
-            host_coll_param.hint_algo.alltoallv = ccl_coll_alltoallv_direct;
 
             // do alltoall on the host (scale out) using global comm
             ccl::add_scaleout(sched, host_coll_param, is_single_node, wait_events);
