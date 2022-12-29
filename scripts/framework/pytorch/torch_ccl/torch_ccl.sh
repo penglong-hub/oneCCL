@@ -35,7 +35,10 @@ DEFAULT_IMAGENET="${HOME}/datasets/imagenet"
 ONECCL_BRANCH="master"
 ONECCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl.git"
 
-CONDA_LINK="https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh"
+CONDA_LINK="https://repo.anaconda.com/archive/Anaconda3-2022.10-Linux-x86_64.sh"
+#"https://repo.anaconda.com/miniconda/Miniconda3-py39_22.11.1-1-Linux-x86_64.sh"
+#"https://repo.anaconda.com/miniconda/Miniconda3-py38_4.12.0-Linux-x86_64.sh"
+#"https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh"
 CONDA_PACKAGES="cmake python=3.9 hypothesis pytest"
 
 DEFAULT_DOWNLOAD_CONDA="0"
@@ -67,7 +70,7 @@ DEFAULT_PROC_MAPS="2:2"
 DEFAULT_PATH_TO_TOKEN_FILE_1S=""
 DEFAULT_USERNAME_1S=""
 
-DEFAULT_PROXY="http://proxy-us.intel.com:912"
+DEFAULT_PROXY="http://proxy-dmz.intel.com:912"
 DEFAULT_EXTRA_PROXY=0
 DEFAULT_TRANSPORT="mpi"
 
@@ -451,6 +454,7 @@ download_torch_ccl() {
 
 
     pushd "${SCRIPT_WORK_DIR}/torch_ccl" || exit 1
+    git checkout 71008d28028b1877b3a6615d6f319abb15dc019e
     rm -rf third_party/oneCCL
     pushd "third_party"
     # created symlink to current oneCCL base directory
