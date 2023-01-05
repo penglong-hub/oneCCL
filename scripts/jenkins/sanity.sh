@@ -180,7 +180,7 @@ function set_mpich_ofi_env() {
     if [[ ${node_label} = "ccl_test_ats" ]]
     then
         set_ats_mpich_ofi_env
-    elif [[ ${node_label} == "ccl_test_pvc" ]]
+    elif [[ ${node_label} = "ccl_test_pvc" ]]
     then
         set_pvc_mpich_ofi_env
     elif [[ ${node_label} = "ccl_test_aurora" ]]
@@ -190,9 +190,9 @@ function set_mpich_ofi_env() {
 }
 
 function set_provider_env() {
-    if [[ ${node_label} == "ccl_test_ats" || ${node_label} == "ccl_test_pvc" ]]
+    if [[ ${node_label} = "ccl_test_pvc" ]]
     then
-        if [[ ${ENABLE_MPICH_OFI_TESTS} == "yes" ]]
+        if [[ ${ENABLE_MPICH_OFI_TESTS} = "yes" ]]
         then
             export FI_PROVIDER=sockets
         else

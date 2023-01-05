@@ -863,9 +863,14 @@ download_fw() {
 
     if [[ ${DOWNLOAD_TF} = "1" ]]
     then
-        echo_log "\n=== download TF ===\n"
-        echo "[DEBUG] command: wget -nv -e use_proxy=no ${TF_LINK}"
-        wget -nv -e use_proxy=no ${TF_LINK}
+        if [[ -z ${TF_LINK} ]]
+        then
+            echo_log "TF download and setup is done via pip"
+        else
+            echo_log "\n=== download TF ===\n"
+            echo "[DEBUG] command: wget -nv -e use_proxy=no ${TF_LINK}"
+            wget -nv -e use_proxy=no ${TF_LINK}
+        fi
     fi
 
     if [[ ${DOWNLOAD_ITEX} = "1" ]]
@@ -981,10 +986,7 @@ function set_mpich_ofi_env()
         return
     fi
 
-    if [[ ${node_label} == "ccl_test_ats" ]]
-    then
-        set_ats_mpich_ofi_env
-    elif [[ ${node_label} == "ccl_test_pvc" ]]
+    if [[ ${node_label} = "ccl_test_pvc" ]]
     then
         set_pvc_mpich_ofi_env
     fi
