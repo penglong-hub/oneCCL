@@ -134,6 +134,8 @@ ccl::status ccl_coll_build_naive_alltoallv(ccl_sched* main_sched,
     for (int idx = 0; idx < comm_size; idx++) {
         if (idx == comm_rank)
             continue;
+        if (recv_counts[idx] == 0 || send_counts[idx] == 0)
+            continue;
 
         size_t sched_idx = (comm_rank + idx) % sched_count;
 
