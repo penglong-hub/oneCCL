@@ -70,7 +70,6 @@ public:
     queue_info_t get(uint32_t index);
     void clear();
 
-    bool is_copy() const;
     uint32_t get_ordinal() const;
 
     static bool can_use_queue_group(ze_device_handle_t device,
@@ -103,8 +102,6 @@ public:
     list_info_t get(const queue_info_t& queue);
     void destroy(list_info_t& list);
 
-    bool is_copy() const;
-
 private:
     const ze_device_handle_t device;
     const ze_context_handle_t context;
@@ -136,8 +133,6 @@ public:
     void clear();
     void reset_execution_state();
 
-    bool can_use_copy_queue() const;
-    bool can_use_main_queue() const;
     bool is_executed() const;
 
 private:
