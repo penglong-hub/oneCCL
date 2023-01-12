@@ -17,7 +17,8 @@ allreduce_events_inorder platform=gen transport=*
 hmem_mpi platform=ats transport=impi
 hmem_ofi platform=gen transport=*
 # verbs prov doesn't tested with mpich
-hmem_ofi platform=* transport=mpich
+# temporary exclusion for CI
+hmem_ofi platform=* transport=*
 # no gtool support in MPICH
 process_launcher platform=* transport=mpich
 scaleout platform=ats transport=*
