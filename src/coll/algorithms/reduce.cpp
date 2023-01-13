@@ -520,9 +520,8 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
     bool is_single_card = topo_manager.is_single_card;
     bool use_tmp_buf = !is_single_card;
     bool use_read_write_pipeline =
-        ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel;
-    CCL_THROW_IF_NOT(!use_read_write_pipeline,
-                     "reduce_scatter_monolithic_pipeline_kernel is not implemented");
+        ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel &&
+        even_comm->size() > 1 && pair_comm->size() > 1 && (int)count >= comm_size && is_single_node;
 
     ccl_buffer tmp_buf{};
     ccl::alloc_param alloc_param(
@@ -543,6 +542,35 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
         in_buffers.push_back({ tmp_buf.get_ptr(), ccl::ze::ipc_mem_type::memory });
     }
 
+    std::vector<ccl_buffer> tmp_bufs;
+    size_t tmp_buf_idx_start = -1;
+    if (use_read_write_pipeline) {
+        tmp_bufs.resize(even_comm_size);
+
+        size_t base_count = count / pair_comm->size();
+        if (pair_comm->rank() == pair_comm->size() - 1) {
+            base_count += count % pair_comm->size();
+        }
+
+        size_t main_block_count = base_count / even_comm_size;
+        size_t block_count = main_block_count;
+        if (even_comm->rank() == even_comm_size - 1) {
+            block_count += base_count % even_comm_size;
+        }
+
+        for (int idx = 0; idx < even_comm_size; idx++) {
+            ccl::alloc_param alloc_tmp_param(
+                block_count * dtype.size(), ccl::buffer_type::ze, ccl::buffer_place::device);
+            tmp_bufs[idx] = sched->alloc_buffer(alloc_tmp_param);
+        }
+
+        tmp_buf_idx_start = in_buffers.size();
+        in_buffers.reserve(tmp_buf_idx_start + tmp_bufs.size());
+        for (const auto& buf : tmp_bufs) {
+            in_buffers.push_back({ buf.get_ptr(), ccl::ze::ipc_mem_type::memory });
+        }
+    }
+
     size_t ipc_event_count{};
     size_t max_ipc_event_count{ 5 };
     ze_event_pool_handle_t ipc_event_pool{};
@@ -558,7 +586,25 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
     CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
 
     if (use_read_write_pipeline) {
-        CCL_THROW_IF_NOT("reduce_scatter_monolithic_pipeline_kernel is not implemented");
+        std::vector<ze_event_handle_t> wait_events;
+        LOG_DEBUG("topo/scale_up/intra: use ze_read_write_reduce_entry");
+        auto reduce_entry = entry_factory::create<ze_read_write_reduce_entry>(
+            sched, comm, send_buf, tmp_bufs, tmp_buf_idx_start, count, dtype, op);
+        wait_events.push_back(reduce_entry->entry_event);
+        ccl::add_comm_barrier(sched, node_comm, wait_events);
+
+        LOG_DEBUG("topo/scale_up/intra: use ze_local_reduce_entry");
+        auto scatter_entry = entry_factory::create<ze_local_reduce_entry>(
+            sched, comm, recv_buf, tmp_bufs, count, dtype, op);
+        wait_events.push_back(scatter_entry->entry_event);
+        ccl::add_comm_barrier(sched, node_comm, wait_events);
+
+        int root_node_idx = root / node_comm_size;
+        if (root_node_idx == r2r_comm->rank()) {
+            LOG_DEBUG("topo/scale_up/intra: use ze_gatherv");
+            ze_gatherv(sched, comm, recv_buf, count, dtype, root, recv_buf_idx, wait_events);
+            ccl::add_comm_barrier(sched, node_comm, wait_events);
+        }
     }
     else {
         if (is_single_card) {
