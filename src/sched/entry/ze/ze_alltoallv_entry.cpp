@@ -27,8 +27,11 @@ ze_alltoallv_entry::ze_alltoallv_entry(ccl_sched* sched,
           dtype(dtype) {}
 
 void ze_alltoallv_entry::init_ze_hook() {
-    std::vector<void*> in_bufs(comm_size);
-    std::vector<void*> out_bufs(comm_size);
+    auto comm_size = comm->size();
+    auto comm_rank = comm->rank();
+
+    std::vector<void*> in_bufs(send_bufs.size());
+    std::vector<void*> out_bufs(recv_bufs.size());
 
     ccl::global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
     kernel_name =
@@ -39,53 +42,48 @@ void ze_alltoallv_entry::init_ze_hook() {
     kernels.back().calculate_group_size(counts[comm_rank]);
 
     for (int idx = 0; idx < comm_size; idx++) {
-        // fill remote send bufs, take it from handle manager
+        const auto global_rank = comm->get_global_rank(idx);
         if (idx == comm_rank) {
             // fill local send buf
-            in_bufs[idx] = send_bufs[idx].get_ptr();
+            in_bufs[global_rank] = send_bufs[global_rank].get_ptr();
         }
         else {
             ccl_buffer buf{};
-            sched->get_memory().handle_manager.get(idx, buf_idx_start + comm_rank, buf, comm);
+            sched->get_memory().handle_manager.get(
+                idx, buf_idx_start + comm->get_global_rank(comm_rank), buf, comm);
             CCL_THROW_IF_NOT(buf.get_ptr(), "null IPC buffer is received");
-            in_bufs[idx] = buf.get_ptr();
+            in_bufs[global_rank] = buf.get_ptr();
         }
     }
 
     // recv bufs are local bufs
     for (int idx = 0; idx < comm_size; idx++) {
-        const int peer_rank = (comm_rank + idx + 1) % comm->size();
-        if (comm_rank != peer_rank) {
-            out_bufs[peer_rank] = recv_bufs[peer_rank].get_ptr();
+        const int peer_rank = (comm_rank + idx + 1) % comm_size;
+        const auto global_rank = comm->get_global_rank(idx);
+        const auto global_peer_rank = comm->get_global_rank(peer_rank);
+        if (global_rank != global_peer_rank) {
+            out_bufs[global_peer_rank] = recv_bufs[global_peer_rank].get_ptr();
         }
         else {
-            out_bufs[comm_rank] = recv_bufs[comm_rank].get_ptr();
+            out_bufs[global_rank] = recv_bufs[global_rank].get_ptr();
         }
     }
 
     // sets in/out bufs for kernel
-    int count = 0;
+    int arg_idx = 0;
     for (int idx = 0; idx < comm_size; idx++) {
-        count = idx;
+        const auto global_rank = comm->get_global_rank(idx);
         ZE_CALL(zeKernelSetArgumentValue,
-                (kernels.back().get_kernel(),
-                 idx + count + (idx % comm_size),
-                 dtype.size(),
-                 &(in_bufs[idx])));
-        count++;
+                (kernels.back().get_kernel(), arg_idx, dtype.size(), &(in_bufs[global_rank])));
+        arg_idx++;
         ZE_CALL(zeKernelSetArgumentValue,
-                (kernels.back().get_kernel(),
-                 idx + count + (idx % comm_size),
-                 dtype.size(),
-                 &(out_bufs[idx])));
-        count++;
+                (kernels.back().get_kernel(), arg_idx, dtype.size(), &(out_bufs[global_rank])));
+        arg_idx++;
         ZE_CALL(zeKernelSetArgumentValue,
-                (kernels.back().get_kernel(),
-                 idx + count + (idx % comm_size),
-                 sizeof(unsigned long),
-                 &(counts[idx])));
-        count++;
+                (kernels.back().get_kernel(), arg_idx, sizeof(unsigned long), &(counts[idx])));
+        arg_idx++;
     }
+
     ZE_CALL(zeKernelSetArgumentValue,
             (kernels.back().get_kernel(), 3 * comm_size, sizeof(int), &comm_size));
 
