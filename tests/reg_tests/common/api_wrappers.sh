@@ -53,14 +53,32 @@ fi
 check_run "could not initialize any transport library" ${LOG}
 rm ${LOG}
 
-# case 4: correct OFI path
+#case 4: path with non-secure '..' characters
+CCL_LOG_LEVEL=debug CCL_ATL_TRANSPORT=mpi CCL_MPI_LIBRARY_PATH="/lib/../../fake-path/libmpi.so.123" \
+mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/benchmark ${bench_options} > ${LOG} 2>&1
+rc=$?
+check_ret $?
+check_run "could not initialize MPI api" ${LOG}
+check_run "error: path contains invalid characters" ${LOG}
+rm ${LOG}
+
+#case 5: path with non-secure '%' characters
+CCL_LOG_LEVEL=debug CCL_ATL_TRANSPORT=mpi CCL_MPI_LIBRARY_PATH="/lib/fake-%01%02/libmpi.so.123" \
+mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/benchmark ${bench_options} > ${LOG} 2>&1
+rc=$?
+check_ret $?
+check_run "could not initialize MPI api" ${LOG}
+check_run "error: path contains invalid characters" ${LOG}
+rm ${LOG}
+
+# case 6: correct OFI path
 CCL_ATL_TRANSPORT=ofi CCL_OFI_LIBRARY_PATH="$(get_ofi_path)" \
 mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/benchmark ${bench_options} > ${LOG} 2>&1
 check_ret $?
 check_log ${LOG}
 rm ${LOG}
 
-# case 5: correct MPI path
+# case 7: correct MPI path
 CCL_ATL_TRANSPORT=mpi CCL_MPI_LIBRARY_PATH="$(get_mpi_path)" \
 mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/benchmark ${bench_options} > ${LOG} 2>&1
 check_ret $?
