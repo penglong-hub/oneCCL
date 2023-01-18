@@ -488,7 +488,7 @@ function set_ccl_environment()
     then
         if [[ ${IS_GPU_NODE} = "yes" ]]
         then
-            if [[ ${node_label} == "ccl_test_pvc" ]]
+            if [[ ${node_label} == "ccl_test_pvc" ]] || [[ ${node_label} == "ccl_test_cpu_with_cpu_gpu_dpcpp" ]]
             then
                 source ${PVC_ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu_gpu_dpcpp
             else
