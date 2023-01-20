@@ -496,7 +496,12 @@ function set_ccl_environment()
             fi
             export DASHBOARD_GPU_DEVICE_PRESENT="yes"
         else
-            source ${ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu
+            if [[ ${node_label} == "ccl_test_cpu_with_cpu_gpu_dpcpp" ]]
+            then
+                source ${ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu_gpu_dpcpp
+            else
+                source ${ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu
+            fi
         fi
     fi
 }
