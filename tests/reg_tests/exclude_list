@@ -25,5 +25,3 @@ hmem_ofi platform=* transport=*
 process_launcher platform=* transport=mpich
 scaleout platform=ats transport=*
 sub_sub_device platform=* transport=*
-# temporary exclusion for clean CI - ref: MLSL-1793
-allreduce_monolithic platform=* transport=*
