@@ -14,6 +14,7 @@ proc_counts="1 2 4"
 inplace_modes="0 1"
 transports="ofi mpi"
 algos="topo multi_bcast flat"
+monolithic_pipeline_modes="0 1"
 
 for proc_count in ${proc_counts}
 do
@@ -23,18 +24,22 @@ do
         do
             for algo in ${algos}
             do
-                export CCL_ATL_TRANSPORT=${transport}
-                export CCL_ALLGATHERV=${algo}
-                mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/${BINFILE} ${inplace_mode} > ${TEST_LOG} 2>&1
-                rc=$?
-
-                if [ ${rc} -ne 0 ]
-                then
-                    echo "Fail"
-                    exit 1
-                fi
-
-                check_log ${TEST_LOG}
+                for monolithic_pipeline_mode in ${monolithic_pipeline_modes}
+                do
+                    cmd="CCL_ATL_TRANSPORT=${transport}"
+                    cmd+=" CCL_ALLGATHERV=${algo}"
+                    if [[ "${algo}" == "topo" ]]
+                    then
+                        cmd+=" CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL=${monolithic_pipeline_mode}"
+                    fi
+                    if [[ "${monolithic_pipeline_mode}" == "1" ]] && [[ "${algo}" != "topo" ]]
+                    then
+                        continue
+                    fi
+                    cmd+=" mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/${BINFILE} ${inplace_mode} > ${TEST_LOG} 2>&1"
+                    run_cmd "${cmd}"
+                    check_log ${TEST_LOG}
+                done
             done
         done
     done
