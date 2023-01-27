@@ -25,7 +25,9 @@ public:
                                      ccl_comm* comm,
                                      std::vector<ze_event_handle_t> wait_events = {},
                                      size_t peer_buf_idx = 0,
-                                     size_t peer_buf_offset = 0);
+                                     size_t peer_buf_offset = 0,
+                                     bool is_monolithic_pipeline = false,
+                                     ccl_comm* pipeline_comm = nullptr);
 
     void init_ze_hook() override;
 
@@ -45,6 +47,8 @@ private:
     const size_t peer_buf_idx;
     const size_t peer_buf_offset;
     const int peer_count;
+    const bool is_monolithic_pipeline;
+    ccl_comm* pipeline_comm;
 
     std::vector<ze_event_handle_t> copy_events;
     std::vector<ze_kernel> kernels;
@@ -59,17 +63,21 @@ public:
     ze_a2a_allgatherv_op(ccl_sched* sched,
                          const ze_base_entry* entry,
                          ccl_comm* comm,
+                         ccl_comm* pipeline_comm,
                          const ccl_datatype& dtype,
                          ccl_buffer send_buf,
                          const std::vector<ccl_buffer>& recv_bufs,
                          const std::vector<ccl_buffer>& peer_bufs,
+                         const std::vector<ccl_buffer>& pair_peer_bufs,
                          const std::vector<size_t>& copy_bytes,
+                         const std::vector<size_t>& recv_counts,
                          int peer_count,
                          const std::vector<size_t>& rank_buf_offsets,
                          size_t peer_buf_offset,
                          std::vector<ze_event_handle_t>& copy_events,
                          std::vector<ze_event_handle_t>& wait_events,
                          bool is_monolithic,
+                         bool is_monolithic_pipeline,
                          bool is_inplace = false);
     // methods
     static void select(ze_a2a_allgatherv_op& args, std::vector<ze_kernel>& kernels);
@@ -77,13 +85,17 @@ public:
     ccl_sched* sched;
     const ze_base_entry* entry;
     ccl_comm* comm;
+    // pipeline_comm is used for pipeline across MDFI
+    ccl_comm* pipeline_comm;
     const ccl_datatype& dtype;
     // bufs
     ccl_buffer send_buf;
     const std::vector<ccl_buffer>& recv_bufs;
     const std::vector<ccl_buffer>& peer_bufs;
+    const std::vector<ccl_buffer>& pair_peer_bufs;
     // other
     const std::vector<size_t>& copy_bytes;
+    const std::vector<size_t>& recv_counts;
     int peer_count;
     // offsets
     const std::vector<size_t>& rank_buf_offsets;
@@ -93,9 +105,11 @@ public:
     std::vector<ze_event_handle_t>& wait_events;
     // flags
     bool is_monolithic;
+    bool is_monolithic_pipeline;
     bool is_inplace;
 
 private:
+    static void read_write(ze_a2a_allgatherv_op& args, std::vector<ze_kernel>& kernels);
     static void read(ze_a2a_allgatherv_op& args);
     static void write(ze_a2a_allgatherv_op& args, std::vector<ze_kernel>& kernels);
 };

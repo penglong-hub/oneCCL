@@ -15,6 +15,22 @@ __kernel void empty_kernel(int my_rank,
 // OpName - e.g. sum, prod
 // OpFunc - e.g. __sum_int, __prod_float (convention __<OpName>_<Dtype>)
 
+#define PTR_ARGS(Dtype, name, b) __global Dtype* name##b
+
+#define PTR_ARGS1(Dtype, name) PTR_ARGS(Dtype, name, 1)
+#define PTR_ARGS2(Dtype, name) PTR_ARGS1(Dtype, name), PTR_ARGS(Dtype, name, 2)
+#define PTR_ARGS3(Dtype, name) PTR_ARGS2(Dtype, name), PTR_ARGS(Dtype, name, 3)
+#define PTR_ARGS4(Dtype, name) PTR_ARGS3(Dtype, name), PTR_ARGS(Dtype, name, 4)
+#define PTR_ARGS5(Dtype, name) PTR_ARGS4(Dtype, name), PTR_ARGS(Dtype, name, 5)
+
+#define CONST_ARGS(Dtype, name, b) const Dtype name##b
+
+#define CONST_ARGS1(Dtype, name) CONST_ARGS(Dtype, name, 1)
+#define CONST_ARGS2(Dtype, name) CONST_ARGS1(Dtype, name), CONST_ARGS(Dtype, name, 2)
+#define CONST_ARGS3(Dtype, name) CONST_ARGS2(Dtype, name), CONST_ARGS(Dtype, name, 3)
+#define CONST_ARGS4(Dtype, name) CONST_ARGS3(Dtype, name), CONST_ARGS(Dtype, name, 4)
+#define CONST_ARGS5(Dtype, name) CONST_ARGS4(Dtype, name), CONST_ARGS(Dtype, name, 5)
+
 #define ALLTOALLV_ARGS(Dtype, b) \
     __global Dtype *in_buf##b, __global Dtype *out_buf##b, unsigned long count##b,
 
@@ -35,12 +51,23 @@ __kernel void empty_kernel(int my_rank,
         out_buf##b[idx] = in_buf##b[idx]; \
     }
 
+#define BUFFER_COPY(dst, src, b) \
+    for (size_t idx = thread_id; idx < count##b; idx += work_group_size) { \
+        dst##b[idx] = src##b[idx]; \
+    }
+
 #define ALLTOALLV_COPY2  ALLTOALLV_COPY(0) ALLTOALLV_COPY(1)
 #define ALLTOALLV_COPY4  ALLTOALLV_COPY2 ALLTOALLV_COPY(2) ALLTOALLV_COPY(3)
 #define ALLTOALLV_COPY6  ALLTOALLV_COPY4 ALLTOALLV_COPY(4) ALLTOALLV_COPY(5)
 #define ALLTOALLV_COPY8  ALLTOALLV_COPY6 ALLTOALLV_COPY(6) ALLTOALLV_COPY(7)
 #define ALLTOALLV_COPY10 ALLTOALLV_COPY8 ALLTOALLV_COPY(8) ALLTOALLV_COPY(9)
 #define ALLTOALLV_COPY12 ALLTOALLV_COPY10 ALLTOALLV_COPY(10) ALLTOALLV_COPY(11)
+
+#define BUFFER_COPY1(dst, src) BUFFER_COPY(dst, src, 1)
+#define BUFFER_COPY2(dst, src) BUFFER_COPY1(dst, src) BUFFER_COPY(dst, src, 2)
+#define BUFFER_COPY3(dst, src) BUFFER_COPY2(dst, src) BUFFER_COPY(dst, src, 3)
+#define BUFFER_COPY4(dst, src) BUFFER_COPY3(dst, src) BUFFER_COPY(dst, src, 4)
+#define BUFFER_COPY5(dst, src) BUFFER_COPY4(dst, src) BUFFER_COPY(dst, src, 5)
 
 #define DEFINE_ALLTOALLV_KERNEL(DtypeName, Dtype, OpName, OpFunc, N) \
     __kernel void alltoallv_kernel_##N##_##DtypeName##_##OpName( \
@@ -305,6 +332,22 @@ __kernel void empty_kernel(int my_rank,
         } \
     }
 
+// Monolithic kernel reads data from buffers in Xelink peers and then writes it to buffers in MDFI peer
+#define DEFINE_READ_WRITE_MONOLITHIC_KERNEL(DtypeName, Dtype, OpName, OpFunc, N) \
+    __kernel void read_write_monolithic_kernel_##N##_##DtypeName##_##OpName( \
+        const int pipeline_count, \
+        PTR_ARGS##N(Dtype, peer_buffer), \
+        PTR_ARGS##N(Dtype, output_buffer), \
+        PTR_ARGS##N(Dtype, peer_output_buffer), \
+        CONST_ARGS##N(ulong, count)) { \
+        DEBUG_BLOCK(printf("in read_write_monolithic_kernel_%d\n", N)); \
+        size_t work_group_size = get_global_size(0); \
+        size_t thread_id = get_global_id(0); \
+        BUFFER_COPY##N(output_buffer, peer_buffer) if (pipeline_count > 1) { \
+            BUFFER_COPY##N(peer_output_buffer, output_buffer) \
+        } \
+    }
+
 // Define kernels for a specific reduction operation for all supported datatypes
 #define DEFINE_KERNELS_WITH_OP(KernelName, OpName) \
     DEFINE_##KernelName##_KERNEL(int8, char, OpName, __##OpName##_##char) \
@@ -418,7 +461,16 @@ DEFINE_FP16OPS(half)
     DEFINE_ALL_KERNELS_N(KernelName, 10) \
     DEFINE_ALL_KERNELS_N(KernelName, 12)
 
+#define DEFINE_ALL_KERNELS_PEERS_PLANE(KernelName) \
+    DEFINE_ALL_KERNELS_N(KernelName, 1) \
+    DEFINE_ALL_KERNELS_N(KernelName, 2) \
+    DEFINE_ALL_KERNELS_N(KernelName, 3) \
+    DEFINE_ALL_KERNELS_N(KernelName, 4) \
+    DEFINE_ALL_KERNELS_N(KernelName, 5)
+
 DEFINE_ALL_KERNELS_PEERS(ALLTOALLV)
+
+DEFINE_ALL_KERNELS_PEERS_PLANE(READ_WRITE_MONOLITHIC)
 
 DEFINE_ALL_KERNELS(ALLREDUCE)
 DEFINE_ALL_KERNELS(REDUCE_LOCAL_OUTOFPLACE)
