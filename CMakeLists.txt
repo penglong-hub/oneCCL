@@ -301,11 +301,14 @@ set(PROJECT_VERSION "${CCL_MAJOR_VERSION}.${CCL_MINOR_VERSION}.${CCL_UPDATE_VERS
 
 if (BUILD_CONFIG)
     configure_file("cmake/templates/oneCCLConfig.cmake.in"
-                   "${CCL_INSTALL_LIB}/cmake/oneCCL/oneCCLConfig.cmake"
+                   "${CMAKE_CURRENT_BINARY_DIR}/oneCCLConfig.cmake"
                    COPYONLY)
     configure_file("cmake/templates/oneCCLConfigVersion.cmake.in"
-                   "${CCL_INSTALL_LIB}/cmake/oneCCL/oneCCLConfigVersion.cmake"
+                   "${CMAKE_CURRENT_BINARY_DIR}/oneCCLConfigVersion.cmake"
                    @ONLY)
+    install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/oneCCLConfig.cmake DESTINATION ${CCL_INSTALL_LIB}/cmake/oneCCL/)
+    install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/oneCCLConfigVersion.cmake DESTINATION ${CCL_INSTALL_LIB}/cmake/oneCCL/)
+
 endif()
 
 # include other CMakeLists
