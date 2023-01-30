@@ -43,6 +43,11 @@ bool ccl_algorithm_selector_helper<ccl_coll_alltoallv_algo>::can_use(
              (ccl::global_data::env().atl_transport == ccl_atl_ofi)) {
         can_use = false;
     }
+    else if (algo == ccl_coll_alltoallv_direct && param.is_scaleout) {
+        // TODO: MLSL-1877: scale-up topo + scale-out direct combination hangs
+        // for all cases, with enabled and disabled CCL_ZE_MULTI_WORKERS
+        can_use = false;
+    }
 
     return can_use;
 }

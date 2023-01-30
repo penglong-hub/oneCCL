@@ -47,6 +47,15 @@ bool ccl_algorithm_selector_helper<ccl_coll_reduce_algo>::can_use(
         can_use = false;
     else if (algo == ccl_coll_reduce_topo && !ccl_can_use_topo_algo(param))
         can_use = false;
+    else if (algo == ccl_coll_reduce_direct && param.is_scaleout &&
+             ccl::global_data::env().worker_count > 1
+#ifdef CCL_ENABLE_SYCL
+             && ccl::global_data::env().ze_multi_workers
+#endif // CCL_ENABLE_SYCL
+    )
+        // MLSL-1757: scale-up topo + scale-out direct combination hangs
+        // for CCL_ZE_MULTI_WORKERS=1 + CC_WORKER_COUNT > 1 cases
+        can_use = false;
 
     return can_use;
 }
