@@ -386,7 +386,7 @@ function set_environment()
     elif [[ "${node_label}" == "ccl_test_pvc" ]]
     then
         set_pvc_environment
-    elif [[ "${node_label}" == "ccl_test_cpu" || "${node_label}" == "ccl-cpu-reg-test" ]] && [[ "${site}" == "an" ]]
+    elif [[ "${node_label}" == "ccl_test_cpu" || "${node_label}" == "ccl_test_cpu_with_cpu_gpu_dpcpp" || "${node_label}" == "ccl-cpu-reg-test" ]] && [[ "${site}" == "an" ]]
     then
         set_cpu_environment
     elif [[ "${node_label}" == "ccl_test_gen9" ]] && [[ "${site}" == "an" ]]
@@ -488,7 +488,7 @@ function set_ccl_environment()
     then
         if [[ ${IS_GPU_NODE} = "yes" ]]
         then
-            if [[ ${node_label} == "ccl_test_pvc" ]]
+            if [[ ${node_label} == "ccl_test_pvc" ]] || [[ ${node_label} == "ccl_test_cpu_with_cpu_gpu_dpcpp" ]]
             then
                 source ${PVC_ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu_gpu_dpcpp
             else
@@ -496,7 +496,12 @@ function set_ccl_environment()
             fi
             export DASHBOARD_GPU_DEVICE_PRESENT="yes"
         else
-            source ${ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu
+            if [[ ${node_label} == "ccl_test_cpu_with_cpu_gpu_dpcpp" ]]
+            then
+                source ${ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu_gpu_dpcpp
+            else
+                source ${ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu
+            fi
         fi
     fi
 }
