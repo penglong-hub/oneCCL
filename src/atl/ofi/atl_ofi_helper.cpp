@@ -218,11 +218,14 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
 
     size_t addr_idx = 0;
     char* ep_names_table;
+    char* next_ep_name = 0;
     size_t ep_names_table_len;
 
     size_t named_ep_count = (prov->sep ? 1 : ctx.ep_count);
 
     int proc_count = prov->is_shm ? coord.local_count : coord.global_count;
+    /* shm provider address length is variable and hence allocate maximum size */
+    int addr_len = prov->is_shm ? static_cast<int>(FI_NAME_MAX) : prov->addr_len;
 
     if (proc_count == 0)
         return ATL_STATUS_SUCCESS;
@@ -241,7 +244,7 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
               proc_count);
 
     /* allocate OFI EP names table that will contain all published names */
-    ep_names_table_len = prov->addr_len * named_ep_count * proc_count;
+    ep_names_table_len = addr_len * named_ep_count * proc_count;
 
     if (ep_names_table_len == 0) {
         LOG_ERROR("ep_names_table_len == 0, addr_len ",
@@ -261,7 +264,8 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
 
     ATL_CHECK_STATUS(pmi->pmrt_barrier(), "barrier failed");
 
-    std::vector<char> ret_ep_name(prov->addr_len, '\0');
+    std::vector<char> ret_ep_name(addr_len, '\0');
+    next_ep_name = ep_names_table;
     /* retrieve all OFI EP names in order */
     for (i = 0; i < coord.global_count; i++) {
         if (prov->is_shm) {
@@ -275,13 +279,16 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
                 (char*)ATL_OFI_FI_ADDR_PM_KEY,
                 i * ATL_OFI_PMI_PROC_MULTIPLIER + prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + j,
                 (void*)ret_ep_name.data(),
-                prov->addr_len);
-
+                ret_ep_name.size());
+            /* shm provider address is a string and hence resize it to the actual string length including terminating null */
+            if (prov->is_shm) {
+                ret_ep_name.resize(strnlen(ret_ep_name.data(), FI_NAME_MAX) + 1);
+            }
             auto it = std::find(ep_names.begin(), ep_names.end(), ret_ep_name);
             if (it == ep_names.end()) {
                 ep_names.push_back(ret_ep_name);
             }
-            memcpy(ep_names_table + addr_idx * prov->addr_len, ret_ep_name.data(), prov->addr_len);
+            memcpy(next_ep_name, ret_ep_name.data(), ret_ep_name.size());
             if (ret) {
                 LOG_ERROR("kvs_get error: ret ",
                           ret,
@@ -295,6 +302,7 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
             }
 
             addr_idx++;
+            next_ep_name += ret_ep_name.size();
         }
     }
 
