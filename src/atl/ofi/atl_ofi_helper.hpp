@@ -169,7 +169,6 @@ typedef struct {
     /* table[0..proc_count][0..ep_count] */
     fi_addr_t* addr_table;
     size_t addr_len;
-    int first_proc_idx;
 } atl_ofi_prov_t;
 
 typedef struct {

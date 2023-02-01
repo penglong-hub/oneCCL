@@ -430,8 +430,7 @@ atl_status_t atl_ofi::probe(atl_ep_t& ep,
         req = &(reqs[idx]);
         msg = &(msgs[idx]);
 
-        if (prov->is_shm && ((src_proc_idx < prov->first_proc_idx) ||
-                             (src_proc_idx >= (prov->first_proc_idx + coord.local_count)))) {
+        if (prov->is_shm && (coord.global2local_map[src_proc_idx] == -1)) {
             req->prov_ep = nullptr;
             continue;
         }
@@ -1177,5 +1176,11 @@ void atl_ofi::mr_cache::push(fid_mr* mr) {
 
 fi_addr_t atl_ofi::atl_ofi_get_addr(atl_ofi_prov_t* prov, int proc_idx, size_t ep_idx) {
     std::lock_guard<ccl_spinlock> lock{ addr_table_guard };
-    return *(prov->addr_table + ((ctx.ep_count * (proc_idx - prov->first_proc_idx)) + ep_idx));
+    if (prov->is_shm) {
+        /* convert from global to local id */
+        proc_idx = coord.global2local_map[proc_idx];
+        CCL_THROW_IF_NOT(
+            proc_idx >= 0, "convertion from global to local id falied: proc_idx", proc_idx);
+    }
+    return *(prov->addr_table + ((ctx.ep_count * proc_idx) + ep_idx));
 }
