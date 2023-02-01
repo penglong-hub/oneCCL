@@ -31,6 +31,8 @@ atl_status_t atl_ofi::init(int* argc,
     int enable_shm = 0;
     bool should_open_provs = true;
 
+    enable_shm = attr->in.enable_shm;
+
     CCL_THROW_IF_NOT((sizeof(atl_ofi_req_t) <= sizeof(atl_req_t) - offsetof(atl_req_t, internal)),
                      "unexpected offset: atl_ofi_request size ",
                      sizeof(atl_ofi_req_t),
