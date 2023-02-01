@@ -7,7 +7,6 @@ pkgconfig_support_checker platform=* transport=mpich
 shell_support_check platform=* transport=*
 
 # cpu
-allreduce_ofi_providers platform=* transport=*
 
 # sycl
 allgatherv_vector platform=gen transport=*
