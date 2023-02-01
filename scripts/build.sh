@@ -11,10 +11,15 @@ then
     exit 1
 fi
 
-# Echo with logging. Always echo and always log
+# Echo with logging. Always log. Echo if ENABLE_SILENT_INSTALLATION is "no".
 echo_log()
 {
-    echo -e "$*" 2>&1 | tee -a ${LOG_FILE}
+    if [ "${ENABLE_SILENT_INSTALLATION}" = "no" ]
+    then
+        echo -e "$*" 2>&1 | tee -a ${LOG_FILE}
+    else
+        echo -e "$*" >> ${LOG_FILE} 2>&1
+    fi
 }
 
 # Cleanup temp dir
@@ -139,6 +144,7 @@ set_default_values()
 # Logging. Always log. Echo if ENABLE_SILENT_INSTALLATION is "yes".
 log()
 {
+    echo_log $*
     if [ "${ENABLE_SILENT_INSTALLATION}" = "no" ]
     then
         eval $* 2>&1 | tee -a ${LOG_FILE}
