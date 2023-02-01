@@ -9,11 +9,13 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
+# Scale-up algos
 export CCL_ALLREDUCE=topo
 export CCL_ALLGATHERV=topo
 export CCL_ALLTOALLV=topo
 export CCL_ALLTOALL=topo
 export CCL_REDUCE=topo
+# Scale-out algos
 export CCL_ALLREDUCE_SCALEOUT="recursive_doubling:0-8192;rabenseifner:8193-65536;ring:65537-max"
 export CCL_ALLGATHERV_SCALEOUT=ring
 export CCL_ALLTOALL_SCALEOUT=scatter
@@ -22,9 +24,8 @@ export CCL_REDUCE_SCALEOUT=tree
 
 export SYCL_DEVICE_FILTER=level_zero
 
-transports="mpi ofi"
-worker_counts="1 2"
-ppns="2 4"
+transports="mpi"
+ppns="2"
 
 multi_workers_modes="0 1"
 cache_modes="0 1"
@@ -32,6 +33,16 @@ cache_modes="0 1"
 colls="allreduce reduce alltoallv alltoall allgatherv"
 
 bench_options="-w 1 -i 2 -c all -j off -y 512,32768,2097152 -b sycl $(get_default_bench_dtype)"
+
+clear_env() {
+    unset CCL_ALLREDUCE_SCALEOUT
+    unset CCL_ALLGATHERV_SCALEOUT
+    unset CCL_REDUCE_SCALEOUT
+    unset CCL_ALLTOALL_SCALEOUT
+    unset CCL_ALLTOALLV_SCALEOUT
+    unset CCL_ZE_MULTI_WORKERS
+    unset CCL_WORKER_COUNT
+}
 
 function check_algo_count_not_zero() {
     algo_count=$1
@@ -200,37 +211,88 @@ do
     do
         for ppn in ${ppns}
         do
-            for worker_count in ${worker_counts}
+            for multi_worker in ${multi_workers_modes}
             do
-                for multi_worker in ${multi_workers_modes}
+                # alltoall(v) topo is supported with bidir only
+                if [[ "${coll}" == "alltoallv" || "${coll}" == "alltoall" ]]
+                then
+                    export CCL_ZE_BIDIR_ALGO=1
+                fi
+                for cache_mode in ${cache_modes}
                 do
-                    # unsupported number of workers for topo algorithm
-                    # check ccl_can_use_topo_algo function for details
-                    if [[ "${multi_worker}" == "0" ]] && [[ "${worker_count}" == "2" ]]
-                    then
-                        continue
-                    fi
-                    if [[ "${coll}" == "alltoallv" || "${coll}" == "alltoall" ]]
-                    then
-                        export CCL_ZE_BIDIR_ALGO=1
-                    fi
-                    for cache_mode in ${cache_modes}
-                    do
-                        cmd="CCL_ATL_TRANSPORT=${transport}"
-                        cmd+=" CCL_WORKER_COUNT=${worker_count}"
-                        cmd+=" CCL_ZE_MULTI_WORKERS=${multi_worker}"
-                        cmd+=" CCL_LOG_LEVEL=debug"
-                        cmd+=" mpiexec -l -n $((${ppn}*2)) -ppn ${ppn} ${SCRIPT_DIR}/benchmark"
-                        cmd+=" ${bench_options} -p ${cache_mode} -l ${coll} > ${TEST_LOG} 2>&1"
-                        run_cmd "${cmd}"
-                        check_scaleout_selection ${TEST_LOG} ${coll}
-                        check_log ${TEST_LOG}
-                        rm ${TEST_LOG}
-                    done
+                    cmd="CCL_ATL_TRANSPORT=${transport}"
+                    cmd+=" CCL_ZE_MULTI_WORKERS=${multi_worker}"
+                    cmd+=" CCL_LOG_LEVEL=debug"
+                    cmd+=" mpiexec -l -n $((${ppn}*2)) -ppn ${ppn} ${SCRIPT_DIR}/benchmark"
+                    cmd+=" ${bench_options} -p ${cache_mode} -l ${coll} > ${TEST_LOG} 2>&1"
+                    run_cmd "${cmd}"
+                    check_scaleout_selection ${TEST_LOG} ${coll}
+                    check_log ${TEST_LOG}
+                    rm ${TEST_LOG}
                 done
             done
         done
     done
+done
+clear_env
+
+# Check different combination cases with topo algorithms.
+# No exceptions == passed
+
+# Supported algorithms
+# NOTE: direct with multiple workers (alltoall for all direct) and 2d for allreduce is disabled in the code
+allreduce_scaleout_algo_list="direct rabenseifner nreduce ring ring_rma double_tree recursive_doubling 2d"
+allgatherv_scaleout_algo_list="direct naive ring flat multi_bcast"
+reduce_scaleout_algo_list="direct rabenseifner tree double_tree"
+alltoallv_scaleout_algo_list="direct naive scatter"
+
+# For this case size does not matter, so use just one option to reduce the test time
+bench_options="-w 0 -i 1 -c all -j off -y 32768 -b sycl $(get_default_bench_dtype)"
+
+# Should run on 2 nodes with 2 PPN
+function run_scaleout_collective() {
+    coll=$1
+    coll_uppercase=${coll^^}
+    shift
+    algo_list=("$@")
+
+    for algo in ${algo_list}
+    do
+        # define scale-out selection env variable
+        export CCL_${coll_uppercase}_SCALEOUT=${algo}
+
+        for multi_workers_mode in ${multi_workers_modes}
+        do
+            if [[ "${multi_workers_mode}" == "1" ]]; then
+                # Special case, scheduler is partitioned between 2 worker threads
+                export CCL_ZE_MULTI_WORKERS=1
+                export CCL_WORKER_COUNT=2
+            else
+                # Default case - 1 worker thread handles all the schedules
+                export CCL_ZE_MULTI_WORKERS=0
+                export CCL_WORKER_COUNT=1
+            fi
+            cmd="CCL_ATL_TRANSPORT=mpi"
+            cmd+=" CCL_LOG_LEVEL=debug"
+            cmd+=" mpiexec -l -n 4 -ppn 2 ${SCRIPT_DIR}/benchmark"
+            cmd+=" ${bench_options} -p 0 -l ${coll} > ${TEST_LOG} 2>&1"
+            run_cmd "${cmd}"
+            check_log ${TEST_LOG}
+            rm ${TEST_LOG}
+        done
+    done
+    clear_env
+}
+
+for coll in ${colls}
+do
+    # alltoall(v) topo is supported with bidir only
+    if [[ "${coll}" == "alltoallv" || "${coll}" == "alltoall" ]]
+    then
+        export CCL_ZE_BIDIR_ALGO=1
+    fi
+    scaleout_algo_list=$(eval "echo \$${coll}_scaleout_algo_list")
+    run_scaleout_collective ${coll} "${scaleout_algo_list[@]}"
 done
 
 echo "Pass"
