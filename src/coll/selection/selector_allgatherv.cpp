@@ -54,6 +54,16 @@ bool ccl_algorithm_selector_helper<ccl_coll_allgatherv_algo>::can_use(
              ccl::global_data::env().atl_transport == ccl_atl_mpi) {
         can_use = false;
     }
+    else if (algo == ccl_coll_allgatherv_direct && param.is_scaleout &&
+             ccl::global_data::env().worker_count > 1
+#ifdef CCL_ENABLE_SYCL
+             && ccl::global_data::env().ze_multi_workers
+#endif // CCL_ENABLE_SYCL
+    ) {
+        // MLSL-1757: scale-up topo + scale-out direct combination hangs
+        // for CCL_ZE_MULTI_WORKERS=1 + CC_WORKER_COUNT > 1 cases
+        can_use = false;
+    }
 
     return can_use;
 }
