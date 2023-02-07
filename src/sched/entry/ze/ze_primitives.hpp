@@ -80,6 +80,14 @@ constexpr ze_event_desc_t default_event_desc = { .stype = ZE_STRUCTURE_TYPE_EVEN
                                                  .signal = 0,
                                                  .wait = 0 };
 
+#ifdef ZE_PCI_PROPERTIES_EXT_NAME
+constexpr ze_pci_ext_properties_t default_pci_property = { .stype =
+                                                               ZE_STRUCTURE_TYPE_PCI_EXT_PROPERTIES,
+                                                           .pNext = NULL,
+                                                           .address = {},
+                                                           .maxSpeed = {} };
+#endif // ZE_PCI_PROPERTIES_EXT_NAME
+
 void load_module(const std::string& file_path,
                  ze_device_handle_t device,
                  ze_context_handle_t context,
@@ -140,6 +148,8 @@ bool get_buffer_context_and_device(const void* buf,
 bool get_context_global_id(ze_context_handle_t context, ssize_t* id);
 bool get_device_global_id(ze_device_handle_t device, ssize_t* id);
 uint32_t get_parent_device_id(ze_device_handle_t device);
+uint32_t get_physical_device_id(ze_device_handle_t device);
+uint32_t get_device_id(ze_device_handle_t device);
 
 int get_fd_from_handle(const ze_ipc_mem_handle_t& handle);
 void close_handle_fd(const ze_ipc_mem_handle_t& handle);
