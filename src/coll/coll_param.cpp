@@ -470,7 +470,7 @@ ccl_coll_param ccl_coll_param::create_allgatherv_param(const void* send_buf,
                                                        ccl_comm* comm,
                                                        const ccl_stream* stream,
                                                        const std::vector<ccl::event>& deps) {
-    ccl_coll_param param;
+    ccl_coll_param param{};
 
     param.ctype = ccl_coll_allgatherv;
     param.send_bufs.push_back((void*)send_buf);
@@ -497,7 +497,7 @@ ccl_coll_param ccl_coll_param::create_allreduce_param(const void* send_buf,
                                                       ccl_comm* comm,
                                                       const ccl_stream* stream,
                                                       const std::vector<ccl::event>& deps) {
-    ccl_coll_param param;
+    ccl_coll_param param{};
 
     param.ctype = ccl_coll_allreduce;
     param.send_bufs.push_back((void*)send_buf);
@@ -519,7 +519,7 @@ ccl_coll_param ccl_coll_param::create_alltoall_param(const void* send_buf,
                                                      ccl_comm* comm,
                                                      const ccl_stream* stream,
                                                      const std::vector<ccl::event>& deps) {
-    ccl_coll_param param;
+    ccl_coll_param param{};
 
     param.ctype = ccl_coll_alltoall;
     param.send_bufs.push_back((void*)send_buf);
@@ -541,7 +541,7 @@ ccl_coll_param ccl_coll_param::create_alltoallv_param(const void* send_buf,
                                                       ccl_comm* comm,
                                                       const ccl_stream* stream,
                                                       const std::vector<ccl::event>& deps) {
-    ccl_coll_param param;
+    ccl_coll_param param{};
 
     param.ctype = ccl_coll_alltoallv;
     //send
@@ -570,7 +570,7 @@ ccl_coll_param ccl_coll_param::create_alltoallv_param(const void* send_buf,
 ccl_coll_param ccl_coll_param::create_barrier_param(ccl_comm* comm,
                                                     const ccl_stream* stream,
                                                     const std::vector<ccl::event>& deps) {
-    ccl_coll_param param;
+    ccl_coll_param param{};
 
     param.ctype = ccl_coll_barrier;
     param.send_counts.push_back(0);
@@ -589,7 +589,7 @@ ccl_coll_param ccl_coll_param::create_broadcast_param(void* buf,
                                                       ccl_comm* comm,
                                                       const ccl_stream* stream,
                                                       const std::vector<ccl::event>& deps) {
-    ccl_coll_param param;
+    ccl_coll_param param{};
 
     param.ctype = ccl_coll_bcast;
     param.send_bufs.push_back(buf);
@@ -613,7 +613,7 @@ ccl_coll_param ccl_coll_param::create_reduce_param(const void* send_buf,
                                                    ccl_comm* comm,
                                                    const ccl_stream* stream,
                                                    const std::vector<ccl::event>& deps) {
-    ccl_coll_param param;
+    ccl_coll_param param{};
 
     param.ctype = ccl_coll_reduce;
     param.send_bufs.push_back((void*)send_buf);
@@ -637,7 +637,7 @@ ccl_coll_param ccl_coll_param::create_reduce_scatter_param(const void* send_buf,
                                                            ccl_comm* comm,
                                                            const ccl_stream* stream,
                                                            const std::vector<ccl::event>& deps) {
-    ccl_coll_param param;
+    ccl_coll_param param{};
 
     param.ctype = ccl_coll_reduce_scatter;
     param.send_bufs.push_back((void*)send_buf);
