@@ -275,6 +275,10 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
         }
 
         for (j = 0; j < named_ep_count; j++) {
+            /* shm provider address length is variable and hence resize to maximum size */
+            if (prov->is_shm) {
+                ret_ep_name.resize(FI_NAME_MAX, '\0');
+            }
             ret = pmi->pmrt_kvs_get(
                 (char*)ATL_OFI_FI_ADDR_PM_KEY,
                 i * ATL_OFI_PMI_PROC_MULTIPLIER + prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + j,
