@@ -576,9 +576,11 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             ccl::add_comm_barrier(sched, pair_comm, wait_events);
         }
 
-        for (int rank = pair_comm->rank(); rank < comm->size(); rank += pair_comm->size()) {
+        for (int even_comm_rank = 0; even_comm_rank < even_comm->size(); even_comm_rank++) {
+            size_t rank = even_comm->get_global_rank(even_comm_rank);
             send_to_peers(pair_comm, recv_bufs[rank], recv_counts[rank], recv_buf_idx_start + rank);
         }
+
         add_sched_barrier_for_parallel_copies();
 
         if (is_lead_rank && !ccl::global_data::env().enable_ze_bidir_algo) {
