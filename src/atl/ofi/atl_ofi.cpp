@@ -709,15 +709,15 @@ atl_status_t atl_ofi::get_rank2proc_map(std::shared_ptr<ipmi> pmi,
         auto& prov_ep_names = ep_names[prov_idx];
         size_t named_ep_count = (prov.sep ? 1 : ctx.ep_count);
         std::vector<char> addr_name(prov.addr_len, '\0');
-        /* shm provider address length is variable and hence allocate maximum size */
-        if (prov.is_shm) {
-            addr_name.resize(FI_NAME_MAX, '\0');
-        }
         int new_ep_names_count = 0;
         auto old_prov_ep_names_size = prov_ep_names.size();
         ATL_CHECK_STATUS(pmi->pmrt_barrier(), "barrier failed");
         for (size_t ep_idx = 0; ep_idx < named_ep_count; ep_idx++) {
             for (size_t i = 0; i < pmi_size; i++) {
+                /* shm provider address length is variable and hence resize to maximum size */
+                if (prov.is_shm) {
+                    addr_name.resize(FI_NAME_MAX, '\0');
+                }
                 ret = pmi->pmrt_kvs_get((char*)ATL_OFI_FI_ADDR_PM_KEY,
                                         i * ATL_OFI_PMI_PROC_MULTIPLIER +
                                             prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + ep_idx,
