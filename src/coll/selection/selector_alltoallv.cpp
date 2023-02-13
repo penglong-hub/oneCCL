@@ -14,14 +14,13 @@ std::map<ccl_coll_alltoallv_algo, std::string>
 ccl_algorithm_selector<ccl_coll_alltoallv>::ccl_algorithm_selector() {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_topo);
-    insert(scaleout_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_scatter);
 #else // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_scatter);
     if (ccl::global_data::env().atl_transport == ccl_atl_mpi) {
         insert(main_table, 0, CCL_ALLTOALL_MEDIUM_MSG_SIZE, ccl_coll_alltoallv_direct);
     }
-    scaleout_table = main_table;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    insert(scaleout_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_scatter);
     insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_alltoallv_scatter);
 }
 
