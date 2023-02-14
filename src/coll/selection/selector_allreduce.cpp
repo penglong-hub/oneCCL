@@ -28,7 +28,6 @@ ccl_algorithm_selector<ccl_coll_allreduce>::ccl_algorithm_selector() {
         // TODO: restore direct algo in fallback table
         insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_allreduce_ring);
     }
-    scaleout_table = fallback_table;
 #else // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     if (ccl::global_data::env().atl_transport == ccl_atl_ofi) {
         insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_allreduce_ring);
@@ -41,12 +40,10 @@ ccl_algorithm_selector<ccl_coll_allreduce>::ccl_algorithm_selector() {
     else if (ccl::global_data::env().atl_transport == ccl_atl_mpi) {
         insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_allreduce_direct);
     }
-
     insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_allreduce_ring);
     insert(fallback_table, 0, CCL_ALLREDUCE_SHORT_MSG_SIZE, ccl_coll_allreduce_recursive_doubling);
-
-    scaleout_table = main_table;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    insert(scaleout_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_allreduce_ring);
 }
 
 template <>
