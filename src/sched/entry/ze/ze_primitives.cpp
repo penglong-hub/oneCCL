@@ -283,8 +283,28 @@ uint32_t get_parent_device_id(ze_device_handle_t device) {
     ccl::ze::get_device_global_id(device, &dev_id);
     CCL_THROW_IF_NOT(dev_id != ccl::utils::invalid_device_id, "unexpected dev_id");
     LOG_DEBUG("device_id: ", dev_id);
-
     return ccl::global_data::get().ze_data->devices[dev_id].parent_idx;
+}
+
+uint32_t get_physical_device_id(ze_device_handle_t device) {
+    ssize_t dev_id = ccl::utils::invalid_device_id;
+    ccl::ze::get_device_global_id(device, &dev_id);
+    auto parent_idx = get_parent_device_id(device);
+    auto idx = ccl::global_data::get().ze_data->devices[parent_idx].physical_idx;
+    LOG_DEBUG("physical_idx ", idx, ", dev_id: ", dev_id, ", parent_idx: ", parent_idx);
+    return idx;
+}
+
+uint32_t get_device_id(ze_device_handle_t device) {
+    // here we can control which device idx we can take
+    // parent_idx which is based on logical idx
+    // or physical idx, which is based on BDF
+    auto dev_id = get_physical_device_id(device);
+    if (!ccl::global_data::env().ze_drm_bdf_support ||
+        (int)dev_id == fd_manager::invalid_physical_idx) {
+        dev_id = get_parent_device_id(device);
+    }
+    return dev_id;
 }
 
 device_family get_device_family(ze_device_handle_t device) {

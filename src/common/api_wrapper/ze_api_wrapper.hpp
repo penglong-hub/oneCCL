@@ -80,6 +80,9 @@ typedef struct ze_lib_ops {
     decltype(zesFabricPortGetConfig) *zesFabricPortGetConfig;
     decltype(zesFabricPortGetProperties) *zesFabricPortGetProperties;
     decltype(zesFabricPortGetState) *zesFabricPortGetState;
+#ifdef ZE_PCI_PROPERTIES_EXT_NAME
+    decltype(zeDevicePciGetPropertiesExt) *zeDevicePciGetPropertiesExt;
+#endif // ZE_PCI_PROPERTIES_EXT_NAME
 } ze_lib_ops_t;
 
 static std::vector<std::string> ze_fn_names = {
@@ -150,6 +153,9 @@ static std::vector<std::string> ze_fn_names = {
     "zesFabricPortGetConfig",
     "zesFabricPortGetProperties",
     "zesFabricPortGetState",
+#ifdef ZE_PCI_PROPERTIES_EXT_NAME
+    "zeDevicePciGetPropertiesExt",
+#endif // ZE_PCI_PROPERTIES_EXT_NAME
 };
 
 extern ccl::ze_lib_ops_t ze_lib_ops;
@@ -222,7 +228,9 @@ extern ccl::ze_lib_ops_t ze_lib_ops;
 #define zesFabricPortGetConfig            ccl::ze_lib_ops.zesFabricPortGetConfig
 #define zesFabricPortGetProperties        ccl::ze_lib_ops.zesFabricPortGetProperties
 #define zesFabricPortGetState             ccl::ze_lib_ops.zesFabricPortGetState
-
+#ifdef ZE_PCI_PROPERTIES_EXT_NAME
+#define zeDevicePciGetPropertiesExt ccl::ze_lib_ops.zeDevicePciGetPropertiesExt
+#endif // ZE_PCI_PROPERTIES_EXT_NAME
 bool ze_api_init();
 void ze_api_fini();
 

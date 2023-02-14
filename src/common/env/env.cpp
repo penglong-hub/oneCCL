@@ -207,6 +207,11 @@ env_data::env_data()
           ze_fini_wa(0),
           ze_multi_workers(0),
           ze_ipc_exchange(ccl::ze::ipc_exchange_mode::drmfd),
+#ifdef ZE_PCI_PROPERTIES_EXT_NAME
+          ze_drm_bdf_support(1),
+#else // ZE_PCI_PROPERTIES_EXT_NAME
+          ze_drm_bdf_support(0),
+#endif // ZE_PCI_PROPERTIES_EXT_NAME
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX
@@ -481,6 +486,7 @@ void env_data::parse() {
     env_2_type(CCL_ZE_FINI_WA, ze_fini_wa);
     env_2_type(CCL_ZE_MULTI_WORKERS, ze_multi_workers);
     env_2_enum(CCL_ZE_IPC_EXCHANGE, ze::ipc_exchange_names, ze_ipc_exchange);
+    env_2_type(CCL_ZE_DRM_BDF_SUPPORT, ze_drm_bdf_support);
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX
@@ -789,6 +795,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ZE_FINI_WA, ": ", ze_fini_wa);
     LOG_INFO(CCL_ZE_MULTI_WORKERS, ": ", ze_multi_workers);
     LOG_INFO(CCL_ZE_IPC_EXCHANGE, ": ", str_by_enum(ze::ipc_exchange_names, ze_ipc_exchange));
+    LOG_INFO(CCL_ZE_DRM_BDF_SUPPORT, ": ", ze_drm_bdf_support);
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX

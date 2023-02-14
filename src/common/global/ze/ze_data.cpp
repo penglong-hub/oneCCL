@@ -6,10 +6,19 @@ namespace ze {
 
 device_info::device_info(ze_device_handle_t dev, uint32_t parent_idx)
         : device(dev),
-          parent_idx(parent_idx) {
+          parent_idx(parent_idx),
+          physical_idx(fd_manager::invalid_physical_idx) {
     ze_device_properties_t dev_props = ccl::ze::default_device_props;
     zeDeviceGetProperties(device, &dev_props);
     uuid = dev_props.uuid;
+
+#ifdef ZE_PCI_PROPERTIES_EXT_NAME
+    ze_pci_ext_properties_t pci_prop = ccl::ze::default_pci_property;
+    ze_result_t ret = zeDevicePciGetPropertiesExt(dev, &pci_prop);
+    if (ret == ZE_RESULT_SUCCESS) {
+        pci = pci_prop.address;
+    }
+#endif // ZE_PCI_PROPERTIES_EXT_NAME
 };
 
 global_data_desc::global_data_desc() {
@@ -74,6 +83,13 @@ global_data_desc::global_data_desc() {
 
     if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
         fd_manager = std::make_unique<ze::fd_manager>();
+        // update physical_idx for each logical device, by default it is invalid
+#ifdef ZE_PCI_PROPERTIES_EXT_NAME
+        for (size_t idx = 0; idx < devices.size(); idx++) {
+            devices[idx].physical_idx = ccl::ze::fd_manager::get_physical_device_idx(
+                fd_manager->get_physical_devices(), devices[idx].pci);
+        }
+#endif // ZE_PCI_PROPERTIES_EXT_NAME
     }
 
     LOG_INFO("initialized level-zero");
