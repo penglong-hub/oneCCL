@@ -112,7 +112,7 @@ env_data::env_data()
           enable_strict_order(0),
           staging_buffer(ccl_staging_regular),
 #ifdef CCL_ENABLE_SYCL
-          enable_op_sync(1),
+          enable_op_sync(0),
 #else // CCL_ENABLE_SYCL
           enable_op_sync(0),
 #endif // CCL_ENABLE_SYCL

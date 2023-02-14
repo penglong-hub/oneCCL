@@ -16,8 +16,9 @@ using namespace ccl::ze;
 ze_base_entry::ze_base_entry(ccl_sched *sched,
                              ccl_comm *comm,
                              uint32_t add_event_count,
-                             std::vector<ze_event_handle_t> wait_events)
-        : sched_entry(sched),
+                             std::vector<ze_event_handle_t> wait_events,
+                             bool is_nonblocking)
+        : sched_entry(sched, false /*is_barrier*/, false /*is_urgent*/, is_nonblocking),
           comm(comm),
           use_single_list(sched->use_single_list),
           wait_events(wait_events) {
@@ -183,6 +184,9 @@ void ze_base_entry::update() {
         if (use_single_list) {
             reset_events();
         }
+
+        sched->configured_preparation = false;
+        sched->finished_preparation = false;
 
         // Finalize must go after all operation with the event because it's destroyed there.
         if (!sched->coll_attr.to_cache) {

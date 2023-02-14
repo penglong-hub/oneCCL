@@ -101,7 +101,13 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     ccl_sched* sched = ccl_sched::create(param, attr);
 
     /* 3. fuse schedule */
-    if (!postpone_schedule && ccl::global_data::env().enable_fusion) {
+    if (!postpone_schedule &&
+        ccl::global_data::env().enable_fusion
+#ifdef CCL_ENABLE_SYCL
+        // TODO: enable fusion for async case with CCL_SYCL_OUTPUT_EVENT
+        && (attr.synchronous || !ccl::utils::should_use_sycl_output_event(sched->coll_param.stream))
+#endif //CCL_ENABLE_SYCL
+    ) {
         if (data.fusion_manager->add(sched)) {
             LOG_DEBUG("sched ",
                       sched,
@@ -130,6 +136,26 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         request->synchronous = true;
         ccl_wait_impl<ccl_sched>(data.executor.get(), request);
     }
+#ifdef CCL_ENABLE_SYCL
+    else if (ccl::utils::should_use_sycl_output_event(sched->coll_param.stream)) {
+        bool prepared = false;
+        request->urgent = true;
+        while (!prepared) {
+            prepared = true;
+            for (auto& subsched : sched->get_subscheds()) {
+                if (!subsched->finished_preparation) {
+                    prepared = false;
+                }
+            }
+            if (!prepared) {
+                data.executor.get()->do_work();
+            }
+        }
+        request->urgent = false;
+        request->set_native_event(ccl::utils::submit_barrier(
+            sched->coll_param.stream->get_native_stream(), request->get_sync_event()));
+    }
+#endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_ITT
     ccl::profile::itt::task_end(ccl::profile::itt::task_type::api_call);

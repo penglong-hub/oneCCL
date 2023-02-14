@@ -35,7 +35,8 @@ protected:
     explicit ze_base_entry(ccl_sched *sched,
                            ccl_comm *comm = nullptr,
                            uint32_t add_event_count = 0,
-                           std::vector<ze_event_handle_t> wait_events = {});
+                           std::vector<ze_event_handle_t> wait_events = {},
+                           bool is_nonblocking = false);
 
     void init() override;
     void finalize() override;
