@@ -16,6 +16,7 @@ export CCL_ALLREDUCE=topo
 export CCL_ALLTOALLV=topo
 export CCL_BCAST=topo
 export CCL_REDUCE=topo
+export CCL_REDUCE_SCATTER=topo
 
 transports="ofi mpi"
 proc_counts="2 4 8"
@@ -24,7 +25,7 @@ then
     proc_counts="2 4"
 fi
 
-colls="allgatherv,allreduce,alltoallv,bcast,reduce"
+colls="allgatherv,allreduce,alltoallv,bcast,reduce,reduce_scatter"
 
 bidir_algo_modes="0 1"
 cache_modes="0 1"
