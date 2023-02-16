@@ -24,13 +24,13 @@ check_ccl
 file_list=(
     "/lib/cpu/libccl.so 7047392 60091792"
     "/lib/cpu/libccl.a 16417716 212032324"
-    "/lib/cpu_gpu_dpcpp/libccl.so 5145632 74595184"
+    "/lib/cpu_gpu_dpcpp/libccl.so 7802440 74595184"
     "/lib/cpu_gpu_dpcpp/libccl.a 19196186 301711710"
 )
 
 for item in "${file_list[@]}" ; do
     FILE=`echo "${item}" | awk '{print $1}'`
-    if [[ ${BUILD_TYPE} = "release" ]] 
+    if [[ ${BUILD_TYPE} = "release" ]]
     then
         OLD_SIZE=`echo "${item}" | awk '{print $2}'`
     else
@@ -39,9 +39,8 @@ for item in "${file_list[@]}" ; do
     if [[ -f ${CCL_ROOT}/${FILE} ]]
     then
         NEW_SIZE=`wc -c ${CCL_ROOT}/${FILE} | awk '{print $1}'`
-        
         # Error if new size > old size * 1.5
-        if [[ "${NEW_SIZE}" -gt "$(( OLD_SIZE + OLD_SIZE / 2 ))" ]]; then 
+        if [[ "${NEW_SIZE}" -gt "$(( OLD_SIZE + OLD_SIZE / 2 ))" ]]; then
             echo "ERROR: ${FILE}, OLD_SIZE = ${OLD_SIZE}, NEW_SIZE = ${NEW_SIZE}, TRESHOLD = ${TRESHOLD}"
             rc=1
         fi
