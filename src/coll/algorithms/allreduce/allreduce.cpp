@@ -781,7 +781,9 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
     CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
 
-    sched->try_enable_ze_single_list();
+    if (!use_read_write_pipeline) {
+        sched->try_enable_ze_single_list();
+    }
     std::vector<ze_event_handle_t> wait_events;
 
     size_t base_count = count;
@@ -813,15 +815,29 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     }
 
     size_t even_comm_offset_bytes = main_block_count * even_comm->rank() * dtype.size();
-    ccl_buffer even_comm_recv_buf = recv_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
-    ccl_buffer pair_comm_recv_buf = recv_buf + pair_comm_offset_bytes;
-    bool is_read_allgatherv = ccl::global_data::env().allgatherv_topo_read;
+    ccl_buffer even_comm_recv_buf{};
+    ccl_buffer pair_comm_recv_buf{};
 
+    bool is_read_allgatherv = ccl::global_data::env().allgatherv_topo_read;
     if (use_read_write_pipeline) {
-        CCL_THROW_IF_NOT("read_write is not implemented");
+        LOG_DEBUG("topo/scale_up/intra: use ze_read_write_reduce_entry");
+        auto reduce_entry = entry_factory::create<ze_read_write_reduce_entry>(
+            sched, comm, send_buf, tmp_bufs, tmp_buf_idx_start, count, dtype, op, wait_events);
+        wait_events.push_back(reduce_entry->entry_event);
+        ccl::add_comm_barrier(sched, node_comm, wait_events, ipc_event_pool, ipc_event_count++);
+
+        LOG_DEBUG("topo/scale_up/intra: use ze_local_reduce_entry");
+        auto scatter_entry = entry_factory::create<ze_local_reduce_entry>(
+            sched, comm, recv_buf, tmp_bufs, count, dtype, op, wait_events);
+
+        wait_events.push_back(scatter_entry->entry_event);
+        ccl::add_comm_barrier(sched, node_comm, wait_events, ipc_event_pool, ipc_event_count++);
+        even_comm_recv_buf = recv_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
+        pair_comm_recv_buf = recv_buf + pair_comm_offset_bytes;
     }
     else {
         ccl_buffer pair_comm_send_buf = send_buf + pair_comm_offset_bytes;
+        even_comm_recv_buf = recv_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
         pair_comm_recv_buf = recv_buf + pair_comm_offset_bytes;
 
         LOG_DEBUG("rank: ",
