@@ -33,6 +33,7 @@ do
                         cmd+=" ZE_AFFINITY_MASK=0.0,1.0"
                     fi
                     cmd+=" CCL_LOG_LEVEL=info"
+                    cmd+=" NEOReadDebugKeys=1 EnableSetPair=1"
                     cmd+=" CCL_ALLREDUCE=${algo}"
                     cmd+=" CCL_BCAST=${algo}"
                     cmd+=" SYCL_DEVICE_FILTER=level_zero"

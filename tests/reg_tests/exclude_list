@@ -12,8 +12,6 @@ shell_support_check platform=* transport=*
 allgatherv_vector platform=gen transport=*
 allreduce_events platform=gen transport=*
 allreduce_events_inorder platform=gen transport=*
-# https://jira.devtools.intel.com/browse/MLSL-1848
-implicit_scaling platform=* transport=*
 # TODO: after fixing IMPI-3210 make mpi transport valid for ats
 hmem_mpi platform=ats transport=impi
 hmem_ofi platform=gen transport=*
