@@ -3,6 +3,7 @@
 #include "common/utils/buffer.hpp"
 #include "comp/comp.hpp"
 #include "sched/entry/ze/ze_base_entry.hpp"
+#include "sched/entry/ze/ze_handle_exchange_entry.hpp"
 
 #include <atomic>
 #include <sstream>
@@ -27,7 +28,8 @@ public:
                                         size_t tmp_buf_idx_start,
                                         size_t count,
                                         const ccl_datatype& dtype,
-                                        ccl::reduction op);
+                                        ccl::reduction op,
+                                        std::vector<ze_event_handle_t>& wait_events);
 
     void init_ze_hook() override;
     void finalize_ze_hook() override;
@@ -44,6 +46,7 @@ private:
 
     const ccl_datatype dtype;
     ccl::reduction op;
+    std::vector<ze_event_handle_t> wait_events;
 
     std::vector<ze_kernel> kernels;
     std::string kernel_name;
@@ -68,7 +71,8 @@ public:
                                    std::vector<ccl_buffer> tmp_bufs,
                                    size_t count,
                                    const ccl_datatype& dtype,
-                                   ccl::reduction op);
+                                   ccl::reduction op,
+                                   std::vector<ze_event_handle_t>& wait_events);
 
     void init_ze_hook() override;
     void finalize_ze_hook() override;
@@ -84,6 +88,7 @@ private:
 
     const ccl_datatype dtype;
     ccl::reduction op;
+    std::vector<ze_event_handle_t> wait_events;
 
     std::vector<ze_kernel> kernels;
     std::string kernel_name;
@@ -97,3 +102,13 @@ void ze_gatherv(ccl_sched* sched,
                 const int root,
                 const size_t recv_buf_idx,
                 std::vector<ze_event_handle_t>& wait_events);
+namespace ze_utils {
+void alloc_tmp_bufs(ccl_sched* sched,
+                    ccl_comm* comm,
+                    std::vector<ccl_buffer>& tmp_bufs,
+                    std::vector<ze_handle_exchange_entry::mem_desc_t>& in_buffers,
+                    size_t& tmp_buf_idx_start,
+                    size_t count,
+                    const ccl_datatype& dtype);
+} // namespace ze_utils
+

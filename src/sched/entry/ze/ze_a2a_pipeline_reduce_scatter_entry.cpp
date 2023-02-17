@@ -19,14 +19,16 @@ ze_read_write_reduce_entry::ze_read_write_reduce_entry(ccl_sched* sched,
                                                        size_t tmp_buf_idx_start,
                                                        size_t count,
                                                        const ccl_datatype& dtype,
-                                                       ccl::reduction op)
-        : ze_base_entry(sched),
+                                                       ccl::reduction op,
+                                                       std::vector<ze_event_handle_t>& wait_events)
+        : ze_base_entry(sched, comm, 1 /* request additional events */, wait_events),
           send_buf(send_buf),
           tmp_bufs(tmp_bufs),
           tmp_buf_idx_start(tmp_buf_idx_start),
           count(count),
           dtype(dtype),
-          op(op) {}
+          op(op),
+          wait_events(wait_events) {}
 
 void ze_read_write_reduce_entry::init_ze_hook() {
     global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
@@ -136,13 +138,15 @@ ze_local_reduce_entry::ze_local_reduce_entry(ccl_sched* sched,
                                              std::vector<ccl_buffer> tmp_bufs,
                                              size_t count,
                                              const ccl_datatype& dtype,
-                                             ccl::reduction op)
-        : ze_base_entry(sched),
+                                             ccl::reduction op,
+                                             std::vector<ze_event_handle_t>& wait_events)
+        : ze_base_entry(sched, comm, 1 /* request additional events */, wait_events),
           recv_buf(recv_buf),
           tmp_bufs(tmp_bufs),
           count(count),
           dtype(dtype),
-          op(op) {}
+          op(op),
+          wait_events(wait_events) {}
 
 void ze_local_reduce_entry::init_ze_hook() {
     global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
@@ -151,6 +155,7 @@ void ze_local_reduce_entry::init_ze_hook() {
     ccl_comm* even_comm = comm->get_even_comm().get();
 
     size_t base_count = count / pair_comm->size();
+    size_t pair_comm_offset_bytes = base_count * pair_comm->rank() * dtype.size();
     if (pair_comm->rank() == pair_comm->size() - 1)
         base_count += count % pair_comm->size();
 
@@ -170,7 +175,9 @@ void ze_local_reduce_entry::init_ze_hook() {
         tmp_buf_ptrs.push_back(buf.get_ptr());
     }
 
-    void* recv_buf_ptr = recv_buf.get_ptr();
+    auto even_comm_offset_bytes = main_block_count * even_comm->rank() * dtype.size();
+    void* recv_buf_ptr =
+        static_cast<char*>(recv_buf.get_ptr()) + pair_comm_offset_bytes + even_comm_offset_bytes;
     ze_kernel_arg_t tmp_bufs_arg(tmp_buf_ptrs.data(), tmp_buf_ptrs.size());
     kernels.back().set_args({ &block_count, tmp_bufs_arg, &(recv_buf_ptr) });
     kernels.back().calculate_group_size(block_count);
@@ -252,3 +259,38 @@ void ze_gatherv(ccl_sched* sched,
                                              wait_events);
     wait_events.push_back(entry_copy->entry_event);
 }
+
+namespace ze_utils {
+void alloc_tmp_bufs(ccl_sched* sched,
+                    ccl_comm* comm,
+                    std::vector<ccl_buffer>& tmp_bufs,
+                    std::vector<ze_handle_exchange_entry::mem_desc_t>& in_buffers,
+                    size_t& tmp_buf_idx_start,
+                    size_t count,
+                    const ccl_datatype& dtype) {
+    ccl_comm* pair_comm = comm->get_pair_comm().get();
+    ccl_comm* even_comm = comm->get_even_comm().get();
+
+    tmp_bufs.resize(even_comm->size());
+    size_t base_count = count / pair_comm->size();
+    if (pair_comm->rank() == pair_comm->size() - 1) {
+        base_count += count % pair_comm->size();
+    }
+    size_t main_block_count = base_count / even_comm->size();
+    size_t block_count = main_block_count;
+    if (even_comm->rank() == even_comm->size() - 1) {
+        block_count += base_count % even_comm->size();
+    }
+    for (int idx = 0; idx < even_comm->size(); idx++) {
+        ccl::alloc_param alloc_tmp_param(
+            block_count * dtype.size(), ccl::buffer_type::ze, ccl::buffer_place::device);
+        tmp_bufs[idx] = sched->alloc_buffer(alloc_tmp_param);
+    }
+    tmp_buf_idx_start = in_buffers.size();
+    in_buffers.reserve(tmp_buf_idx_start + tmp_bufs.size());
+    for (const auto& buf : tmp_bufs) {
+        in_buffers.push_back({ buf.get_ptr(), ccl::ze::ipc_mem_type::memory });
+    }
+}
+} // namespace ze_utils
+

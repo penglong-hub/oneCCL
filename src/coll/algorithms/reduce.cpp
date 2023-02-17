@@ -545,30 +545,8 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
     std::vector<ccl_buffer> tmp_bufs;
     size_t tmp_buf_idx_start = -1;
     if (use_read_write_pipeline) {
-        tmp_bufs.resize(even_comm_size);
-
-        size_t base_count = count / pair_comm->size();
-        if (pair_comm->rank() == pair_comm->size() - 1) {
-            base_count += count % pair_comm->size();
-        }
-
-        size_t main_block_count = base_count / even_comm_size;
-        size_t block_count = main_block_count;
-        if (even_comm->rank() == even_comm_size - 1) {
-            block_count += base_count % even_comm_size;
-        }
-
-        for (int idx = 0; idx < even_comm_size; idx++) {
-            ccl::alloc_param alloc_tmp_param(
-                block_count * dtype.size(), ccl::buffer_type::ze, ccl::buffer_place::device);
-            tmp_bufs[idx] = sched->alloc_buffer(alloc_tmp_param);
-        }
-
-        tmp_buf_idx_start = in_buffers.size();
-        in_buffers.reserve(tmp_buf_idx_start + tmp_bufs.size());
-        for (const auto& buf : tmp_bufs) {
-            in_buffers.push_back({ buf.get_ptr(), ccl::ze::ipc_mem_type::memory });
-        }
+        ze_utils::alloc_tmp_bufs(
+            sched, comm, tmp_bufs, in_buffers, tmp_buf_idx_start, count, dtype);
     }
 
     size_t ipc_event_count{};
@@ -589,13 +567,13 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
         std::vector<ze_event_handle_t> wait_events;
         LOG_DEBUG("topo/scale_up/intra: use ze_read_write_reduce_entry");
         auto reduce_entry = entry_factory::create<ze_read_write_reduce_entry>(
-            sched, comm, send_buf, tmp_bufs, tmp_buf_idx_start, count, dtype, op);
+            sched, comm, send_buf, tmp_bufs, tmp_buf_idx_start, count, dtype, op, wait_events);
         wait_events.push_back(reduce_entry->entry_event);
         ccl::add_comm_barrier(sched, node_comm, wait_events);
 
         LOG_DEBUG("topo/scale_up/intra: use ze_local_reduce_entry");
         auto scatter_entry = entry_factory::create<ze_local_reduce_entry>(
-            sched, comm, recv_buf, tmp_bufs, count, dtype, op);
+            sched, comm, recv_buf, tmp_bufs, count, dtype, op, wait_events);
         wait_events.push_back(scatter_entry->entry_event);
         ccl::add_comm_barrier(sched, node_comm, wait_events);
 
