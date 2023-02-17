@@ -8,11 +8,12 @@ std::map<ccl_coll_barrier_algo, std::string>
     };
 
 ccl_algorithm_selector<ccl_coll_barrier>::ccl_algorithm_selector() {
-    insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_barrier_ring);
+    // TODO: make ring barrier default after MLSL-1915 is done
     if (ccl::global_data::env().atl_transport == ccl_atl_ofi)
-        insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_barrier_ring);
+        insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_barrier_ring);
     else if (ccl::global_data::env().atl_transport == ccl_atl_mpi)
-        insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_barrier_direct);
+        insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_barrier_direct);
+    insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_barrier_ring);
 
     // barrier currently does not support scale-out selection, but the table
     // has to be defined, therefore duplicating main table
