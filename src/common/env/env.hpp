@@ -110,6 +110,7 @@ constexpr const char* CCL_ALLGATHERV_MONOLITHIC_KERNEL = "CCL_ALLGATHERV_MONOLIT
 constexpr const char* CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL =
     "CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL";
 constexpr const char* CCL_ALLTOALLV_MONOLITHIC_KERNEL = "CCL_ALLTOALLV_MONOLITHIC_KERNEL";
+constexpr const char* CCL_ALLTOALLV_MONOLITHIC_READ_KERNEL = "CCL_ALLTOALLV_MONOLITHIC_READ_KERNEL";
 constexpr const char* CCL_REDUCE_MONOLITHIC_KERNEL = "CCL_REDUCE_MONOLITHIC_KERNEL";
 #endif // CCL_ENABLE_SYCL
 
@@ -333,6 +334,7 @@ public:
     int allgatherv_monolithic_kernel;
     int allgatherv_monolithic_pipeline_kernel;
     int alltoallv_monolithic_kernel;
+    int alltoallv_monolithic_read_kernel;
 #endif // CCL_ENABLE_SYCL
 
     int allreduce_nreduce_buffering;
