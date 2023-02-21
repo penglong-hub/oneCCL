@@ -538,6 +538,7 @@ void atl_mpi::comms_free(std::vector<atl_ep_t>& eps) {
 atl_status_t atl_mpi::comm_split(const std::vector<atl_ep_t>& base_eps,
                                  std::vector<atl_ep_t>& eps,
                                  size_t color,
+                                 int key,
                                  int local_idx,
                                  int local_count) {
     int ret = 0;
@@ -558,7 +559,7 @@ atl_status_t atl_mpi::comm_split(const std::vector<atl_ep_t>& base_eps,
         size_t nic_idx = 0;
         char nic_idx_str[MPI_MAX_INFO_VAL] = { 0 };
 
-        ret = MPI_Comm_split(base_mpi_ep->mpi_comm, color, 0, &mpi_ep->mpi_comm);
+        ret = MPI_Comm_split(base_mpi_ep->mpi_comm, color, key, &mpi_ep->mpi_comm);
         if (ret) {
             LOG_ERROR("MPI_Comm_split error, ep_idx ", idx);
             break;
@@ -619,7 +620,7 @@ atl_status_t atl_mpi::comm_split(const std::vector<atl_ep_t>& base_eps,
         MPI_Comm_set_info(mpi_ep->mpi_comm, info);
 
         if (ctx.progress_mode == ATL_PROGRESS_POLL) {
-            ret = MPI_Comm_split(base_mpi_ep->dummy_comm, color, 0, &mpi_ep->dummy_comm);
+            ret = MPI_Comm_split(base_mpi_ep->dummy_comm, color, key, &mpi_ep->dummy_comm);
             if (ret) {
                 LOG_ERROR("MPI_Comm_split error, ep_idx ", idx);
                 break;
@@ -756,7 +757,7 @@ atl_status_t atl_mpi::ep_init(std::vector<atl_ep_t>& eps,
     mpi_ep->dummy_comm = global_comm;
 
     std::vector<atl_ep_t> base_eps(ctx.ep_count, base_ep);
-    return comm_split(base_eps, eps, 0, local_idx, local_count);
+    return comm_split(base_eps, eps, 0, 0, local_idx, local_count);
 }
 
 void atl_mpi::set_env(const atl_attr_t& attr) {

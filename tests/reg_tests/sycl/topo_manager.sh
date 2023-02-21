@@ -11,6 +11,7 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
 algos="ring topo"
 topo_color_modes="ze fixed"
+ports_modes="0 1"
 proc_counts="2 4"
 ppns="1 2"
 
@@ -24,16 +25,20 @@ do
         do
             for topo_color_mode in ${topo_color_modes}
             do
-                export CCL_ALLREDUCE=${algo}
-                export CCL_BCAST=${algo}
-                export CCL_TOPO_COLOR=${topo_color_mode}
-                mpiexec -l -n ${proc_count} -ppn ${ppn} ${SCRIPT_DIR}/benchmark ${bench_options} > ${TEST_LOG} 2>&1
-                ret_val=$?
-                if [ $ret_val -ne 0 ]
-                then
-                    echo "Fail"
-                    exit -1
-                fi
+                for port_mode in ${port_modes}
+                do
+                    export CCL_ALLREDUCE=${algo}
+                    export CCL_BCAST=${algo}
+                    export CCL_TOPO_COLOR=${topo_color_mode}
+                    export CCL_TOPO_ALL_PORTS=${port_mode}
+                    mpiexec -l -n ${proc_count} -ppn ${ppn} ${SCRIPT_DIR}/benchmark ${bench_options} > ${TEST_LOG} 2>&1
+                    ret_val=$?
+                    if [ $ret_val -ne 0 ]
+                    then
+                        echo "Fail"
+                        exit -1
+                    fi
+                done
             done
         done
     done

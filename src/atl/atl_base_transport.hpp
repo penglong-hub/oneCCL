@@ -161,6 +161,7 @@ public:
     virtual atl_status_t comm_split(const std::vector<atl_ep_t>& base_eps,
                                     std::vector<atl_ep_t>& eps,
                                     size_t color,
+                                    int key,
                                     int local_idx,
                                     int local_count) = 0;
 
