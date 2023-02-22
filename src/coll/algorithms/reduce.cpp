@@ -609,7 +609,19 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
 
         std::vector<ze_event_handle_t> wait_events;
         if (use_read_write_pipeline) {
-            CCL_THROW_IF_NOT("use_read_write_pipeline is not implemented");
+            LOG_DEBUG("topo/scale_up/intra: use ze_read_write_reduce_entry");
+            auto reduce_entry = entry_factory::create<ze_read_write_reduce_entry>(
+                sched, comm, send_buf, tmp_bufs, tmp_buf_idx_start, count, dtype, op, wait_events);
+            wait_events.push_back(reduce_entry->entry_event);
+            ccl::add_comm_barrier(sched, node_comm, wait_events);
+
+            LOG_DEBUG("topo/scale_up/intra: use ze_local_reduce_entry");
+            auto scatter_entry = entry_factory::create<ze_local_reduce_entry>(
+                sched, comm, recv_buf, tmp_bufs, count, dtype, op, wait_events);
+            wait_events.push_back(scatter_entry->entry_event);
+            ccl::add_comm_barrier(sched, node_comm, wait_events);
+
+            even_comm_recv_buf = recv_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
         }
         else {
             LOG_DEBUG("topo/scale_up/intra: use ze_onesided_reduce");
