@@ -94,14 +94,6 @@ private:
     std::string kernel_name;
 };
 
-void ze_gatherv(ccl_sched* sched,
-                ccl_comm* comm,
-                ccl_buffer recv_buf,
-                const size_t count,
-                const ccl_datatype& dtype,
-                const int root,
-                const size_t recv_buf_idx,
-                std::vector<ze_event_handle_t>& wait_events);
 namespace ze_utils {
 void alloc_tmp_bufs(ccl_sched* sched,
                     ccl_comm* comm,
@@ -111,4 +103,3 @@ void alloc_tmp_bufs(ccl_sched* sched,
                     size_t count,
                     const ccl_datatype& dtype);
 } // namespace ze_utils
-

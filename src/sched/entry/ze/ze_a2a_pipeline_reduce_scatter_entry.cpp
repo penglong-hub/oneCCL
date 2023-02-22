@@ -215,51 +215,6 @@ void ze_local_reduce_entry::dump_detail(std::stringstream& str) const {
                        "\n");
 }
 
-void ze_gatherv(ccl_sched* sched,
-                ccl_comm* comm,
-                ccl_buffer recv_buf,
-                const size_t count,
-                const ccl_datatype& dtype,
-                const int root,
-                const size_t recv_buf_idx,
-                std::vector<ze_event_handle_t>& wait_events) {
-    ccl_comm* pair_comm = comm->get_pair_comm().get();
-    ccl_comm* even_comm = comm->get_even_comm().get();
-
-    size_t base_count = count;
-    size_t pair_comm_offset = 0;
-    size_t pair_comm_offset_bytes = 0;
-
-    base_count = count / pair_comm->size();
-    pair_comm_offset = base_count * pair_comm->rank();
-    pair_comm_offset_bytes = pair_comm_offset * dtype.size();
-
-    if (pair_comm->rank() == pair_comm->size() - 1)
-        base_count += count % pair_comm->size();
-
-    size_t main_block_count = base_count / even_comm->size();
-    size_t block_count = main_block_count;
-    if (even_comm->rank() == even_comm->size() - 1) {
-        block_count += base_count % even_comm->size();
-    }
-    size_t even_comm_offset_bytes = main_block_count * even_comm->rank() * dtype.size();
-    size_t offset = (pair_comm_offset_bytes + even_comm_offset_bytes) / dtype.size();
-
-    int root_card_idx = root / pair_comm->size();
-    copy_direction cd =
-        even_comm->rank() != root_card_idx ? copy_direction::d2d : copy_direction::t2t;
-
-    auto entry_copy =
-        entry_factory::create<ze_copy_entry>(sched,
-                                             recv_buf, // src
-                                             comm->rank() == root ? recv_buf : ccl_buffer(), //dst
-                                             block_count,
-                                             dtype,
-                                             copy_attr(root, recv_buf_idx, cd, comm, 0, offset),
-                                             wait_events);
-    wait_events.push_back(entry_copy->entry_event);
-}
-
 namespace ze_utils {
 void alloc_tmp_bufs(ccl_sched* sched,
                     ccl_comm* comm,
@@ -293,4 +248,3 @@ void alloc_tmp_bufs(ccl_sched* sched,
     }
 }
 } // namespace ze_utils
-
