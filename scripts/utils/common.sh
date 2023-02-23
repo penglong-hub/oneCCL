@@ -125,7 +125,7 @@ function set_icx_compiler()
 {
     if [[ -z "${ICX_BUNDLE_ROOT}" ]]
     then
-        ICX_BUNDLE_ROOT="${CCL_ONEAPI_DIR}/compiler/2023.0.0_rc3/linux/"
+        ICX_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/"
     fi
     source ${ICX_BUNDLE_ROOT}/../env/vars.sh
     C_COMPILER="${ICX_BUNDLE_ROOT}/bin/icx"
@@ -136,7 +136,7 @@ function set_dpcpp_compiler()
 {
     if [[ -z "${SYCL_BUNDLE_ROOT}" ]]
     then
-        SYCL_BUNDLE_ROOT="${CCL_ONEAPI_DIR}/compiler/2023.0.0_rc3/linux/"
+        SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/"
     fi
     if [[ ${node_label} = "ccl_test_aurora" ]]
     then
