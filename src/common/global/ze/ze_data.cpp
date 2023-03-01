@@ -71,26 +71,7 @@ global_data_desc::global_data_desc() {
 
     cache = std::make_unique<ze::cache>(global_data::env().worker_count);
 
-    if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
-        if (!ze::fd_manager::is_pidfd_supported()) {
-            global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::drmfd;
-            LOG_WARN("pidfd exchange mode is not supported, fallbacks to drmfd");
-        }
-        else {
-            LOG_DEBUG("pidfd exchange mode is verified successfully");
-        }
-    }
-
-    if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
-        fd_manager = std::make_unique<ze::fd_manager>();
-        // update physical_idx for each logical device, by default it is invalid
-#ifdef ZE_PCI_PROPERTIES_EXT_NAME
-        for (size_t idx = 0; idx < devices.size(); idx++) {
-            devices[idx].physical_idx = ccl::ze::fd_manager::get_physical_device_idx(
-                fd_manager->get_physical_devices(), devices[idx].pci);
-        }
-#endif // ZE_PCI_PROPERTIES_EXT_NAME
-    }
+    init_ipc_exchange_mode();
 
     LOG_INFO("initialized level-zero");
 }
@@ -113,6 +94,29 @@ global_data_desc::~global_data_desc() {
     drivers.clear();
 
     LOG_INFO("finalized level-zero");
+}
+
+void global_data_desc::init_ipc_exchange_mode() {
+    if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd &&
+        ze::fd_manager::is_pidfd_supported()) {
+        LOG_DEBUG("pidfd exchange mode is verified successfully");
+    }
+    else if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd &&
+             ze::fd_manager::is_drmfd_supported()) {
+        fd_manager = std::make_unique<ze::fd_manager>();
+        // update physical_idx for each logical device, by default it is invalid
+#ifdef ZE_PCI_PROPERTIES_EXT_NAME
+        for (size_t idx = 0; idx < devices.size(); idx++) {
+            devices[idx].physical_idx = ccl::ze::fd_manager::get_physical_device_idx(
+                fd_manager->get_physical_devices(), devices[idx].pci);
+        }
+#endif // ZE_PCI_PROPERTIES_EXT_NAME
+        LOG_DEBUG("drmfd exchange mode is verified successfully");
+    }
+    else {
+        global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::sockets;
+        LOG_DEBUG("sockets exchange mode is set");
+    }
 }
 
 } // namespace ze
