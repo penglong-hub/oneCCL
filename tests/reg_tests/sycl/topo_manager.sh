@@ -11,7 +11,7 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
 algos="ring topo"
 topo_color_modes="ze fixed"
-ports_modes="0 1"
+port_modes="0 1"
 proc_counts="2 4"
 ppns="1 2"
 
