@@ -132,8 +132,8 @@ bool is_gpu_stream(const ccl_selector_param& param) {
 }
 
 bool is_single_node(const ccl_selector_param& param) {
-    size_t local_proc_count = ccl::global_data::get().get_local_proc_count();
-    return static_cast<size_t>(param.comm->size()) <= local_proc_count;
+    const ccl_comm* node_comm = param.comm->get_node_comm().get();
+    return param.comm->size() == node_comm->size();
 }
 
 bool is_single_card(const ccl_selector_param& param) {
