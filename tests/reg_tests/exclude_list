@@ -14,7 +14,7 @@ allreduce_events platform=gen transport=*
 allreduce_events_inorder platform=gen transport=*
 # TODO: after fixing IMPI-3210 make mpi transport valid for ats
 hmem_mpi platform=ats transport=impi
-hmem_ofi platform=gen transport=*
+hmem_ofi platform=* transport=*
 # verbs prov doesn't tested with mpich
 # no gtool support in MPICH
 process_launcher platform=* transport=mpich
