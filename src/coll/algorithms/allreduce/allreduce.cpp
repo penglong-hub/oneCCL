@@ -820,8 +820,8 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
 
     bool is_read_allgatherv = ccl::global_data::env().allgatherv_topo_read;
     if (use_read_write_pipeline) {
-        LOG_DEBUG("topo/scale_up/intra: use ze_read_write_reduce_entry");
-        auto reduce_entry = entry_factory::create<ze_read_write_reduce_entry>(
+        LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_read_write_entry");
+        auto reduce_entry = entry_factory::create<ze_a2a_pipeline_read_write_entry>(
             sched, comm, send_buf, tmp_bufs, tmp_buf_idx_start, count, dtype, op, wait_events);
         wait_events.push_back(reduce_entry->entry_event);
         ccl::add_comm_barrier(sched, node_comm, wait_events, ipc_event_pool, ipc_event_count++);
