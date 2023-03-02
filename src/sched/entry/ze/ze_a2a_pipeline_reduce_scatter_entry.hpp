@@ -52,7 +52,7 @@ private:
     std::string kernel_name;
 };
 
-class ze_local_reduce_entry : public ze_base_entry {
+class ze_a2a_pipeline_reduce_entry : public ze_base_entry {
 public:
     static constexpr const char* class_name() noexcept {
         return "ZE_LOCAL_SCATTER";
@@ -64,15 +64,15 @@ public:
 
     virtual std::string name_ext() const override;
 
-    ze_local_reduce_entry() = delete;
-    explicit ze_local_reduce_entry(ccl_sched* sched,
-                                   ccl_comm* comm,
-                                   ccl_buffer recv_buf,
-                                   std::vector<ccl_buffer> tmp_bufs,
-                                   size_t count,
-                                   const ccl_datatype& dtype,
-                                   ccl::reduction op,
-                                   std::vector<ze_event_handle_t>& wait_events);
+    ze_a2a_pipeline_reduce_entry() = delete;
+    explicit ze_a2a_pipeline_reduce_entry(ccl_sched* sched,
+                                          ccl_comm* comm,
+                                          ccl_buffer recv_buf,
+                                          std::vector<ccl_buffer> tmp_bufs,
+                                          size_t count,
+                                          const ccl_datatype& dtype,
+                                          ccl::reduction op,
+                                          std::vector<ze_event_handle_t>& wait_events);
 
     void init_ze_hook() override;
     void finalize_ze_hook() override;

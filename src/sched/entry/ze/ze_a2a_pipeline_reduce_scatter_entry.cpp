@@ -12,6 +12,9 @@
 using namespace ccl;
 using namespace ccl::ze;
 
+// ze_a2a_pipeline_read_write_entry and ze_a2a_pipeline_reduce_entry
+// combining emulates monolithic pipeline reduce_scatter operation
+
 ze_a2a_pipeline_read_write_entry::ze_a2a_pipeline_read_write_entry(
     ccl_sched* sched,
     ccl_comm* comm,
@@ -133,14 +136,15 @@ void ze_a2a_pipeline_read_write_entry::dump_detail(std::stringstream& str) const
                        "\n");
 }
 
-ze_local_reduce_entry::ze_local_reduce_entry(ccl_sched* sched,
-                                             ccl_comm* comm,
-                                             ccl_buffer recv_buf,
-                                             std::vector<ccl_buffer> tmp_bufs,
-                                             size_t count,
-                                             const ccl_datatype& dtype,
-                                             ccl::reduction op,
-                                             std::vector<ze_event_handle_t>& wait_events)
+ze_a2a_pipeline_reduce_entry::ze_a2a_pipeline_reduce_entry(
+    ccl_sched* sched,
+    ccl_comm* comm,
+    ccl_buffer recv_buf,
+    std::vector<ccl_buffer> tmp_bufs,
+    size_t count,
+    const ccl_datatype& dtype,
+    ccl::reduction op,
+    std::vector<ze_event_handle_t>& wait_events)
         : ze_base_entry(sched, comm, 1 /* request additional events */, wait_events),
           recv_buf(recv_buf),
           tmp_bufs(tmp_bufs),
@@ -149,7 +153,7 @@ ze_local_reduce_entry::ze_local_reduce_entry(ccl_sched* sched,
           op(op),
           wait_events(wait_events) {}
 
-void ze_local_reduce_entry::init_ze_hook() {
+void ze_a2a_pipeline_reduce_entry::init_ze_hook() {
     global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
 
     ccl_comm* pair_comm = comm->get_pair_comm().get();
@@ -192,18 +196,18 @@ void ze_local_reduce_entry::init_ze_hook() {
              nullptr));
 }
 
-void ze_local_reduce_entry::finalize_ze_hook() {
+void ze_a2a_pipeline_reduce_entry::finalize_ze_hook() {
     ccl::global_data::get().ze_data->cache->push(
         worker_idx, module, kernel_name, kernels.back().get_kernel());
 }
 
-std::string ze_local_reduce_entry::name_ext() const {
+std::string ze_a2a_pipeline_reduce_entry::name_ext() const {
     std::stringstream out;
     out << name();
     return out.str();
 }
 
-void ze_local_reduce_entry::dump_detail(std::stringstream& str) const {
+void ze_a2a_pipeline_reduce_entry::dump_detail(std::stringstream& str) const {
     ccl_logger::format(str,
                        "dt ",
                        ccl::global_data::get().dtypes->name(dtype),
