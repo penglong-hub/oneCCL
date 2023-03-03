@@ -12,6 +12,7 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 ppns="2 4"
 inplace_modes="0 1"
 reduce_scatter_modes="0 1"
+reduce_scatter_pipeline_modes="0 1"
 allgatherv_modes="0 1"
 allgatherv_read_modes="0 1"
 
@@ -24,19 +25,23 @@ do
     do
         for reduce_scatter_mode in ${reduce_scatter_modes}
         do
-            for allgatherv_mode in ${allgatherv_modes}
+            for reduce_scatter_pipeline_mode in ${reduce_scatter_pipeline_modes}
             do
-                for allgatherv_read_mode in ${allgatherv_read_modes}
+                for allgatherv_mode in ${allgatherv_modes}
                 do
-                    cmd="CCL_ZE_BIDIR_ALGO=1"
-                    cmd+=" CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL=${reduce_scatter_mode}"
-                    cmd+=" CCL_ALLGATHERV_MONOLITHIC_KERNEL=${allgatherv_mode}"
-                    cmd+=" CCL_ALLGATHERV_TOPO_READ=${allgatherv_read_mode}"
-                    cmd+=" mpiexec -l -n $((2*ppn)) -ppn ${ppn} ${SCRIPT_DIR}/benchmark"
-                    cmd+=" ${bench_options} -q ${inplace_mode}"
-                    cmd+=" > ${TEST_LOG} 2>&1"
-                    run_cmd "${cmd}"
-                    check_log ${TEST_LOG}
+                    for allgatherv_read_mode in ${allgatherv_read_modes}
+                    do
+                        cmd="CCL_ZE_BIDIR_ALGO=1"
+                        cmd+=" CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL=${reduce_scatter_mode}"
+                        cmd+=" CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL=${reduce_scatter_pipeline_mode}"
+                        cmd+=" CCL_ALLGATHERV_MONOLITHIC_KERNEL=${allgatherv_mode}"
+                        cmd+=" CCL_ALLGATHERV_TOPO_READ=${allgatherv_read_mode}"
+                        cmd+=" mpiexec -l -n $((2*ppn)) -ppn ${ppn} ${SCRIPT_DIR}/benchmark"
+                        cmd+=" ${bench_options} -q ${inplace_mode}"
+                        cmd+=" > ${TEST_LOG} 2>&1"
+                        run_cmd "${cmd}"
+                        check_log ${TEST_LOG}
+                    done
                 done
             done
         done
