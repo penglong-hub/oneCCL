@@ -535,6 +535,34 @@ ccl::event ccl_comm::reduce_scatter_impl(const void* send_buf,
     return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
 }
 
+/* recv */
+ccl::event ccl_comm::recv_impl(void* recv_buf,
+                               size_t recv_count,
+                               ccl::datatype dtype,
+                               int peer,
+                               const ccl::stream::impl_value_t& stream,
+                               const ccl::pt2pt_attr& attr,
+                               const ccl::vector_class<ccl::event>& deps) {
+    ccl_request* req =
+        ccl_recv_impl(recv_buf, recv_count, dtype, peer, attr, this, get_stream_ptr(stream), deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
+/* send */
+ccl::event ccl_comm::send_impl(void* send_buf,
+                               size_t send_count,
+                               ccl::datatype dtype,
+                               int peer,
+                               const ccl::stream::impl_value_t& stream,
+                               const ccl::pt2pt_attr& attr,
+                               const ccl::vector_class<ccl::event>& deps) {
+    ccl_request* req =
+        ccl_send_impl(send_buf, send_count, dtype, peer, attr, this, get_stream_ptr(stream), deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
 COMM_INTERFACE_COLL_INSTANTIATION(ccl_comm);
 #ifdef CCL_ENABLE_SYCL
 SYCL_COMM_INTERFACE_COLL_INSTANTIATION(ccl_comm);

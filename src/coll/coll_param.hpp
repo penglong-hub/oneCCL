@@ -204,6 +204,24 @@ struct ccl_coll_param {
                                                       const ccl_stream* stream,
                                                       const std::vector<ccl::event>& deps = {});
 
+    static ccl_coll_param create_recv_param(void* recv_buf,
+                                            size_t recv_count,
+                                            ccl::datatype dtype,
+                                            int peer_rank,
+                                            const ccl_coll_attr& attr,
+                                            ccl_comm* comm,
+                                            const ccl_stream* stream,
+                                            const std::vector<ccl::event>& deps = {});
+
+    static ccl_coll_param create_send_param(const void* send_buf,
+                                            size_t send_count,
+                                            ccl::datatype dtype,
+                                            int peer_rank,
+                                            const ccl_coll_attr& attr,
+                                            ccl_comm* comm,
+                                            const ccl_stream* stream,
+                                            const std::vector<ccl::event>& deps = {});
+
 private:
     void copy(const ccl_coll_param& other);
 };

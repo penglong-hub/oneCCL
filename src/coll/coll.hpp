@@ -150,3 +150,21 @@ ccl_request* ccl_reduce_scatter_impl(const void* send_buf,
                                      ccl_comm* comm,
                                      const ccl_stream* stream,
                                      const std::vector<ccl::event>& deps);
+
+ccl_request* ccl_recv_impl(void* recv_buf,
+                           size_t count,
+                           ccl::datatype dtype,
+                           int peer,
+                           const ccl_coll_attr& attr,
+                           ccl_comm* comm,
+                           const ccl_stream* stream,
+                           const std::vector<ccl::event>& deps);
+
+ccl_request* ccl_send_impl(const void* send_buf,
+                           size_t count,
+                           ccl::datatype dtype,
+                           int peer,
+                           const ccl_coll_attr& attr,
+                           ccl_comm* comm,
+                           const ccl_stream* stream,
+                           const std::vector<ccl::event>& deps);

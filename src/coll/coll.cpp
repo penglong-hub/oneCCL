@@ -739,3 +739,35 @@ ccl_request* ccl_reduce_scatter_impl(const void* send_buf,
     LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;
 }
+
+ccl_request* ccl_recv_impl(void* recv_buf,
+                           size_t recv_count,
+                           ccl::datatype dtype,
+                           int peer,
+                           const ccl_coll_attr& attr,
+                           ccl_comm* comm,
+                           const ccl_stream* stream,
+                           const std::vector<ccl::event>& deps) {
+    ccl_coll_param param = ccl_coll_param::create_recv_param(
+        recv_buf, recv_count, dtype, peer, attr, comm, stream, deps);
+
+    auto req = ccl_coll_create(param, attr);
+    LOG_DEBUG("op ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
+    return req;
+}
+
+ccl_request* ccl_send_impl(const void* send_buf,
+                           size_t send_count,
+                           ccl::datatype dtype,
+                           int peer,
+                           const ccl_coll_attr& attr,
+                           ccl_comm* comm,
+                           const ccl_stream* stream,
+                           const std::vector<ccl::event>& deps) {
+    ccl_coll_param param = ccl_coll_param::create_send_param(
+        send_buf, send_count, dtype, peer, attr, comm, stream, deps);
+
+    auto req = ccl_coll_create(param, attr);
+    LOG_DEBUG("op ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
+    return req;
+}
