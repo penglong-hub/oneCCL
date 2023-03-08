@@ -98,11 +98,20 @@ inline bool check_sycl_usm(queue& q, usm::alloc alloc_type) {
     return ret;
 }
 
-inline int hide_platform_info() {
-    int hide_info = 0;
+inline bool hide_platform_info() {
+    int hide_info = false;
     char* hide_info_str = getenv("CCL_PLATFORM_INFO_HIDE");
     if (hide_info_str) {
-        hide_info = atoi(hide_info_str);
+        if (strcmp(hide_info_str, "0") == 0) {
+            hide_info = false;
+        }
+        else if (strcmp(hide_info_str, "1") == 0) {
+            hide_info = true;
+        }
+        else {
+            throw std::runtime_error("invalid value for CCL_PLATFORM_INFO_HIDE: " +
+                                     std::string(hide_info_str));
+        }
     }
     return hide_info;
 }
