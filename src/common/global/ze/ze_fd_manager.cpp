@@ -19,6 +19,7 @@
 #endif // __NR_pidfd_getfd
 
 #include <errno.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
@@ -44,6 +45,22 @@ fd_manager::~fd_manager() {
     }
     device_fds.clear();
     device_bdfs.clear();
+}
+
+bool fd_manager::is_drmfd_supported() {
+#ifdef CCL_ENABLE_DRM
+    bool result = true;
+    // libdrm.so is a symbolic link to the latest version libdrm.
+    // OneCCL allows using the latest version, it doesn't expect
+    // to use specific version
+    if (!dlopen("libdrm.so", RTLD_LAZY | RTLD_GLOBAL)) {
+        LOG_DEBUG("libdrm.so is not found on the system");
+        result = false;
+    }
+    return result;
+#else // CCL_ENABLE_DRM
+    return false;
+#endif // CCL_ENABLE_DRM
 }
 
 bool fd_manager::is_pidfd_supported() {

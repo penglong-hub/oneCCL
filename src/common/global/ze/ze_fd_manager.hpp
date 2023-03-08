@@ -45,6 +45,7 @@ public:
     fd_manager& operator=(fd_manager&&) = delete;
     ~fd_manager();
 
+    static bool is_drmfd_supported();
     static int mem_handle_to_fd(int convert_from_fd, int fd);
     static int fd_to_mem_handle(int dev_fd, int handle);
 
