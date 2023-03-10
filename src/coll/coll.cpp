@@ -41,6 +41,7 @@
 #include "exec/exec.hpp"
 #include "fusion/fusion.hpp"
 #include "unordered_coll/unordered_coll.hpp"
+#include "sched/entry/factory/entry_factory.hpp"
 
 /* param is not const because param.comm can be updated for unordered colls */
 static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& in_attr) {
@@ -105,6 +106,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 
     /* 2. create or get schedule */
     ccl_sched* sched = ccl_sched::create(param, attr);
+    (sched->coll_param).peer_rank = param.peer_rank;
 
     /* 3. fuse schedule */
     if (!postpone_schedule &&
@@ -604,6 +606,40 @@ ccl::status ccl_coll_build_reduce_scatter(ccl_sched* sched,
     return status;
 }
 
+ccl::status ccl_coll_build_recv(ccl_sched* sched,
+                                ccl_buffer buf,
+                                size_t count,
+                                const ccl_datatype& dtype,
+                                int peer_rank,
+                                ccl_comm* comm) {
+    ccl::status status = ccl::status::success;
+
+    LOG_DEBUG("build recv ", comm->rank(), " count: ", count, ", peer_rank: ", peer_rank);
+    CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
+                     "invalid peer_rank: ",
+                     peer_rank);
+    entry_factory::create<recv_entry>(sched, buf, count, dtype, peer_rank, comm);
+
+    return status;
+}
+
+ccl::status ccl_coll_build_send(ccl_sched* sched,
+                                ccl_buffer buf,
+                                size_t count,
+                                const ccl_datatype& dtype,
+                                int peer_rank,
+                                ccl_comm* comm) {
+    ccl::status status = ccl::status::success;
+
+    LOG_DEBUG("build send: ", comm->rank(), ", count: ", count, ", peer_rank: ", peer_rank);
+    CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
+                     "invalid peer_rank: ",
+                     peer_rank);
+    entry_factory::create<send_entry>(sched, buf, count, dtype, peer_rank, comm);
+
+    return status;
+}
+
 ccl_request* ccl_allgatherv_impl(const void* send_buf,
                                  size_t send_count,
                                  void* recv_buf,
@@ -743,13 +779,13 @@ ccl_request* ccl_reduce_scatter_impl(const void* send_buf,
 ccl_request* ccl_recv_impl(void* recv_buf,
                            size_t recv_count,
                            ccl::datatype dtype,
-                           int peer,
+                           int peer_rank,
                            const ccl_coll_attr& attr,
                            ccl_comm* comm,
                            const ccl_stream* stream,
                            const std::vector<ccl::event>& deps) {
     ccl_coll_param param = ccl_coll_param::create_recv_param(
-        recv_buf, recv_count, dtype, peer, attr, comm, stream, deps);
+        recv_buf, recv_count, dtype, peer_rank, attr, comm, stream, deps);
 
     auto req = ccl_coll_create(param, attr);
     LOG_DEBUG("op ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
@@ -759,13 +795,13 @@ ccl_request* ccl_recv_impl(void* recv_buf,
 ccl_request* ccl_send_impl(const void* send_buf,
                            size_t send_count,
                            ccl::datatype dtype,
-                           int peer,
+                           int peer_rank,
                            const ccl_coll_attr& attr,
                            ccl_comm* comm,
                            const ccl_stream* stream,
                            const std::vector<ccl::event>& deps) {
     ccl_coll_param param = ccl_coll_param::create_send_param(
-        send_buf, send_count, dtype, peer, attr, comm, stream, deps);
+        send_buf, send_count, dtype, peer_rank, attr, comm, stream, deps);
 
     auto req = ccl_coll_create(param, attr);
     LOG_DEBUG("op ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
