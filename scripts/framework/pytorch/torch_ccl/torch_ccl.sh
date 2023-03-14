@@ -21,8 +21,8 @@ ONECCL_BASE_DIR=$(realpath ${SCRIPTS_ROOT_DIR}/../)
 # up to date wheels are available here https://wiki.ith.intel.com/pages/viewpage.action?pageId=2700391422
 TORCH_CCL_BRANCH="internal_master"
 TORCH_CCL_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.torch-ccl.git"
-TORCH_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/nightly/PVC/UBUNTU/20230117/torch-2023.01.05.f2a6fc6c3b-cp39-cp39-linux_x86_64.whl"
-IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/nightly/PVC/UBUNTU/20230117/intel_extension_for_pytorch-2023.01.17.de78afffa-cp39-cp39-linux_x86_64.whl"
+TORCH_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww09/torch-1.13.0a0+gita6f8d87-cp39-cp39-linux_x86_64.whl"
+IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww09/intel_extension_for_pytorch-1.13.10+gitda3ec51-cp39-cp39-linux_x86_64.whl"
 
 TORCH_NAME=$(basename ${TORCH_LINK})
 IPEX_NAME=$(basename ${IPEX_LINK})
