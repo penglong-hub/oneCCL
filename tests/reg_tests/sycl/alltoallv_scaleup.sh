@@ -13,26 +13,31 @@ export CCL_ALLTOALLV=topo
 
 cache_modes="0 1"
 monolithic_modes="0 1"
-read_modes="0 1"
+read_mono_modes="0 1"
+read_topo_modes="0 1"
 proc_counts="2 4"
 
 bench_options="-w 2 -i 4 -j off -c all -b sycl -y 17,1024,131072 $(get_default_bench_dtype)"
 
-for read_mode in ${read_modes}
+for read_mono_mode in ${read_mono_modes}
 do
-    for monolithic_mode in ${monolithic_modes}
+    for read_topo_mode in ${read_topo_modes}
     do
-        for proc_count in ${proc_counts}
+        for monolithic_mode in ${monolithic_modes}
         do
-            for cache_mode in ${cache_modes}
+            for proc_count in ${proc_counts}
             do
-                cmd="CCL_ALLTOALLV_MONOLITHIC_KERNEL=${monolithic_mode}"
-                cmd+=" CCL_ALLTOALLV_TOPO_READ=${read_mode}"
-                cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
-                cmd+=" ${bench_options} -l alltoallv -p ${cache_mode}"
-                cmd+=" > ${TEST_LOG} 2>&1"
-                run_cmd "${cmd}"
-                check_log ${TEST_LOG}
+                for cache_mode in ${cache_modes}
+                do
+                    cmd="CCL_ALLTOALLV_MONOLITHIC_KERNEL=${monolithic_mode}"
+                    cmd+=" CCL_ALLTOALLV_TOPO_READ=${read_topo_mode}"
+                    cmd+=" CCL_ALLTOALLV_MONOLITHIC_READ_KERNEL=${read_mono_mode}"
+                    cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
+                    cmd+=" ${bench_options} -l alltoallv -p ${cache_mode}"
+                    cmd+=" > ${TEST_LOG} 2>&1"
+                    run_cmd "${cmd}"
+                    check_log ${TEST_LOG}
+                done
             done
         done
     done
