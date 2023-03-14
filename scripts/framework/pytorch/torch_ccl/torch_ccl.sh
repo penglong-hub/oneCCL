@@ -24,7 +24,6 @@ TORCH_CCL_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.torch-cc
 TORCH_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/nightly/PVC/UBUNTU/20230117/torch-2023.01.05.f2a6fc6c3b-cp39-cp39-linux_x86_64.whl"
 IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/nightly/PVC/UBUNTU/20230117/intel_extension_for_pytorch-2023.01.17.de78afffa-cp39-cp39-linux_x86_64.whl"
 
-
 TORCH_NAME=$(basename ${TORCH_LINK})
 IPEX_NAME=$(basename ${IPEX_LINK})
 
@@ -60,6 +59,7 @@ DEFAULT_INSTALL_TORCH_CCL="0"
 DEFAULT_DOWNLOAD_MODEL="0"
 
 DEFAULT_RUN_UT="0"
+DEFAULT_RUN_DDP="0"
 DEFAULT_RUN_DEMO="0"
 DEFAULT_RUN_RN50="0"
 
@@ -149,6 +149,8 @@ print_help() {
     echo_log "      Download model"
     echo_log "  -run_ut <bool_flag>"
     echo_log "      Run unit tests"
+    echo_log "  -run_ddp <bool_flag>"
+    echo_log "      Run ddp tests"
     echo_log "  -run_demo <bool_flag>"
     echo_log "      Run demo test"
     echo_log "  -run_rn50 <bool_flag>"
@@ -200,6 +202,7 @@ parse_arguments() {
     DOWNLOAD_MODEL=${DEFAULT_DOWNLOAD_MODEL}
 
     RUN_UT=${DEFAULT_RUN_UT}
+    RUN_DDP=${DEFAULT_RUN_DDP}
     RUN_DEMO=${DEFAULT_RUN_DEMO}
     RUN_RN50=${DEFAULT_RUN_RN50}
 
@@ -300,6 +303,10 @@ parse_arguments() {
                 RUN_UT=${2}
                 shift
                 ;;
+            "-run_ddp")
+                RUN_DDP=${2}
+                shift
+                ;;
             "-run_demo")
                 RUN_DEMO=${2}
                 shift
@@ -363,6 +370,7 @@ parse_arguments() {
         DOWNLOAD_MODEL="1"
 
         RUN_UT="1"
+	RUN_DDP="1"
         RUN_DEMO="1"
         RUN_RN50="1"
 
@@ -427,6 +435,7 @@ parse_arguments() {
     echo_log "DOWNLOAD_MODEL     = ${DOWNLOAD_MODEL}"
 
     echo_log "RUN_UT             = ${RUN_UT}"
+    echo_log "RUN_DDP            = ${RUN_DDP}"
     echo_log "RUN_DEMO           = ${RUN_DEMO}"
     echo_log "RUN_RN50           = ${RUN_RN50}"
 
@@ -578,6 +587,28 @@ run_torch_ccl_ut() {
     popd
 }
 
+run_torch_ccl_ddp() {
+    if [[ ${RUN_DDP} != "1" ]]
+    then
+        return
+    fi
+
+    pushd "${SCRIPT_WORK_DIR}/torch_ccl/tests" || exit 1
+
+    print_run_env
+    # w/a for https://jira.devtools.intel.com/browse/MLSL-1328
+    export CCL_ATL_TRANSPORT=ofi
+    app="python ./ddp_allreduce.py" app_args="--warm 10 --iter 20 --fixed" logging="2>&1 | tee ddp_allreduce.log" proc_map_iterator
+
+    if [[ "$?" == "0" ]]; then
+        echo -e "[PASS] torch ccl ddp pass"
+    else
+        echo -e "[FAIL] torch ccl ddp fail"
+        exit 1
+    fi
+    popd
+}
+
 run_torch_ccl_demo() {
     if [[ ${RUN_DEMO} != "1" ]]
     then
@@ -587,7 +618,7 @@ run_torch_ccl_demo() {
     pushd "${SCRIPT_WORK_DIR}/torch_ccl" || exit 1
 
     print_run_env
-    app="python ./demo/demo.py" proc_map_iterator
+    app="python ./demo/demo.py" logging="2>&1 | tee demo.log" proc_map_iterator
 
     if [ "$?" == "0" ]; then
         echo -e "[PASS] torch ccl gpu demo pass"
@@ -639,7 +670,7 @@ main() {
     set_run_env
 
     run_torch_ccl_ut
-
+    run_torch_ccl_ddp 
     run_torch_ccl_demo
 
     download_models
