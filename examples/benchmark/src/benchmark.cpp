@@ -385,6 +385,7 @@ int main(int argc, char* argv[]) {
              << "dtype,"
              << "dtype_size,"
              << "#elements/buffer,"
+             << "message_size,"
              << "#buffers,"
              << "#repetitions,"
              << "t_min[usec],"

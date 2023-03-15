@@ -387,9 +387,10 @@ void store_to_csv(const user_options_t& options,
             };
 
             csvf << nranks << "," << cop << "," << get_op_name() << "," << dtype_names.at(dtype)
-                 << "," << ccl::get_datatype_size(dtype) << "," << elem_count << "," << buf_count
-                 << "," << iter_count << "," << min_time << "," << max_time << "," << avg_time
-                 << "," << stddev << "," << wait_avg_time << std::endl;
+                 << "," << ccl::get_datatype_size(dtype) << "," << elem_count << ","
+                 << ccl::get_datatype_size(dtype) * elem_count << "," << buf_count << ","
+                 << iter_count << "," << min_time << "," << max_time << "," << avg_time << ","
+                 << stddev << "," << wait_avg_time << std::endl;
         }
         csvf.close();
     }
