@@ -31,9 +31,7 @@
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
 #include "sched/entry/ze/allreduce/ze_a2a_allreduce_entry.hpp"
 #include "sched/entry/ze/allreduce/ze_onesided_allreduce_entry.hpp"
-#include "sched/entry/ze/allreduce/ze_ring_allreduce_entry.hpp"
 #include "sched/entry/ze/ze_a2a_allgatherv_entry.hpp"
-#include "sched/entry/ze/ze_a2a_gatherv_entry.hpp"
 #include "sched/entry/ze/ze_a2a_reduce_scatter_entry.hpp"
 #include "sched/entry/ze/ze_alltoallv_entry.hpp"
 #include "sched/entry/ze/ze_barrier_entry.hpp"
