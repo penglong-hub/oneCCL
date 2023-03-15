@@ -728,7 +728,7 @@ function run_torch_ccl_tests()
         ./torch_ccl.sh -prepare 1 ${pr_number_option} -work_dir ${TORCH_CCL_WORK_DIR} \
                        -token "${CURRENT_WORK_DIR}/gitpass.sh" -username ${USERNAME_1S}
     else
-        ./torch_ccl.sh -install_torch_ccl 1 -run_ut 1 -check_pt 1 -check_ipex 1 -proc_maps ${PROC_MAPS} \
+        ./torch_ccl.sh -install_torch_ccl 1 -run_ut 1 -run_ddp 1 -run_demo 1 -check_pt 1 -check_ipex 1 -proc_maps ${PROC_MAPS} \
                        -remove_conda 1 -work_dir ${TORCH_CCL_WORK_DIR}
     fi
     log_status_fail=${PIPESTATUS[0]}
