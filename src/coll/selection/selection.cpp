@@ -337,6 +337,9 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
 
     RETURN_FALSE_IF((comm_size % 2 != 0), "odd comm_size is not supported");
 
+    const int node_comm_size = param.comm->get_node_comm().get()->size();
+    RETURN_FALSE_IF((node_comm_size % 2 != 0), "odd node_comm_size is not supported");
+
     RETURN_FALSE_IF(!checkers::is_single_card(param) && !checkers::is_single_node(param) &&
                         (local_proc_count % 2 != 0),
                     "odd proc count per node is not supported");
