@@ -345,6 +345,11 @@ void ccl_sched_base::get_pre_post_copy_counts(std::vector<size_t>& d2h_counts,
             d2h_counts.push_back(param.get_send_count());
             h2d_counts.push_back(param.get_recv_count());
             break;
+        case ccl_coll_send: d2h_counts.push_back(param.get_send_count()); break;
+        case ccl_coll_recv:
+            d2h_counts.push_back(param.get_recv_count());
+            h2d_counts.push_back(param.get_recv_count());
+            break;
         default: break;
     }
 }
@@ -366,9 +371,20 @@ void ccl_sched_base::alloc_buffers_for_pre_post_copy() {
     selector_param.is_sycl_buf = coll_attr.is_sycl_buf;
     selector_param.recv_counts = param.recv_counts.data();
 
+    bool enable_hmem = (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
+    LOG_DEBUG("value of hmem is = ", enable_hmem);
+
     if (!param.stream || !param.stream->is_sycl_device_stream() ||
         ccl_is_device_side_algo(selector_param)) {
         return;
+    }
+
+    if ((param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) &&
+        (param.stream || param.stream->is_sycl_device_stream())) {
+        if (enable_hmem) {
+            LOG_DEBUG("hmem is enabled, no need for pre/post copy");
+            return;
+        }
     }
 
     bool should_alloc_buffers = true;
