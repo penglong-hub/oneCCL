@@ -8,7 +8,7 @@ runtime_path=$(pwd)
 export CFLAGS="-fPIC"
 export CXXFLAGS="-fPIC"
 export FAKE_WORKSPACE_PATH="/build/hwloc"
-HWLOC_TAG="hwloc-2.7.0"
+HWLOC_TAG="hwloc-2.9.0"
 
 git clone --depth 1 --branch ${HWLOC_TAG} https://github.com/open-mpi/hwloc.git
 cd ./hwloc
