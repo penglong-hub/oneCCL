@@ -45,11 +45,13 @@ function single_test_run() {
     cache_mode=$4
     iter_count=$5
     proc_count=$6
+    imm_cmd_list=$7
 
     cmd_args=""
     env_cmd=""
 
     env_cmd+=" CCL_ALLREDUCE=$algo"
+    env_cmd+=" SYCL_PI_LEVEL_ZERO_USE_IMMEDIATE_COMMANDLISTS=$imm_cmd_list"
 
     if [[ $allreduce_mode == "single" ]]
     then
@@ -86,6 +88,7 @@ function test_run() {
     cache_modes="0 1"
     iter_counts="200"
     proc_counts="2 4"
+    imm_cmd_lists="0 1"
     env_funcs="common_env common_env_with_external_queue_enabled"
 
 
@@ -105,10 +108,13 @@ function test_run() {
                     do
                         for proc_count in $proc_counts
                         do
-                            for env_func in $env_funcs
+                            for imm_cmd_list in $imm_cmd_lists
                             do
-                                $env_func
-                                single_test_run $algo $allreduce_mode $skip_iter_count $cache_mode $iter_count $proc_count
+                                for env_func in $env_funcs
+                                do
+                                    $env_func
+                                    single_test_run $algo $allreduce_mode $skip_iter_count $cache_mode $iter_count $proc_count $imm_cmd_list
+                                done
                             done
                         done
                     done

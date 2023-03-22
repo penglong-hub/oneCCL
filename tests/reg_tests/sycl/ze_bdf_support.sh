@@ -18,6 +18,7 @@ proc_counts="2 4"
 colls="allgatherv,allreduce,alltoallv,bcast,reduce"
 
 drm_bdf_support_modes="0 1"
+imm_cmd_lists="0 1"
 
 bench_options="-w 2 -i 4 -j off -b sycl -y 1,2,3,7,8,16,17,64,133,1077,16384,65539,131072,133073"
 bench_options+=" -c all -d int8,int32,float16,float32,bfloat16"
@@ -26,15 +27,19 @@ for proc_count in ${proc_counts}
 do
     for drm_bdf_support_mode in ${drm_bdf_support_modes}
     do
-        cmd="CCL_ZE_DRM_BDF_SUPPORT=${drm_bdf_support_mode}"
-        if [ ${drm_bdf_support_mode} == "1" ];
-        then
-            cmd+=" ReturnSubDevicesAsApiDevices=1 NEOReadDebugKeys=1"
-        fi
-        cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
-        cmd+=" ${bench_options} -l ${colls}"
-        cmd+=" > ${TEST_LOG} 2>&1"
-        run_cmd "${cmd}"
-        check_log ${TEST_LOG}
+        for imm_cmd_list in ${imm_cmd_lists}
+        do
+            cmd="CCL_ZE_DRM_BDF_SUPPORT=${drm_bdf_support_mode}"
+            cmd+=" SYCL_PI_LEVEL_ZERO_USE_IMMEDIATE_COMMANDLISTS=${imm_cmd_list}"
+            if [ ${drm_bdf_support_mode} == "1" ];
+            then
+                cmd+=" ReturnSubDevicesAsApiDevices=1 NEOReadDebugKeys=1"
+            fi
+            cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
+            cmd+=" ${bench_options} -l ${colls}"
+            cmd+=" > ${TEST_LOG} 2>&1"
+            run_cmd "${cmd}"
+            check_log ${TEST_LOG}
+        done
     done
 done
