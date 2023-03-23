@@ -427,8 +427,15 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
         recv_counts[comm_size - 1] = last_block_count;
     }
 
-    ccl_coll_build_ring_allgatherv(
-        sched, recv_buf, recv_counts[comm->rank()], recv_buf, recv_counts.data(), dtype, comm);
+    std::vector<ccl_sched*> part_scheds = { sched };
+    ccl_coll_build_ring_allgatherv(nullptr,
+                                   part_scheds,
+                                   recv_buf,
+                                   recv_counts[comm->rank()],
+                                   recv_buf,
+                                   recv_counts.data(),
+                                   dtype,
+                                   comm);
 
     sched->add_barrier();
 

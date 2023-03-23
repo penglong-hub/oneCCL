@@ -234,7 +234,7 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
             break;
         case ccl_coll_allgatherv_ring:
             CCL_CALL(ccl_coll_build_ring_allgatherv(
-                sched, send_buf, send_count, recv_buf, recv_counts, dtype, comm));
+                nullptr, part_scheds, send_buf, send_count, recv_buf, recv_counts, dtype, comm));
             break;
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
         case ccl_coll_allgatherv_topo:
