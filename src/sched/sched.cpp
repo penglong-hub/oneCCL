@@ -169,8 +169,16 @@ ccl_request* ccl_sched::reset_request() {
 }
 
 void ccl_sched::add_subsched(const ccl_coll_param& coll_param, bool update_sched_id) {
-    ccl_sched_id_t param_sched_id =
-        update_sched_id ? coll_param.comm->get_sched_id(sched_type != ccl_sched_regular) : sched_id;
+    ccl_sched_id_t param_sched_id = 0;
+
+    if (coll_param.ctype != ccl_coll_send && coll_param.ctype != ccl_coll_recv) {
+        param_sched_id = update_sched_id
+                             ? coll_param.comm->get_sched_id(sched_type != ccl_sched_regular)
+                             : sched_id;
+    }
+    else {
+        param_sched_id = coll_param.comm->pt2pt_sched_id;
+    }
 
     ccl_sched_create_param param = { sched_type, param_sched_id, coll_param };
 
