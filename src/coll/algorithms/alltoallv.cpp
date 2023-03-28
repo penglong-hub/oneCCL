@@ -498,8 +498,8 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
     if (ccl::global_data::env().alltoallv_monolithic_kernel) {
         auto add_scaleup_mono_op = [&](std::vector<ccl_buffer>& send_bufs,
                                        std::vector<ccl_buffer>& recv_bufs,
+                                       size_t buf_idx_start,
                                        ccl_comm* comm) {
-            auto buf_idx_start = send_buf_idx_start;
             auto counts = recv_counts;
             auto in_bufs = send_bufs;
             auto out_bufs = recv_bufs;
@@ -523,16 +523,17 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
             sched->add_barrier();
         };
 
-        if (is_single_node) {
-            add_scaleup_mono_op(send_bufs, recv_bufs, comm);
+        size_t buf_idx_start = send_buf_idx_start;
+        if (!ccl::global_data::env().alltoallv_monolithic_read_kernel) {
+            buf_idx_start = recv_buf_idx_start;
         }
-        else if (!is_single_node) {
+
+        auto mono_comm = comm;
+        if (!is_single_node) {
             add_scaleout_op(send_bufs, recv_bufs);
-            add_scaleup_mono_op(send_bufs, recv_bufs, node_comm);
+            mono_comm = node_comm;
         }
-        else {
-            CCL_THROW("unexpected case for alltoallv");
-        }
+        add_scaleup_mono_op(send_bufs, recv_bufs, buf_idx_start, mono_comm);
     }
     else {
         auto copy_to_peers = [&](std::vector<ccl_buffer>& bufs,
