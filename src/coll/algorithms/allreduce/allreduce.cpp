@@ -847,15 +847,47 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                   ", pair_comm_offset: ",
                   pair_comm_offset);
         if (is_single_card) {
-            entry_factory::create<ze_onesided_allreduce_entry>(sched,
-                                                               pair_comm_send_buf,
-                                                               pair_comm_recv_buf,
-                                                               base_count,
-                                                               dtype,
-                                                               op,
+            // workaround for hardware issue that MDFI write from kernel
+            // with 8 bit and 16 bit data types are slow. Instead perform
+            // MDFI read + reduce in kernel and MDFI write using memcpy
+            if (dtype == ccl::datatype::int8 || dtype == ccl::datatype::float16 ||
+                dtype == ccl::datatype::bfloat16) {
+                auto entry = entry_factory::create<ze_onesided_reduce_entry>(sched,
+                                                                             pair_comm_send_buf,
+                                                                             pair_comm_recv_buf,
+                                                                             base_count,
+                                                                             dtype,
+                                                                             op,
+                                                                             pair_comm->rank(),
+                                                                             pair_comm,
+                                                                             wait_events,
+                                                                             pair_comm_offset);
+                wait_events.push_back(entry->entry_event);
+                int peer_rank = (pair_comm->rank() + 1) % pair_comm->size();
+                entry_factory::create<ze_copy_entry>(sched,
+                                                     recv_buf,
+                                                     ccl_buffer(),
+                                                     base_count,
+                                                     dtype,
+                                                     copy_attr(peer_rank,
+                                                               recv_buf_idx,
+                                                               copy_direction::t2t,
                                                                pair_comm,
-                                                               wait_events,
-                                                               pair_comm_offset);
+                                                               pair_comm_offset,
+                                                               pair_comm_offset),
+                                                     wait_events);
+            }
+            else {
+                entry_factory::create<ze_onesided_allreduce_entry>(sched,
+                                                                   pair_comm_send_buf,
+                                                                   pair_comm_recv_buf,
+                                                                   base_count,
+                                                                   dtype,
+                                                                   op,
+                                                                   pair_comm,
+                                                                   wait_events,
+                                                                   pair_comm_offset);
+            }
         }
         else {
             LOG_DEBUG("topo/scale_up/intra: use ze_onesided_reduce");
