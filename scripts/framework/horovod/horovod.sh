@@ -17,6 +17,7 @@ touch ${LOG_FILE}
 SCRIPTS_ROOT_DIR=$(realpath ${SCRIPT_DIR}/../../)
 source ${SCRIPTS_ROOT_DIR}/utils/common.sh
 source ${SCRIPTS_ROOT_DIR}/utils/ats_helper.sh
+source ${SCRIPTS_ROOT_DIR}/utils/pvc_helper.sh
 
 set_run_env() {
     # model
@@ -72,9 +73,6 @@ set_run_env() {
     export SYCL_PI_LEVEL_ZERO_BATCH_SIZE=1 # WA for NaN failure on A0/A1 stepping: CMPLRLLVM-35731
     export SYCL_DEVICE_FILTER=level_zero
     # export SYCL_PI_LEVEL_ZERO_TRACK_INDIRECT_ACCESS_MEMORY=1 # not needed since CCL commit 5141eaf70630b364c708cae9eb664511db51dc05
-
-    # conda
-    export LD_LIBRARY_PATH="${LD_LIBRARY_PATH}:${CONDA_PREFIX}/lib"
 }
 
 CONDA_LINK="https://repo.anaconda.com/miniconda/Miniconda3-py39_4.11.0-Linux-x86_64.sh"
@@ -100,12 +98,12 @@ ITEX_NAME=`basename $ITEX_LINK`
 
 if [ -z "$PT_LINK" ]
 then
-    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/releases/PVC_NDA_2022ww45/IPEX/RC3/torch-1.10.0a0+git90332b4-cp39-cp39-linux_x86_64.whl"
+    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww02/torch-1.13.0a0+git6738b1f-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_LINK" ]
 then
-    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/releases/PVC_NDA_2022ww45/IPEX/RC3/intel_extension_for_pytorch-1.10.200+gpu-cp39-cp39-linux_x86_64.whl"
+    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww02/intel_extension_for_pytorch-1.13.10+xpu-cp39-cp39-linux_x86_64.whl"
 fi
 
 PT_NAME=`basename $PT_LINK`
@@ -908,6 +906,9 @@ install_fw() {
         CheckCommandExitCode $? "TF install failed"
     fi
 
+    echo_log "\n=== install cmake ===\n"
+    pip install cmake
+
     if [[ ${INSTALL_ITEX} = "1" ]]
     then
         echo_log "\n=== install ITEX ===\n"
@@ -986,10 +987,7 @@ function set_mpich_ofi_env()
         return
     fi
 
-    if [[ ${node_label} = "ccl_test_pvc" ]]
-    then
-        set_pvc_mpich_ofi_env
-    fi
+    set_pvc_mpich_ofi_env
 }
 
 download_hvd() {
@@ -1054,17 +1052,14 @@ install_hvd() {
 
     check_horovod_env
 
-    cmd="I_MPI_CXX=dpcpp"
-    cmd="$cmd MPICH_CXX=dpcpp"
-    cmd="$cmd CXX=mpicxx"
-    cmd="$cmd LDSHARED=\"dpcpp -shared -fPIC\""
+    cmd="CXX=icpx"
     cmd="$cmd CC=icx"
     cmd="$cmd HOROVOD_GPU=DPCPP"
     cmd="$cmd HOROVOD_GPU_OPERATIONS=CCL"
 
     cd ${HVD_SRC_DIR}
 
-    # rm -rf build
+    rm -rf build
 
     cmd="$cmd HOROVOD_CPU_OPERATIONS=CCL"
     cmd="$cmd HOROVOD_WITH_MPI=1"

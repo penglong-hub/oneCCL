@@ -79,17 +79,17 @@ load_package() {
     then
         for drop in $(curl -s "${MPICH_OFI_DEFAULT_LINK}/" | grep -Eo "drop[0-9, .]*" | tac | uniq)
         do
-            if curl -o /dev/null -s -I -f "${MPICH_OFI_DEFAULT_LINK}/${drop}/ats/"
+            if curl -o /dev/null -s -I -f "${MPICH_OFI_DEFAULT_LINK}/${drop}/gpu/"
             then
-                PACKAGE_NAME="$(curl -s "${MPICH_OFI_DEFAULT_LINK}/${drop}/ats/" | grep -o ">mpich-ofi-all.*-default.*\.rpm" | cut -c 2-)"
-                PACKAGE_LINK="${MPICH_OFI_DEFAULT_LINK}/${drop}/ats/${PACKAGE_NAME}"
+                PACKAGE_NAME="$(curl -s "${MPICH_OFI_DEFAULT_LINK}/${drop}/gpu/" | grep -o ">mpich-ofi-all-icc.*-default-gpu.*\.rpm" | cut -c 2-)"
+                PACKAGE_LINK="${MPICH_OFI_DEFAULT_LINK}/${drop}/gpu/${PACKAGE_NAME}"
 
                 echo "DEBUG: DROP         = ${drop}"
                 echo "DEBUG: PACKAGE_NAME = ${PACKAGE_NAME}"
                 echo "DEBUG: PACKAGE_LINK = ${PACKAGE_LINK}"
                 break
             else
-                echo "WARNING: ${MPICH_OFI_DEFAULT_LINK}/${drop} doesn't contain ats package"
+                echo "WARNING: ${MPICH_OFI_DEFAULT_LINK}/${drop} doesn't contain gpu package"
             fi
         done
     fi
