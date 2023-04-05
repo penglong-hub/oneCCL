@@ -53,9 +53,14 @@ bool fd_manager::is_drmfd_supported() {
     // libdrm.so is a symbolic link to the latest version libdrm.
     // OneCCL allows using the latest version, it doesn't expect
     // to use specific version
-    if (!dlopen("libdrm.so", RTLD_LAZY | RTLD_GLOBAL)) {
+    auto handle = dlopen("libdrm.so", RTLD_LAZY | RTLD_GLOBAL);
+    if (!handle) {
         LOG_DEBUG("libdrm.so is not found on the system");
         result = false;
+    }
+    else {
+        LOG_DEBUG("libdrm.so is found on the system");
+        dlclose(handle);
     }
     return result;
 #else // CCL_ENABLE_DRM
