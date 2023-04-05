@@ -67,10 +67,11 @@ set(CCL_SRC
     coll/ccl_allreduce_op_attr.cpp
     coll/ccl_alltoall_op_attr.cpp
     coll/ccl_alltoallv_op_attr.cpp
+    coll/ccl_barrier_op_attr.cpp
     coll/ccl_bcast_op_attr.cpp
+    coll/ccl_pt2pt_op_attr.cpp
     coll/ccl_reduce_op_attr.cpp
     coll/ccl_reduce_scatter_op_attr.cpp
-    coll/ccl_barrier_op_attr.cpp
     coll/coll_param.cpp
     coll/coll_util.cpp
     coll/algorithms/allgatherv.cpp

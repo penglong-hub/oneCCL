@@ -43,6 +43,11 @@ ccl_coll_attr::ccl_coll_attr(const ccl::broadcast_attr& attr) {
     COPY_COMMON_OP_ATTRS(attr, this);
 }
 
+ccl_coll_attr::ccl_coll_attr(const ccl::pt2pt_attr& attr) {
+    COPY_COMMON_OP_ATTRS(attr, this);
+    group_id = attr.get<ccl::pt2pt_attr_id::group_id>();
+}
+
 ccl_coll_attr::ccl_coll_attr(const ccl::reduce_attr& attr) {
     COPY_COMMON_OP_ATTRS(attr, this);
     reduction_fn = attr.get<ccl::reduce_attr_id::reduction_fn>().get();
