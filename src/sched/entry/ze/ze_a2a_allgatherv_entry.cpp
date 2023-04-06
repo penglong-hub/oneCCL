@@ -275,7 +275,7 @@ void ze_a2a_allgatherv_op::read(ze_a2a_allgatherv_op& args) {
     auto& a = args;
 
     if (a.is_monolithic) {
-        LOG_INFO("allgatherv read is not supported by monolithic kernels");
+        LOG_DEBUG("allgatherv read is not supported by monolithic kernels");
     }
 
     for (int i = 0; i < a.peer_count; ++i) {
