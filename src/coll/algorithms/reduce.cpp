@@ -683,16 +683,15 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
 
         if (root_node_idx == r2r_comm->rank()) {
             LOG_DEBUG("topo/scale_up/intra: use ze_gatherv");
-            int root_card_idx = root / pair_comm->size();
-            copy_direction cd =
-                even_comm->rank() != root_card_idx ? copy_direction::d2d : copy_direction::t2t;
+            int root_in_node_comm = node_comm->get_rank_from_global(root);
             auto entry_copy = entry_factory::create<ze_copy_entry>(
                 sched,
                 even_comm_recv_buf,
-                comm->rank() == root ? recv_buf : ccl_buffer(),
+                node_comm->rank() == root_in_node_comm ? recv_buf : ccl_buffer(),
                 block_count,
                 dtype,
-                copy_attr(root, recv_buf_idx, cd, comm, 0, offset),
+                copy_attr(
+                    root_in_node_comm, recv_buf_idx, copy_direction::d2d, node_comm, 0, offset),
                 wait_events);
             wait_events.push_back(entry_copy->entry_event);
             ccl::add_comm_barrier(sched, node_comm, wait_events, ipc_event_pool, ipc_event_count++);
