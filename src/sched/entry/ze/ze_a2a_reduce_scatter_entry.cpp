@@ -138,7 +138,7 @@ void ze_a2a_reduce_scatter_entry::kernel_init(size_t rank_buf_offset,
 
 void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
                                             void* send_buf,
-                                            void* tmp_buf,
+                                            void* output_buf,
                                             const std::vector<ccl_buffer>& peer_send_bufs,
                                             int peer_count,
                                             int comm_rank,
@@ -160,7 +160,7 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
     kernel_init(rank_buf_offset,
                 block_count,
                 send_buf,
-                tmp_buf,
+                output_buf,
                 peer_send_bufs,
                 peer_count,
                 dtype,
@@ -204,7 +204,7 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
         for (int i = 0; i < peer_count; i++) {
             void* src = static_cast<char*>(peer_send_bufs[i].get_ptr()) +
                         (rank_buf_offset + peer_buf_offset) * dtype.size();
-            void* dst = static_cast<char*>(tmp_buf) + i * copy_bytes;
+            void* dst = static_cast<char*>(output_buf) + i * copy_bytes;
             // TODO: if we on the same device, then use t2t direction
             auto list = entry->get_copy_list(copy_direction::c2c, i);
             ZE_CALL(zeCommandListAppendMemoryCopy,
@@ -229,6 +229,7 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
 
 void ze_a2a_reduce_scatter_entry::init_ze_hook() {
     /* get peer buffers */
+    bool is_monolithic = ccl::global_data::env().reduce_scatter_monolithic_kernel;
     std::vector<ccl_buffer> peer_send_bufs(peer_count);
 
     for (int i = 0; i < peer_count; ++i) {
@@ -244,7 +245,13 @@ void ze_a2a_reduce_scatter_entry::init_ze_hook() {
         return;
     }
     ccl::alloc_param alloc_param(tmp_buf_bytes, buffer_type::ze, buffer_place::device);
-    void* tmp_buf = sched->alloc_buffer(alloc_param).get_ptr();
+    void* output_buf;
+    if (is_monolithic && peer_count <= (int)ccl::ze::max_peer_count) {
+        output_buf = recv_buf.get_ptr();
+    }
+    else {
+        output_buf = sched->alloc_buffer(alloc_param).get_ptr();
+    }
 
     LOG_DEBUG("rank ",
               comm_size,
@@ -256,14 +263,14 @@ void ze_a2a_reduce_scatter_entry::init_ze_hook() {
     /* copy peer segments to temp buffer */
 
     // do no need separate memcpys when using monolithic kernel
-    if (!ccl::global_data::env().reduce_scatter_monolithic_kernel) {
+    if (!is_monolithic) {
         pre_copy_events.resize(peer_count);
         for (auto& event : pre_copy_events) {
             event = ze_base_entry::create_event();
         }
     }
 
-    if (ccl::global_data::env().reduce_scatter_monolithic_kernel) {
+    if (is_monolithic) {
         // leftover kernel and aligned kernel
         kernel_events.resize((int)ccl::utils::align_kernels::count);
     }
@@ -285,7 +292,7 @@ void ze_a2a_reduce_scatter_entry::init_ze_hook() {
 
     fill_list(this,
               send_buf.get_ptr(),
-              tmp_buf,
+              output_buf,
               peer_send_bufs,
               peer_count,
               comm_rank,
@@ -302,20 +309,32 @@ void ze_a2a_reduce_scatter_entry::init_ze_hook() {
               op,
               worker_idx,
               peer_buf_offset,
-              ccl::global_data::env().reduce_scatter_monolithic_kernel,
+              is_monolithic,
               ccl::global_data::env().enable_kernel_single_reduce_peers);
-    post_copy_events.resize(1);
-    for (auto& event : post_copy_events) {
-        event = ze_base_entry::create_event();
+
+    if (!(is_monolithic && peer_count <= (int)ccl::ze::max_peer_count)) {
+        // in case of non-monolithic use case, we do the copy
+        // from tmp buf to recv buf
+        post_copy_events.resize(1);
+        for (auto& event : post_copy_events) {
+            event = ze_base_entry::create_event();
+        }
+        ZE_CALL(zeCommandListAppendMemoryCopy,
+                (ze_base_entry::get_copy_list(),
+                 recv_buf.get_ptr(),
+                 output_buf,
+                 buf_bytes,
+                 post_copy_events.back(),
+                 kernel_events.size(),
+                 kernel_events.data()));
     }
-    ZE_CALL(zeCommandListAppendMemoryCopy,
-            (ze_base_entry::get_copy_list(),
-             recv_buf.get_ptr(),
-             tmp_buf,
-             buf_bytes,
-             post_copy_events.back(),
-             kernel_events.size(),
-             kernel_events.data()));
+    else {
+        CCL_THROW_IF_NOT(kernel_events.size() == (int)ccl::utils::align_kernels::count,
+                         "unexpected kernel events size: ",
+                         kernel_events.size());
+        post_copy_events.push_back(kernel_events.front());
+        post_copy_events.push_back(kernel_events.back());
+    }
 }
 
 void ze_a2a_reduce_scatter_entry::update() {
