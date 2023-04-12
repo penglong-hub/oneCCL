@@ -355,6 +355,7 @@ int ccl_sched::configure_preparation() {
 }
 
 void ccl_sched::prerun() {
+    LOG_DEBUG("running early submission for entries starting with ", prerun_entry_idx);
     CCL_THROW_IF_NOT(prerun_entry_idx != invalid_entry_idx, "invalid early submission entry idx");
     // run entries to submit them to level-zero
     for (size_t i = prerun_entry_idx; i < entries.size(); ++i) {
