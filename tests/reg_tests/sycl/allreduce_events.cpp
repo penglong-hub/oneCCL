@@ -114,7 +114,7 @@ int main(int argc, char *argv[]) {
     }
 
     /* Check if we have an error on some iteration */
-    auto check_buf_acc = check_buf.get_access<sycl::access_mode::read>();
+    auto check_buf_acc = check_buf.get_host_access(sycl::read_only);
     {
         for (size_t i = 0; i < count * num_iters; i++) {
             if (check_buf_acc[i] == -1) {
