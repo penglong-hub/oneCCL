@@ -4,6 +4,7 @@ SCRIPT_DIR=$(cd $(dirname "${BASH_SOURCE}") && pwd -P)
 ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
 BASENAME="$(basename $0 .sh)"
 BINFILE="${BASENAME}"
+TEST_LOG="${BASENAME}.log"
 
 source ${ROOT_DIR}/utils.sh
 
@@ -36,7 +37,6 @@ unset ZEX_NUMBER_OF_CCS
 export CCL_ZE_QUEUE_INDEX_OFFSET=0
 export CCL_OP_SYNC=1
 
-TEST_LOG="${BASENAME}.log"
 mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
 rc=$?
 if [[ ${rc} -ne 0 ]]
