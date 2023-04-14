@@ -2,7 +2,7 @@
 #include "atl/util/pm/pmi_resizable_rt/pmi_resizable/kvs/users_kvs.h"
 #include "exec/exec.hpp"
 #include "coll/coll.hpp"
-#include "coll/attr/coll_common_attributes.hpp"
+#include "coll/attr/ccl_common_op_attrs.hpp"
 #include "coll/attr/ccl_allgather_op_attr.hpp"
 #include "comm/comm.hpp"
 #include "comm/comm_impl.hpp"
