@@ -1,4 +1,4 @@
-#include "coll/coll_common_attributes.hpp"
+#include "coll/attr/coll_common_attributes.hpp"
 
 namespace ccl {
 /**

@@ -20,7 +20,7 @@
 
 #include "comm/comm.hpp"
 #include "coll/coll.hpp"
-#include "coll/coll_common_attributes.hpp"
+#include "coll/attr/coll_common_attributes.hpp"
 #include "coll/attr/ccl_allgather_op_attr.hpp"
 #include "coll/attr/ccl_allreduce_op_attr.hpp"
 #include "coll/attr/ccl_alltoall_op_attr.hpp"

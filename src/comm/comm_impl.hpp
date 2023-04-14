@@ -6,7 +6,7 @@
 #include "common/event/impls/host_event.hpp"
 
 #include "coll/coll.hpp"
-#include "coll/coll_common_attributes.hpp"
+#include "coll/attr/coll_common_attributes.hpp"
 
 /* allgatherv */
 template <class buffer_type>

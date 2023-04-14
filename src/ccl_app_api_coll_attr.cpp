@@ -7,7 +7,7 @@
 
 // Core file with PIMPL implementation
 #include "coll_attr_impl.hpp"
-#include "coll/coll_attributes.hpp"
+#include "coll/attr/coll_attributes.hpp"
 
 namespace ccl {
 

@@ -3,7 +3,7 @@
 #include "oneapi/ccl/types_policy.hpp"
 #include "oneapi/ccl/coll_attr_ids.hpp"
 #include "oneapi/ccl/coll_attr_ids_traits.hpp"
-#include "coll/coll_common_attributes.hpp"
+#include "coll/attr/coll_common_attributes.hpp"
 namespace ccl {
 
 class ccl_alltoallv_attr_impl_t : public ccl_operation_attr_impl_t {

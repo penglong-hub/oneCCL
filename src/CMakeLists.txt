@@ -62,7 +62,7 @@ set(CCL_SRC
     atl/util/pm/pmi_rt/pmi/simple_pmi.c
     atl/util/pm/pmi_rt/pmi/simple_pmiutil.c
 
-    coll/coll_common_attributes.cpp
+    coll/attr/coll_common_attributes.cpp
     coll/attr/ccl_allgather_op_attr.cpp
     coll/attr/ccl_allreduce_op_attr.cpp
     coll/attr/ccl_alltoall_op_attr.cpp
