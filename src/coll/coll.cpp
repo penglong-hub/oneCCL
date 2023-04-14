@@ -796,6 +796,7 @@ ccl_request* ccl_recv_impl(void* recv_buf,
     auto req = ccl_coll_create(param, attr);
 #ifdef CCL_ENABLE_SYCL
     ccl::global_data::env().enable_sycl_output_event = enable_sycl_output_event_saved;
+    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT is restored: ", enable_sycl_output_event_saved);
 #endif // CCL_ENABLE_SYCL
     LOG_DEBUG("op ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;
@@ -820,6 +821,7 @@ ccl_request* ccl_send_impl(const void* send_buf,
     auto req = ccl_coll_create(param, attr);
 #ifdef CCL_ENABLE_SYCL
     ccl::global_data::env().enable_sycl_output_event = enable_sycl_output_event_saved;
+    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT is restored: ", enable_sycl_output_event_saved);
 #endif // CCL_ENABLE_SYCL
     LOG_DEBUG("op ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;

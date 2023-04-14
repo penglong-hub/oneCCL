@@ -344,9 +344,11 @@ void add_scaleout(ccl_sched* sched,
 }
 
 void enable_sycl_output_event_in_order_queue(const ccl_stream* s) {
+    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT: ", ccl::global_data::env().enable_sycl_output_event);
     if (s != nullptr && s->is_sycl_device_stream() && s->get_native_stream().is_in_order()) {
         ccl::global_data::env().enable_sycl_output_event = 1;
     }
+    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT is set to 1");
 }
 
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
