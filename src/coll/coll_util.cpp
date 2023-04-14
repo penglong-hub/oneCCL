@@ -342,6 +342,13 @@ void add_scaleout(ccl_sched* sched,
               ccl_coll_type_to_str(coll_param.ctype),
               " done");
 }
+
+void enable_sycl_output_event_in_order_queue(const ccl_stream* s) {
+    if (s != nullptr && s->is_sycl_device_stream() && s->get_native_stream().is_in_order()) {
+        ccl::global_data::env().enable_sycl_output_event = 1;
+    }
+}
+
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
 } // namespace ccl
