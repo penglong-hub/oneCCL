@@ -43,6 +43,11 @@ ccl_coll_attr::ccl_coll_attr(const ccl::broadcast_attr& attr) {
     COPY_COMMON_OP_ATTRS(attr, this);
 }
 
+ccl_coll_attr::ccl_coll_attr(const ccl::pt2pt_attr& attr) {
+    COPY_COMMON_OP_ATTRS(attr, this);
+    group_id = attr.get<ccl::pt2pt_attr_id::group_id>();
+}
+
 ccl_coll_attr::ccl_coll_attr(const ccl::reduce_attr& attr) {
     COPY_COMMON_OP_ATTRS(attr, this);
     reduction_fn = attr.get<ccl::reduce_attr_id::reduction_fn>().get();
@@ -645,6 +650,50 @@ ccl_coll_param ccl_coll_param::create_reduce_scatter_param(const void* send_buf,
     param.recv_bufs.push_back(recv_buf);
     param.recv_counts.push_back(recv_count);
     param.reduction = reduction;
+    param.set_common_fields(dtype, comm, stream, deps);
+    param.validate();
+
+    return param;
+}
+
+ccl_coll_param ccl_coll_param::create_recv_param(void* recv_buf,
+                                                 size_t recv_count,
+                                                 ccl::datatype dtype,
+                                                 int peer_rank,
+                                                 const ccl_coll_attr& attr,
+                                                 ccl_comm* comm,
+                                                 const ccl_stream* stream,
+                                                 const std::vector<ccl::event>& deps) {
+    ccl_coll_param param{};
+
+    param.ctype = ccl_coll_recv;
+    param.send_bufs.push_back(recv_buf);
+    param.send_counts.push_back(recv_count);
+    param.recv_bufs.push_back(recv_buf);
+    param.recv_counts.push_back(recv_count);
+    param.peer_rank = peer_rank;
+    param.set_common_fields(dtype, comm, stream, deps);
+    param.validate();
+
+    return param;
+}
+
+ccl_coll_param ccl_coll_param::create_send_param(const void* send_buf,
+                                                 size_t send_count,
+                                                 ccl::datatype dtype,
+                                                 int peer_rank,
+                                                 const ccl_coll_attr& attr,
+                                                 ccl_comm* comm,
+                                                 const ccl_stream* stream,
+                                                 const std::vector<ccl::event>& deps) {
+    ccl_coll_param param{};
+
+    param.ctype = ccl_coll_send;
+    param.send_bufs.push_back((void*)send_buf);
+    param.send_counts.push_back(send_count);
+    param.recv_bufs.push_back((void*)send_buf);
+    param.recv_counts.push_back(send_count);
+    param.peer_rank = peer_rank;
     param.set_common_fields(dtype, comm, stream, deps);
     param.validate();
 

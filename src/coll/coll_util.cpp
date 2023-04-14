@@ -11,34 +11,39 @@ namespace ccl {
 void add_coll_entry(ccl_sched* sched, const ccl_coll_entry_param& param) {
     ccl_selector_param selector_param;
 
-    selector_param.ctype = param.ctype;
-    selector_param.count = param.count;
-    if (param.ctype == ccl_coll_allgatherv) {
-        selector_param.count = param.send_count;
-    }
-    selector_param.recv_counts = param.recv_counts;
-    selector_param.dtype = param.dtype;
-    selector_param.comm = param.comm;
-    selector_param.stream = param.stream;
-    selector_param.buf = (param.send_buf) ? param.send_buf.get_ptr() : param.recv_buf.get_ptr();
-    selector_param.is_vector_buf = sched->coll_attr.is_vector_buf;
-#ifdef CCL_ENABLE_SYCL
-    selector_param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
-#endif // CCL_ENABLE_SYCL
-    selector_param.hint_algo = param.hint_algo;
-    selector_param.is_scaleout = param.is_scaleout;
-
-    if (ccl_is_device_side_algo(selector_param)) {
-        sched->strict_order = true;
-    }
-
-    if ((ccl::global_data::env().atl_transport == ccl_atl_mpi) &&
-        ccl_is_direct_algo(selector_param)) {
-        /* entry directly into schedule due to performance reasons */
+    if (param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) {
         coll_entry::build_sched(sched, param);
     }
     else {
-        entry_factory::create<coll_entry>(sched, param);
+        selector_param.ctype = param.ctype;
+        selector_param.count = param.count;
+        if (param.ctype == ccl_coll_allgatherv) {
+            selector_param.count = param.send_count;
+        }
+        selector_param.recv_counts = param.recv_counts;
+        selector_param.dtype = param.dtype;
+        selector_param.comm = param.comm;
+        selector_param.stream = param.stream;
+        selector_param.buf = (param.send_buf) ? param.send_buf.get_ptr() : param.recv_buf.get_ptr();
+        selector_param.is_vector_buf = sched->coll_attr.is_vector_buf;
+#ifdef CCL_ENABLE_SYCL
+        selector_param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+        selector_param.hint_algo = param.hint_algo;
+        selector_param.is_scaleout = param.is_scaleout;
+
+        if (ccl_is_device_side_algo(selector_param)) {
+            sched->strict_order = true;
+        }
+
+        if ((ccl::global_data::env().atl_transport == ccl_atl_mpi) &&
+            ccl_is_direct_algo(selector_param)) {
+            /* entry directly into schedule due to performance reasons */
+            coll_entry::build_sched(sched, param);
+        }
+        else {
+            entry_factory::create<coll_entry>(sched, param);
+        }
     }
 }
 

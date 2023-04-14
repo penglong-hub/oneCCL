@@ -275,6 +275,13 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             }
             break;
         case ccl_coll_reduce_scatter: part_count = 1; break;
+        case ccl_coll_recv:
+        case ccl_coll_send:
+            part_count = (coll_param.get_send_count() * dtype_size) / CCL_ATL_LARGE_MSG_SIZE;
+            if (part_count < max_data_partition_count)
+                part_count = max_data_partition_count;
+            LOG_DEBUG("send-recv operation, set part_count ", part_count);
+            break;
         default: CCL_FATAL("unexpected coll_type ", coll_type); break;
     }
 
@@ -357,6 +364,22 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             ag_recv_count =
                 std::accumulate(coll_param.recv_counts.begin(), coll_param.recv_counts.end(), 0);
             ag_recv_bytes = ag_recv_count * dtype_size;
+            break;
+        case ccl_coll_recv:
+            base_count = coll_param.get_recv_count() / part_count;
+            for (idx = 0; idx < counts.size(); idx++) {
+                counts[idx] = base_count;
+                offsets[idx] = idx * counts[idx] * dtype_size;
+            }
+            counts[counts.size() - 1] += coll_param.get_recv_count() % counts.size();
+            break;
+        case ccl_coll_send:
+            base_count = coll_param.get_send_count() / part_count;
+            for (idx = 0; idx < counts.size(); idx++) {
+                counts[idx] = base_count;
+                offsets[idx] = idx * counts[idx] * dtype_size;
+            }
+            counts[counts.size() - 1] += coll_param.get_send_count() % counts.size();
             break;
         default: CCL_FATAL("unexpected coll_type ", coll_type); break;
     }
@@ -541,6 +564,40 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             }
             break;
         }
+
+        case ccl_coll_recv:
+            for (idx = 0; idx < part_count; idx++) {
+                ccl_coll_entry_param param{};
+                param.ctype = ccl_coll_recv;
+                param.recv_buf = ccl_buffer(coll_param.get_recv_buf_ptr(),
+                                            coll_param.get_recv_count() * dtype_size,
+                                            offsets[idx],
+                                            ccl_buffer_type::INDIRECT);
+                param.count = counts[idx];
+                param.dtype = dtype;
+                param.peer_rank = coll_param.peer_rank;
+                param.comm = comm;
+                param.stream = coll_param.stream;
+                ccl::add_coll_entry(part_scheds[idx].get(), param);
+            }
+            break;
+
+        case ccl_coll_send:
+            for (idx = 0; idx < part_count; idx++) {
+                ccl_coll_entry_param param{};
+                param.ctype = ccl_coll_send;
+                param.send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
+                                            coll_param.get_send_count() * dtype_size,
+                                            offsets[idx],
+                                            ccl_buffer_type::INDIRECT);
+                param.count = counts[idx];
+                param.dtype = dtype;
+                param.peer_rank = coll_param.peer_rank;
+                param.comm = comm;
+                param.stream = coll_param.stream;
+                ccl::add_coll_entry(part_scheds[idx].get(), param);
+            }
+            break;
 
         default: CCL_FATAL("unexpected coll_type ", coll_type); break;
     }
