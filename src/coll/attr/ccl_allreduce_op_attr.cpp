@@ -1,4 +1,4 @@
-#include "coll/ccl_allreduce_op_attr.hpp"
+#include "coll/attr/ccl_allreduce_op_attr.hpp"
 
 namespace ccl {
 

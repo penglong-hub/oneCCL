@@ -3,7 +3,7 @@
 #include "exec/exec.hpp"
 #include "coll/coll.hpp"
 #include "coll/coll_common_attributes.hpp"
-#include "coll/ccl_allgather_op_attr.hpp"
+#include "coll/attr/ccl_allgather_op_attr.hpp"
 #include "comm/comm.hpp"
 #include "comm/comm_impl.hpp"
 #include "common/global/global.hpp"
