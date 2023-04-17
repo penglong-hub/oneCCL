@@ -8,15 +8,32 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG}
 
+serialize_modes="0 1"
+queue_modes="0 1"
+wait_modes="0 1"
+cache_modes="0 1"
 transports="mpi ofi"
 
-for transport in ${transports}
+for serialize_mode in ${serialize_modes}
 do
-    cmd="CCL_ATL_TRANSPORT=${transport}"
-    cmd+=" mpiexec -l -n 2 -ppn 2"
-    cmd+=" ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1"
-    run_cmd "${cmd}"
-    check_log ${TEST_LOG}
+    for wait_mode in ${wait_modes}
+    do
+        for cache_mode in ${cache_modes}
+        do
+            for queue_mode in ${queue_modes}
+            do
+                for transport in ${transports}
+                do
+                    cmd="CCL_ATL_TRANSPORT=${transport}"
+                    cmd+=" mpiexec -l -n 2 -ppn 2"
+                    cmd+=" ${SCRIPT_DIR}/${BINFILE} --serialize ${serialize_mode} --queue ${queue_mode}"
+                    cmd+=" --cache ${cache_mode} --wait ${wait_mode} > ${TEST_LOG} 2>&1"
+                    run_cmd "${cmd}"
+                    check_log ${TEST_LOG}
+                done
+            done
+        done
+    done
 done
 
 rm ${TEST_LOG}
