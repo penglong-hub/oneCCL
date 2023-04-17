@@ -7,7 +7,7 @@
 #include "common/stream/stream.hpp"
 #include "common/utils/buffer.hpp"
 
-#include "coll/coll_common_attributes.hpp"
+#include "coll/attr/ccl_common_op_attrs.hpp"
 
 #include "internal_types.hpp"
 

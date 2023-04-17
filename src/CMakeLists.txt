@@ -62,16 +62,16 @@ set(CCL_SRC
     atl/util/pm/pmi_rt/pmi/simple_pmi.c
     atl/util/pm/pmi_rt/pmi/simple_pmiutil.c
 
-    coll/coll_common_attributes.cpp
-    coll/ccl_allgather_op_attr.cpp
-    coll/ccl_allreduce_op_attr.cpp
-    coll/ccl_alltoall_op_attr.cpp
-    coll/ccl_alltoallv_op_attr.cpp
-    coll/ccl_barrier_op_attr.cpp
-    coll/ccl_bcast_op_attr.cpp
-    coll/ccl_pt2pt_op_attr.cpp
-    coll/ccl_reduce_op_attr.cpp
-    coll/ccl_reduce_scatter_op_attr.cpp
+    coll/attr/ccl_common_op_attrs.cpp
+    coll/attr/ccl_allgather_op_attr.cpp
+    coll/attr/ccl_allreduce_op_attr.cpp
+    coll/attr/ccl_alltoall_op_attr.cpp
+    coll/attr/ccl_alltoallv_op_attr.cpp
+    coll/attr/ccl_barrier_op_attr.cpp
+    coll/attr/ccl_bcast_op_attr.cpp
+    coll/attr/ccl_pt2pt_op_attr.cpp
+    coll/attr/ccl_reduce_op_attr.cpp
+    coll/attr/ccl_reduce_scatter_op_attr.cpp
     coll/coll_param.cpp
     coll/coll_util.cpp
     coll/algorithms/allgatherv.cpp

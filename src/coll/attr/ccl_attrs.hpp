@@ -1,0 +1,11 @@
+#pragma once
+#include "coll/attr/ccl_common_op_attrs.hpp"
+#include "coll/attr/ccl_allgather_op_attr.hpp"
+#include "coll/attr/ccl_allreduce_op_attr.hpp"
+#include "coll/attr/ccl_alltoall_op_attr.hpp"
+#include "coll/attr/ccl_alltoallv_op_attr.hpp"
+#include "coll/attr/ccl_barrier_op_attr.hpp"
+#include "coll/attr/ccl_bcast_op_attr.hpp"
+#include "coll/attr/ccl_pt2pt_op_attr.hpp"
+#include "coll/attr/ccl_reduce_op_attr.hpp"
+#include "coll/attr/ccl_reduce_scatter_op_attr.hpp"

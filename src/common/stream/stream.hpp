@@ -1,6 +1,6 @@
 #pragma once
 
-#include "coll/coll_common_attributes.hpp"
+#include "coll/attr/ccl_common_op_attrs.hpp"
 #include "common/stream/stream_selector.hpp"
 #include "common/utils/utils.hpp"
 #include "oneapi/ccl/stream_attr_ids.hpp"

@@ -1,4 +1,4 @@
-#include "coll/ccl_pt2pt_op_attr.hpp"
+#include "coll/attr/ccl_pt2pt_op_attr.hpp"
 
 namespace ccl {
 
