@@ -30,6 +30,7 @@ void add_coll_entry(ccl_sched* sched, const ccl_coll_entry_param& param) {
         selector_param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
         selector_param.hint_algo = param.hint_algo;
+        selector_param.peer_rank = param.peer_rank;
         selector_param.is_scaleout = param.is_scaleout;
 
 #ifdef CCL_ENABLE_SYCL

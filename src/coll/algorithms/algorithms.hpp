@@ -256,7 +256,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                                                ccl_comm* comm);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
-// recv
+// send
 ccl::status ccl_coll_build_direct_send(ccl_sched* sched,
                                        ccl_buffer buf,
                                        size_t count,

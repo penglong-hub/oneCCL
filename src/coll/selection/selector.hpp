@@ -36,6 +36,8 @@ struct ccl_selector_param {
     int is_sycl_buf = 0;
 #endif // CCL_ENABLE_SYCL
 
+    int peer_rank = CCL_INVALID_PEER_RANK_IDX;
+
     ccl_coll_algo hint_algo = {};
 
     bool is_scaleout = false;

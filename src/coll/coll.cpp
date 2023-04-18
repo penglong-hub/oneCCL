@@ -649,6 +649,7 @@ ccl::status ccl_coll_build_recv(ccl_sched* sched,
 #ifdef CCL_ENABLE_SYCL
     param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
+    param.peer_rank = peer_rank;
     param.hint_algo = sched->hint_algo;
 
     auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_recv>(param);
@@ -689,6 +690,7 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
 #ifdef CCL_ENABLE_SYCL
     param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
+    param.peer_rank = peer_rank;
     param.hint_algo = sched->hint_algo;
 
     auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_send>(param);
