@@ -639,12 +639,34 @@ ccl::status ccl_coll_build_recv(ccl_sched* sched,
                                 ccl_comm* comm) {
     ccl::status status = ccl::status::success;
 
-    LOG_DEBUG("build recv ", comm->rank(), " count: ", count, ", peer_rank: ", peer_rank);
-    CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
-                     "invalid peer_rank: ",
-                     peer_rank);
-    sched->coll_param.ctype = ccl_coll_recv;
-    entry_factory::create<recv_entry>(sched, buf, count, dtype, peer_rank, comm);
+    ccl_selector_param param;
+    param.ctype = ccl_coll_recv;
+    param.count = count;
+    param.dtype = dtype;
+    param.comm = comm;
+    param.stream = sched->coll_param.stream;
+    param.buf = buf.get_ptr();
+#ifdef CCL_ENABLE_SYCL
+    param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+    param.hint_algo = sched->hint_algo;
+
+    auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_recv>(param);
+
+    switch (algo) {
+        case ccl_coll_recv_direct:
+            CCL_CALL(ccl_coll_build_direct_recv(sched, buf, count, dtype, peer_rank, comm));
+            break;
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+        case ccl_coll_recv_topo:
+            CCL_CALL(ccl_coll_build_topo_recv(sched, buf, count, dtype, peer_rank, comm));
+            break;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+        default:
+            CCL_FATAL("unexpected recv_algo ", ccl_coll_algorithm_to_str(algo));
+            return ccl::status::invalid_arguments;
+    }
 
     return status;
 }
@@ -657,12 +679,34 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
                                 ccl_comm* comm) {
     ccl::status status = ccl::status::success;
 
-    LOG_DEBUG("build send: ", comm->rank(), ", count: ", count, ", peer_rank: ", peer_rank);
-    CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
-                     "invalid peer_rank: ",
-                     peer_rank);
-    sched->coll_param.ctype = ccl_coll_send;
-    entry_factory::create<send_entry>(sched, buf, count, dtype, peer_rank, comm);
+    ccl_selector_param param;
+    param.ctype = ccl_coll_send;
+    param.count = count;
+    param.dtype = dtype;
+    param.comm = comm;
+    param.stream = sched->coll_param.stream;
+    param.buf = buf.get_ptr();
+#ifdef CCL_ENABLE_SYCL
+    param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+    param.hint_algo = sched->hint_algo;
+
+    auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_send>(param);
+
+    switch (algo) {
+        case ccl_coll_send_direct:
+            CCL_CALL(ccl_coll_build_direct_send(sched, buf, count, dtype, peer_rank, comm));
+            break;
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+        case ccl_coll_send_topo:
+            CCL_CALL(ccl_coll_build_topo_send(sched, buf, count, dtype, peer_rank, comm));
+            break;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+        default:
+            CCL_FATAL("unexpected send_algo ", ccl_coll_algorithm_to_str(algo));
+            return ccl::status::invalid_arguments;
+    }
 
     return status;
 }

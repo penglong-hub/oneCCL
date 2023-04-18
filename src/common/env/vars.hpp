@@ -272,6 +272,11 @@ constexpr const char* CCL_REDUCE = "CCL_REDUCE";
  */
 constexpr const char* CCL_REDUCE_SCATTER = "CCL_REDUCE_SCATTER";
 /** @} */
+
+constexpr const char* CCL_RECV = "CCL_RECV";
+
+constexpr const char* CCL_SEND = "CCL_SEND";
+
 constexpr const char* CCL_UNORDERED_COLL = "CCL_UNORDERED_COLL";
 /*
  * SCALEOUT

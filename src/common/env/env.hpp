@@ -118,8 +118,10 @@ public:
     std::string alltoallv_algo_raw;
     std::string barrier_algo_raw;
     std::string bcast_algo_raw;
+    std::string recv_algo_raw;
     std::string reduce_algo_raw;
     std::string reduce_scatter_algo_raw;
+    std::string send_algo_raw;
     // scale-out selection part
     std::string allgatherv_scaleout_algo_raw;
     std::string allreduce_scaleout_algo_raw;
@@ -127,8 +129,10 @@ public:
     std::string alltoallv_scaleout_algo_raw;
     std::string barrier_scaleout_algo_raw;
     std::string bcast_scaleout_algo_raw;
+    std::string recv_scaleout_algo_raw;
     std::string reduce_scaleout_algo_raw;
     std::string reduce_scatter_scaleout_algo_raw;
+    std::string send_scaleout_algo_raw;
     int enable_unordered_coll;
 
     int enable_fusion;

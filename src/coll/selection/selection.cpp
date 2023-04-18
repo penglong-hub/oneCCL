@@ -68,11 +68,17 @@ bool ccl_is_direct_algo(const ccl_selector_param& param) {
     else if (param.ctype == ccl_coll_bcast) {
         res = (selector->get<ccl_coll_bcast>(param) == ccl_coll_bcast_direct);
     }
+    else if (param.ctype == ccl_coll_recv) {
+        res = (selector->get<ccl_coll_recv>(param) == ccl_coll_recv_direct);
+    }
     else if (param.ctype == ccl_coll_reduce) {
         res = (selector->get<ccl_coll_reduce>(param) == ccl_coll_reduce_direct);
     }
     else if (param.ctype == ccl_coll_reduce_scatter) {
         res = (selector->get<ccl_coll_reduce_scatter>(param) == ccl_coll_reduce_scatter_direct);
+    }
+    else if (param.ctype == ccl_coll_send) {
+        res = (selector->get<ccl_coll_send>(param) == ccl_coll_send_direct);
     }
 
     return res;
@@ -168,6 +174,9 @@ static bool ccl_is_device_side_algo(ccl_coll_algo algo, const ccl_selector_param
     else if (param.ctype == ccl_coll_bcast) {
         return algo.bcast == ccl_coll_bcast_topo;
     }
+    else if (param.ctype == ccl_coll_recv) {
+        return algo.recv == ccl_coll_recv_topo;
+    }
     else if (param.ctype == ccl_coll_reduce) {
         return algo.reduce == ccl_coll_reduce_topo;
     }
@@ -176,9 +185,12 @@ static bool ccl_is_device_side_algo(ccl_coll_algo algo, const ccl_selector_param
 #ifdef CCL_ENABLE_SYCL
         return algo.reduce_scatter == ccl_coll_reduce_scatter_topo &&
                ccl::global_data::env().enable_ze_bidir_algo;
-#else
+#else // CCL_ENABLE_SYCL
         return algo.reduce_scatter == ccl_coll_reduce_scatter_topo;
 #endif // CCL_ENABLE_SYCL
+    }
+    else if (param.ctype == ccl_coll_send) {
+        return algo.send == ccl_coll_send_topo;
     }
 
     return false;
@@ -189,9 +201,9 @@ bool ccl_is_device_side_algo(const ccl_selector_param& param) {
     return false;
 #endif // CCL_ENABLE_SYCL
 
-    auto supported_colls = { ccl_coll_allgatherv,    ccl_coll_allreduce, ccl_coll_alltoall,
-                             ccl_coll_alltoallv,     ccl_coll_bcast,     ccl_coll_reduce,
-                             ccl_coll_reduce_scatter };
+    auto supported_colls = { ccl_coll_allgatherv, ccl_coll_allreduce,      ccl_coll_alltoall,
+                             ccl_coll_alltoallv,  ccl_coll_bcast,          ccl_coll_recv,
+                             ccl_coll_reduce,     ccl_coll_reduce_scatter, ccl_coll_send };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
                     "coll ",
                     ccl_coll_type_to_str(param.ctype),
@@ -215,11 +227,17 @@ bool ccl_is_device_side_algo(const ccl_selector_param& param) {
     else if (param.ctype == ccl_coll_bcast) {
         algo.bcast = selector->get<ccl_coll_bcast>(param);
     }
+    else if (param.ctype == ccl_coll_recv) {
+        algo.recv = selector->get<ccl_coll_recv>(param);
+    }
     else if (param.ctype == ccl_coll_reduce) {
         algo.reduce = selector->get<ccl_coll_reduce>(param);
     }
     else if (param.ctype == ccl_coll_reduce_scatter) {
         algo.reduce_scatter = selector->get<ccl_coll_reduce_scatter>(param);
+    }
+    else if (param.ctype == ccl_coll_send) {
+        algo.send = selector->get<ccl_coll_send>(param);
     }
 
     return ccl_is_device_side_algo(algo, param);
@@ -232,9 +250,9 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
     return false;
 #endif // CCL_ENABLE_SYCL
 
-    auto supported_colls = { ccl_coll_allgatherv,    ccl_coll_allreduce, ccl_coll_alltoall,
-                             ccl_coll_alltoallv,     ccl_coll_bcast,     ccl_coll_reduce,
-                             ccl_coll_reduce_scatter };
+    auto supported_colls = { ccl_coll_allgatherv, ccl_coll_allreduce,      ccl_coll_alltoall,
+                             ccl_coll_alltoallv,  ccl_coll_bcast,          ccl_coll_recv,
+                             ccl_coll_reduce,     ccl_coll_reduce_scatter, ccl_coll_send };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
                     "coll is not supported");
 
