@@ -89,7 +89,7 @@ constexpr const char* CCL_WORKER_WAIT = "CCL_WORKER_WAIT";
 constexpr const char* CCL_WORKER_AFFINITY = "CCL_WORKER_AFFINITY";
 /**
  * @brief Set to specify memory affinity for oneCCL worker threads.
- *
+ * \n
  * @details "<nodelist>" : \n "auto" - Workers are automatically pinned to
  * NUMA nodes that correspond to CPU affinity of workers. \n A comma-separated
  * list of NUMA node numbers for all local workers, one number per worker.
@@ -106,7 +106,30 @@ constexpr const char* I_MPI_AVAILABLE_CORES_ENV = "I_MPI_PIN_INFO";
 constexpr const char* I_MPI_AVAILABLE_CORES_DELIMS = ",x";
 
 constexpr const char* CCL_ATL_TRANSPORT = "CCL_ATL_TRANSPORT";
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set this environment variable to enable the OFI shared memory provider for communication between ranks in the same node of host (CPU) buffers.
+ * \n
+ * @details
+ * Syntax \n
+ * CCL_ATL_SHM="<value>"\n
+ * \n
+ * Arguments\n
+ * "<value>"	Description\n
+ * 	- 0	Disables OFI shared memory provider (default).\n
+ * 	- 1	Enables OFI shared memory provider.\n
+ * \n
+ * Description\n
+ *
+ * Set this environment variable to enable the OFI shared memory provider for communication between ranks in the same node of host (CPU) buffers.
+ *
+ * By-default: "0"
+ */
 constexpr const char* CCL_ATL_SHM = "CCL_ATL_SHM";
+/**  @} */
 constexpr const char* CCL_ATL_RMA = "CCL_ATL_RMA";
 constexpr const char* CCL_ATL_HMEM = "CCL_ATL_HMEM";
 constexpr const char* CCL_ATL_SEND_PROXY = "CCL_ATL_SEND_PROXY";
@@ -120,20 +143,243 @@ constexpr const char* CCL_MNIC_COUNT = "CCL_MNIC_COUNT";
 constexpr const char* CCL_MNIC_OFFSET = "CCL_MNIC_OFFSET";
 
 constexpr const char* CCL_ALGO_FALLBACK = "CCL_ALGO_FALLBACK";
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set allgatherv algorithm
+ *
+ * @details
+ * ALLGATHERV algorithms
+ *  - direct    Based on MPI_Iallgatherv
+ *  - naive     Send to all, receive from all
+ *  - ring      Alltoall-based algorithm
+ *  - flat      Alltoall-based algorithm
+ *  - multi_bcast   Series of broadcast operations with different root ranks
+ *  - topo	     Topo scaleup algorithm
+ *
+ *
+ * By-default: "topo", if sycl and l0 are enabled,
+ *      otherwise "naive" for ofi or "direct" for mpi; "ring" used as fallback
+ */
 constexpr const char* CCL_ALLGATHERV = "CCL_ALLGATHERV";
+/**
+ * @brief Set allreduce algorithm
+ *
+ * @details
+ * ALLREDUCE algorithms
+ *  - direct        Based on MPI_Iallreduce
+ *  - rabenseifner  Rabenseifner’s algorithm
+ *  - nreduce       May be beneficial for imbalanced workloads
+ *  - ring          Reduce_scatter + allgather ring. Use CCL_RS_CHUNK_COUNT
+ *      and CCL_RS_MIN_CHUNK_SIZE to control pipelining on reduce_scatter phase.
+ *  - double_tree   Double-tree algorithm
+ *  - recursive_doubling    Recursive doubling algorithm
+ *  - 2d            Two-dimensional algorithm (reduce_scatter + allreduce + allgather).
+ *                  Only available for Host (CPU) buffers.
+ *  - topo          Topo scaleup algorithm (available if sycl and l0 are enabled)
+ *
+ *
+ * By-default: "topo", if sycl and l0 are enable, otherwise "ring"
+ */
 constexpr const char* CCL_ALLREDUCE = "CCL_ALLREDUCE";
+/**
+ * @brief Set alltoall algorithm
+ *
+ * @details
+ * ALLTOALLV algorithms
+ *  - direct    Based on MPI_Ialltoallv
+ *  - naive     Send to all, receive from all
+ *  - scatter   Scatter-based algorithm
+ *  - topo	    Topo scaleup algorithm (available if sycl and l0 are enabled)
+ *
+ * By-default: "topo", if sycl and l0 are enable, otherwise "scatter"
+ */
 constexpr const char* CCL_ALLTOALL = "CCL_ALLTOALL";
+/**
+ * @brief Set alltoallv algorithm
+ *
+ * @details
+ * ALLTOALLV algorithms
+ *  - direct    Based on MPI_Ialltoallv
+ *  - naive     Send to all, receive from all
+ *  - topo      Topo scaleup algorithm (available if sycl and l0 are enabled)
+ *
+ * By-default: "topo", if sycl and l0 are enable, otherwise "scatter"
+ */
 constexpr const char* CCL_ALLTOALLV = "CCL_ALLTOALLV";
+/**
+ * @brief Set barrier algorithm
+ *
+ * @details
+ * BARRIER algorithms
+ *  - direct    Based on MPI_Ibarrier
+ *  - ring      Ring-based algorithm
+ *
+ * Note: BARRIER does not support the CCL_BARRIER_SCALEOUT environment
+ * variable. To change the algorithm for scaleout, use CCL_BARRIER.
+ *
+ * By-default: "direct"
+ */
 constexpr const char* CCL_BARRIER = "CCL_BARRIER";
+/**
+ * @brief Set broadcast algorithm
+ *
+ * @details
+ * BCAST algorithms
+ *  - direc         Based on MPI_Ibcast
+ *  - ring          Ring
+ *  - double_tree   Double-tree algorithm
+ *  - naive         Send to all from root rank
+ *
+ *  Note: BCAST algorithm does not support yet the  CCL_BCAST_SCALEOUT
+ * environment variable. To change the algorithm for BCAST, use CCL_BCAST.
+ *
+ * By-default: "direct"
+ */
 constexpr const char* CCL_BCAST = "CCL_BCAST";
+/**
+ * @brief Set reduce algorithm
+ *
+ * @details
+ * REDUCE algorithms
+ *  - direct        Based on MPI_Ireduce
+ *  - rabenseifner  Rabenseifner’s algorithm
+ *  - ring          Ring algorithm
+ *  - tree          Tree algorithm
+ *  - double_tree   Double-tree algorithm
+ *  - topo          Topo scaleup algorithm (available if sycl and l0 are enabled)
+ *
+ * By-default: "topo" if sycl and l0 are enabled,
+ *      otherwise tree for ofi transport or direct for mpi
+ */
 constexpr const char* CCL_REDUCE = "CCL_REDUCE";
+/**
+ * @brief Set reduce-scatter algorithm
+ *
+ * @details
+ * REDUCE_SCATTER algorithms
+ *  - direct    Based on MPI_Ireduce_scatter_block
+ *  - ring      Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining.
+ *  - topo      Topo algorithm (available if sycl and l0 are enabled, scaleup only)
+ *
+ *  Note: REDUCE_SCATTER algorithm does not support yet
+ * the CCL_REDUCE_SCATTER_SCALEOUT environment variable. To change
+ * the algorithm for REDUCE_SCATTER scaleout, use CCL_REDUCE_SCATTER.
+ *
+ * By-default: "direct"
+ */
 constexpr const char* CCL_REDUCE_SCATTER = "CCL_REDUCE_SCATTER";
+/** @} */
 constexpr const char* CCL_UNORDERED_COLL = "CCL_UNORDERED_COLL";
+/*
+ * SCALEOUT
+ *
+ * The following environment variables can be used to select the scaleout algorithm used:
+ *
+ * Syntax
+ *
+ * To set a specific algorithm for scaleout for device (GPU)  buffers for the whole message size range:
+ *
+ * CCL_<coll_name>_SCALEOUT=<algo_name>
+ * To set a specific algorithm for scaleout for device (GPU) buffers for a specific message size range:
+ *
+ * CCL_<coll_name>_SCALEOUT="<algo_name_1>[:<size_range_1>][;<algo_name_2>:<size_range_2>][;...]"
+ * Where:
+ *
+ * <coll_name> is selected from a list of available collective operations.
+ *
+ * <algo_name> is selected from a list of available algorithms for a specific collective operation.
+ *
+ * <size_range> is described by the left and the right size borders in a format <left>-<right>.
+ * Size is specified in bytes. Use reserved word "max" to specify the maximum message size.
+ *
+ * oneCCL internally fills algorithm selection table with sensible defaults.
+ * User input complements the selection table. To see the actual table values set CCL_LOG_LEVEL=info.
+ *
+ * Example
+ *
+ * CCL_ALLREDUCE_SCALEOUT="recursive_doubling:0-8192;rabenseifner:8193-1048576;ring:1048577-max"
+ */
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set scaleout allgatherv algorithm
+ *
+ * @details
+ * ALLGATHERV algorithms
+ * - direct        Based on MPI_Iallgatherv
+ * - naive         Send to all, receive from all
+ * - ring          Alltoall-based algorithm
+ * - flat          Alltoall-based algorithm
+ * - multi_bcast   Series of broadcast operations with different root ranks
+ * 
+ *
+ * By-default: "naive" for ofi or "direct" for mpi; "ring" used as fallback
+ */
 constexpr const char* CCL_ALLGATHERV_SCALEOUT = "CCL_ALLGATHERV_SCALEOUT";
+/**
+ * @brief Set allreduce scaleout algorithm
+ *
+ * @details
+ * ALLREDUCE algorithms
+ * - direct         Based on MPI_Iallreduce
+ * - rabenseifner   Rabenseifner’s algorithm
+ * - nreduce        May be beneficial for imbalanced workloads
+ * - ring           Reduce_scatter + allgather ring. Use CCL_RS_CHUNK_COUNT
+ *      and CCL_RS_MIN_CHUNK_SIZE to control pipelining on reduce_scatter phase.
+ * - double_tree    Double-tree algorithm
+ * - recursive_doubling Recursive doubling algorithm
+ * - 2d             Two-dimensional algorithm
+ *      (reduce_scatter + allreduce + allgather). Only available
+ *      for Host (CPU) buffers.
+ * 
+ *
+ * By-default: "ring"
+ */
 constexpr const char* CCL_ALLREDUCE_SCALEOUT = "CCL_ALLREDUCE_SCALEOUT";
+/**
+ * @brief Set alltoall scaleout algorithm
+ *
+ * @details
+ * ALLTOALL algorithms
+ * - direct     Based on MPI_Ialltoall
+ * - naive      Send to all, receive from all
+ * - scatter    Scatter-based algorithm
+ *
+ * By-default: "scatter"
+ */
 constexpr const char* CCL_ALLTOALL_SCALEOUT = "CCL_ALLTOALL_SCALEOUT";
+/**
+ * @brief Set alltoallv scaleout algorithm
+ *
+ * @details
+ * ALLTOALLV algorithms
+ * - direct     Based on MPI_Ialltoallv
+ * - naive      Send to all, receive from all
+ * - scatter    Scatter-based algorithm
+ *
+ * By-default: "scatter"
+ */
 constexpr const char* CCL_ALLTOALLV_SCALEOUT = "CCL_ALLTOALLV_SCALEOUT";
+/**
+ * @brief Set reduce scaleout algorithm
+ *
+ * @details
+ * REDUCE algorithms
+ * - direct         Based on MPI_Ireduce
+ * - rabenseifner   Rabenseifner’s algorithm
+ * - ring           Ring algorithm
+ * - tree           Tree algorithm
+ * - double_tree    Double-tree algorithm
+ *
+ * By-default: "double_tree"
+ */
 constexpr const char* CCL_REDUCE_SCALEOUT = "CCL_REDUCE_SCALEOUT";
+/** @} */
 
 constexpr const char* CCL_FUSION = "CCL_FUSION";
 constexpr const char* CCL_FUSION_BYTES_THRESHOLD = "CCL_FUSION_BYTES_THRESHOLD";
@@ -162,9 +408,11 @@ constexpr const char* CCL_MIN_CHUNK_SIZE = "CCL_MIN_CHUNK_SIZE";
 /**
  * @brief Set to specify maximum number
  * of chunks for reduce_scatter phase in ring allreduce
-  *
+ *
+ *
  * @details "<count>" - Maximum number of chunks for reduce_scatter
  * phase in ring allreduce
+ *
  *
  * By-default: "1"
  */
@@ -173,8 +421,10 @@ constexpr const char* CCL_RS_CHUNK_COUNT = "CCL_RS_CHUNK_COUNT";
  * @brief Set to specify minimum number of bytes in chunk for
  * reduce_scatter phase in ring allreduce
  *
+ *
  * @details "<size>" - Minimum number of bytes in chunk for reduce_scatter
  * phase in ring allreduce. Affects actual value of CCL_RS_CHUNK_COUNT.
+ *
  *
  * By-default: "65536"
  */
@@ -187,10 +437,81 @@ constexpr const char* CCL_ALLGATHERV_TOPO_LARGE_SCALE = "CCL_ALLGATHERV_TOPO_LAR
 constexpr const char* CCL_ALLGATHERV_TOPO_READ = "CCL_ALLGATHERV_TOPO_READ";
 constexpr const char* CCL_ALLTOALLV_TOPO_READ = "CCL_ALLTOALLV_TOPO_READ";
 constexpr const char* CCL_REDUCE_SCATTER_TOPO_READ = "CCL_REDUCE_SCATTER_TOPO_READ";
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set this environment variable to enable compute kernels for Allreduce, Reduce, and Reduce-Scatter collectives using device (GPU) buffers
+ *
+ * @details
+ *
+ * Syntax
+ * CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL="<value>"
+ *
+ * Arguments
+ *
+ * "<value>"	Description
+ * 	- 1	Uses compute kernels to transfer data across GPUs for Allreduce, Reduce, and Reduce-Scatter collectives
+ * 	- 0	Uses copy engines to transfer data across GPUs for Allreduce, Reduce, and Reduce-Scatter collectives (default).
+ *
+ * Description
+ *
+ * Set this environment variable to enable compute kernels for Allreduce, Reduce, and Reduce-Scatter collectives using device (GPU) buffers
+ *
+ * By-default: "0"
+ */
 constexpr const char* CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL = "CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL";
+/** @} */
 constexpr const char* CCL_ALLGATHERV_MONOLITHIC_KERNEL = "CCL_ALLGATHERV_MONOLITHIC_KERNEL";
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set this environment variable to enable compute kernels for Allgather collectives using device (GPU) buffers
+ *
+ * @details
+ *
+ * Syntax
+ *
+ * CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL="<value>"
+ * Arguments
+ *
+ * "<value>"	Description
+ * 	- 1	Uses compute kernels to transfer data across GPUs for Allgather collective
+ * 	- 0	Uses copy engines to transfer data across GPUs for Allgather collectives (default)
+ *
+ * Description
+ *
+ * Set this environment variable to enable compute kernels for Allgather collectives using device (GPU) buffers
+ *
+ * By-default: "0"
+ */
 constexpr const char* CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL = "CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL";
+/**
+ * @brief Set this environment variable to enable compute kernels for Alltoall and Alltoallv collectives using device (GPU) buffers
+ *
+ * @details
+ *
+ * Syntax
+ *
+ * CCL_ALLTOALLV_MONOLITHIC_KERNEL="<value>"
+ *
+ * Arguments
+ *
+ * "<value>"	Description
+ * 	- 1	Uses compute kernels to transfer data across GPUs for AlltoAll and Alltoallv collectives (default)
+ * 	- 0	Uses copy engines to transfer data across GPUs for AlltoAll and Alltoallv collectives
+ *
+ * Description
+ *
+ * Set this environment variable to enable compute kernels for Alltoall and Alltoallv collectives using device (GPU) buffers
+ *
+ * By-default: "1"
+ */
 constexpr const char* CCL_ALLTOALLV_MONOLITHIC_KERNEL = "CCL_ALLTOALLV_MONOLITHIC_KERNEL";
+/** @} */
 constexpr const char* CCL_ALLTOALLV_MONOLITHIC_READ_KERNEL = "CCL_ALLTOALLV_MONOLITHIC_READ_KERNEL";
 constexpr const char* CCL_REDUCE_MONOLITHIC_KERNEL = "CCL_REDUCE_MONOLITHIC_KERNEL";
 #endif // CCL_ENABLE_SYCL
@@ -218,10 +539,80 @@ constexpr const char* CCL_KERNEL_1S_IPC_WA = "CCL_KERNEL_1S_IPC_WA";
 constexpr const char* CCL_KERNEL_SINGLE_REDUCE_PEERS = "CCL_KERNEL_SINGLE_REDUCE_PEERS";
 constexpr const char* CCL_KERNEL_CLOSE_FD_WA = "CCL_KERNEL_CLOSE_FD_WA";
 
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set this environment variable to specify the rank number of the current process in the local host
+ *
+ * @details
+ *
+ *  Syntax
+ *
+ *  CCL_LOCAL_RANK="<value>"
+ *
+ *  Arguments
+ *
+ *  "<value>"	Description
+ *  	- RANK	Rank number of the current process in the local host
+ *
+ *  Description
+ *
+ *  Set this environment variable to specify the rank number of the current process in the local host
+ *
+ * By-default: N/A; job/process launcher (CCL_PROCESS_LAUNCHER) needs to be used if variable not specified
+ */
 constexpr const char* CCL_LOCAL_RANK = "CCL_LOCAL_RANK";
+/**
+ * @brief Set this environment variable to specify the total number of ranks on the local host
+ *
+ * @details
+ *
+ *  Syntax
+ *
+ *  CCL_LOCAL_SIZE="<value>"
+ *
+ *  Arguments
+ *
+ *  "<value>"	Description
+ *  	- SIZE	Total number of ranks on the local host.
+ *
+ *  Description
+ *
+ *  Set this environment variable to specify the total number of ranks on the local host
+ *
+ * By-default: N/A; job/process launcher (CCL_PROCESS_LAUNCHER) needs to be used if variable not specified
+ */
 constexpr const char* CCL_LOCAL_SIZE = "CCL_LOCAL_SIZE";
 
+/**
+ * @brief Set this environment variable to specify the job launcher to use.
+ *
+ * @details
+ *
+ *  Syntax
+ *
+ *  CCL_PROCESS_LAUNCHER="<value>"
+ *
+ *  Arguments
+ *
+ *  "<value>"	Description
+ *  	- hydra	Uses the MPI hydra job launcher (default)
+ *  	- torch	Uses torch job launcher
+ *  	- pmix	It is used with the PALS job launcher which uses the pmix API,
+ *  		so your mpiexec command should look something like this:
+ *  		CCL_PROCESS_LAUNCHER=pmix CCL_ATL_TRANSPORT=mpi mpiexec -np 2 -ppn 2 --pmi=pmix ...
+ *  	- none	No Job launcher is used. In this case, the user needs to specify the values for CCL_LOCAL_SIZE and CCL_LOCAL_RANK
+ *
+ *  Description
+ *
+ *  Set this environment variable to specify the job launcher to use.
+ *
+ * By-default: "hydra"
+ */
 constexpr const char* CCL_PROCESS_LAUNCHER = "CCL_PROCESS_LAUNCHER";
+/** @} */
 
 constexpr const char* CCL_TOPO_ALGO = "CCL_TOPO_ALGO";
 constexpr const char* CCL_TOPO_COLOR = "CCL_TOPO_COLOR";
