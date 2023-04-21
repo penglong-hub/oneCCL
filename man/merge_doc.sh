@@ -60,10 +60,7 @@ done
 
 # Define a function to extract relevant information from an XML file and save it in a Markdown file
 extract_xml_info() {
-  # Extract the compound name and use it as a header
-  sed -n -e 's/^.*<compoundname>\([^<]*\)<\/compoundname>.*$/# \1/p' \
-    -e 's/^.*<definition>constexpr const char\* \([^<]*\)<\/definition>.*$/\n## \1\n/p' \
-    -e 's/^.*<para>\(.*\)<\/para>/\n\1/p' "$1" > "$2"
+  $SCRIPT_DIR/doxy_to_md.py $1 > $2
 }
 
 # Combine two man files into one
