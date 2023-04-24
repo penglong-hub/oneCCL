@@ -101,8 +101,7 @@ void global_data_desc::init_ipc_exchange_mode() {
         ze::fd_manager::is_pidfd_supported()) {
         LOG_DEBUG("pidfd exchange mode is verified successfully");
     }
-    else if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd &&
-             ze::fd_manager::is_drmfd_supported()) {
+    else if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
         fd_manager = std::make_unique<ze::fd_manager>();
         // update physical_idx for each logical device, by default it is invalid
 #ifdef ZE_PCI_PROPERTIES_EXT_NAME
