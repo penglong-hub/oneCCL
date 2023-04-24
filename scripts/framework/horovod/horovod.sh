@@ -98,12 +98,12 @@ ITEX_NAME=`basename $ITEX_LINK`
 
 if [ -z "$PT_LINK" ]
 then
-    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww02/torch-1.13.0a0+git6738b1f-cp39-cp39-linux_x86_64.whl"
+    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww11/intelpython39/torch-1.13.0a0+git6c9b55e-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_LINK" ]
 then
-    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww02/intel_extension_for_pytorch-1.13.10+xpu-cp39-cp39-linux_x86_64.whl"
+    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww11/intelpython39/intel_extension_for_pytorch-1.13.120+gite7a39e3-cp39-cp39-linux_x86_64.whl"
 fi
 
 PT_NAME=`basename $PT_LINK`
