@@ -189,6 +189,12 @@ int main(int argc, char* argv[]) {
 
             auto bcast_buf = sycl::malloc_device<int>(elem_count, q);
 
+            auto reduce_send_buf = sycl::malloc_device<int>(elem_count, q);
+            auto reduce_recv_buf = sycl::malloc_device<int>(elem_count, q);
+
+            auto reduce_scatter_send_buf = sycl::malloc_device<int>(elem_count * comm_size, q);
+            auto reduce_scatter_recv_buf = sycl::malloc_device<int>(elem_count, q);
+
             /* open buffers and modify them on the device side */
             auto e = q.submit([&](auto& h) {
                 h.parallel_for(elem_count, [=](auto id) {
@@ -211,6 +217,14 @@ int main(int argc, char* argv[]) {
                     else {
                         bcast_buf[id] = -1;
                     }
+
+                    reduce_send_buf[id] = ccl_rank + id + 1;
+                    reduce_recv_buf[id] = -1;
+
+                    for (int i = 0; i < comm_size; i++) {
+                        reduce_scatter_send_buf[id * comm_size + i] = ccl_rank + 1;
+                    }
+                    reduce_scatter_recv_buf[id] = -1;
                 });
             });
 
@@ -275,14 +289,50 @@ int main(int argc, char* argv[]) {
             ccl::broadcast(bcast_buf, elem_count, root, comms.back(), stream).wait();
             cout << "after bcast, comm_size: " << comm_size << "\n";
 
+            /* invoke reduce */
+            auto reduce_attr = ccl::create_operation_attr<ccl::reduce_attr>();
+
+            cout << "before reduce, comm_size: " << comm_size << "\n";
+            ccl::reduce(reduce_send_buf,
+                        reduce_recv_buf,
+                        elem_count,
+                        ccl::reduction::sum,
+                        root,
+                        comms.back(),
+                        stream,
+                        reduce_attr,
+                        deps)
+                .wait();
+            cout << "after reduce, comm_size: " << comm_size << "\n";
+
+            /* invoke reduce_scatter */
+            auto reduce_scatter_attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
+
+            cout << "before reduce_scatter, comm_size: " << comm_size << "\n";
+            ccl::reduce_scatter(reduce_scatter_send_buf,
+                                reduce_scatter_recv_buf,
+                                elem_count,
+                                ccl::reduction::sum,
+                                comms.back(),
+                                stream,
+                                reduce_scatter_attr,
+                                deps)
+                .wait();
+            cout << "after reduce_scatter, comm_size: " << comm_size << "\n";
+
             /* open result buffers and check their correctness on the device side */
             buffer<int> allgatherv_check_buf(elem_count * comm_size);
             buffer<int> allreduce_check_buf(elem_count);
             buffer<int> alltoallv_check_buf(elem_count * comm_size);
             buffer<int> bcast_check_buf(elem_count);
+            buffer<int> reduce_check_buf(elem_count);
+            buffer<int> reduce_scatter_check_buf(elem_count);
             q.submit([&](auto& h) {
                 accessor allreduce_check_buf_acc(allreduce_check_buf, h, write_only);
                 accessor bcast_check_buf_acc(bcast_check_buf, h, write_only);
+                accessor reduce_check_buf_acc(reduce_check_buf, h, write_only);
+                accessor reduce_scatter_check_buf_acc(
+                    reduce_scatter_check_buf, h, sycl::write_only);
                 h.parallel_for(elem_count, [=](auto id) {
                     if (allreduce_recv_buf[id] != static_cast<int>(check_sum + comm_size * id)) {
                         allreduce_check_buf_acc[id] = -1;
@@ -296,6 +346,22 @@ int main(int argc, char* argv[]) {
                     }
                     else {
                         bcast_check_buf_acc[id] = 0;
+                    }
+
+                    if ((ccl_rank == root) &&
+                        (reduce_recv_buf[id] != static_cast<int>(check_sum + comm_size * id))) {
+                        reduce_check_buf_acc[id] = -1;
+                    }
+                    else {
+                        reduce_check_buf_acc[id] = 0;
+                    }
+
+                    if (reduce_scatter_recv_buf[id] !=
+                        static_cast<int>((comm_size + 1) * comm_size / 2)) {
+                        reduce_scatter_check_buf_acc[id] = -1;
+                    }
+                    else {
+                        reduce_scatter_check_buf_acc[id] = 0;
                     }
                 });
             });
@@ -331,6 +397,8 @@ int main(int argc, char* argv[]) {
                 host_accessor allreduce_check_buf_acc(allreduce_check_buf, read_only);
                 host_accessor alltoallv_check_buf_acc(alltoallv_check_buf, read_only);
                 host_accessor bcast_check_buf_acc(bcast_check_buf, read_only);
+                host_accessor reduce_check_buf_acc(reduce_check_buf, read_only);
+                host_accessor reduce_scatter_check_buf_acc(reduce_scatter_check_buf, read_only);
                 size_t i;
                 for (i = 0; i < elem_count; i++) {
                     int j;
@@ -341,14 +409,17 @@ int main(int argc, char* argv[]) {
                             break;
                         }
                     }
+
                     if (j != comm_size) {
                         break;
                     }
+
                     if (allreduce_check_buf_acc[i] == -1) {
                         cout << "FAILED allreduce at idx " << i << "\n";
                         fail_counter++;
                         break;
                     }
+
                     for (j = 0; j < comm_size; j++) {
                         if (alltoallv_check_buf_acc[i * comm_size + j] == -1) {
                             cout << "FAILED alltoallv at idx " << i * comm_size + j << "\n";
@@ -356,15 +427,30 @@ int main(int argc, char* argv[]) {
                             break;
                         }
                     }
+
                     if (j != comm_size) {
                         break;
                     }
+
                     if (bcast_check_buf_acc[i] == -1) {
                         cout << "FAILED bcast at idx " << i << "\n";
                         fail_counter++;
                         break;
                     }
+
+                    if (reduce_check_buf_acc[i] == -1) {
+                        cout << "FAILED reduce at idx " << i << "\n";
+                        fail_counter++;
+                        break;
+                    }
+
+                    if (reduce_scatter_check_buf_acc[i] == -1) {
+                        cout << "FAILED reduce_scatter at idx " << i << "\n";
+                        fail_counter++;
+                        break;
+                    }
                 }
+
                 if (i == elem_count) {
                     cout << "PASSED for comm_size " << comm_size << " and elem_count " << elem_count
                          << "\n";
@@ -378,6 +464,10 @@ int main(int argc, char* argv[]) {
             sycl::free(alltoallv_send_buf, q);
             sycl::free(alltoallv_recv_buf, q);
             sycl::free(bcast_buf, q);
+            sycl::free(reduce_send_buf, q);
+            sycl::free(reduce_recv_buf, q);
+            sycl::free(reduce_scatter_send_buf, q);
+            sycl::free(reduce_scatter_recv_buf, q);
         }
     }
 
