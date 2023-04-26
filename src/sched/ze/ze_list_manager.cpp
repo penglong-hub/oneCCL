@@ -51,13 +51,11 @@ bool queue_info::is_copy() const {
 
 queue_factory::queue_factory(ze_device_handle_t device,
                              ze_context_handle_t context,
-                             queue_group_type type,
-                             ze_command_queue_handle_t cmd_queue)
+                             queue_group_type type)
         : device(device),
           context(context),
           is_copy_queue(type == queue_group_type::main || type == queue_group_type::link),
-          type(type),
-          cmd_queue(cmd_queue) {
+          type(type) {
     ze_queue_properties_t queue_props;
     get_queues_properties(device, &queue_props);
 
@@ -101,32 +99,22 @@ queue_info_t queue_factory::get(uint32_t index) {
     uint32_t queue_index = get_queue_index(index);
     CCL_THROW_IF_NOT(queue_index < queues.size(), "wrong queue index");
     auto& queue = queues.at(queue_index);
-
     if (!queue || !queue->is_valid()) {
         queue = std::make_shared<queue_info>();
         queue->desc = default_cmd_queue_desc;
+        queue->desc.ordinal = queue_ordinal;
+        queue->desc.index = queue_index;
         queue->is_copy_queue = is_copy_queue;
         queue->type = type;
-        if (!is_copy_queue && ccl::global_data::env().enable_external_queue && cmd_queue) {
-            // todo: no API to support getting queue desc by command queue
-            // queue->desc.ordinal = external_command_queue->desc.ordinal;
-            // queue->desc.index = external_command_queue->desc.index;
-            queue->queue = cmd_queue;
-            LOG_DEBUG("use external command queue for ", get_type_str(), " kernels");
-        }
-        else {
-            queue->desc.ordinal = queue_ordinal;
-            queue->desc.index = queue_index;
-            global_data::get().ze_data->cache->get(
-                worker_idx, context, device, queue->desc, &queue->queue);
-            LOG_DEBUG("created new ",
-                      get_type_str(),
-                      " queue: { ordinal: ",
-                      queue_ordinal,
-                      ", index: ",
-                      queue_index,
-                      " }");
-        }
+        global_data::get().ze_data->cache->get(
+            worker_idx, context, device, queue->desc, &queue->queue);
+        LOG_DEBUG("created new ",
+                  get_type_str(),
+                  " queue: { ordinal: ",
+                  queue_ordinal,
+                  ", index: ",
+                  queue_index,
+                  " }");
     }
     return queue;
 }
@@ -135,11 +123,8 @@ void queue_factory::destroy(queue_info_t& queue) {
     if (!queue || !queue->is_valid()) {
         return;
     }
-    // No need to cache external cmd queue
-    if (queue->queue != cmd_queue) {
-        global_data::get().ze_data->cache->push(
-            worker_idx, context, device, queue->desc, queue->queue);
-    }
+
+    global_data::get().ze_data->cache->push(worker_idx, context, device, queue->desc, queue->queue);
     queue.reset();
 }
 
@@ -268,8 +253,7 @@ bool list_factory::is_copy() const {
 list_manager::list_manager(const ccl_sched_base* sched, const ccl_stream* stream)
         : sched(sched),
           device(stream->get_ze_device()),
-          context(stream->get_ze_context()),
-          cmd_queue(stream->get_ze_command_queue()) {
+          context(stream->get_ze_context()) {
     LOG_DEBUG("create list manager");
     CCL_THROW_IF_NOT(device, "no device");
     CCL_THROW_IF_NOT(context, "no context");
@@ -278,7 +262,7 @@ list_manager::list_manager(const ccl_sched_base* sched, const ccl_stream* stream
     h2d_copy_engine_mode h2d_copy_mode = global_data::env().ze_h2d_copy_engine;
 
     comp_queue_factory =
-        std::make_unique<queue_factory>(device, context, queue_group_type::compute, cmd_queue);
+        std::make_unique<queue_factory>(device, context, queue_group_type::compute);
     comp_list_factory = std::make_unique<list_factory>(device, context, false);
 
     auto copy_engine_mode = sched->coll_param.comm->get_env()->get_ze_copy_engine();
@@ -290,14 +274,14 @@ list_manager::list_manager(const ccl_sched_base* sched, const ccl_stream* stream
 
     if (main_queue_available) {
         main_queue_factory =
-            std::make_unique<queue_factory>(device, context, queue_group_type::main, nullptr);
+            std::make_unique<queue_factory>(device, context, queue_group_type::main);
     }
 
     link_queue_available =
         queue_factory::can_use_queue_group(device, queue_group_type::link, copy_engine_mode);
     if (link_queue_available) {
         link_queue_factory =
-            std::make_unique<queue_factory>(device, context, queue_group_type::link, nullptr);
+            std::make_unique<queue_factory>(device, context, queue_group_type::link);
     }
 
     use_copy_queue = main_queue_available || link_queue_available;
