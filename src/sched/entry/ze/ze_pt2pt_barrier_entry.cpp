@@ -3,6 +3,7 @@
 #include "sched/entry/ze/ze_primitives.hpp"
 
 #include <string>
+#include <tuple>
 
 using namespace ccl;
 using namespace ccl::ze;
@@ -18,22 +19,29 @@ void ze_pt2pt_barrier_entry::start() {
 }
 
 void ze_pt2pt_barrier_entry::update() {
-    if (sched->coll_param.ctype == ccl_coll_recv) {
-        ccl::utils::send_ack_to_peer(comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag1, peer_rank);
-        ccl::utils::recv_ack_from_peer(comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag2, peer_rank);
-        LOG_DEBUG("recv side: first_tag: ",
-                  ccl_comm::pt2pt_ack_tag1,
-                  ", second_tag: ",
-                  ccl_comm::pt2pt_ack_tag2);
-    }
+    ccl_sched_id_t pt2pt_ack_first, pt2pt_ack_second;
+    std::tie(pt2pt_ack_first, pt2pt_ack_second) =
+        comm->get_atl_comm()->tag_creator->get_pt2pt_sync_tags();
 
+    if (sched->coll_param.ctype == ccl_coll_recv) {
+        uint64_t ack_tag_first = comm->get_atl_comm()->tag_creator->create(
+            comm->rank(), comm->get_comm_id(), pt2pt_ack_first, sched->get_op_id());
+        uint64_t ack_tag_second = comm->get_atl_comm()->tag_creator->create(
+            peer_rank, comm->get_comm_id(), pt2pt_ack_second, sched->get_op_id());
+
+        ccl::utils::send_ack_to_peer(comm->get_atl_comm(), ack_tag_first, peer_rank);
+        ccl::utils::recv_ack_from_peer(comm->get_atl_comm(), ack_tag_second, peer_rank);
+        LOG_DEBUG("recv side: first_tag: ", ack_tag_first, ", second_tag: ", ack_tag_second);
+    }
     if (sched->coll_param.ctype == ccl_coll_send) {
-        ccl::utils::recv_ack_from_peer(comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag1, peer_rank);
-        ccl::utils::send_ack_to_peer(comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag2, peer_rank);
-        LOG_DEBUG("send side: first_tag: ",
-                  ccl_comm::pt2pt_ack_tag1,
-                  ", second_tag: ",
-                  ccl_comm::pt2pt_ack_tag2);
+        uint64_t ack_tag_first = comm->get_atl_comm()->tag_creator->create(
+            peer_rank, comm->get_comm_id(), pt2pt_ack_first, sched->get_op_id());
+        uint64_t ack_tag_second = comm->get_atl_comm()->tag_creator->create(
+            comm->rank(), comm->get_comm_id(), pt2pt_ack_second, sched->get_op_id());
+
+        ccl::utils::recv_ack_from_peer(comm->get_atl_comm(), ack_tag_first, peer_rank);
+        ccl::utils::send_ack_to_peer(comm->get_atl_comm(), ack_tag_second, peer_rank);
+        LOG_DEBUG("send side: first_tag: ", ack_tag_first, ", second_tag: ", ack_tag_second);
     }
     LOG_DEBUG("ze_pt2pt_barrier_entry is complete");
     status = ccl_sched_entry_status_complete;

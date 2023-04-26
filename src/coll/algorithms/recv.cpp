@@ -38,6 +38,7 @@ ccl::status ccl_coll_build_topo_recv(ccl_sched* sched,
 
     ccl_comm* node_comm = comm->get_node_comm().get();
     auto node_peer_rank = node_comm->get_rank_from_global(peer_rank);
+    auto node_curr_rank = node_comm->rank();
 
     LOG_DEBUG("build topo RECV buf: ", buf.get_ptr(), " and peer_rank: ", node_peer_rank);
     CCL_THROW_IF_NOT(
@@ -62,6 +63,8 @@ ccl::status ccl_coll_build_topo_recv(ccl_sched* sched,
         sched, node_comm, wait_events, out_event, buffer, ccl_comm::invalid_rank, nullptr, 0, info);
     LOG_DEBUG("build RECV: add_handle_exchange is done");
 
+    ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
+
     if (ccl::global_data::env().ze_pt2pt_read) {
         LOG_DEBUG("build RECV: read mode is enabled");
         entry_factory::create<copy_entry>(
@@ -73,14 +76,16 @@ ccl::status ccl_coll_build_topo_recv(ccl_sched* sched,
             copy_attr(node_peer_rank, 0, copy_direction::d2d, true /*pt2pt_op*/));
         LOG_DEBUG("build RECV: copy_entry is done");
 
-        ccl::utils::send_ack_to_peer(
-            node_comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag, node_peer_rank);
+        uint64_t ack_tag = node_comm->get_atl_comm()->tag_creator->create(
+            node_curr_rank, node_comm->get_comm_id(), pt2pt_ack_tag, sched->get_op_id());
+        ccl::utils::send_ack_to_peer(node_comm->get_atl_comm(), ack_tag, node_peer_rank);
     }
     else {
-        ccl::utils::recv_ack_from_peer(
-            node_comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag, node_peer_rank);
+        uint64_t ack_tag = node_comm->get_atl_comm()->tag_creator->create(
+            node_peer_rank, node_comm->get_comm_id(), pt2pt_ack_tag, sched->get_op_id());
+        ccl::utils::recv_ack_from_peer(node_comm->get_atl_comm(), ack_tag, node_peer_rank);
         LOG_DEBUG("build RECV: send_ack_to_peer is done with tag: ",
-                  ccl_comm::pt2pt_ack_tag,
+                  ack_tag,
                   ", comm_rank: ",
                   comm->rank(),
                   ", peer_rank: ",

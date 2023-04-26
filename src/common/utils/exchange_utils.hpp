@@ -27,18 +27,18 @@ void recv(std::shared_ptr<atl_base_comm> comm,
           void* buf,
           int count,
           int peer_rank,
-          int tag,
+          uint64_t tag,
           bool sync = true);
 
 void send(std::shared_ptr<atl_base_comm> comm,
           void* buf,
           int count,
           int peer_rank,
-          int tag,
+          uint64_t tag,
           bool sync = true);
 
-void send_ack_to_peer(std::shared_ptr<atl_base_comm> comm, int tag, int peer_rank);
-void recv_ack_from_peer(std::shared_ptr<atl_base_comm> comm, int tag, int peer_rank);
+void send_ack_to_peer(std::shared_ptr<atl_base_comm> comm, uint64_t tag, int peer_rank);
+void recv_ack_from_peer(std::shared_ptr<atl_base_comm> comm, uint64_t tag, int peer_rank);
 
 int check_msg_retval(std::string operation_name,
                      ssize_t bytes,
