@@ -144,7 +144,6 @@ public:
     int enable_strict_order;
     ccl_staging_buffer staging_buffer;
     int enable_op_sync;
-    int enable_external_queue;
 
     size_t chunk_count;
     size_t min_chunk_size;
