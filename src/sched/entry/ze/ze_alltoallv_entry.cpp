@@ -44,6 +44,10 @@ void ze_alltoallv_entry::init_ze_hook() {
                                 std::vector<ccl_buffer>& dest_bufs2) {
         for (int idx = 0; idx < comm_size; idx++) {
             const auto global_rank = comm->get_global_rank(idx);
+            if (counts[global_rank] == 0) {
+                continue;
+            }
+
             if (idx == comm_rank) {
                 // fill local send buf
                 src_bufs1[global_rank] = dest_bufs1[global_rank].get_ptr();
@@ -79,7 +83,13 @@ void ze_alltoallv_entry::init_ze_hook() {
     kernel_args.reserve(3 * comm_size + 1);
     for (int idx = 0; idx < comm_size; idx++) {
         const auto global_rank = comm->get_global_rank(idx);
-        kernel_args.push_back(&(in_bufs[global_rank]));
+        if (in_bufs[global_rank]) {
+            kernel_args.push_back(&(in_bufs[global_rank]));
+        }
+        else {
+            CCL_THROW_IF_NOT(counts[idx] == 0, "kernel input buffer is null but counts > 0");
+            kernel_args.push_back({});
+        }
         kernel_args.push_back(&(out_bufs[global_rank]));
         kernel_args.push_back(&(counts[idx]));
     }

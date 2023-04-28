@@ -118,6 +118,10 @@ ccl::status ccl_coll_build_naive_alltoallv(ccl_sched* main_sched,
                                         total_send_bytes,
                                         total_recv_bytes);
 
+    if (total_send_count + total_recv_count == 0) {
+        return ccl::status::success;
+    }
+
     if (!inplace && send_counts[comm_rank] && recv_counts[comm_rank]) {
         size_t sched_idx = (2 * comm_rank) % sched_count;
         entry_factory::create<copy_entry>(scheds[sched_idx],
@@ -142,31 +146,34 @@ ccl::status ccl_coll_build_naive_alltoallv(ccl_sched* main_sched,
         size_t sched_idx = (comm_rank + idx) % sched_count;
 
         ccl_buffer recv_buf;
+        if (recv_counts[idx] > 0) {
+            if (inplace)
+                recv_buf = scheds[sched_idx]->alloc_buffer(
+                    { recv_counts[idx] * dtype_size, coll_param.get_recv_buf() });
+            else
+                recv_buf = ccl_buffer(coll_param.get_recv_buf_ptr(),
+                                      total_recv_bytes,
+                                      recv_offsets[idx],
+                                      ccl_buffer_type::INDIRECT);
 
-        if (inplace)
-            recv_buf = scheds[sched_idx]->alloc_buffer(
-                { recv_counts[idx] * dtype_size, coll_param.get_recv_buf() });
-        else
-            recv_buf = ccl_buffer(coll_param.get_recv_buf_ptr(),
-                                  total_recv_bytes,
-                                  recv_offsets[idx],
-                                  ccl_buffer_type::INDIRECT);
+            entry_factory::make_chunked_recv_entry(
+                scheds, sched_idx, recv_buf, recv_counts[idx], dtype, idx, comm);
+        }
 
-        entry_factory::make_chunked_recv_entry(
-            scheds, sched_idx, recv_buf, recv_counts[idx], dtype, idx, comm);
+        if (send_counts[idx] > 0) {
+            entry_factory::make_chunked_send_entry(scheds,
+                                                   sched_idx,
+                                                   ccl_buffer(coll_param.get_send_buf_ptr(),
+                                                              total_send_bytes,
+                                                              send_offsets[idx],
+                                                              ccl_buffer_type::INDIRECT),
+                                                   send_counts[idx],
+                                                   dtype,
+                                                   idx,
+                                                   comm);
+        }
 
-        entry_factory::make_chunked_send_entry(scheds,
-                                               sched_idx,
-                                               ccl_buffer(coll_param.get_send_buf_ptr(),
-                                                          total_send_bytes,
-                                                          send_offsets[idx],
-                                                          ccl_buffer_type::INDIRECT),
-                                               send_counts[idx],
-                                               dtype,
-                                               idx,
-                                               comm);
-
-        if (inplace) {
+        if (inplace && (total_recv_bytes > 0)) {
             scheds[sched_idx]->add_barrier();
             entry_factory::create<copy_entry>(scheds[sched_idx],
                                               recv_buf,
@@ -218,6 +225,10 @@ ccl::status ccl_coll_build_scatter_alltoallv(ccl_sched* main_sched,
                                         total_recv_count,
                                         total_send_bytes,
                                         total_recv_bytes);
+
+    if (total_send_count + total_recv_count == 0) {
+        return ccl::status::success;
+    }
 
     std::vector<ccl_buffer> recv_bufs;
     if (inplace)
@@ -287,11 +298,11 @@ ccl::status ccl_coll_build_scatter_alltoallv(ccl_sched* main_sched,
         int dst = (comm_rank - idx + comm_size) % comm_size;
         if (dst == comm_rank)
             continue;
-
-        size_t sched_idx = (comm_rank + dst) % sched_count;
         if (send_counts[dst] == 0) {
             continue;
         }
+
+        size_t sched_idx = (comm_rank + dst) % sched_count;
         entry_factory::make_chunked_send_entry(send_scheds,
                                                sched_idx,
                                                ccl_buffer(coll_param.get_send_buf_ptr(),
@@ -437,6 +448,9 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
     };
 
     auto copy_to_self = [&](ccl_buffer& send, ccl_buffer& recv, const size_t count) {
+        if (count == 0) {
+            return;
+        }
         copy_attr attr{};
         attr.hint_queue_index = parallel_copy_events.size();
         attr.direction = copy_direction::c2c;
@@ -538,9 +552,17 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
                 in_bufs = tmp_bufs;
                 out_bufs = recv_bufs;
             }
-            auto entry = entry_factory::create<ze_alltoallv_entry>(
-                sched, in_bufs, out_bufs, counts, buf_idx_start, dtype, comm, wait_events);
-            clear_and_push_back(wait_events, entry->entry_event);
+            // check if there is any data to exchnge before creating alltoallv entry
+            bool counts_not_empty =
+                std::any_of(counts.begin(), counts.end(), [](const size_t size) {
+                    return size > 0;
+                });
+            if (counts_not_empty) {
+                auto entry = entry_factory::create<ze_alltoallv_entry>(
+                    sched, in_bufs, out_bufs, counts, buf_idx_start, dtype, comm, wait_events);
+                clear_and_push_back(wait_events, entry->entry_event);
+            } // else skip adding alltoallv_entry
+            // ze_alltoallv_entry doesn't need all ranks to participate
             sched->add_barrier();
         };
 
@@ -569,6 +591,9 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
                     auto peer_rank = (card_idx * tile_count + tile_idx);
                     if (peer_rank == comm->rank())
                         continue;
+                    if (counts[peer_rank] == 0)
+                        continue;
+
                     copy_attr attr{};
                     attr.peer_rank = peer_rank;
                     attr.peer_buf_idx = start_buf_idx + offset;
