@@ -524,8 +524,14 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
         even_comm->size() > 1 && pair_comm->size() > 1 && (int)count >= comm_size;
 
     ccl_buffer tmp_buf{};
+    size_t tmp_buf_cnt = count;
+    if (use_tmp_buf && !use_read_write_pipeline && ccl::global_data::env().enable_ze_bidir_algo) {
+        tmp_buf_cnt /= pair_comm->size();
+        if (pair_comm->rank() == pair_comm->size() - 1)
+            tmp_buf_cnt += count % pair_comm->size();
+    }
     ccl::alloc_param alloc_param(
-        count * dtype.size(), ccl::buffer_type::ze, ccl::buffer_place::device);
+        tmp_buf_cnt * dtype.size(), ccl::buffer_type::ze, ccl::buffer_place::device);
     if (use_tmp_buf && !use_read_write_pipeline) {
         tmp_buf = sched->alloc_buffer(alloc_param);
     }
@@ -591,8 +597,8 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
         }
         size_t even_comm_offset_bytes = main_block_count * even_comm->rank() * dtype.size();
         ccl_buffer pair_comm_send_buf = send_buf + pair_comm_offset_bytes;
-        ccl_buffer pair_comm_recv_buf = tmp_buf + pair_comm_offset_bytes;
-        ccl_buffer even_comm_recv_buf = tmp_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
+        ccl_buffer pair_comm_recv_buf = tmp_buf;
+        ccl_buffer even_comm_recv_buf = tmp_buf + even_comm_offset_bytes;
 
         LOG_DEBUG("rank: ",
                   pair_comm->rank(),
@@ -605,7 +611,9 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
                   ", pair_comm_offset: ",
                   pair_comm_offset,
                   ", pair_comm_offset_bytes: ",
-                  pair_comm_offset_bytes);
+                  pair_comm_offset_bytes,
+                  ", even_comm_offset_bytes: ",
+                  even_comm_offset_bytes);
 
         std::vector<ze_event_handle_t> wait_events;
         if (use_read_write_pipeline) {
@@ -651,7 +659,7 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
                                                                    even_comm,
                                                                    wait_events,
                                                                    tmp_buf_idx,
-                                                                   pair_comm_offset);
+                                                                   0 /*pair_comm_offset*/);
             wait_events.push_back(entry_reduce_scatter->entry_event);
             ccl::add_comm_barrier(sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
         }
@@ -661,6 +669,7 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
         size_t offset = (pair_comm_offset_bytes + even_comm_offset_bytes) / dtype.size();
 
         if (!is_single_node) {
+            bool one_tmp_buf = use_tmp_buf && !use_read_write_pipeline;
             ccl_coll_entry_param coll_param{ .ctype = ccl_coll_reduce,
                                              .send_buf = even_comm_recv_buf,
                                              .recv_buf = even_comm_recv_buf,
@@ -674,9 +683,9 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
                               coll_param,
                               is_single_node,
                               wait_events,
-                              copy_attr(copy_direction::h2d, 0, offset),
+                              copy_attr(copy_direction::h2d, 0, one_tmp_buf ? 0 : offset),
                               r2r_comm,
-                              (use_tmp_buf && !use_read_write_pipeline) ? tmp_buf : recv_buf,
+                              one_tmp_buf ? even_comm_recv_buf : recv_buf,
                               root_node_idx);
             ccl::add_comm_barrier(sched, node_comm, wait_events, ipc_event_pool, ipc_event_count++);
         }
