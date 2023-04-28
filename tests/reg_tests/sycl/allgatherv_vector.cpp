@@ -5,7 +5,7 @@
 #include "sycl_base.hpp"
 
 int main(int argc, char *argv[]) {
-    std::list<int> elem_counts = { 1, 17, 1024, 1025, 32768, 262145 };
+    std::list<int> elem_counts = { 0, 1, 2, 16, 17, 1024, 1025, 32768, 262145 };
 
     int size;
     int rank;
@@ -51,7 +51,6 @@ int main(int argc, char *argv[]) {
 
     /* create stream */
     auto stream = ccl::create_stream(q);
-
     for (auto elem_count : elem_counts) {
         cout << "check elem_count: " << elem_count << "\n";
 
@@ -62,8 +61,10 @@ int main(int argc, char *argv[]) {
         }
         auto send_buf = (use_inplace) ? recv_bufs[rank] : sycl::malloc_device<int>(elem_count, q);
 
-        sycl::buffer<int> expected_buf(elem_count * size);
-        sycl::buffer<int> check_buf(elem_count * size);
+        /* sycl buffers can't be empty so for the elem_count == 0 case 
+           allocate single-element buffer */
+        sycl::buffer<int> expected_buf((elem_count ? elem_count : 1) * size);
+        sycl::buffer<int> check_buf((elem_count ? elem_count : 1) * size);
         std::vector<size_t> recv_counts(size, elem_count);
 
         std::vector<sycl::event> events;
@@ -86,8 +87,8 @@ int main(int argc, char *argv[]) {
             sycl::accessor expected_buf_acc(expected_buf, h, sycl::write_only);
             h.parallel_for(elem_count, [=, rnk = rank, sz = size](auto id) {
                 send_buf[id] = rnk + id;
-                for (int idx = 0; idx < sz; idx++) {
-                    expected_buf_acc[idx * elem_count + id] = idx + id;
+                for (int send_rank = 0; send_rank < sz; send_rank++) {
+                    expected_buf_acc[send_rank * elem_count + id] = send_rank + id;
                 }
             });
         }));
@@ -104,31 +105,34 @@ int main(int argc, char *argv[]) {
             .wait();
 
         /* open recv_buf and check its correctness on the device side */
-        for (int i = 0; i < size; ++i) {
+        for (int recv_rank = 0; recv_rank < size; ++recv_rank) {
             q.submit([&](auto &h) {
-                 sycl::accessor expected_buf_acc(expected_buf, h, sycl::read_only);
                  sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
-                 h.parallel_for(elem_count, [=, rb = recv_bufs[i]](auto id) {
-                     if (rb[id] != expected_buf_acc[i * elem_count + id]) {
-                         check_buf_acc[i * elem_count + id] = -1;
-                     }
-                     else {
-                         check_buf_acc[i * elem_count + id] = 0;
-                     }
+                 h.parallel_for(elem_count, [=, rb = recv_bufs[recv_rank]](auto id) {
+                     check_buf_acc[recv_rank * elem_count + id] = rb[id];
                  });
              }).wait();
         }
 
+        bool print_errors = true;
         /* print out the result of the test on the host side */
         {
-            size_t total_recv = size * elem_count;
             sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
-            for (size_t i = 0; i < total_recv; i++) {
-                if (check_buf_acc[i] == -1) {
-                    fail_counter++;
-                    cout << "elem_count: " << elem_count << ", unexpected value at idx: " << i
-                         << "\n";
-                    break;
+            sycl::host_accessor expected_buf_acc(expected_buf, sycl::read_only);
+            for (size_t recv_rank = 0; recv_rank < (size_t)size; ++recv_rank) {
+                for (size_t id = 0; id < (size_t)elem_count; id++) {
+                    size_t elem_id = recv_rank * elem_count + id;
+                    if (check_buf_acc[elem_id] != expected_buf_acc[elem_id]) {
+                        fail_counter++;
+                        if (print_errors) {
+                            // could probably be more efficient, but it's just test
+                            cout << "rank " << rank << ", elem_count: " << elem_count
+                                 << ", unexpected value at rank " << recv_rank << " element " << id
+                                 << ": " << check_buf_acc[elem_id] << ", expected "
+                                 << expected_buf_acc[elem_id] << "\n ";
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -137,7 +141,7 @@ int main(int argc, char *argv[]) {
         bool print_buf_contents = false;
         if (elem_count < 20 && print_buf_contents) {
             sycl::buffer<int> tmp_send_buf(elem_count);
-            sycl::buffer<int> tmp_recv_buf(elem_count * size * size);
+            sycl::buffer<int> tmp_recv_buf(elem_count * size);
 
             q.submit([&](auto &h) {
                  sycl::accessor tmp_send_buf_acc(tmp_send_buf, h, sycl::write_only);
@@ -148,8 +152,8 @@ int main(int argc, char *argv[]) {
             for (int i = 0; i < size; ++i) {
                 q.submit([&](auto &h) {
                      sycl::accessor tmp_recv_buf_acc(tmp_recv_buf, h, sycl::write_only);
-                     h.parallel_for(elem_count * size, [=, rb = recv_bufs[i]](auto id) {
-                         tmp_recv_buf_acc[i * size + id] = rb[id];
+                     h.parallel_for(elem_count, [=, rb = recv_bufs[i]](auto id) {
+                         tmp_recv_buf_acc[i * elem_count + id] = rb[id];
                      });
                  }).wait();
             }
@@ -161,14 +165,15 @@ int main(int argc, char *argv[]) {
             std::string s;
 
             for (int i = 0; i < elem_count; i++) {
-                s += "elem " + std::to_string(i) + " send " + std::to_string(send_buf_acc[i]) +
+                s += " elem " + std::to_string(i) + " send " + std::to_string(send_buf_acc[i]) +
                      " expected ";
                 for (int j = 0; j < size; ++j) {
-                    s += std::to_string(expected_buf_acc[i * elem_count + j]) + ",";
+                    s += std::to_string(expected_buf_acc[i + elem_count * j]) + ",";
                 }
                 s += " recv[rank] ";
-                for (int j = 0; j < size * size; ++j) {
-                    s += std::to_string(recv_buf_acc[i * elem_count + j]) + ",";
+                for (int j = 0; j < size; ++j) {
+                    // exchange printing order
+                    s += std::to_string(recv_buf_acc[i + j * elem_count]) + ",";
                 }
                 s += "\n";
             }
