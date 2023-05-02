@@ -4,13 +4,13 @@ set_default_values() {
     BASENAME=`basename $0 .sh`
     SCRIPT_DIR=$(cd $(dirname "$BASH_SOURCE") && pwd -P)
     SRC_ROOT_DIR=$(realpath ${SCRIPT_DIR}/../../)
-    IMPI_PATH="/p/pdsd/scratch/Uploads/CCL_oneAPI/mpi_oneapi/last/mpi/latest"
     PROFILE_DIR="${SCRIPT_DIR}/_profile_dir"
 
     # INFRA-2239
     # TODO: migrate to latest compiler version
-    export SYCL_BUNDLE_ROOT="/p/pdsd/scratch/Uploads/CCL_oneAPI/compiler/l_compiler_p_2022.0.0.071/"
-
+    export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/"
+    export LLVM_BIN_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/bin-llvm"
+    export IMPI_PATH="/home2/sys_ctlab/oneapi_prerelease//mpi_oneapi/last/"
     ENABLE_BUILD="no"
     ENABLE_TESTING="no"
     ENABLE_REPORT="no"
@@ -87,7 +87,7 @@ check_dpcpp()
     if [ "${COMPILER_INSTALL_CHECK}" != "0" ]
     then
         echo "Warning: DPCPP compiler wasn't found, Will be used default: ${SYCL_BUNDLE_ROOT}"
-        source ${SYCL_BUNDLE_ROOT}/setvars.sh
+        source ${SYCL_BUNDLE_ROOT}/../env/vars.sh
     fi
 }
 
@@ -118,7 +118,7 @@ set_environment() {
     check_impi
 
     export BUILD_COMPILER_TYPE="dpcpp"
-    export node_label="ccl_test_gen9"
+    export node_label="ccl_test_pvc"
 }
 
 create_report() {
@@ -153,10 +153,10 @@ create_report() {
             print_header "Creating report for ${compfile}..."
             get_sources ${compfile}
 
-            llvm-cov show ${CCL_ROOT}/lib/libccl.so -instr-profile=${PROFILE_DIR}/code.profdata -use-color --format html ${SOURCES} > ${PROFILE_DIR}/coverage_${compfile}.html
+            ${LLVM_BIN_ROOT}/llvm-cov show ${CCL_ROOT}/lib/libccl.so -instr-profile=${PROFILE_DIR}/code.profdata -use-color --format html ${SOURCES} > ${PROFILE_DIR}/coverage_${compfile}.html
             CheckCommandExitCode $? "Creating html report failed"
 
-            llvm-cov report ${CCL_ROOT}/lib/libccl.so -instr-profile=${PROFILE_DIR}/code.profdata ${SOURCES} > ${PROFILE_DIR}/report_${compfile}.log
+            ${LLVM_BIN_ROOT}/llvm-cov report ${CCL_ROOT}/lib/libccl.so -instr-profile=${PROFILE_DIR}/code.profdata ${SOURCES} > ${PROFILE_DIR}/report_${compfile}.log
             CheckCommandExitCode $? "Creating text report failed"
 
             # Counting covered files
@@ -195,7 +195,7 @@ build_oneccl() {
     then
         print_header "Building..."
 
-        SYCL_BUNDLE_ROOT="${SYCL_BUNDLE_ROOT}/compiler/latest/linux/" ENABLE_DEBUG_BUILD="yes" ENABLE_CODECOV="yes" ${SRC_ROOT_DIR}/scripts/build.sh --conf --build-gpu
+        SYCL_BUNDLE_ROOT="${SYCL_BUNDLE_ROOT}" ENABLE_DEBUG_BUILD="yes" ENABLE_CODECOV="yes" ${SRC_ROOT_DIR}/scripts/build.sh --conf --build-gpu
         CheckCommandExitCode $? "Building failed"
 
         # After use build.sh the env directory will contain the oneapi version vars.sh. 
@@ -216,7 +216,7 @@ run_tests() {
         LLVM_PROFILE_FILE="${PROFILE_DIR}/regular-%p.profraw" ${SRC_ROOT_DIR}/scripts/jenkins/sanity.sh -regular_tests
         CheckCommandExitCode $? "regular tests failed"
 
-        llvm-profdata merge -output=${PROFILE_DIR}/code_regular.profdata ${PROFILE_DIR}/regular-*.profraw
+        ${LLVM_BIN_ROOT}/llvm-profdata merge -output=${PROFILE_DIR}/code_regular.profdata ${PROFILE_DIR}/regular-*.profraw
         rm -f ${PROFILE_DIR}/regular-*.profraw
 
         # Run functional tests
@@ -225,10 +225,10 @@ run_tests() {
             LLVM_PROFILE_FILE="${PROFILE_DIR}/func_${mode}-%p.profraw" runtime=${mode} ${SRC_ROOT_DIR}/scripts/jenkins/sanity.sh -functional_tests
             CheckCommandExitCode $? "functional testing failed"
 
-            llvm-profdata merge -output=${PROFILE_DIR}/code_func_${mode}.profdata ${PROFILE_DIR}/func_*.profraw
+            ${LLVM_BIN_ROOT}/llvm-profdata merge -output=${PROFILE_DIR}/code_func_${mode}.profdata ${PROFILE_DIR}/func_*.profraw
             rm -f ${PROFILE_DIR}/func_*.profraw
         done
-        llvm-profdata merge -output=${PROFILE_DIR}/code_func.profdata ${PROFILE_DIR}/code_func_*.profdata
+        ${LLVM_BIN_ROOT}/llvm-profdata merge -output=${PROFILE_DIR}/code_func.profdata ${PROFILE_DIR}/code_func_*.profdata
 
         # Run regression tests
         echo "size_checker  platform=* transport=*" >> ${SRC_ROOT_DIR}/tests/reg_tests/exclude_list
@@ -236,10 +236,11 @@ run_tests() {
         LLVM_PROFILE_FILE="${PROFILE_DIR}/regression-%p.profraw" ${SRC_ROOT_DIR}/scripts/jenkins/sanity.sh -reg_tests
         CheckCommandExitCode $? "regression testing failed"
 
-        llvm-profdata merge -output=${PROFILE_DIR}/code_regression.profdata ${PROFILE_DIR}/regression-*.profraw
+        ${LLVM_BIN_ROOT}/llvm-profdata merge -output=${PROFILE_DIR}/code_regression.profdata ${PROFILE_DIR}/regression-*.profraw
         rm -f ${PROFILE_DIR}/regression-*.profraw
 
-        llvm-profdata merge -output=${PROFILE_DIR}/code.profdata ${PROFILE_DIR}/code_func.profdata ${PROFILE_DIR}/code_regular.profdata ${PROFILE_DIR}/code_regression.profdata
+        ${LLVM_BIN_ROOT}/llvm-profdata merge -output=${PROFILE_DIR}/code.profdata ${PROFILE_DIR}/code_func.profdata ${PROFILE_DIR}/code_regular.profdata ${PROFILE_DIR}/code_regression.profdata
+        ${LLVM_BIN_ROOT}/llvm-profdata merge -output=${PROFILE_DIR}/code.profdata ${PROFILE_DIR}/code_func.profdata ${PROFILE_DIR}/code_regular.profdata 
 
         print_header "Run testing...DONE"
     fi
@@ -251,4 +252,3 @@ set_environment
 build_oneccl
 run_tests
 create_report
-
