@@ -71,6 +71,8 @@ global_data_desc::global_data_desc() {
 
     cache = std::make_unique<ze::cache>(global_data::env().worker_count);
 
+    topo_manager::detect_tune_port_count(devices);
+
     init_ipc_exchange_mode();
 
     LOG_INFO("initialized level-zero");
