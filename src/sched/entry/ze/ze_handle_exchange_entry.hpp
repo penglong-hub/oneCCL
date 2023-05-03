@@ -26,7 +26,9 @@ public:
     explicit ze_handle_exchange_entry(ccl_sched* sched,
                                       ccl_comm* comm,
                                       const std::vector<mem_desc_t>& in_buffers,
-                                      int skip_rank = -1);
+                                      int skip_rank,
+                                      // only for pt2pt usage:
+                                      int peer_rank = ccl_comm::invalid_rank);
     ~ze_handle_exchange_entry();
 
     void start() override;
@@ -48,6 +50,8 @@ private:
     const int rank;
     const int comm_size;
     int skip_rank;
+    const int peer_rank;
+
     pid_t current_pid = ccl::utils::invalid_pid;
 
     int start_buf_idx{};
@@ -93,6 +97,7 @@ private:
     void create_local_ipc_handles(const std::vector<mem_desc_t>& bufs);
     int sockets_mode_exchange(const std::vector<mem_desc_t>& bufs);
     void common_fd_mode_exchange(const std::vector<mem_desc_t>& bufs);
+    void pt2pt_fd_mode_exchange(const std::vector<mem_desc_t>& bufs);
 
     bool is_created{};
     bool is_connected{};
@@ -126,4 +131,5 @@ private:
     void close_sockets();
 
     uint32_t get_remote_device_id(ccl::ze::device_info& info);
+    int get_handle_idx(ccl_coll_type ctype, int rank_arg);
 };

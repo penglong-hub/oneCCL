@@ -18,6 +18,7 @@ struct copy_attr {
     int peer_rank;
     size_t peer_buf_idx;
     copy_direction direction;
+    bool pt2pt_op;
     ccl_comm* map_comm;
     size_t in_buf_offset;
     size_t out_buf_offset;
@@ -31,6 +32,7 @@ struct copy_attr {
     copy_attr(int peer_rank,
               size_t peer_buf_idx,
               copy_direction direction,
+              bool pt2pt_op = false,
               ccl_comm* map_comm = nullptr,
               size_t in_buf_offset = 0,
               size_t out_buf_offset = 0);

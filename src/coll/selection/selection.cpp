@@ -375,7 +375,32 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
 
     RETURN_FALSE_IF((param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) &&
                         !(rank_in_node_comm && peer_rank_in_node_comm),
-                    "peer_rank must be on the same node as own rank is");
+                    "peer_rank must be on the same node as own rank is: comm_rank: ",
+                    param.comm->rank(),
+                    ", peer_rank: ",
+                    param.peer_rank,
+                    ", rank_in_node_comm: ",
+                    rank_in_node_comm,
+                    ", peer_rank_in_node_comm: ",
+                    peer_rank_in_node_comm,
+                    ", node_comm_size: ",
+                    node_comm->size());
+
+    if (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) {
+        if (ccl::global_data::env().recv_algo_raw.length() != 0 &&
+            ccl::global_data::env().send_algo_raw.length() != 0) {
+            auto recv_algo = ccl_algorithm_selector_helper<ccl_coll_recv_algo>::algo_from_str(
+                ccl::global_data::env().recv_algo_raw);
+            auto send_algo = ccl_algorithm_selector_helper<ccl_coll_send_algo>::algo_from_str(
+                ccl::global_data::env().send_algo_raw);
+            RETURN_FALSE_IF(
+                (recv_algo == ccl_coll_recv_direct) || (send_algo == ccl_coll_send_direct),
+                " pt2pt operations algo must be the same: CCL_SEND=",
+                ccl::global_data::env().send_algo_raw,
+                ", CCL_RECV=",
+                ccl::global_data::env().recv_algo_raw);
+        }
+    }
 
     return true;
 }

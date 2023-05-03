@@ -729,6 +729,7 @@ ccl::status ccl_coll_build_2d_allreduce(ccl_sched* sched,
 }
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+
 ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                                                ccl_buffer send_buf,
                                                ccl_buffer recv_buf,
@@ -844,6 +845,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                              out_event,
                              in_buffers,
                              skip_rank,
+                             ccl_comm::invalid_rank /*peer_rank*/,
                              ipc_event_pool,
                              ipc_event_count++);
     clear_and_push_back(wait_events, out_event);
@@ -960,6 +962,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                                                          copy_attr(peer_rank,
                                                                    recv_buf_idx,
                                                                    copy_direction::t2t,
+                                                                   false, /*pt2pt_op*/
                                                                    pair_comm,
                                                                    pair_comm_offset,
                                                                    pair_comm_offset),
@@ -1149,6 +1152,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
             attr.peer_rank = peer_pair_rank;
             attr.peer_buf_idx = recv_buf_idx;
             attr.direction = copy_direction::t2t;
+            attr.pt2pt_op = false;
             attr.map_comm = pair_comm;
             attr.in_buf_offset = pair_comm_offset + even_comm_offset;
             attr.out_buf_offset = pair_comm_offset + even_comm_offset;
@@ -1177,6 +1181,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                                                           copy_attr(peer_rank,
                                                                     recv_buf_idx,
                                                                     copy_direction::t2t,
+                                                                    false, /*pt2pt_op*/
                                                                     pair_comm,
                                                                     pair_comm_offset,
                                                                     pair_comm_offset),

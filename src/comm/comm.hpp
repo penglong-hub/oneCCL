@@ -136,6 +136,11 @@ public:
     // bits as the tag. This approach works effectively because the
     // schedule_id in the tag also uses 16 bits
     static constexpr ccl_sched_id_t pt2pt_sched_id = std::numeric_limits<ccl_sched_id_t>::max();
+    // these tags are reserved for pt2pt ack messages to align topo pt2pt operations
+    // TODO: think about worker_count > 1 case, change sched_id type to be sure these ones are reserved
+    static constexpr ccl_sched_id_t pt2pt_ack_tag = std::numeric_limits<ccl_sched_id_t>::max() - 1;
+    static constexpr ccl_sched_id_t pt2pt_ack_tag1 = std::numeric_limits<ccl_sched_id_t>::max() - 2;
+    static constexpr ccl_sched_id_t pt2pt_ack_tag2 = std::numeric_limits<ccl_sched_id_t>::max() - 3;
 
     void init(int comm_id,
               std::shared_ptr<atl_base_comm> atl_comm,

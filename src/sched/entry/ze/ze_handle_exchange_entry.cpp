@@ -17,13 +17,15 @@ static void cast_pool_to_mem_handle(ze_ipc_mem_handle_t* mem,
 ze_handle_exchange_entry::ze_handle_exchange_entry(ccl_sched* sched,
                                                    ccl_comm* comm,
                                                    const std::vector<mem_desc_t>& in_buffers,
-                                                   int skip_rank)
+                                                   int skip_rank,
+                                                   int peer_rank)
         : sched_entry(sched, false /*is_barrier*/, true /*is_urgent*/),
           comm(comm),
           in_buffers(in_buffers),
           rank(comm->rank()),
           comm_size(comm->size()),
-          skip_rank(skip_rank) {
+          skip_rank(skip_rank),
+          peer_rank(peer_rank) {
     LOG_DEBUG("init");
 
     CCL_THROW_IF_NOT(sched, "no sched");
@@ -87,7 +89,12 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
     // current pid of current rank
     current_pid = getpid();
 
-    handles.resize(comm_size);
+    int handles_size = comm_size;
+    if (sched->coll_param.ctype == ccl_coll_send || sched->coll_param.ctype == ccl_coll_recv) {
+        handles_size = ccl::ze::ipc_handle_manager::pt2pt_handles_size;
+    }
+
+    handles.resize(handles_size);
     for (auto& buffers : handles) {
         buffers.resize(in_buffers.size());
     }
@@ -139,8 +146,8 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
                 CCL_THROW("unknown memory type");
             }
         }
-
-        handles[rank][buf_idx] = { ipc_handle, mem_info.second, mem_type, mem_handle };
+        int handle_idx = get_handle_idx(sched->coll_param.ctype, rank);
+        handles[handle_idx][buf_idx] = { ipc_handle, mem_info.second, mem_type, mem_handle };
         LOG_DEBUG("set IPC handle: { rank: ",
                   rank,
                   ", buf_idx: ",
@@ -181,9 +188,10 @@ int ze_handle_exchange_entry::ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_h
 void ze_handle_exchange_entry::fill_payload(payload_t& payload,
                                             const std::vector<mem_desc_t>& bufs,
                                             size_t buf_idx) {
-    payload.mem_handle = handles[rank][buf_idx].mem_handle;
-    payload.mem_type = handles[rank][buf_idx].mem_type;
-    payload.mem_offset = handles[rank][buf_idx].mem_offset;
+    int handle_idx = get_handle_idx(sched->coll_param.ctype, rank);
+    payload.mem_handle = handles[handle_idx][buf_idx].mem_handle;
+    payload.mem_type = handles[handle_idx][buf_idx].mem_type;
+    payload.mem_offset = handles[handle_idx][buf_idx].mem_offset;
     payload.remote_pid = getpid();
     const void* ptr = bufs[buf_idx].first;
 
@@ -272,6 +280,77 @@ void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_des
               ", in_buffers size: ",
               bufs.size());
     sched->get_memory().handle_manager.set(handles);
+}
+
+void ze_handle_exchange_entry::pt2pt_fd_mode_exchange(const std::vector<mem_desc_t>& bufs) {
+    LOG_DEBUG("pt2pt_fd_mode_exchange is chosen: bufs size: ",
+              bufs.size(),
+              ", rank: ",
+              rank,
+              ", peer_rank: ",
+              peer_rank);
+    for (size_t buf_idx = 0; buf_idx < bufs.size(); buf_idx++) {
+        std::vector<payload_t> payloads(1);
+        payload_t payload{};
+        fill_payload(payload, bufs, buf_idx);
+
+        if (sched->coll_param.ctype == ccl_coll_send) {
+            ccl::utils::send(comm->get_atl_comm(),
+                             &payload,
+                             sizeof(payload_t),
+                             peer_rank,
+                             ccl_comm::pt2pt_sched_id);
+            LOG_DEBUG("send: from rank: ",
+                      rank,
+                      " to peer_rank: ",
+                      peer_rank,
+                      ", payload: ",
+                      &payload,
+                      ", size msg: ",
+                      sizeof(payload_t));
+        }
+
+        if (sched->coll_param.ctype == ccl_coll_recv) {
+            ccl::utils::recv(comm->get_atl_comm(),
+                             payloads.data(),
+                             sizeof(payload_t),
+                             peer_rank,
+                             ccl_comm::pt2pt_sched_id);
+            LOG_DEBUG("recv: from rank: ",
+                      peer_rank,
+                      " in rank: ",
+                      rank,
+                      ", payloads: ",
+                      &payload,
+                      ", size msg: ",
+                      sizeof(payload_t));
+
+            for (size_t idx = 0; idx < payloads.size(); idx++) {
+                if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
+                    auto remote_device_id = payloads[idx].remote_device_id;
+                    auto device = ccl::global_data::get().ze_data->devices[remote_device_id];
+                    payloads[idx].device_fd = physical_devices[get_remote_device_id(device)].fd;
+                }
+                else if (ccl::global_data::env().ze_ipc_exchange ==
+                         ccl::ze::ipc_exchange_mode::pidfd) {
+                    opened_pidfds.push_back(
+                        ccl::ze::fd_manager::pidfd_open(payloads[idx].remote_pid));
+                    payloads[idx].pidfd_fd = opened_pidfds.back();
+                }
+                else {
+                    CCL_THROW("unexpected ipc_exchange_mode for pt2pt");
+                }
+                fill_remote_handle(
+                    payloads[idx],
+                    {}, // ipc_handle is empty, it's initialized immeadiately before calling zeMemOpenIpcHandle
+                    idx,
+                    buf_idx);
+            }
+        }
+    }
+
+    LOG_DEBUG("pt2pt_fd_mode_exchange is finished");
+    sched->get_memory().handle_manager.set(handles, true);
 }
 
 int ze_handle_exchange_entry::sockets_mode_exchange(const std::vector<mem_desc_t>& bufs) {
@@ -406,7 +485,12 @@ void ze_handle_exchange_entry::update() {
     }
     else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd ||
              ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
-        common_fd_mode_exchange(in_buffers);
+        if (sched->coll_param.ctype == ccl_coll_send || sched->coll_param.ctype == ccl_coll_recv) {
+            pt2pt_fd_mode_exchange(in_buffers);
+        }
+        else {
+            common_fd_mode_exchange(in_buffers);
+        }
     }
     else {
         CCL_THROW("unexpected ipc_exchange_mode");
@@ -550,6 +634,14 @@ void ze_handle_exchange_entry::close_sockets() {
         close(right_peer_socket);
         sockets_closed = true;
     }
+}
+
+int ze_handle_exchange_entry::get_handle_idx(ccl_coll_type ctype, int rank_arg) {
+    int idx = rank_arg;
+    if (ctype == ccl_coll_send || ctype == ccl_coll_recv) {
+        idx = 0;
+    }
+    return idx;
 }
 
 void ze_handle_exchange_entry::dump_detail(std::stringstream& str) const {

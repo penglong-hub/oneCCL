@@ -21,8 +21,10 @@ ccl_sched_base::ccl_sched_base(const ccl_sched_create_param& param)
     if (coll_param.stream &&
         coll_param.stream->get_backend() == ccl::utils::get_level_zero_backend()) {
         memory.event_manager.reset(new ccl::ze::event_manager(coll_param.stream));
+
         auto node_comm = coll_param.comm->get_node_comm().get();
         memory.handle_manager.init(node_comm, coll_param.stream);
+
         memory.ipc_event_pool_manager.init(coll_param.stream);
         memory.list_manager.reset(new ccl::ze::list_manager(this, coll_param.stream));
     }

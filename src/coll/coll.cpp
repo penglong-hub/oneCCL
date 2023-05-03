@@ -640,7 +640,8 @@ ccl::status ccl_coll_build_recv(ccl_sched* sched,
     ccl::status status = ccl::status::success;
 
     ccl_selector_param param;
-    param.ctype = ccl_coll_recv;
+    sched->coll_param.ctype = ccl_coll_recv;
+    param.ctype = sched->coll_param.ctype;
     param.count = count;
     param.dtype = dtype;
     param.comm = comm;
@@ -681,7 +682,8 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
     ccl::status status = ccl::status::success;
 
     ccl_selector_param param;
-    param.ctype = ccl_coll_send;
+    sched->coll_param.ctype = ccl_coll_send;
+    param.ctype = sched->coll_param.ctype;
     param.count = count;
     param.dtype = dtype;
     param.comm = comm;
