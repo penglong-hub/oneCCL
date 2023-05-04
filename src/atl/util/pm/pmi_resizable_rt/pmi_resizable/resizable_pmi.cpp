@@ -173,6 +173,7 @@ kvs_status_t pmi_resizable::PMIR_Update(void) {
                 }
                 case KVS_RA_FINALIZE: {
                     KVS_CHECK_STATUS(PMIR_Finalize(), "failed to finalize");
+                    break;
                 }
                 default: {
                     LOG_ERROR("Unknown resize action: %d\n", answer);
