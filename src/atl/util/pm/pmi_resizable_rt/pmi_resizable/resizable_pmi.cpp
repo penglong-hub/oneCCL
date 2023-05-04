@@ -234,8 +234,7 @@ kvs_status_t pmi_resizable::PMIR_Init(const char* addr) {
         printf("Can't get hostname\n");
         exit(1);
     }
-    CHECK_FGETS(fgets(pmi_hostname, MAX_KVS_VAL_LENGTH, fp), pmi_hostname);
-    pclose(fp);
+    CHECK_FGETS(fgets(pmi_hostname, MAX_KVS_VAL_LENGTH, fp), pmi_hostname, fp);
     while (pmi_hostname[strlen(pmi_hostname) - 1] == '\n' ||
            pmi_hostname[strlen(pmi_hostname) - 1] == ' ')
         pmi_hostname[strlen(pmi_hostname) - 1] = '\0';

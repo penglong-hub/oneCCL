@@ -78,6 +78,7 @@ kvs_status_t server::try_to_connect_new() {
         }
 
         int new_socket;
+        bool socket_found = false;
         socklen_t peer_addr_size = addr->size();
         if ((new_socket = accept(poll_fds[FDI_LISTENER].fd,
                                  addr->get_sock_addr_ptr(),
@@ -88,8 +89,22 @@ kvs_status_t server::try_to_connect_new() {
         for (size_t i = FDI_LAST; i < poll_fds.size(); i++) {
             if (poll_fds[i].fd == free_socket) {
                 poll_fds[i].fd = new_socket;
+                socket_found = true;
                 break;
             }
+        }
+        if (!socket_found) {
+            // the code is written in a way that there should always be a free socket available
+            // if no socket is found, this means that there is an error in the code
+            // or that out of memory exception occurred while resizing the poll_fds vector
+            // and it was not properly handled in the layers above internal_kvs_server
+            LOG_ERROR("free socket not found; this indicates programmer's error");
+            if (close(new_socket)) {
+                // we are already returning failure, there is not much we can do
+                // except for logging the exact error that occurred
+                LOG_ERROR("error closing a socket, %s", strerror(errno));
+            }
+            return KVS_STATUS_FAILURE;
         }
         client_count++;
         if (poll_fds.size() - FDI_LAST == client_count) {

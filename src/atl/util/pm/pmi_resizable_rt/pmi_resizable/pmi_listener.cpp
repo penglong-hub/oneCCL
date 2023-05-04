@@ -39,8 +39,7 @@ kvs_status_t pmi_listener::collect_sock_addr(std::shared_ptr<helper> h) {
         LOG_ERROR("Can't get host IP");
         return KVS_STATUS_FAILURE;
     }
-    CHECK_FGETS(fgets(my_ip, MAX_KVS_VAL_LENGTH, fp), my_ip);
-    pclose(fp);
+    CHECK_FGETS(fgets(my_ip, MAX_KVS_VAL_LENGTH, fp), my_ip, fp);
     while (my_ip[strlen(my_ip) - 1] == '\n' || my_ip[strlen(my_ip) - 1] == ' ')
         my_ip[strlen(my_ip) - 1] = '\0';
     if ((point_to_space = strstr(my_ip, " ")) != NULL)
@@ -158,8 +157,7 @@ kvs_status_t pmi_listener::run_listener(std::shared_ptr<helper> h) {
             printf("Can't get host IP\n");
             exit(1);
         }
-        CHECK_FGETS(fgets(my_ip, MAX_KVS_VAL_LENGTH, fp), my_ip);
-        pclose(fp);
+        CHECK_FGETS(fgets(my_ip, MAX_KVS_VAL_LENGTH, fp), my_ip, fp);
         while (my_ip[strlen(my_ip) - 1] == '\n' || my_ip[strlen(my_ip) - 1] == ' ')
             my_ip[strlen(my_ip) - 1] = '\0';
         if ((point_to_space = strstr(my_ip, " ")) != NULL)

@@ -227,8 +227,10 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
     /* shm provider address length is variable and hence allocate maximum size */
     int addr_len = prov->is_shm ? static_cast<int>(FI_NAME_MAX) : prov->addr_len;
 
+
     if (proc_count == 0)
         return ATL_STATUS_SUCCESS;
+
 
     LOG_DEBUG("name ",
               atl_ofi_get_nic_name(prov->info),
@@ -262,9 +264,15 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
         return ATL_STATUS_FAILURE;
     }
 
-    ATL_CHECK_STATUS(pmi->pmrt_barrier(), "barrier failed");
-
+    /* variable initialization must happen before the first *goto* statement */
     std::vector<char> ret_ep_name(addr_len, '\0');
+
+    if (pmi->pmrt_barrier() != ATL_STATUS_SUCCESS) {
+        LOG_ERROR("barrier failed");
+        ret = ATL_STATUS_FAILURE;
+        goto err_ep_names;
+    }
+
     next_ep_name = ep_names_table;
     /* retrieve all OFI EP names in order */
     for (i = 0; i < coord.global_count; i++) {
