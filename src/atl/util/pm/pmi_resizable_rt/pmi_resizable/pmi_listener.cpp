@@ -119,18 +119,32 @@ kvs_status_t pmi_listener::clean_listener(std::shared_ptr<helper> h) {
 
 kvs_status_t pmi_listener::send_notification(int sig, std::shared_ptr<helper> h) {
     size_t i;
+    ssize_t sendto_ret = 0;
     char message[INT_STR_SIZE];
 
     KVS_CHECK_STATUS(collect_sock_addr(h), "failed to collect sock info");
 
     SET_STR(message, INT_STR_SIZE, "%s", "Update!");
     for (i = 0; i < num_listeners; ++i) {
-        sendto(sock_sender,
-               message,
-               INT_STR_SIZE,
-               MSG_DONTWAIT,
-               (const struct sockaddr*)&(server_addresses[i]),
-               sizeof(server_addresses[i]));
+        sendto_ret = sendto(sock_sender,
+                            message,
+                            INT_STR_SIZE,
+                            MSG_DONTWAIT,
+                            (const struct sockaddr*)&(server_addresses[i]),
+                            sizeof(server_addresses[i]));
+        if (sendto_ret != INT_STR_SIZE) {
+            if (sendto_ret == -1) {
+                LOG_ERROR("sendto error occurred,%s", strerror(errno));
+            }
+            else {
+                LOG_ERROR(
+                    "notification underflow error occurred, %zd/%zd", sendto_ret, INT_STR_SIZE);
+            }
+            if (sig) {
+                KVS_CHECK_STATUS(clean_listener(h), "failed to clean listener");
+            }
+            return KVS_STATUS_FAILURE;
+        }
     }
     if (sig) {
         KVS_CHECK_STATUS(clean_listener(h), "failed to clean listener");

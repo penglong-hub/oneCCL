@@ -58,6 +58,10 @@ atl_status_t atl_ofi::init(int* argc,
 
     ctx.ep_count = attr->in.ep_count;
 
+    if (!pmi) {
+        LOG_ERROR("pmi is null");
+        goto err;
+    }
     coord.global_count = pmi->get_size();
     coord.global_idx = pmi->get_rank();
 

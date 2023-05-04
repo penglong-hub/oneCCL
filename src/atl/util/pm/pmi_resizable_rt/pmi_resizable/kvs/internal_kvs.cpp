@@ -487,7 +487,11 @@ kvs_status_t internal_kvs::kvs_init(const char* main_addr) {
         return KVS_STATUS_FAILURE;
     }
 
-    getsockname(server_control_sock, addr->get_sock_addr_ptr(), &len);
+    if (getsockname(server_control_sock, addr->get_sock_addr_ptr(), &len)) {
+        LOG_ERROR("server_control_sock getsockname");
+        return KVS_STATUS_FAILURE;
+    }
+
     server_args args;
     args.args = addr;
     args.sock_listener = server_listen_sock;

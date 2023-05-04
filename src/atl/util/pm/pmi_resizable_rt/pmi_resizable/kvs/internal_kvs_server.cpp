@@ -338,6 +338,12 @@ kvs_status_t server::check_finalize(size_t& to_finalize) {
 kvs_status_t server::run(void* args) {
     size_t should_stop = false;
     int so_reuse = 1;
+#ifdef SO_REUSEPORT
+    int reuse_optname = SO_REUSEPORT;
+#else
+    int reuse_optname = SO_REUSEADDR;
+#endif
+
     poll_fds.resize(client_count_increase);
     for (auto& it : poll_fds) {
         it.fd = free_socket;
@@ -346,11 +352,11 @@ kvs_status_t server::run(void* args) {
     poll_fds[FDI_LISTENER].fd = ((server_args_t*)args)->sock_listener;
     address_family = ((server_args_t*)args)->args->sin_family();
 
-#ifdef SO_REUSEPORT
-    setsockopt(poll_fds[FDI_LISTENER].fd, SOL_SOCKET, SO_REUSEPORT, &so_reuse, sizeof(so_reuse));
-#else
-    setsockopt(poll_fds[FDI_LISTENER].fd, SOL_SOCKET, SO_REUSEADDR, &so_reuse, sizeof(so_reuse));
-#endif
+    if (setsockopt(
+            poll_fds[FDI_LISTENER].fd, SOL_SOCKET, reuse_optname, &so_reuse, sizeof(so_reuse))) {
+        LOG_ERROR("server_listen_sock setsockopt(%s)", strerror(errno));
+        return KVS_STATUS_FAILURE;
+    }
 
     if (listen(poll_fds[FDI_LISTENER].fd, max_client_queue_size) < 0) {
         LOG_ERROR("server_listen_sock listen(%s)", strerror(errno));
