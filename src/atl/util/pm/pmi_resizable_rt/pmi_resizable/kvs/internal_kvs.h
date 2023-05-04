@@ -67,7 +67,13 @@ public:
 
     kvs_status_t kvs_get_replica_size(size_t& replica_size) override;
 
+    internal_kvs() = default;
+
     ~internal_kvs() override;
+
+    internal_kvs& operator=(const internal_kvs&) = delete;
+
+    internal_kvs(const internal_kvs&) = delete;
 
     void set_server_address(const std::string& server_addr) {
         server_address = server_addr;

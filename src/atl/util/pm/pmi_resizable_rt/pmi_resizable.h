@@ -39,6 +39,10 @@ public:
 
     ~pmi_resizable() override;
 
+    pmi_resizable& operator=(const pmi_resizable&) = delete;
+
+    pmi_resizable(const pmi_resizable&) = delete;
+
     int is_pm_resize_enabled() override;
 
     atl_status_t pmrt_main_addr_reserve(char* addr) override;
