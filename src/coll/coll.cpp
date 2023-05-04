@@ -614,6 +614,7 @@ ccl::status ccl_coll_build_recv(ccl_sched* sched,
     CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
                      "invalid peer_rank: ",
                      peer_rank);
+    sched->coll_param.ctype = ccl_coll_recv;
     entry_factory::create<recv_entry>(sched, buf, count, dtype, peer_rank, comm);
 
     return status;
@@ -631,6 +632,7 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
     CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
                      "invalid peer_rank: ",
                      peer_rank);
+    sched->coll_param.ctype = ccl_coll_send;
     entry_factory::create<send_entry>(sched, buf, count, dtype, peer_rank, comm);
 
     return status;

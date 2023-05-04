@@ -2,66 +2,90 @@
 #include "oneapi/ccl.hpp"
 #include "sycl_base.hpp"
 
-inline void parse_args(int argc,
-                       char* argv[],
-                       uint32_t& serialize_type,
-                       size_t& count,
-                       uint32_t& queue_type,
-                       uint32_t& wait_type,
-                       uint32_t& cache_type) {
-    std::unordered_map<std::string, std::string> args;
+struct test_args {
+    int argc;
+    char** argv;
+    uint32_t test_case;
+    uint32_t serialize_type;
+    size_t count;
+    size_t iter;
+    uint32_t queue_type;
+    uint32_t wait_type;
+    uint32_t cache_type;
+
+    test_args(int argc, char* argv[])
+            : argc(argc),
+              argv(argv),
+              test_case(1),
+              serialize_type(0),
+              count(10 * 1024 * 1024),
+              iter(5),
+              queue_type(0),
+              wait_type(0),
+              cache_type(0) {}
+};
+
+inline void parse_args(test_args& args) {
+    std::unordered_map<std::string, std::string> args_map;
     // parse command line arguments
-    for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
+    for (int i = 1; i < args.argc; ++i) {
+        std::string arg = args.argv[i];
         if (arg.substr(0, 2) == "--") {
             arg = arg.substr(2);
-            if (i + 1 < argc && argv[i + 1][0] != '-') {
-                args[arg] = argv[i + 1];
+            if (i + 1 < args.argc && args.argv[i + 1][0] != '-') {
+                args_map[arg] = args.argv[i + 1];
                 ++i;
             }
             else {
-                args[arg] = "";
+                args_map[arg] = "";
             }
         }
     }
 
-    if (args.find("serialize") != args.end()) {
-        std::string serialize_str = args["serialize"];
-        serialize_type = std::stoi(serialize_str);
+    if (args_map.find("test_case") != args_map.end()) {
+        std::string serialize_str = args_map["test_case"];
+        args.test_case = std::stoi(serialize_str);
     }
 
-    if (args.find("count") != args.end()) {
-        std::string count_str = args["count"];
-        count = std::stoi(count_str);
+    if (args_map.find("serialize") != args_map.end()) {
+        std::string serialize_str = args_map["serialize"];
+        args.serialize_type = std::stoi(serialize_str);
     }
 
-    if (args.find("queue") != args.end()) {
-        std::string type_str = args["queue"];
-        queue_type = std::stoi(type_str);
+    if (args_map.find("count") != args_map.end()) {
+        std::string count_str = args_map["count"];
+        args.count = std::stoi(count_str);
     }
-    if (args.find("wait") != args.end()) {
-        std::string wait_str = args["wait"];
-        wait_type = std::stoi(wait_str);
+
+    if (args_map.find("iter") != args_map.end()) {
+        std::string count_str = args_map["iter"];
+        args.iter = std::stoi(count_str);
     }
-    if (args.find("cache") != args.end()) {
-        std::string cache_str = args["cache"];
-        cache_type = std::stoi(cache_str);
+
+    if (args_map.find("queue") != args_map.end()) {
+        std::string type_str = args_map["queue"];
+        args.queue_type = std::stoi(type_str);
+    }
+    if (args_map.find("wait") != args_map.end()) {
+        std::string wait_str = args_map["wait"];
+        args.wait_type = std::stoi(wait_str);
+    }
+    if (args_map.find("cache") != args_map.end()) {
+        std::string cache_str = args_map["cache"];
+        args.cache_type = std::stoi(cache_str);
     }
 }
 
-int main(int argc, char* argv[]) {
-    size_t count = 10 * 1024 * 1024;
-
+int case_envs_2_ranks(const test_args& args) {
     int size = 0;
     int rank = 0;
-    size_t iter = 5;
 
-    uint32_t serialize_type = 0;
-    uint32_t queue_type = 0;
-    uint32_t wait_type = 0;
-    uint32_t cache_type = 0;
-
-    parse_args(argc, argv, serialize_type, count, queue_type, wait_type, cache_type);
+    size_t count = args.count;
+    size_t iter = args.iter;
+    uint32_t cache_type = args.cache_type;
+    uint32_t serialize_type = args.serialize_type;
+    uint32_t queue_type = args.queue_type;
+    uint32_t wait_type = args.wait_type;
 
     ccl::init();
 
@@ -239,6 +263,207 @@ int main(int argc, char* argv[]) {
 
     sycl::free(buf_send, q);
     sycl::free(buf_recv, q);
+
+    return 0;
+}
+
+int case_envs_3_ranks(const test_args& args) {
+    int size = 0;
+    int rank = 0;
+
+    size_t count = args.count;
+    size_t iter = args.iter;
+    uint32_t wait_type = args.wait_type;
+
+    ccl::init();
+
+    MPI_Init(nullptr, nullptr);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+
+    atexit(mpi_finalize);
+
+    sycl::queue q;
+    if (!create_sycl_queue("gpu", rank, q)) {
+        return -1;
+    }
+
+    /* create kvs */
+    ccl::shared_ptr_class<ccl::kvs> kvs;
+    ccl::kvs::address_type main_addr;
+    if (rank == 0) {
+        kvs = ccl::create_main_kvs();
+        main_addr = kvs->get_address();
+        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
+    }
+    else {
+        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
+        kvs = ccl::create_kvs(main_addr);
+    }
+
+    /* create communicator */
+    auto dev = ccl::create_device(q.get_device());
+    auto ctx = ccl::create_context(q.get_context());
+    auto comm = ccl::create_communicator(size, rank, dev, ctx, kvs);
+
+    /* create stream */
+    auto stream = ccl::create_stream(q);
+
+    // buffer for rank0 send -> rank1 recv
+    auto buf_send = sycl::malloc_device<int>(count, q);
+    auto buf_recv = sycl::malloc_device<int>(count, q);
+
+    // buffer for rank1 send -> rank2 recv
+    auto buf_send2 = sycl::malloc_device<int>(count, q);
+    auto buf_recv2 = sycl::malloc_device<int>(count, q);
+
+    sycl::buffer<int> check_buf(count);
+    sycl::buffer<int> check_buf2(count);
+
+    auto attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
+    std::string match_id{};
+
+    bool failed = false, failed2 = false;
+
+    for (size_t i = 0; i < iter; i++) {
+        // rank0 (send) -> rank1
+        if (rank == 0) {
+            /* init the buffer */
+            q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_send[id] = id + i;
+                });
+            });
+
+            auto send_event =
+                ccl::send(buf_send, count, ccl::datatype::int32, 1, comm, stream, attr);
+            if (wait_type) {
+                send_event.wait();
+            }
+        }
+        // rank0 -> rank1(recv)  rank1(send) -> rank2
+        else if (rank == 1) {
+            // step 1: rank0 -> rank1(recv)
+            /* init the buffer */
+            q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_recv[id] = -1;
+                });
+            });
+
+            auto recv_event =
+                ccl::recv(buf_recv, count, ccl::datatype::int32, 0, comm, stream, attr);
+            if (wait_type) {
+                recv_event.wait();
+            }
+
+            // step 2: rank1(send) -> rank2
+            /* init the buffer */
+            q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_send2[id] = id + i;
+                });
+            });
+
+            auto send_event =
+                ccl::send(buf_send2, count, ccl::datatype::int32, 2, comm, stream, attr);
+            if (wait_type) {
+                send_event.wait();
+            }
+        }
+
+        // rank1 -> rank2 (recv)
+        else if (rank == 2) {
+            /* init the buffer */
+            q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_recv2[id] = -1;
+                });
+            });
+
+            auto recv_event =
+                ccl::recv(buf_recv2, count, ccl::datatype::int32, 1, comm, stream, attr);
+            if (wait_type) {
+                recv_event.wait();
+            }
+        }
+
+        auto e = q.submit([&](auto& h) {
+            sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+            sycl::accessor check_buf_acc2(check_buf2, h, sycl::write_only);
+            h.parallel_for(count, [=](auto id) {
+                if (buf_recv[id] != static_cast<int>(id + i)) {
+                    check_buf_acc[id] = -1;
+                }
+                if (buf_recv2[id] != static_cast<int>(id + i)) {
+                    check_buf_acc2[id] = -1;
+                }
+            });
+        });
+
+        if (wait_type) {
+            e.wait_and_throw();
+        }
+
+        {
+            sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
+            sycl::host_accessor check_buf_acc2(check_buf2, sycl::read_only);
+            for (size_t j = 0; j < count; j++) {
+                if (check_buf_acc[j] == -1) {
+                    failed = true;
+                    break;
+                }
+                if (check_buf_acc2[j] == -1) {
+                    failed2 = true;
+                    break;
+                }
+            }
+        }
+
+        if (failed || failed2) {
+            break;
+        }
+    }
+
+    if (rank == 1) {
+        // whether rank1 has received data from rank0?
+        if (failed) {
+            std::cout << "FAILED: rank: " << rank << " send-recv 0-1 FAILED\n";
+        }
+        if (!failed) {
+            std::cout << "PASSED\n";
+        }
+    }
+
+    if (rank == 2) {
+        // whether rank2 has received data from rank1?
+        if (failed2) {
+            std::cout << "FAILED: rank: " << rank << " send-recv 1-2 FAILED\n";
+        }
+        if (!failed2) {
+            std::cout << "PASSED\n";
+        }
+    }
+
+    sycl::free(buf_send, q);
+    sycl::free(buf_recv, q);
+
+    sycl::free(buf_send2, q);
+    sycl::free(buf_recv2, q);
+
+    return 0;
+}
+
+int main(int argc, char* argv[]) {
+    test_args args(argc, argv);
+    parse_args(args);
+
+    auto test_case = args.test_case;
+    switch (test_case) {
+        case 1: case_envs_2_ranks(args); break;
+        case 2: case_envs_3_ranks(args); break;
+        default: throw std::runtime_error("unexpected test case: " + std::to_string(test_case));
+    }
 
     return 0;
 }

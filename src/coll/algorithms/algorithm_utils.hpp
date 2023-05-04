@@ -116,7 +116,7 @@ enum ccl_coll_type {
     ccl_coll_reduce_scatter,
     ccl_coll_recv,
     ccl_coll_send,
-    ccl_coll_last_regular = ccl_coll_reduce_scatter,
+    ccl_coll_last_regular = ccl_coll_send,
 
     ccl_coll_partial,
     ccl_coll_undefined,

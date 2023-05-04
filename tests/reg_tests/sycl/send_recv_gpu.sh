@@ -26,7 +26,7 @@ do
                 do
                     cmd="CCL_ATL_TRANSPORT=${transport}"
                     cmd+=" mpiexec -l -n 2 -ppn 2"
-                    cmd+=" ${SCRIPT_DIR}/${BINFILE} --serialize ${serialize_mode} --queue ${queue_mode}"
+                    cmd+=" ${SCRIPT_DIR}/${BINFILE} --test_case 1 --serialize ${serialize_mode} --queue ${queue_mode}"
                     cmd+=" --cache ${cache_mode} --wait ${wait_mode} > ${TEST_LOG} 2>&1"
                     run_cmd "${cmd}"
                     check_log ${TEST_LOG}
@@ -34,6 +34,15 @@ do
             done
         done
     done
+done
+
+for transport in ${transports}
+do
+    cmd="CCL_ATL_TRANSPORT=${transport}"
+    cmd+=" mpiexec -l -n 3 ${SCRIPT_DIR}/${BINFILE} --test_case 2"
+    cmd+=" > ${TEST_LOG} 2>&1"
+    run_cmd "${cmd}"
+    check_log ${TEST_LOG}
 done
 
 rm ${TEST_LOG}
