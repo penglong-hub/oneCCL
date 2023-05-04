@@ -19,7 +19,8 @@ ze_a2a_allgatherv_entry::ze_a2a_allgatherv_entry(ccl_sched* sched,
                                                  size_t peer_buf_idx,
                                                  size_t peer_buf_offset,
                                                  bool is_monolithic_pipeline,
-                                                 ccl_comm* pipeline_comm)
+                                                 ccl_comm* pipeline_comm,
+                                                 bool is_separate_block_handles)
         : ze_base_entry(sched, comm, comm->size() * event_group_count, wait_events),
           send_buf(send_buf),
           send_count(send_count),
@@ -30,7 +31,8 @@ ze_a2a_allgatherv_entry::ze_a2a_allgatherv_entry(ccl_sched* sched,
           peer_buf_offset(peer_buf_offset),
           peer_count(comm->size() - 1),
           is_monolithic_pipeline(is_monolithic_pipeline),
-          pipeline_comm(pipeline_comm) {}
+          pipeline_comm(pipeline_comm),
+          is_separate_block_handles(is_separate_block_handles) {}
 
 void ze_a2a_allgatherv_entry::init_ze_hook() {
     /* get peer recv buffers */
@@ -51,8 +53,13 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
                 const int peer_global_rank = comm->get_global_rank(peer_rank);
                 // currently pipepine_comm is pair_comm and it can have a maximum of 2 ranks
                 const int pair_peer_rank = (pipeline_comm->rank() + 1) % pipeline_comm->size();
+                // when separate handles are used, there is a different handle for each peer rank.
+                // position 0 is for send buffer, therefore add 1 for recv_buffer index.
+                // when separate handles are not there, use the idx parameter for all peers.
+                const size_t pair_peer_buf_idx =
+                    (is_separate_block_handles) ? 1 + peer_global_rank : peer_buf_idx;
                 sched->get_memory().handle_manager.get(
-                    pair_peer_rank, 1 + peer_global_rank, buf_pair, pipeline_comm);
+                    pair_peer_rank, pair_peer_buf_idx, buf_pair, pipeline_comm);
                 pair_peer_recv_bufs[peer_rank] = buf_pair;
             }
             else {
@@ -90,9 +97,10 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
     if (dtype == ccl::datatype::int8) {
         is_monolithic = false;
     }
-    // when monolithic pipelined kernel is used only one event is needed for the kernel
+    // when monolithic pipelined kernel is used, two events
+    // are needed for the unaligned and aligned kernels.
     // otherwise we use an event for copying from each peer.
-    size_t copy_events_size = (is_monolithic_pipeline) ? 1 : peer_count;
+    size_t copy_events_size = (is_monolithic_pipeline) ? 2 : peer_count;
     // write requires two kernels, unaligned and aligned kernel
     if (is_monolithic && !is_read) {
         copy_events_size = (int)ccl::utils::align_kernels::count;
@@ -126,7 +134,8 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
                                      empty_wait_events,
                                      is_monolithic,
                                      is_monolithic_pipeline,
-                                     is_inplace);
+                                     is_inplace,
+                                     is_separate_block_handles);
     ze_a2a_allgatherv_op::select(init_params, kernels);
 }
 
@@ -170,7 +179,8 @@ ze_a2a_allgatherv_op::ze_a2a_allgatherv_op(ccl_sched* sched,
                                            std::vector<ze_event_handle_t>& wait_events,
                                            bool is_monolithic,
                                            bool is_monolithic_pipeline,
-                                           bool is_inplace)
+                                           bool is_inplace,
+                                           bool is_separate_block_handles)
         : sched(sched),
           entry(entry),
           comm(comm),
@@ -189,7 +199,8 @@ ze_a2a_allgatherv_op::ze_a2a_allgatherv_op(ccl_sched* sched,
           wait_events(wait_events),
           is_monolithic(is_monolithic),
           is_monolithic_pipeline(is_monolithic_pipeline),
-          is_inplace(is_inplace) {}
+          is_inplace(is_inplace),
+          is_separate_block_handles(is_separate_block_handles) {}
 
 // main function to choose read/write operation for a2a_allgatherv
 void ze_a2a_allgatherv_op::select(ze_a2a_allgatherv_op& args, std::vector<ze_kernel>& kernels) {
@@ -237,37 +248,88 @@ void ze_a2a_allgatherv_op::read_write(ze_a2a_allgatherv_op& args, std::vector<ze
         to_string(a.dtype.idx()) + "_" + ccl_reduction_to_str(ccl::reduction::custom);
     LOG_DEBUG("Allgatherv monolithic pipeline kernel name: ", monolithic_kernel_name);
 
-    std::vector<void*> peer_even_bufs, local_bufs, peer_pair_bufs;
-    std::vector<size_t> counts;
-    for (int i = 0; i < a.peer_count; ++i) {
-        int peer_rank = (a.comm->rank() + i + 1) % a.comm->size();
-        peer_even_bufs.push_back(a.peer_bufs[peer_rank].get_ptr());
-        local_bufs.push_back(a.recv_bufs[a.comm->get_global_rank(peer_rank)].get_ptr());
-        counts.push_back(a.recv_counts[a.comm->get_global_rank(peer_rank)]);
-        peer_pair_bufs.push_back(a.pair_peer_bufs[peer_rank].get_ptr());
+    constexpr int unaligned_kernel_idx = (int)ccl::utils::align_kernels::unaligned; // 0
+    constexpr int aligned_kernel_idx = (int)ccl::utils::align_kernels::aligned; // 1
+    constexpr int kernel_count = (int)ccl::utils::align_kernels::count; // 2
+    std::vector<size_t> counts[kernel_count];
+
+    // kernel reads from peer_even_bufs using xelnik and write to local_bufs
+    // and then copies from local_bufs to peer_pair_bufs using MDFI
+    std::vector<const void*> peer_even_bufs[kernel_count], local_bufs[kernel_count],
+        peer_pair_bufs[kernel_count];
+
+    for (int i = 0; i < a.peer_count; i++) {
+        const int peer_rank = (a.comm->rank() + i + 1) % a.comm->size();
+
+        size_t base_index_local = 0, offset = 0;
+        if (a.is_separate_block_handles) {
+            // when using separate handles use the global rank
+            // since user passes the count array with global index
+            base_index_local = a.comm->get_global_rank(peer_rank);
+        }
+        else {
+            // when using non-separate handles we fill the data
+            // using the peer_rank as index
+            base_index_local = peer_rank;
+            // when only single handle to the base of buffer is there,
+            // we add the offset for each peer to the base address
+            offset = (a.rank_buf_offsets.at(peer_rank) + a.peer_buf_offset) * a.dtype.size();
+        }
+
+        const size_t count = a.recv_counts[base_index_local];
+
+        const void* peer_even_buf = (a.peer_bufs[peer_rank] + offset).get_ptr();
+        const void* local_buf = a.recv_bufs[base_index_local].get_ptr();
+        const void* peer_pair_buf = (a.pair_peer_bufs[peer_rank] + offset).get_ptr();
+
+        // based on the starting address of local recv buffer,
+        // create the unaligned and aligned kernels, based on the assumption
+        // local and remote buffers have same alignment.
+        size_t offset_byte = ccl::utils::get_aligned_offset_byte(
+            local_buf, count * a.dtype.size(), ccl::global_data::env().kernel_mem_align);
+        const size_t offset_count = offset_byte / a.dtype.size();
+        counts[unaligned_kernel_idx].emplace_back(offset_count);
+        counts[aligned_kernel_idx].emplace_back(count - offset_count);
+
+        peer_even_bufs[unaligned_kernel_idx].push_back(peer_even_buf);
+        local_bufs[unaligned_kernel_idx].push_back(local_buf);
+        peer_pair_bufs[unaligned_kernel_idx].push_back(peer_pair_buf);
+
+        // when aligned kernel is of zero size, adding offset_byte
+        // will go outside allocated memory and therefore pass the
+        // original pointer as dummy value
+        if (counts[aligned_kernel_idx].back() == 0) {
+            offset_byte = 0;
+        }
+
+        peer_even_bufs[aligned_kernel_idx].push_back((char*)peer_even_buf + offset_byte);
+        local_bufs[aligned_kernel_idx].push_back((char*)local_buf + offset_byte);
+        peer_pair_bufs[aligned_kernel_idx].push_back((char*)peer_pair_buf + offset_byte);
     }
 
-    kernels.emplace_back(module, monolithic_kernel_name, worker_idx);
-    ze_kernel_arg_t peer_send_bufs_ze_arg(peer_even_bufs.data(), peer_even_bufs.size());
-    ze_kernel_arg_t recv_bufs_ze_arg(local_bufs.data(), local_bufs.size());
-    ze_kernel_arg_t peer_pair_bufs_ze_arg(peer_pair_bufs.data(), peer_pair_bufs.size());
-    ze_kernel_arg_t counts_ze_arg(counts.data(), counts.size());
-    int pipeline_comm_size = a.pipeline_comm->size();
+    for (int i = 0; i < kernel_count; i++) {
+        kernels.emplace_back(module, monolithic_kernel_name, worker_idx);
+        ze_kernel_arg_t peer_send_bufs_ze_arg(peer_even_bufs[i].data(), peer_even_bufs[i].size());
+        ze_kernel_arg_t recv_bufs_ze_arg(local_bufs[i].data(), local_bufs[i].size());
+        ze_kernel_arg_t peer_pair_bufs_ze_arg(peer_pair_bufs[i].data(), peer_pair_bufs[i].size());
+        ze_kernel_arg_t counts_ze_arg(counts[i].data(), counts[i].size());
+        const int pipeline_comm_size = a.pipeline_comm->size();
 
-    kernels.back().set_args({ &pipeline_comm_size,
-                              peer_send_bufs_ze_arg,
-                              recv_bufs_ze_arg,
-                              peer_pair_bufs_ze_arg,
-                              counts_ze_arg });
-    kernels.back().calculate_group_size(*std::max_element(counts.begin(), counts.end()));
+        kernels.back().set_args({ &pipeline_comm_size,
+                                  peer_send_bufs_ze_arg,
+                                  recv_bufs_ze_arg,
+                                  peer_pair_bufs_ze_arg,
+                                  counts_ze_arg });
+        kernels.back().calculate_group_size(*std::max_element(counts[i].begin(), counts[i].end()));
 
-    ZE_CALL(zeCommandListAppendLaunchKernel,
-            (a.entry->get_comp_list(),
-             kernels.back().get_kernel(),
-             kernels.back().get_group_count(),
-             a.copy_events.at(0),
-             a.wait_events.size(),
-             a.wait_events.data()));
+        ZE_CALL(zeCommandListAppendLaunchKernel,
+                (a.entry->get_comp_list(),
+                 kernels.back().get_kernel(),
+                 kernels.back().get_group_count(),
+                 a.copy_events.at(i),
+                 a.wait_events.size(),
+                 a.wait_events.data()));
+    }
 }
 
 // prepare params for read from peers via ze copy

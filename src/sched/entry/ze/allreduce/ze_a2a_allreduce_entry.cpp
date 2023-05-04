@@ -196,7 +196,8 @@ void ze_a2a_allreduce_entry::init_ze_hook() {
                                      post_copy_events,
                                      kernel_events,
                                      is_monolithic_allgat,
-                                     false);
+                                     false, // is_inplace
+                                     false); // is_separate_block_handles
     ze_a2a_allgatherv_op::select(init_params, kernels);
 }
 

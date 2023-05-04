@@ -814,7 +814,8 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
         block_count += base_count % even_comm_size;
     }
 
-    size_t even_comm_offset_bytes = main_block_count * even_comm->rank() * dtype.size();
+    const size_t even_comm_offset = main_block_count * even_comm->rank();
+    const size_t even_comm_offset_bytes = even_comm_offset * dtype.size();
     ccl_buffer even_comm_recv_buf{};
     ccl_buffer pair_comm_recv_buf{};
 
@@ -957,6 +958,10 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
 
     ccl::add_scaleout(sched, coll_param, is_single_node, wait_events);
 
+    // allgatherv pipeline uses xelink read which is is_read_allgatherv=1
+    const bool use_allgatherv_pipeline =
+        ccl::global_data::env().allgatherv_monolithic_pipeline_kernel &&
+        count >= (size_t)comm_size && is_read_allgatherv;
     if (is_multi_card && (!is_single_node || is_read_allgatherv)) {
         LOG_DEBUG("topo/scale_up/inter: use ze_a2a_allgatherv");
         // for multinode with allgatherv_read, use a comm_barrier to make sure all
@@ -973,6 +978,9 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
         for (int i = 0; i < even_comm_size; i++) {
             recv_bufs.push_back(pair_comm_recv_buf + i * main_block_count * dtype.size());
         }
+        // allreduce topo has ipc handle exchange of start of the buffer whereas
+        // allgatherv topo use separate handles for the partitions of each rank
+        constexpr bool is_separate_block_handles = false;
         auto entry = entry_factory::create<ze_a2a_allgatherv_entry>(sched,
                                                                     recv_bufs[even_comm->rank()],
                                                                     block_count,
@@ -982,12 +990,34 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                                                     even_comm,
                                                                     wait_events,
                                                                     recv_buf_idx,
-                                                                    pair_comm_offset);
+                                                                    pair_comm_offset,
+                                                                    use_allgatherv_pipeline,
+                                                                    pair_comm,
+                                                                    is_separate_block_handles);
         wait_events.push_back(entry->entry_event);
+
+        // copy local data to pair_comm neighbor
+        if (pair_comm->size() > 1 && use_allgatherv_pipeline) {
+            const size_t peer_pair_rank = (pair_comm->rank() + 1) % pair_comm->size();
+            copy_attr attr{};
+            attr.peer_rank = peer_pair_rank;
+            attr.peer_buf_idx = recv_buf_idx;
+            attr.direction = copy_direction::t2t;
+            attr.map_comm = pair_comm;
+            attr.in_buf_offset = pair_comm_offset + even_comm_offset;
+            attr.out_buf_offset = pair_comm_offset + even_comm_offset;
+            // copy own buffer to the pair_comm neighbor recv buffer
+            auto entry_pair = entry_factory::create<ze_copy_entry>(
+                sched, recv_buf, ccl_buffer(), block_count, dtype, attr, wait_events);
+            wait_events.push_back(entry_pair->entry_event);
+        }
+
         ccl::add_comm_barrier(sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
     }
 
-    if (!is_single_card && pair_comm->size() > 1) {
+    // copy is not needed since allgatherv pipeline already
+    // performed the copy to pair_comm neighbor tile
+    if (!is_single_card && pair_comm->size() > 1 && !use_allgatherv_pipeline) {
         LOG_DEBUG("topo/scale_up/intra: use ze_onesided_bcast");
         int peer_rank = (pair_comm->rank() + 1) % pair_comm->size();
         auto entry = entry_factory::create<ze_copy_entry>(sched,
