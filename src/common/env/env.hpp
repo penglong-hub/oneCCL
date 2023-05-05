@@ -154,6 +154,7 @@ public:
     int allgatherv_topo_large_scale;
     int allgatherv_topo_read;
     int alltoallv_topo_read;
+    int reduce_scatter_topo_read;
     int reduce_scatter_monolithic_kernel;
     int reduce_scatter_monolithic_pipeline_kernel;
     int allgatherv_monolithic_kernel;
