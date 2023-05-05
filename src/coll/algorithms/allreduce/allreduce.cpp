@@ -741,9 +741,15 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     bool is_single_node = topo_manager.is_single_node;
     bool is_single_card = topo_manager.is_single_card;
     bool is_multi_card = (even_comm_size > 1);
-    bool use_read_write_pipeline =
+
+    // optimized allreduce_entry is for single node and uses allgatherv write protocol.
+    // this entry combines reduce_scatter and allgather across even_comm
+    bool use_a2a_allreduce_entry = is_single_node && !ccl::global_data::env().allgatherv_topo_read;
+
+    // use mdfi + xelink pipeline kernel for reduce_scatter phase
+    bool use_reduce_scatter_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel &&
-        even_comm->size() > 1 && pair_comm->size() > 1 && (int)count >= comm_size &&
+        even_comm->size() > 1 && pair_comm->size() > 1 && count >= (size_t)comm_size &&
         is_multi_card &&
         ccl::global_data::env().allgatherv_topo_read; // TODO: remove after refactoring allgatherv
 
@@ -756,13 +762,13 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
 
     int skip_rank = ccl_comm::invalid_rank;
     if (ccl::global_data::env().enable_kernel_1s_ipc_wa && is_single_card &&
-        !use_read_write_pipeline) {
+        !use_reduce_scatter_pipeline) {
         skip_rank = ccl::global_data::env().kernel_1s_lead;
     }
 
     std::vector<ccl_buffer> tmp_bufs;
     size_t tmp_buf_idx_start = -1;
-    if (use_read_write_pipeline) {
+    if (use_reduce_scatter_pipeline) {
         ze_utils::alloc_tmp_bufs(
             sched, comm, tmp_bufs, in_buffers, tmp_buf_idx_start, count, dtype);
     }
@@ -781,7 +787,7 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
     CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
 
-    if (!use_read_write_pipeline) {
+    if (!use_reduce_scatter_pipeline) {
         sched->try_enable_ze_single_list();
     }
     std::vector<ze_event_handle_t> wait_events;
@@ -820,7 +826,7 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     ccl_buffer pair_comm_recv_buf{};
 
     bool is_read_allgatherv = ccl::global_data::env().allgatherv_topo_read;
-    if (use_read_write_pipeline) {
+    if (use_reduce_scatter_pipeline) {
         LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_read_write_entry");
         auto reduce_entry = entry_factory::create<ze_a2a_pipeline_read_write_entry>(
             sched, comm, send_buf, tmp_bufs, tmp_buf_idx_start, count, dtype, op, wait_events);
@@ -910,7 +916,7 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
             ccl::add_comm_barrier(sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
             // cannot use ze_a2a_allreduce_entry with allgatherv_read
             // since comm_barrier is not available inside the entry
-            if (is_single_node && !is_read_allgatherv) {
+            if (use_a2a_allreduce_entry) {
                 LOG_DEBUG("topo/scale_up/intra: use ze_a2a_allreduce_entry");
                 auto entry = entry_factory::create<ze_a2a_allreduce_entry>(sched,
                                                                            pair_comm_recv_buf,
@@ -962,7 +968,7 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     const bool use_allgatherv_pipeline =
         ccl::global_data::env().allgatherv_monolithic_pipeline_kernel &&
         count >= (size_t)comm_size && is_read_allgatherv;
-    if (is_multi_card && (!is_single_node || is_read_allgatherv)) {
+    if (is_multi_card && !use_a2a_allreduce_entry) {
         LOG_DEBUG("topo/scale_up/inter: use ze_a2a_allgatherv");
         // for multinode with allgatherv_read, use a comm_barrier to make sure all
         // r2r scaleout within even_comm has finished so that remote reads are valid
