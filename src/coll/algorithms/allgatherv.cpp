@@ -63,7 +63,8 @@ ccl::status ccl_coll_build_naive_allgatherv(ccl_sched* sched,
     return status;
 }
 
-ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* sched,
+ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
+                                           std::vector<ccl_sched*>& scheds,
                                            ccl_buffer send_buf,
                                            size_t send_count,
                                            ccl_buffer recv_buf,
@@ -71,14 +72,13 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* sched,
                                            const ccl_datatype& dtype,
                                            ccl_comm* comm) {
     LOG_DEBUG("build ring allgatherv, send_count ", send_count);
+    CCL_THROW_IF_NOT(main_sched || (!main_sched && scheds.size() == 1),
+                     "unexpected scheduler/sub-schedulers combination");
 
-    ccl::status status = ccl::status::success;
-    int comm_size, rank;
-    size_t dtype_size = dtype.size();
-    int src, dst;
-
-    comm_size = comm->size();
-    rank = comm->rank();
+    int rank = comm->rank();
+    int comm_size = comm->size();
+    const size_t sched_count = scheds.size();
+    const size_t dtype_size = dtype.size();
 
     size_t* offsets = static_cast<size_t*>(CCL_MALLOC(comm_size * sizeof(size_t), "offsets"));
     offsets[0] = 0;
@@ -87,14 +87,20 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* sched,
     }
 
     if (send_buf != recv_buf) {
+        // initialize recv_buffer with initial send_buf value
+        // scheds.front contains either main scheduler or first sub-scheduler
         entry_factory::create<copy_entry>(
-            sched, send_buf, recv_buf + offsets[rank], send_count, dtype);
+            scheds.front(), send_buf, recv_buf + offsets[rank], send_count, dtype);
+        // in parallel case all workers have to wait for the data copy completion
+        if (main_sched) {
+            main_sched->sync_subscheds();
+        }
     }
 
     ccl_buffer sbuf, rbuf;
 
-    src = (comm_size + rank - 1) % comm_size;
-    dst = (comm_size + rank + 1) % comm_size;
+    int src = (comm_size + rank - 1) % comm_size;
+    int dst = (comm_size + rank + 1) % comm_size;
 
     size_t block_idx =
         rank; // start send with 'rank' block and recv with 'rank-1' block and move blocks left
@@ -112,15 +118,48 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* sched,
         sbuf = recv_buf + send_block_offset;
         rbuf = recv_buf + recv_block_offset;
 
-        entry_factory::create<send_entry>(sched, sbuf, send_block_count, dtype, dst, comm);
-        entry_factory::create<recv_entry>(sched, rbuf, recv_block_count, dtype, src, comm);
-        sched->add_barrier();
+        // parallelize partitioned data send/recv
+        std::vector<size_t> send_block_thread_counts(sched_count, send_block_count / sched_count);
+        std::vector<size_t> recv_block_thread_counts(sched_count, recv_block_count / sched_count);
+        send_block_thread_counts[sched_count - 1] += send_block_count % sched_count;
+        recv_block_thread_counts[sched_count - 1] += recv_block_count % sched_count;
+
+        std::vector<size_t> send_sched_offset(sched_count, 0);
+        std::vector<size_t> recv_sched_offset(sched_count, 0);
+        for (size_t s_idx = 1; s_idx < sched_count; s_idx++) {
+            send_sched_offset[s_idx] =
+                send_sched_offset[s_idx - 1] + send_block_thread_counts[s_idx - 1] * dtype_size;
+            recv_sched_offset[s_idx] =
+                recv_sched_offset[s_idx - 1] + recv_block_thread_counts[s_idx - 1] * dtype_size;
+        }
+
+        for (size_t s_idx = 0; s_idx < sched_count; s_idx++) {
+            entry_factory::create<send_entry>(scheds[s_idx],
+                                              sbuf + send_sched_offset[s_idx],
+                                              send_block_thread_counts[s_idx],
+                                              dtype,
+                                              dst,
+                                              comm);
+            entry_factory::create<recv_entry>(scheds[s_idx],
+                                              rbuf + recv_sched_offset[s_idx],
+                                              recv_block_thread_counts[s_idx],
+                                              dtype,
+                                              src,
+                                              comm);
+            // recv_entry has to be completed before the send_entry operation
+            // in the next loop iteration, we are sending the received data-block forward
+            // following the ring algorithm. Therefore, barrier is needed.
+            scheds[s_idx]->add_barrier();
+        }
 
         block_idx = (comm_size + block_idx - 1) % comm_size; // move left
     }
+    if (main_sched) {
+        main_sched->sync_subscheds();
+    }
 
     CCL_FREE(offsets);
-    return status;
+    return ccl::status::success;
 }
 
 ccl::status ccl_coll_get_allgatherv_bufs_and_offsets(const ccl_coll_param& coll_param,
