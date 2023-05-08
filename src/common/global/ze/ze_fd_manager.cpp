@@ -47,27 +47,6 @@ fd_manager::~fd_manager() {
     device_bdfs.clear();
 }
 
-bool fd_manager::is_drmfd_supported() {
-#ifdef CCL_ENABLE_DRM
-    bool result = true;
-    // libdrm.so is a symbolic link to the latest version libdrm.
-    // OneCCL allows using the latest version, it doesn't expect
-    // to use specific version
-    auto handle = dlopen("libdrm.so", RTLD_LAZY | RTLD_GLOBAL);
-    if (!handle) {
-        LOG_DEBUG("libdrm.so is not found on the system");
-        result = false;
-    }
-    else {
-        LOG_DEBUG("libdrm.so is found on the system");
-        dlclose(handle);
-    }
-    return result;
-#else // CCL_ENABLE_DRM
-    return false;
-#endif // CCL_ENABLE_DRM
-}
-
 bool fd_manager::is_pidfd_supported() {
     int pid = getpid();
     char filename[] = "/tmp/oneccl_pidfd_check_getXXXXXXXXXX";
