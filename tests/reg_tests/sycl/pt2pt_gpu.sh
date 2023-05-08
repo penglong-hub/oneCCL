@@ -1,0 +1,113 @@
+SCRIPT_DIR=$(cd $(dirname "${BASH_SOURCE}") && pwd -P)
+ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
+BASENAME="$(basename $0 .sh)"
+TEST_LOG="${BASENAME}.log"
+BINFILE="${BASENAME}"
+
+source ${ROOT_DIR}/utils.sh
+
+make_common_actions ${SCRIPT_DIR} ${TEST_LOG}
+
+# common
+algos="direct topo"
+transports="mpi ofi"
+
+# case 1
+cache_modes="0 1"
+peer_pairs="0,1 3,1 2,3 3,0"
+
+serialize_modes="0 1"
+queue_modes="0 1"
+wait_modes="0 1"
+
+# case with 4 ranks
+for algo in ${algos}
+do
+    for wait_mode in ${wait_modes}
+    do
+        if [ ${wait_mode} == "0" ] && [ ${algo} == "topo" ];
+        then
+            # topo supports only blocking mode
+            continue
+        fi
+        for cache_mode in ${cache_modes}
+        do
+            for queue_mode in ${queue_modes}
+            do
+                for peer_pair in ${peer_pairs}
+                do
+                    cmd="CCL_ATL_TRANSPORT=mpi"
+                    cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
+                    cmd+=" mpiexec -l -n 4 -ppn 4"
+                    cmd+=" ${SCRIPT_DIR}/${BINFILE} --test_case 1 --queue ${queue_mode}"
+                    cmd+=" --cache ${cache_mode} --wait ${wait_mode} --peers ${peer_pair}"
+                    cmd+=" --iter 3 > ${TEST_LOG} 2>&1"
+                    run_cmd "${cmd}"
+                    check_log ${TEST_LOG}
+                done
+            done
+        done
+    done
+done
+
+# case with 2 ranks
+for algo in ${algos}
+do
+    for transport in ${transports}
+    do
+        for cache_mode in ${cache_modes}
+        do
+            for queue_mode in ${queue_modes}
+            do
+                cmd="CCL_ATL_TRANSPORT=${transport}"
+                cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
+                cmd+=" mpiexec -l -n 2 ${SCRIPT_DIR}/${BINFILE} --test_case 1 --queue ${queue_mode}"
+                cmd+=" --cache ${cache_mode} --wait ${wait_mode} --peers 1,0"
+                cmd+=" --iter 2 > ${TEST_LOG} 2>&1"
+                run_cmd "${cmd}"
+                check_log ${TEST_LOG}
+            done
+        done
+    done
+done
+
+# case with 3 ranks
+peer_trios="0,1,2 1,2,0 2,0,1"
+proc_counts_c2="3 6"
+for algo in ${algos}
+do
+    for proc_count in ${proc_counts_c2}
+    do
+        for peer_trio in ${peer_trios}
+        do
+            cmd="CCL_ATL_TRANSPORT=mpi"
+            cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
+            cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/${BINFILE} --test_case 2 --peers ${peer_trio}"
+            cmd+=" > ${TEST_LOG} 2>&1"
+            run_cmd "${cmd}"
+            check_log ${TEST_LOG}
+        done
+    done
+done
+
+# case with serialize
+for algo in ${algos}
+do
+    cmd="CCL_ATL_TRANSPORT=mpi"
+    cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
+    cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/${BINFILE} --test_case 1 --serialize 1 --wait 1"
+    cmd+=" > ${TEST_LOG} 2>&1"
+    run_cmd "${cmd}"
+    check_log ${TEST_LOG}
+done
+
+# case with pidfd
+cmd="CCL_ATL_TRANSPORT=mpi"
+cmd+=" CCL_ZE_IPC_EXCHANGE=pidfd CCL_SEND=${algo} CCL_RECV=${algo}"
+cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/${BINFILE} --test_case 1 --wait 1"
+cmd+=" > ${TEST_LOG} 2>&1"
+run_cmd "${cmd}"
+check_log ${TEST_LOG}
+
+rm ${TEST_LOG}
+echo "Pass"
