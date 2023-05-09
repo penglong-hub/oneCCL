@@ -6,7 +6,20 @@ install_path_root=`pwd`
 
 git clone $REPO
 
+pushd $install_path_root/level-zero
+update_tag='v1.11'
+git checkout ${update_tag}
+commit_name=${update_tag}
+# If using the main branch, use this:
+# commit_name=`git rev-parse --short HEAD`
+popd
+
 cp $install_path_root/level-zero/include/ze_api.h $install_path_root/include
 cp $install_path_root/level-zero/include/zes_api.h $install_path_root/include
 
 rm -rf $install_path_root/level-zero
+
+git add $install_path_root/include
+msg="deps: updated level zero library to ${commit_name}"
+git commit -m "${msg}"
+echo "updated level_zero, added commit - ${msg}"
