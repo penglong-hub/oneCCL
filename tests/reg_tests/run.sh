@@ -2,6 +2,7 @@
 
 BASENAME=$(basename $0 .sh)
 SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
+JUNIT_REPORT="summary.junit.xml"
 
 CORE_COUNT=$(( $(lscpu | grep "^Socket(s):" | awk '{print $2}' ) * $(lscpu | grep "^Core(s) per socket:" | awk '{print $4}') ))
 MAKE_JOB_COUNT=$(( CORE_COUNT / 3 > 4 ? CORE_COUNT / 3 : 4 ))
@@ -270,6 +271,7 @@ build() {
 run_tests() {
     if [[ ${ENABLE_TESTING} = "yes" ]]
     then
+        local time_stamp=$(date "+%Y-%m-%d-%H-%M-%S")
         print_header "Run tests..."
         declare -a failed_test
         test_dirs="common"
@@ -284,6 +286,9 @@ run_tests() {
             test_dirs="${test_dirs} sycl"
         fi
 
+        local tests_count=0
+        local skipped_count=0
+
         for dir in ${test_dirs}
         do
             pushd ${SCRIPT_DIR}/${dir}
@@ -295,19 +300,55 @@ run_tests() {
                 is_exclude=$(is_exclude_test ${name})
                 if [[ ${is_exclude} -ne 0 ]]
                 then
+                    ((skipped_count++))
                     echo "${test} was excluded. Skip"
+                    cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp"
+    <testcase name="${test}">
+      <skipped type ="TestSkipped">
+        message="Test is in $(basename $EXCLUDE_LIST)"
+      </skipped>
+    </testcase>
+EOT
                     continue
                 fi
+                ((tests_count++))
                 echo "${test}"
+                local t1=$(date +%s.%N)
                 ./${test}
-                if [[ $? -ne 0 ]]
+                local err=$?
+                local t2=$(date +%s.%N)
+                local delta_t=$(echo "$t2 $t1" | awk '{print $1-$2}')
+                if [[ $err -ne 0 ]]
                 then
                     cat ./${name}.log
                     failed_test+=(${test})
+                    cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp"
+    <testcase name="$((tests_count-1)) - ${test}" time="${delta_t}">
+        <failure type="TestFailed" message="$test has been failed:">
+$(cat ./${name}.log)
+        </failure>
+    </testcase>
+EOT
+                else
+                    cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp"
+    <testcase name="$((tests_count-1)) - ${test}" time="${delta_t}"></testcase>
+EOT
                 fi
             done
             popd
         done
+
+        cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}"
+<testsuites>
+  <testsuite failures="${#failed_test[@]}"
+             skipped="${skipped_count}"
+             tests="${tests_count}"
+             date="${time_stamp}"
+             name="reg_tests">
+$(cat "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp")
+  </testsuite>
+</testsuites>
+EOT
 
         if [[ ${#failed_test[@]} > 0 ]]
         then
