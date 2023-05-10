@@ -24,6 +24,8 @@ TORCH_CCL_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.torch-cc
 TORCH_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww09/torch-1.13.0a0+gita6f8d87-cp39-cp39-linux_x86_64.whl"
 IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww09/intel_extension_for_pytorch-1.13.10+gitda3ec51-cp39-cp39-linux_x86_64.whl"
 
+WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl files
+
 TORCH_NAME=$(basename ${TORCH_LINK})
 IPEX_NAME=$(basename ${IPEX_LINK})
 
@@ -487,12 +489,12 @@ install_torch_ccl() {
 download_fw() {
     if [[ ${DOWNLOAD_PT} == "1" ]]
     then
-        wget -nv -e use_proxy=no ${TORCH_LINK}
+        wget_cached "${TORCH_LINK}" "$WHL_CACHE_DIR"
     fi
 
     if [[ ${DOWNLOAD_IPEX} == "1" ]]
     then
-        wget -nv -e use_proxy=no ${IPEX_LINK}
+        wget_cached "${IPEX_LINK}" "$WHL_CACHE_DIR"
     fi
 
     if [[ ${DOWNLOAD_TORCH_CCL} == "1" ]]
@@ -671,12 +673,12 @@ main() {
     set_run_env
 
     run_torch_ccl_ut
-    run_torch_ccl_ddp 
+    run_torch_ccl_ddp
     run_torch_ccl_demo
 
     download_models
     run_torch_ccl_rn50
-    
+
 }
 
 main $@

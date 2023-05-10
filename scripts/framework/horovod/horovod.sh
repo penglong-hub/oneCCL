@@ -89,6 +89,8 @@ MODEL_TF_SRC_COMMIT="9b6abf116074147513e46c13bc35bfc6f03d92f5"
 
 MODEL_PT_FILE="bench_pt.py"
 
+WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl files
+
 if [ -z "$ITEX_LINK" ]
 then
     ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/PVC/ww39/intel_extension_for_tensorflow-1.0.0-cp39-cp39-linux_x86_64.whl"
@@ -866,30 +868,26 @@ download_fw() {
             echo_log "TF download and setup is done via pip"
         else
             echo_log "\n=== download TF ===\n"
-            echo "[DEBUG] command: wget -nv -e use_proxy=no ${TF_LINK}"
-            wget -nv -e use_proxy=no ${TF_LINK}
+            wget_cached "${TF_LINK}" "$WHL_CACHE_DIR"
         fi
     fi
 
     if [[ ${DOWNLOAD_ITEX} = "1" ]]
     then
         echo_log "\n=== download ITEX ===\n"
-        echo "[DEBUG] command: wget -nv -e use_proxy=no ${ITEX_LINK}"
-        wget -nv -e use_proxy=no ${ITEX_LINK}
+        wget_cached "${ITEX_LINK}" "$WHL_CACHE_DIR"
     fi
 
     if [[ ${DOWNLOAD_PT} = "1" ]]
     then
         echo_log "\n=== download PT ===\n"
-        echo "[DEBUG] command: wget -nv -e use_proxy=no ${PT_LINK}"
-        wget -nv -e use_proxy=no ${PT_LINK}
+        wget_cached "${PT_LINK}" "$WHL_CACHE_DIR"
     fi
 
     if [[ ${DOWNLOAD_IPEX} = "1" ]]
     then
         echo_log "\n=== download IPEX ===\n"
-        echo "[DEBUG] command: wget -nv -e use_proxy=no ${IPEX_LINK}"
-        wget -nv -e use_proxy=no ${IPEX_LINK}
+        wget_cached "${IPEX_LINK}" "$WHL_CACHE_DIR"
     fi
 }
 
