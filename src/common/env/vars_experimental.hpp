@@ -2,6 +2,12 @@
 
 #include "oneapi/ccl/config.h"
 
+/*
+ * This file uses local .clang-format file in order to have
+ * unlimited line length which is required for proper
+ * handling in doxygen.
+*/
+
 #ifdef CCL_ENABLE_SYCL
 
 /**
@@ -35,8 +41,7 @@
  * 
  * By-default: "1"
  */
-constexpr const char* CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL =
-    "CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL";
+constexpr const char* CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL = "CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL";
 
 /**
  * @brief Set to specify the mechanism to use for Level Zero IPC exchange
