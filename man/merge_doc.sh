@@ -89,3 +89,8 @@ if [ "$REMOVE_FILES" -eq 1 ]; then
   rm -rf "$SCRIPT_DIR/xml"
 fi
 
+# Remove type declarations and leave only names of environment variables
+# Synopsis:
+sed -Ei 's/constexpr const char \* \\fB([A-Z_]+)\\fP( = \x27[A-Z_]+\x27)?/\\fB\1\\fP/' $MANOneCCLvars
+# Variable documentation
+sed -Ei 's/constexpr const char\* ([A-Z_]+)( = \x27[A-Z_]+\x27)?\\fC \[constexpr\]\\fP/\1/' $MANOneCCLvars

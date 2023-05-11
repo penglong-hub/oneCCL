@@ -24,9 +24,12 @@
 #include "common/env/vars.hpp"
 #include "common/env/vars_experimental.hpp"
 
-enum ccl_priority_mode { ccl_priority_none, ccl_priority_direct, ccl_priority_lifo };
+enum ccl_priority_mode { ccl_priority_none,
+                         ccl_priority_direct,
+                         ccl_priority_lifo };
 
-enum ccl_atl_transport { ccl_atl_ofi, ccl_atl_mpi };
+enum ccl_atl_transport { ccl_atl_ofi,
+                         ccl_atl_mpi };
 
 enum ccl_atl_send_proxy {
     ccl_atl_send_proxy_none,
@@ -34,7 +37,8 @@ enum ccl_atl_send_proxy {
     ccl_atl_send_proxy_usm
 };
 
-enum ccl_staging_buffer { ccl_staging_regular, ccl_staging_usm };
+enum ccl_staging_buffer { ccl_staging_regular,
+                          ccl_staging_usm };
 
 enum class backend_mode {
     native,
