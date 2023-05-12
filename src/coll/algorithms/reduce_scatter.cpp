@@ -362,6 +362,11 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
         { recv_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 1
     };
 
+    // TODO: fix - reduce_scatter pipeline uses xelink write which seems to fail with int8
+    const bool use_reduce_scatter_pipeline =
+        ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel && pair_comm_size > 1 &&
+        dtype != ccl::datatype::int8;
+
     // optimized non-fallback algorithm is currently supported for scaleup and is bidirectional
     const bool use_non_fallback_algo = !ccl::global_data::env().reduce_scatter_fallback_algo &&
                                        ccl::global_data::env().enable_ze_bidir_algo &&
@@ -374,7 +379,12 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
 
     std::vector<ccl_buffer> tmp_bufs;
     size_t tmp_buf_idx_start = -1;
-    if (use_tmp_buf) {
+    // reduce_scatter pipeline entry require distinct temp buffers for each peer
+    if (use_non_fallback_algo && use_reduce_scatter_pipeline) {
+        ze_utils::alloc_tmp_bufs(
+            sched, comm, tmp_bufs, in_buffers, tmp_buf_idx_start, count, dtype);
+    }
+    else if (use_tmp_buf) {
         const size_t recv_bytes = recv_count * dtype.size();
         size_t tmp_buf_bytes = comm_size * recv_bytes;
         // non fallback algo only needs temp data for a plane
@@ -447,7 +457,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
             // when using pipeline, write data to peer using xelink after mdfi reduce.
             // when not using pipeline, write data to local buffer after mdfi reduce.
             ze_a2a_pipeline_read_write_entry::attr attrs{ .use_continous_data = false,
-                                                          .use_remote_target = false };
+                                                          .use_remote_target =
+                                                              use_reduce_scatter_pipeline };
             auto entry = entry_factory::create<ze_a2a_pipeline_read_write_entry>(sched,
                                                                                  comm,
                                                                                  send_buf,
@@ -462,28 +473,37 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
             ccl::add_comm_barrier(sched, even_comm, wait_events);
         }
 
-        LOG_DEBUG("topo/scale_up/intra: use ze_a2a_reduce_scatter_entry");
-        // perform xelink read and followed by reduce
-        ccl_buffer tmp_send_buf = send_buf;
-        size_t send_buf_idx = 0;
-        // when both tiles are used, we need to read from temporary
-        // which contains the result of mdfi reduce
-        if (pair_comm_size > 1) {
-            tmp_send_buf = tmp_bufs.front();
-            send_buf_idx = tmp_buf_idx_start;
+        if (use_reduce_scatter_pipeline) {
+            LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_reduce_entry");
+            // readuce from local buffer
+            auto entry = entry_factory::create<ze_a2a_pipeline_reduce_entry>(
+                sched, comm, recv_buf, tmp_bufs, count, dtype, op, wait_events);
+            wait_events.push_back(entry->entry_event);
         }
-        std::vector<size_t> block_counts(even_comm_size, recv_count);
-        auto entry = entry_factory::create<ze_a2a_reduce_scatter_entry>(sched,
-                                                                        tmp_send_buf,
-                                                                        recv_buf,
-                                                                        block_counts.data(),
-                                                                        dtype,
-                                                                        op,
-                                                                        even_comm,
-                                                                        wait_events,
-                                                                        send_buf_idx,
-                                                                        0); // pair_comm_offset
-        wait_events.push_back(entry->entry_event);
+        else {
+            LOG_DEBUG("topo/scale_up/intra: use ze_a2a_reduce_scatter_entry");
+            // perform xelink read and followed by reduce
+            ccl_buffer tmp_send_buf = send_buf;
+            size_t send_buf_idx = 0;
+            // when both tiles are used, we need to read from temporary
+            // which contains the result of mdfi reduce
+            if (pair_comm_size > 1) {
+                tmp_send_buf = tmp_bufs.front();
+                send_buf_idx = tmp_buf_idx_start;
+            }
+            std::vector<size_t> block_counts(even_comm_size, recv_count);
+            auto entry = entry_factory::create<ze_a2a_reduce_scatter_entry>(sched,
+                                                                            tmp_send_buf,
+                                                                            recv_buf,
+                                                                            block_counts.data(),
+                                                                            dtype,
+                                                                            op,
+                                                                            even_comm,
+                                                                            wait_events,
+                                                                            send_buf_idx,
+                                                                            0); // pair_comm_offset
+            wait_events.push_back(entry->entry_event);
+        }
         return ccl::status::success;
     }
 
