@@ -80,6 +80,7 @@ set_run_env() {
     export CCL_LOG_LEVEL=INFO
     export CCL_SYCL_OUTPUT_EVENT=1
     export CCL_ATL_TRANSPORT="${TRANSPORT}"
+    export CCL_ZE_IPC_EXCHANGE=sockets
     source "$(python -c 'import oneccl_bindings_for_pytorch; print(oneccl_bindings_for_pytorch.cwd)')/env/setvars.sh"
 
     # OFI
