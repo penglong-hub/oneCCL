@@ -112,11 +112,6 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
              nullptr));
 }
 
-void ze_a2a_pipeline_read_write_entry::finalize_ze_hook() {
-    ccl::global_data::get().ze_data->cache->push(
-        worker_idx, module, kernel_name, kernels.back().get_kernel());
-}
-
 std::string ze_a2a_pipeline_read_write_entry::name_ext() const {
     std::stringstream out;
     out << name();
@@ -194,11 +189,6 @@ void ze_a2a_pipeline_reduce_entry::init_ze_hook() {
              ze_base_entry::entry_event,
              0,
              nullptr));
-}
-
-void ze_a2a_pipeline_reduce_entry::finalize_ze_hook() {
-    ccl::global_data::get().ze_data->cache->push(
-        worker_idx, module, kernel_name, kernels.back().get_kernel());
 }
 
 std::string ze_a2a_pipeline_reduce_entry::name_ext() const {

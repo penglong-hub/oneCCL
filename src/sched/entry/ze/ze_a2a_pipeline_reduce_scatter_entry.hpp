@@ -32,7 +32,6 @@ public:
                                               std::vector<ze_event_handle_t>& wait_events);
 
     void init_ze_hook() override;
-    void finalize_ze_hook() override;
 
 protected:
     void dump_detail(std::stringstream& str) const override;
@@ -75,7 +74,6 @@ public:
                                           std::vector<ze_event_handle_t>& wait_events);
 
     void init_ze_hook() override;
-    void finalize_ze_hook() override;
 
 protected:
     void dump_detail(std::stringstream& str) const override;
