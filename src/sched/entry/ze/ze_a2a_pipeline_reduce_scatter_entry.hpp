@@ -10,6 +10,22 @@
 
 class ze_a2a_pipeline_read_write_entry : public ze_base_entry {
 public:
+    struct attr {
+        // whether to divide the data into continous chunks
+        // for example, in reduce and allreduce where the buffer
+        // is divided into two chunks, one for each tile in the GPU
+        // or to divide the data in a strided manner, for example
+        // in reduce_scatter we divide the buffer into node_comm size
+        // number of partitions and tile 0 uses even chunks and
+        // tile 1 uses odd chunks.
+        bool use_continous_data;
+
+        // whether the target buffer is remote in which case use
+        // the handle manager to get the remote pointer or
+        // directly use the local pointer
+        bool use_remote_target;
+    };
+
     static constexpr const char* class_name() noexcept {
         return "ZE_READ_WRITE_REDUCE";
     }
@@ -29,7 +45,8 @@ public:
                                               size_t count,
                                               const ccl_datatype& dtype,
                                               ccl::reduction op,
-                                              std::vector<ze_event_handle_t>& wait_events);
+                                              std::vector<ze_event_handle_t>& wait_events,
+                                              const attr& attrs);
 
     void init_ze_hook() override;
 
@@ -46,6 +63,7 @@ private:
     const ccl_datatype dtype;
     ccl::reduction op;
     std::vector<ze_event_handle_t> wait_events;
+    const attr attrs;
 
     std::vector<ze_kernel> kernels;
     std::string kernel_name;

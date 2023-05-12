@@ -71,6 +71,20 @@ constexpr const char* CCL_ZE_IPC_EXCHANGE = "CCL_ZE_IPC_EXCHANGE";
  * By-default: "1"
  */
 constexpr const char* CCL_ZE_DRM_BDF_SUPPORT = "CCL_ZE_DRM_BDF_SUPPORT";
+
+/**
+ * @brief Use the fallback algorithm for reduce_scatter
+ *
+ * @details The fallback algorithm performs a full allreduce and
+ * then copies a subset of its output to the recv buffer.
+ * Currently, the fallback algorithm is used for scaleout whereas
+ * scaleup uses optimized algorithm.
+ *
+ * "<value>" :  "0", "1"
+ *
+ * By-default: "1"
+ */
+constexpr const char* CCL_REDUCE_SCATTER_FALLBACK_ALGO = "CCL_REDUCE_SCATTER_FALLBACK_ALGO";
 /** @} */
 
 #endif // CCL_ENABLE_SYCL
