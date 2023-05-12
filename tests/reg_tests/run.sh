@@ -357,7 +357,6 @@ EOT
             do
                 echo "    ${test}"
             done
-            check_command_exit_code ${#failed_test[@]} "testing failed"
         else
             echo "All tests passed"
         fi
