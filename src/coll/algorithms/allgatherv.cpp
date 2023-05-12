@@ -6,6 +6,8 @@
 
 #include <numeric>
 
+using namespace ccl::utils;
+
 ccl::status ccl_coll_build_direct_allgatherv(ccl_sched* sched,
                                              ccl_buffer send_buf,
                                              size_t send_count,
@@ -381,15 +383,19 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
     for (const auto& buf : recv_bufs) {
         in_buffers.push_back({ buf.get_ptr(), ccl::ze::ipc_mem_type::memory });
     }
-    ccl::add_handle_exchange(sched, node_comm, in_buffers);
 
-    sched->try_enable_ze_single_list();
-    std::vector<ze_event_handle_t> wait_events;
     // events from commands that must be executed in parallel are placed
     // to parallel_copy_events container. after commands are appended,
     // these events must be moved to the general container wait_events
     // using add_sched_barrier_for_parallel_copies function
     std::list<ze_event_handle_t> parallel_copy_events;
+    std::vector<ze_event_handle_t> wait_events{};
+    ze_event_handle_t out_event{};
+
+    sched->try_enable_ze_single_list();
+
+    ccl::add_handle_exchange(sched, node_comm, wait_events, out_event, in_buffers);
+    clear_and_push_back(wait_events, out_event);
 
     auto add_sched_barrier_for_parallel_copies = [&]() {
         wait_events.insert(
@@ -410,6 +416,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
                                                               dtype,
                                                               attr,
                                                               wait_events);
+            CCL_ASSERT(parallel_copy_events.empty(), "parallel_copy_events must be empty");
             parallel_copy_events.push_back(entry->entry_event);
         }
 
@@ -422,20 +429,21 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             recv_counts_r2r.push_back(recv_counts[global_rank]);
         }
 
-        if (!is_single_node) {
-            ccl_coll_entry_param coll_param_scaleout{};
-            coll_param_scaleout.ctype = ccl_coll_allgatherv;
-            coll_param_scaleout.send_buf = send_buf;
-            coll_param_scaleout.recv_bufs = recv_bufs_r2r;
-            coll_param_scaleout.send_count = send_count;
-            coll_param_scaleout.recv_counts = recv_counts_r2r.data();
-            coll_param_scaleout.dtype = dtype;
-            coll_param_scaleout.comm = r2r_comm;
+        ccl_coll_entry_param coll_param_scaleout{};
+        coll_param_scaleout.ctype = ccl_coll_allgatherv;
+        coll_param_scaleout.send_buf = send_buf;
+        coll_param_scaleout.recv_bufs = recv_bufs_r2r;
+        coll_param_scaleout.send_count = send_count;
+        coll_param_scaleout.recv_counts = recv_counts_r2r.data();
+        coll_param_scaleout.dtype = dtype;
+        coll_param_scaleout.comm = r2r_comm;
 
-            ccl::add_scaleout(sched, coll_param_scaleout, is_single_node, wait_events);
-        }
+        ccl::add_scaleout(sched, coll_param_scaleout, is_single_node, wait_events, out_event);
+        CCL_THROW_IF_NOT(out_event, "scaleout should have been enabled but it hasn't");
+        clear_and_push_back(wait_events, out_event);
 
-        ccl::add_comm_barrier(sched, even_comm, wait_events);
+        ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
+        clear_and_push_back(wait_events, out_event);
         auto recv_send_peers = [&](ccl_comm* recv_comm,
                                    ccl_comm* send_comm,
                                    size_t scaleout_offset = 0,
@@ -483,7 +491,6 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
                                                          recv_counts[global_rank],
                                                          dtype,
                                                          attr_send,
-                                                         wait_events,
                                                          std::vector{ entry->entry_event });
                 parallel_copy_events.push_back(entry_send->entry_event);
             }
@@ -491,7 +498,9 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
 
         size_t node_offset = 0;
         // in case of scaleout, data is already copied to recv_buf and we can use in_place
-        bool is_use_inplace = is_inplace || !is_single_node;
+        bool is_use_inplace = true;
+        // TODO: if we ever allow this branch of the algo to run in is_single_node mode, this is the condition required here: "is_inplace || !is_single_node"
+
         for (int r2r_rank = 0; r2r_rank < r2r_comm->size(); r2r_rank++) {
             // copy data from even_comm peers (xelink) that they recieved during scaleout
             // and write the copied data to pair_comm peer (mdfi)
@@ -522,7 +531,9 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             parallel_copy_events.push_back(entry_send->entry_event);
         }
         add_sched_barrier_for_parallel_copies();
-        ccl::add_comm_barrier(sched, pair_comm, wait_events);
+        ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
+
+        entry_factory::create<execute_cmdlists_entry>(sched);
 
         return ccl::status::success;
     }
@@ -532,6 +543,10 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
 
         // copy local data to pair_comm neighbor
         if (pair_comm->size() > 1) {
+            // A pair_comm barrier avoids writing data to the peer before the peer starts the collective
+            ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
+            clear_and_push_back(wait_events, out_event);
+
             size_t peer_pair_rank = (pair_comm->rank() + 1) % pair_comm->size();
             copy_attr attr{};
             attr.peer_rank = peer_pair_rank;
@@ -541,8 +556,13 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             // copy send buffer to the pair_comm tile recv buffer
             auto entry_pair = entry_factory::create<ze_copy_entry>(
                 sched, send_buf, ccl_buffer(), recv_counts[comm->rank()], dtype, attr, wait_events);
-            wait_events.push_back(entry_pair->entry_event);
+            clear_and_push_back(wait_events, entry_pair->entry_event);
         }
+
+        // Need to set an even_comm barrier to avoid accessing peer's buffers before they start the collective
+        // TODO: understand a2a_allgatherv_entry so we can maybe reduce even_comm to a smaller comm?
+        ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
+        clear_and_push_back(wait_events, out_event);
 
         // pipelined kernel that copies from even_comm peers using xelink and to pair_comm peer using MDFI
         auto entry =
@@ -559,14 +579,17 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
                                                            true /* is_monolithic_pipeline */,
                                                            pair_comm);
 
-        wait_events.push_back(entry->entry_event);
+        clear_and_push_back(wait_events, entry->entry_event);
         sched->add_barrier();
         // TODO: understand barrier logic and see whether a smaller communicator can be used
-        ccl::add_comm_barrier(sched, node_comm, wait_events);
+        ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
+
+        entry_factory::create<execute_cmdlists_entry>(sched);
+
         return ccl::status::success;
     }
 
-    // original allgatherv code path without using entries
+    // original allgatherv code path
 
     // for small msg sizes we get more performance without main CE using (main CE has overhead)
     const bool can_use_small_msg_optimization = (send_count * dtype.size()) <= (1 * 1024 * 1024);
@@ -647,13 +670,24 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
     if (is_small_scale_algorithm) {
         /* Small scale algorithm: step 1. inter-card copy */
         LOG_DEBUG("topo/scale_up/inter: copy to self from peers");
+        add_sched_barrier_for_parallel_copies();
+
+        // Need to make sure other peers in even_comm have entered the collective
+        ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
+        clear_and_push_back(wait_events, out_event);
         recv_from_peers(even_comm);
         add_sched_barrier_for_parallel_copies();
 
         /* Small scale algorithm: step 2 & 3. intra-card copy */
+
+        // Need to make sure pair_comm's peers have entered the collective
+        ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
+        clear_and_push_back(wait_events, out_event);
+
         LOG_DEBUG("topo/scale_up/intra: copy from self to peers");
         if (!is_lead_rank && !ccl::global_data::env().enable_ze_bidir_algo) {
-            ccl::add_comm_barrier(sched, pair_comm, wait_events);
+            ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
+            clear_and_push_back(wait_events, out_event);
         }
 
         for (int even_comm_rank = 0; even_comm_rank < even_comm->size(); even_comm_rank++) {
@@ -664,20 +698,28 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
         add_sched_barrier_for_parallel_copies();
 
         if (is_lead_rank && !ccl::global_data::env().enable_ze_bidir_algo) {
-            ccl::add_comm_barrier(sched, pair_comm, wait_events);
+            ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
+            clear_and_push_back(wait_events, out_event);
         }
     }
     else {
         /* Single GPU algorithm */
         /* Large scale algorithm: step 1 & 2. intra-card copy */
         LOG_DEBUG("topo/scale_up/intra: copy to self from peers");
+
+        // Need to make sure other peers in pair_comm have entered the collective
+        ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
+        clear_and_push_back(wait_events, out_event);
+
         if (!is_lead_rank && !ccl::global_data::env().enable_ze_bidir_algo) {
-            ccl::add_comm_barrier(sched, pair_comm, wait_events);
+            ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
+            clear_and_push_back(wait_events, out_event);
         }
         recv_from_peers(pair_comm);
         add_sched_barrier_for_parallel_copies();
         if (is_lead_rank && !ccl::global_data::env().enable_ze_bidir_algo) {
-            ccl::add_comm_barrier(sched, pair_comm, wait_events);
+            ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
+            clear_and_push_back(wait_events, out_event);
         }
     }
 
@@ -696,7 +738,9 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
     }
 
     ccl_comm* barrier_comm = (is_large_scale_algorithm) ? even_comm : pair_comm;
-    ccl::add_comm_barrier(sched, barrier_comm, wait_events);
+    ccl::add_comm_barrier(sched, barrier_comm, wait_events, out_event);
+
+    entry_factory::create<execute_cmdlists_entry>(sched);
 
     return ccl::status::success;
 }

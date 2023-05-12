@@ -18,7 +18,7 @@ function run_cmd() {
 function check_impi() {
     if [[ -z "${I_MPI_ROOT}" ]]
     then
-        which mpiexec.hydra >/dev/null 2>&1
+        which mpiexec >/dev/null 2>&1
         if [[ $? != 0 ]]
         then
             echo "Error: MPI not found."

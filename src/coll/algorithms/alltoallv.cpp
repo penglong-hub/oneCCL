@@ -12,6 +12,8 @@
 #include "sched/entry/factory/chunked_entry_factory.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
 
+using namespace ccl::utils;
+
 ccl::status ccl_coll_build_direct_alltoallv(ccl_sched* sched,
                                             ccl_buffer send_buf,
                                             const size_t* send_counts,
@@ -418,10 +420,14 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
         }
     }
 
-    ccl::add_handle_exchange(sched, node_comm, in_buffers);
     sched->try_enable_ze_single_list();
+
     std::vector<ze_event_handle_t> wait_events;
     std::list<ze_event_handle_t> parallel_copy_events;
+    ze_event_handle_t out_event;
+
+    ccl::add_handle_exchange(sched, node_comm, wait_events, out_event, in_buffers);
+    clear_and_push_back(wait_events, out_event);
 
     auto add_sched_barrier_for_parallel_copies = [&]() {
         wait_events.insert(
@@ -472,7 +478,8 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
                 copy_to_self(recv_bufs[idx], tmp_bufs[idx], send_counts[idx]);
             }
             add_sched_barrier_for_parallel_copies();
-            ccl::add_comm_barrier(sched, node_comm, wait_events);
+            ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
+            clear_and_push_back(wait_events, out_event);
 
             in_bufs = tmp_bufs;
             out_bufs = recv_bufs;
@@ -490,7 +497,10 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
         host_coll_param.hint_algo.alltoallv = ccl_coll_alltoallv_direct;
 
         // do alltoall on the host (scale out) using global comm
-        ccl::add_scaleout(sched, host_coll_param, is_single_node, wait_events);
+        ccl::add_scaleout(sched, host_coll_param, is_single_node, wait_events, out_event);
+        CCL_THROW_IF_NOT(out_event, "scaleout should have been enabled but it hasn't");
+        clear_and_push_back(wait_events, out_event);
+
         // returned back saved value
         ccl::global_data::env().ze_multi_workers = ze_multi_workers_saved;
     };
@@ -510,7 +520,8 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
                     copy_to_self(recv_bufs[idx], tmp_bufs[idx], send_counts[idx]);
                 }
                 add_sched_barrier_for_parallel_copies();
-                ccl::add_comm_barrier(sched, node_comm, wait_events);
+                ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
+                clear_and_push_back(wait_events, out_event);
 
                 buf_idx_start = tmp_buf_idx_start;
                 counts = send_counts;
@@ -519,7 +530,7 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
             }
             auto entry = entry_factory::create<ze_alltoallv_entry>(
                 sched, in_bufs, out_bufs, counts, buf_idx_start, dtype, comm, wait_events);
-            wait_events.push_back(entry->entry_event);
+            clear_and_push_back(wait_events, entry->entry_event);
             sched->add_barrier();
         };
 
@@ -587,7 +598,8 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
                 copy_to_self(recv_bufs[idx], tmp_bufs[idx], send_counts[idx]);
             }
             add_sched_barrier_for_parallel_copies();
-            ccl::add_comm_barrier(sched, node_comm, wait_events);
+            ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
+            clear_and_push_back(wait_events, out_event);
 
             // copy from peer rank send to peer rank recv
             if (is_read) {
@@ -659,7 +671,9 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
         }
         add_sched_barrier_for_parallel_copies();
     }
-    ccl::add_comm_barrier(sched, node_comm, wait_events);
+    ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
+
+    entry_factory::create<execute_cmdlists_entry>(sched);
 
     return ccl::status::success;
 }

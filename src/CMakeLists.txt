@@ -17,8 +17,10 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         sched/entry/ze/ze_barrier_entry.cpp
         sched/entry/ze/ze_cache.cpp
         sched/entry/ze/ze_call.cpp
+        sched/entry/ze/ze_command.cpp
         sched/entry/ze/ze_copy_entry.cpp
         sched/entry/ze/ze_handle_exchange_entry.cpp
+        sched/entry/ze/ze_kernel.cpp
         sched/entry/ze/ze_event_signal_entry.cpp
         sched/entry/ze/ze_event_wait_entry.cpp
         sched/entry/ze/ze_onesided_reduce_entry.cpp

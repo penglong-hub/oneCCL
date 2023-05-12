@@ -133,6 +133,48 @@ int main(int argc, char *argv[]) {
             }
         }
 
+        /* print out the contents of the buffers on the host side */
+        bool print_buf_contents = false;
+        if (elem_count < 20 && print_buf_contents) {
+            sycl::buffer<int> tmp_send_buf(elem_count);
+            sycl::buffer<int> tmp_recv_buf(elem_count * size * size);
+
+            q.submit([&](auto &h) {
+                 sycl::accessor tmp_send_buf_acc(tmp_send_buf, h, sycl::write_only);
+                 h.parallel_for(elem_count, [=](auto id) {
+                     tmp_send_buf_acc[id] = send_buf[id];
+                 });
+             }).wait();
+            for (int i = 0; i < size; ++i) {
+                q.submit([&](auto &h) {
+                     sycl::accessor tmp_recv_buf_acc(tmp_recv_buf, h, sycl::write_only);
+                     h.parallel_for(elem_count * size, [=, rb = recv_bufs[i]](auto id) {
+                         tmp_recv_buf_acc[i * size + id] = rb[id];
+                     });
+                 }).wait();
+            }
+
+            sycl::host_accessor send_buf_acc(tmp_send_buf, sycl::read_only);
+            sycl::host_accessor recv_buf_acc(tmp_recv_buf, sycl::read_only);
+            sycl::host_accessor expected_buf_acc(expected_buf, sycl::read_only);
+
+            std::string s;
+
+            for (int i = 0; i < elem_count; i++) {
+                s += "elem " + std::to_string(i) + " send " + std::to_string(send_buf_acc[i]) +
+                     " expected ";
+                for (int j = 0; j < size; ++j) {
+                    s += std::to_string(expected_buf_acc[i * elem_count + j]) + ",";
+                }
+                s += " recv[rank] ";
+                for (int j = 0; j < size * size; ++j) {
+                    s += std::to_string(recv_buf_acc[i * elem_count + j]) + ",";
+                }
+                s += "\n";
+            }
+
+            cout << "rank " << rank << " " << s;
+        }
         for (size_t i = 0; i < recv_bufs.size(); ++i) {
             sycl::free(recv_bufs[i], q);
         }

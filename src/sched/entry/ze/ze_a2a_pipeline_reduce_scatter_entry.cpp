@@ -26,14 +26,13 @@ ze_a2a_pipeline_read_write_entry::ze_a2a_pipeline_read_write_entry(
     ccl::reduction op,
     std::vector<ze_event_handle_t>& wait_events,
     const attr& attrs)
-        : ze_base_entry(sched, comm, 1 /* request additional events */, wait_events),
+        : ze_base_entry(sched, wait_events, comm, 1 /* request additional events */),
           send_buf(send_buf),
           tmp_bufs(tmp_bufs),
           tmp_buf_idx_start(tmp_buf_idx_start),
           count(count),
           dtype(dtype),
           op(op),
-          wait_events(wait_events),
           attrs(attrs) {}
 
 void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
@@ -63,7 +62,6 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
 
     kernel_name = "reduce_read_write_kernel_" + std::to_string(even_comm->size() - 1) + "_" +
                   to_string(dtype.idx()) + "_" + ccl_reduction_to_str(op);
-    kernels.emplace_back(module, kernel_name, worker_idx);
 
     LOG_DEBUG("reduce_read_write kernel name: ", kernel_name);
 
@@ -109,21 +107,16 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
         }
     }
 
-    ze_kernel_arg_t send_bufs_arg(local_send_bufs.data(), local_send_bufs.size());
-    ze_kernel_arg_t mdfi_bufs_arg(mdfi_bufs.data(), mdfi_bufs.size());
-    ze_kernel_arg_t tmp_bufs_arg(tmp_buf_ptrs.data(), tmp_buf_ptrs.size());
+    ze_kernel_args_t kernel_args{
+        local_send_bufs, mdfi_bufs, tmp_buf_ptrs, &block_count, &block_count_last_rank
+    };
 
-    kernels.back().set_args(
-        { send_bufs_arg, mdfi_bufs_arg, tmp_bufs_arg, &block_count, &block_count_last_rank });
-    kernels.back().calculate_group_size(block_count);
-
-    ZE_CALL(zeCommandListAppendLaunchKernel,
-            (ze_base_entry::get_comp_list(),
-             kernels.back().get_kernel(),
-             kernels.back().get_group_count(),
-             ze_base_entry::entry_event,
-             0,
-             nullptr));
+    ze_kernel kernel(module, kernel_name, kernel_args, block_count, worker_idx);
+    ZE_APPEND_CALL(ze_cmd_launch_kernel,
+                   ze_base_entry::get_comp_list(),
+                   std::move(kernel),
+                   ze_base_entry::entry_event,
+                   wait_events);
 }
 
 std::string ze_a2a_pipeline_read_write_entry::name_ext() const {
@@ -153,14 +146,13 @@ ze_a2a_pipeline_reduce_entry::ze_a2a_pipeline_reduce_entry(
     size_t count,
     const ccl_datatype& dtype,
     ccl::reduction op,
-    std::vector<ze_event_handle_t>& wait_events)
-        : ze_base_entry(sched, comm, 1 /* request additional events */, wait_events),
+    const std::vector<ze_event_handle_t>& wait_events)
+        : ze_base_entry(sched, wait_events, comm, 1 /* request additional events */),
           recv_buf(recv_buf),
           tmp_bufs(tmp_bufs),
           count(count),
           dtype(dtype),
-          op(op),
-          wait_events(wait_events) {}
+          op(op) {}
 
 void ze_a2a_pipeline_reduce_entry::init_ze_hook() {
     global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
@@ -179,7 +171,6 @@ void ze_a2a_pipeline_reduce_entry::init_ze_hook() {
 
     kernel_name = "local_reduce_kernel_" + std::to_string(even_comm->size() - 1) + "_" +
                   to_string(dtype.idx()) + "_" + ccl_reduction_to_str(op);
-    kernels.emplace_back(module, kernel_name, worker_idx);
     LOG_DEBUG("local_reduce kernel name: ", kernel_name);
 
     std::vector<void*> tmp_buf_ptrs;
@@ -189,17 +180,13 @@ void ze_a2a_pipeline_reduce_entry::init_ze_hook() {
     }
 
     void* recv_buf_ptr = recv_buf.get_ptr();
-    ze_kernel_arg_t tmp_bufs_arg(tmp_buf_ptrs.data(), tmp_buf_ptrs.size());
-    kernels.back().set_args({ &block_count, tmp_bufs_arg, &(recv_buf_ptr) });
-    kernels.back().calculate_group_size(block_count);
-
-    ZE_CALL(zeCommandListAppendLaunchKernel,
-            (ze_base_entry::get_comp_list(),
-             kernels.back().get_kernel(),
-             kernels.back().get_group_count(),
-             ze_base_entry::entry_event,
-             0,
-             nullptr));
+    ze_kernel_args_t kernel_args{ &block_count, tmp_buf_ptrs, &recv_buf_ptr };
+    ze_kernel kernel(module, kernel_name, kernel_args, block_count, worker_idx);
+    ZE_APPEND_CALL(ze_cmd_launch_kernel,
+                   ze_base_entry::get_comp_list(),
+                   std::move(kernel),
+                   ze_base_entry::entry_event,
+                   wait_events);
 }
 
 std::string ze_a2a_pipeline_reduce_entry::name_ext() const {

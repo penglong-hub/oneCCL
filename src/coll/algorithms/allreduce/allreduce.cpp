@@ -13,6 +13,8 @@
 #include "sched/entry/factory/chunked_entry_factory.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
 
+using namespace ccl::utils;
+
 ccl::status ccl_coll_build_direct_allreduce(ccl_sched* sched,
                                             ccl_buffer send_buf,
                                             ccl_buffer recv_buf,
@@ -727,15 +729,15 @@ ccl::status ccl_coll_build_2d_allreduce(ccl_sched* sched,
 }
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-
-ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
-                                          ccl_buffer send_buf,
-                                          ccl_buffer recv_buf,
-                                          size_t count,
-                                          const ccl_datatype& dtype,
-                                          ccl::reduction op,
-                                          ccl_comm* comm) {
+ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
+                                               ccl_buffer send_buf,
+                                               ccl_buffer recv_buf,
+                                               size_t count,
+                                               const ccl_datatype& dtype,
+                                               ccl::reduction op,
+                                               ccl_comm* comm) {
     LOG_DEBUG("build topo allreduce");
+
     ccl_comm* pair_comm = comm->get_pair_comm().get();
     ccl_comm* even_comm = comm->get_even_comm().get();
     ccl_comm* node_comm = comm->get_node_comm().get();
@@ -812,16 +814,39 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
         in_buffers.push_back({ static_cast<void*>(ipc_event_pool), ccl::ze::ipc_mem_type::pool });
     }
 
-    ccl::add_handle_exchange(
-        sched, node_comm, in_buffers, skip_rank, ipc_event_pool, ipc_event_count++);
+    // This algorithm uses ze_events to link different ze commands (from within an
+    // entry or between different entries). It also uses these ze_events to link with
+    // host-side tasks (such as barriers, scaleout, etc.).
+    //
+    // We have implemented this algorithm (at least from the perspective of this file,
+    // without digging deeper into the contents of 'ze_entries') by linking tasks in a
+    // very linear way. For example, in practice, we mostly create task graphs (DAG)
+    // that look very linear (taskA -> taskB -> taskC), without forks.
+    //
+    // We are using wait_events to keep track of which events the next task needs to
+    // wait on. In most cases, we use clear_and_push_back as an easy way to say "all
+    // events in wait_events will have been signaled if the new event is signaled,
+    // therefore we only need to wait on the latter."
+    std::vector<ze_event_handle_t> wait_events{};
+    ze_event_handle_t out_event{};
 
-    CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
-    CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
-
+    // TODO: remove this if() condition. We want to always use a single list
     if (!use_reduce_scatter_pipeline) {
         sched->try_enable_ze_single_list();
     }
-    std::vector<ze_event_handle_t> wait_events;
+
+    ccl::add_handle_exchange(sched,
+                             node_comm,
+                             wait_events,
+                             out_event,
+                             in_buffers,
+                             skip_rank,
+                             ipc_event_pool,
+                             ipc_event_count++);
+    clear_and_push_back(wait_events, out_event);
+
+    CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
+    CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
 
     size_t base_count = count;
     size_t pair_comm_offset = 0;
@@ -836,7 +861,8 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
             base_count += count % pair_comm->size();
     }
     else if (pair_comm->rank() != ccl::global_data::env().kernel_1s_lead) {
-        ccl::add_comm_barrier(sched, pair_comm, ipc_event_pool, ipc_event_count++);
+        ccl::add_comm_barrier(
+            sched, pair_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
         CCL_THROW_IF_NOT(ipc_event_count <= max_ipc_event_count,
                          "unexpected ipc_event_count ",
                          ipc_event_count,
@@ -859,6 +885,7 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     bool is_read_allgatherv = ccl::global_data::env().allgatherv_topo_read;
     if (use_reduce_scatter_pipeline) {
         LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_read_write_entry");
+
         ze_a2a_pipeline_read_write_entry::attr attrs{ .use_continous_data = true,
                                                       .use_remote_target = true };
         auto reduce_entry =
@@ -872,17 +899,24 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                                                     op,
                                                                     wait_events,
                                                                     attrs);
+        wait_events.clear();
         wait_events.push_back(reduce_entry->entry_event);
-        ccl::add_comm_barrier(sched, node_comm, wait_events, ipc_event_pool, ipc_event_count++);
+
+        ccl::add_comm_barrier(
+            sched, node_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+        clear_and_push_back(wait_events, out_event);
 
         LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_reduce_entry");
         even_comm_recv_buf = recv_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
         pair_comm_recv_buf = recv_buf + pair_comm_offset_bytes;
         auto scatter_entry = entry_factory::create<ze_a2a_pipeline_reduce_entry>(
             sched, comm, even_comm_recv_buf, tmp_bufs, count, dtype, op, wait_events);
-
+        wait_events.clear();
         wait_events.push_back(scatter_entry->entry_event);
-        ccl::add_comm_barrier(sched, node_comm, wait_events, ipc_event_pool, ipc_event_count++);
+
+        ccl::add_comm_barrier(
+            sched, node_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+        clear_and_push_back(wait_events, out_event);
     }
     else {
         ccl_buffer pair_comm_send_buf = send_buf + pair_comm_offset_bytes;
@@ -911,31 +945,35 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                                                              pair_comm,
                                                                              wait_events,
                                                                              pair_comm_offset);
+                wait_events.clear();
                 wait_events.push_back(entry->entry_event);
                 int peer_rank = (pair_comm->rank() + 1) % pair_comm->size();
-                entry_factory::create<ze_copy_entry>(sched,
-                                                     recv_buf,
-                                                     ccl_buffer(),
-                                                     base_count,
-                                                     dtype,
-                                                     copy_attr(peer_rank,
-                                                               recv_buf_idx,
-                                                               copy_direction::t2t,
-                                                               pair_comm,
-                                                               pair_comm_offset,
-                                                               pair_comm_offset),
-                                                     wait_events);
+                auto copy_entry =
+                    entry_factory::create<ze_copy_entry>(sched,
+                                                         recv_buf,
+                                                         ccl_buffer(),
+                                                         base_count,
+                                                         dtype,
+                                                         copy_attr(peer_rank,
+                                                                   recv_buf_idx,
+                                                                   copy_direction::t2t,
+                                                                   pair_comm,
+                                                                   pair_comm_offset,
+                                                                   pair_comm_offset),
+                                                         wait_events);
+                clear_and_push_back(wait_events, copy_entry->entry_event);
             }
             else {
-                entry_factory::create<ze_onesided_allreduce_entry>(sched,
-                                                                   pair_comm_send_buf,
-                                                                   pair_comm_recv_buf,
-                                                                   base_count,
-                                                                   dtype,
-                                                                   op,
-                                                                   pair_comm,
-                                                                   wait_events,
-                                                                   pair_comm_offset);
+                auto entry = entry_factory::create<ze_onesided_allreduce_entry>(sched,
+                                                                                pair_comm_send_buf,
+                                                                                pair_comm_recv_buf,
+                                                                                base_count,
+                                                                                dtype,
+                                                                                op,
+                                                                                pair_comm,
+                                                                                wait_events,
+                                                                                pair_comm_offset);
+                clear_and_push_back(wait_events, entry->entry_event);
             }
         }
         else {
@@ -950,12 +988,15 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                                                          pair_comm,
                                                                          wait_events,
                                                                          pair_comm_offset);
-            wait_events.push_back(entry->entry_event);
+            clear_and_push_back(wait_events, entry->entry_event);
         }
         sched->add_barrier();
 
         if (is_multi_card) {
-            ccl::add_comm_barrier(sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
+            ccl::add_comm_barrier(
+                sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+            clear_and_push_back(wait_events, out_event);
+
             // cannot use ze_a2a_allreduce_entry with allgatherv_read
             // since comm_barrier is not available inside the entry
             if (use_a2a_allreduce_entry) {
@@ -971,9 +1012,10 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                                                            recv_buf_idx,
                                                                            recv_buf_idx,
                                                                            pair_comm_offset);
-                wait_events.push_back(entry->entry_event);
+                clear_and_push_back(wait_events, entry->entry_event);
                 ccl::add_comm_barrier(
-                    sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
+                    sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+                clear_and_push_back(wait_events, out_event);
             }
             else {
                 std::vector<size_t> block_counts(even_comm->size(), main_block_count);
@@ -991,9 +1033,14 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                                                            wait_events,
                                                                            recv_buf_idx,
                                                                            pair_comm_offset);
-                    wait_events.push_back(entry->entry_event);
-                    ccl::add_comm_barrier(
-                        sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
+                    clear_and_push_back(wait_events, entry->entry_event);
+                    ccl::add_comm_barrier(sched,
+                                          even_comm,
+                                          wait_events,
+                                          out_event,
+                                          ipc_event_pool,
+                                          ipc_event_count++);
+                    clear_and_push_back(wait_events, out_event);
                 }
                 else {
                     // copy using write
@@ -1008,17 +1055,30 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
 
                     auto copy_entry = entry_factory::create<ze_a2a_reduce_scatter_write_copy_entry>(
                         sched, rs_args, rs_bufs, wait_events);
-                    wait_events.push_back(copy_entry->entry_event);
-                    ccl::add_comm_barrier(
-                        sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
+
+                    clear_and_push_back(wait_events, copy_entry->entry_event);
+                    ccl::add_comm_barrier(sched,
+                                          even_comm,
+                                          wait_events,
+                                          out_event,
+                                          ipc_event_pool,
+                                          ipc_event_count++);
+                    clear_and_push_back(wait_events, out_event);
+
                     // local reduction
                     LOG_DEBUG("topo/scale_up/inter: use ze_a2a_reduce_scatter_write_kernel_entry");
                     auto kernel_entry =
                         entry_factory::create<ze_a2a_reduce_scatter_write_kernel_entry>(
                             sched, rs_args, rs_bufs, wait_events);
-                    wait_events.push_back(kernel_entry->entry_event);
-                    ccl::add_comm_barrier(
-                        sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
+
+                    clear_and_push_back(wait_events, kernel_entry->entry_event);
+                    ccl::add_comm_barrier(sched,
+                                          even_comm,
+                                          wait_events,
+                                          out_event,
+                                          ipc_event_pool,
+                                          ipc_event_count++);
+                    clear_and_push_back(wait_events, out_event);
                 }
             }
         }
@@ -1032,18 +1092,25 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                      .reduction = op,
                                      .comm = r2r_comm };
 
-    ccl::add_scaleout(sched, coll_param, is_single_node, wait_events);
+    out_event = nullptr;
+    ccl::add_scaleout(sched, coll_param, is_single_node, wait_events, out_event);
+    if (out_event) {
+        clear_and_push_back(wait_events, out_event);
+    }
 
     // allgatherv pipeline uses xelink read which is is_read_allgatherv=1
     const bool use_allgatherv_pipeline =
         ccl::global_data::env().allgatherv_monolithic_pipeline_kernel &&
         count >= (size_t)comm_size && is_read_allgatherv;
+
     if (is_multi_card && !use_a2a_allreduce_entry) {
         LOG_DEBUG("topo/scale_up/inter: use ze_a2a_allgatherv");
         // for multinode with allgatherv_read, use a comm_barrier to make sure all
         // r2r scaleout within even_comm has finished so that remote reads are valid
         if (!is_single_node && is_read_allgatherv) {
-            ccl::add_comm_barrier(sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
+            ccl::add_comm_barrier(
+                sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+            clear_and_push_back(wait_events, out_event);
         }
 
         std::vector<size_t> recv_counts(even_comm_size, main_block_count);
@@ -1070,7 +1137,7 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                                                     use_allgatherv_pipeline,
                                                                     pair_comm,
                                                                     is_separate_block_handles);
-        wait_events.push_back(entry->entry_event);
+        clear_and_push_back(wait_events, entry->entry_event);
 
         // copy local data to pair_comm neighbor
         if (pair_comm->size() > 1 && use_allgatherv_pipeline) {
@@ -1085,10 +1152,13 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
             // copy own buffer to the pair_comm neighbor recv buffer
             auto entry_pair = entry_factory::create<ze_copy_entry>(
                 sched, recv_buf, ccl_buffer(), block_count, dtype, attr, wait_events);
+            clear_and_push_back(wait_events, entry_pair->entry_event);
             wait_events.push_back(entry_pair->entry_event);
         }
 
-        ccl::add_comm_barrier(sched, even_comm, wait_events, ipc_event_pool, ipc_event_count++);
+        ccl::add_comm_barrier(
+            sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+        clear_and_push_back(wait_events, out_event);
     }
 
     // copy is not needed since allgatherv pipeline already
@@ -1108,17 +1178,32 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                                                     pair_comm_offset,
                                                                     pair_comm_offset),
                                                           wait_events);
-        wait_events.push_back(entry->entry_event);
+        clear_and_push_back(wait_events, entry->entry_event);
         sched->add_barrier();
     }
 
-    ccl::add_comm_barrier(sched, pair_comm, ipc_event_pool, ipc_event_count++);
+    ccl::add_comm_barrier(
+        sched, pair_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
 
     CCL_THROW_IF_NOT(ipc_event_count <= max_ipc_event_count,
                      "unexpected ipc_event_count ",
                      ipc_event_count,
                      ", expected max ",
                      max_ipc_event_count);
+
+    return ccl::status::success;
+}
+
+ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
+                                          ccl_buffer send_buf,
+                                          ccl_buffer recv_buf,
+                                          size_t count,
+                                          const ccl_datatype& dtype,
+                                          ccl::reduction op,
+                                          ccl_comm* comm) {
+    ccl_coll_build_topo_allreduce_fill(sched, send_buf, recv_buf, count, dtype, op, comm);
+
+    entry_factory::create<execute_cmdlists_entry>(sched);
 
     return ccl::status::success;
 }

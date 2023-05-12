@@ -22,14 +22,14 @@ do
         for single_list_mode in ${single_list_modes}
         do
             export CCL_ZE_COPY_ENGINE=${copy_engine}
-	    export CCL_ZE_H2D_COPY_ENGINE=${h2d_copy_engine}
+    	    export CCL_ZE_H2D_COPY_ENGINE=${h2d_copy_engine}
             export CCL_ZE_SINGLE_LIST=${single_list_mode}
             mpiexec -l -n 4 ${SCRIPT_DIR}/benchmark -l allreduce -y 131072 > ${TEST_LOG} 2>&1
             rc=$?
 
             if [ ${rc} -ne 0 ]
             then
-                echo "Fail.  Single_list_mode: ${single_list_mode}"
+		        echo "Fail. copy_engine.sh :: copy_engine ${copy_engine} h2d_copy_engine ${h2d_copy_engine} single_list_mode ${single_list_mode}"
                 exit 1
             fi
 
