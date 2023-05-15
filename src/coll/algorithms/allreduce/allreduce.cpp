@@ -762,10 +762,12 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
         ccl::global_data::env().allgatherv_topo_read; // TODO: remove after refactoring allgatherv
 
     // tmp buff for write mode reduce scatter
+    // TODO: fix - write based reduce_scatter fails intermittently for int8. However, such
+    // failure has been seem for the read based path as well.
     ccl_buffer tmp_write_buf;
-    bool is_rs_write = !ccl::global_data::env().reduce_scatter_topo_read &&
-                       !use_reduce_scatter_pipeline &&
-                       !ccl::global_data::env().reduce_scatter_monolithic_kernel;
+    bool is_rs_write =
+        !ccl::global_data::env().reduce_scatter_topo_read && !use_reduce_scatter_pipeline &&
+        !ccl::global_data::env().reduce_scatter_monolithic_kernel && dtype != ccl::datatype::int8;
 
     if (is_rs_write) {
         int n_even_comm_sets = comm->size() / even_comm->size();
