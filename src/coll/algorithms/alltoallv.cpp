@@ -505,7 +505,15 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
         ccl::global_data::env().ze_multi_workers = ze_multi_workers_saved;
     };
 
-    if (ccl::global_data::env().alltoallv_monolithic_kernel) {
+    // TODO: enable alltoallv vectorized support for monolithic kernel MLSL-1371
+    bool can_use_monolithic = true;
+    for (int idx = 0; idx < comm_size; idx++) {
+        // alltoallv with equal counts functionaly the same as a simple alltoall
+        if (send_counts[idx] != recv_counts[idx]) {
+            can_use_monolithic = false;
+        }
+    }
+    if (ccl::global_data::env().alltoallv_monolithic_kernel && can_use_monolithic) {
         auto add_scaleup_mono_op = [&](std::vector<ccl_buffer>& send_bufs,
                                        std::vector<ccl_buffer>& recv_bufs,
                                        size_t buf_idx_start,
