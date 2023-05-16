@@ -90,6 +90,19 @@ constexpr const char* CCL_ZE_DRM_BDF_SUPPORT = "CCL_ZE_DRM_BDF_SUPPORT";
  * By-default: "0"
  */
 constexpr const char* CCL_REDUCE_SCATTER_FALLBACK_ALGO = "CCL_REDUCE_SCATTER_FALLBACK_ALGO";
+
+/**
+ * @brief Automatically tune algorithm protocols based on port count
+ *
+ * @details Use number of ports to detect the 12 ports system and
+ * use write protocols on such systems for collectives. Users can
+ * disable this automatic detection and select the protocols manually.
+ *
+ * "<value>" :  "0", "1"
+ *
+ * By-default: "1"
+ */
+constexpr const char* CCL_ZE_AUTO_TUNE_PORTS = "CCL_ZE_AUTO_TUNE_PORTS";
 /** @} */
 
 #endif // CCL_ENABLE_SYCL

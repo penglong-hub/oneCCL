@@ -218,6 +218,7 @@ env_data::env_data()
           ze_enable(1),
           ze_fini_wa(0),
           ze_multi_workers(0),
+          enable_ze_auto_tune_ports(1),
 #ifdef CCL_ENABLE_DRM
           ze_ipc_exchange(ccl::ze::ipc_exchange_mode::drmfd),
 #else // CCL_ENABLE_DRM
@@ -505,6 +506,7 @@ void env_data::parse() {
     env_2_type(CCL_ZE_ENABLE, ze_enable);
     env_2_type(CCL_ZE_FINI_WA, ze_fini_wa);
     env_2_type(CCL_ZE_MULTI_WORKERS, ze_multi_workers);
+    env_2_type(CCL_ZE_AUTO_TUNE_PORTS, enable_ze_auto_tune_ports);
     env_2_enum(CCL_ZE_IPC_EXCHANGE, ze::ipc_exchange_names, ze_ipc_exchange);
     env_2_type(CCL_ZE_DRM_BDF_SUPPORT, ze_drm_bdf_support);
 #endif // CCL_ENABLE_SYCL
@@ -819,6 +821,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ZE_ENABLE, ": ", ze_enable);
     LOG_INFO(CCL_ZE_FINI_WA, ": ", ze_fini_wa);
     LOG_INFO(CCL_ZE_MULTI_WORKERS, ": ", ze_multi_workers);
+    LOG_INFO(CCL_ZE_AUTO_TUNE_PORTS, ": ", enable_ze_auto_tune_ports);
     LOG_INFO(CCL_ZE_IPC_EXCHANGE, ": ", str_by_enum(ze::ipc_exchange_names, ze_ipc_exchange));
     LOG_INFO(CCL_ZE_DRM_BDF_SUPPORT, ": ", ze_drm_bdf_support);
 #endif // CCL_ENABLE_SYCL
