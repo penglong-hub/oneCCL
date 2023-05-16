@@ -24,7 +24,8 @@ ze_a2a_pipeline_read_write_entry::ze_a2a_pipeline_read_write_entry(
     size_t count,
     const ccl_datatype& dtype,
     ccl::reduction op,
-    std::vector<ze_event_handle_t>& wait_events)
+    std::vector<ze_event_handle_t>& wait_events,
+    const attr& attrs)
         : ze_base_entry(sched, comm, 1 /* request additional events */, wait_events),
           send_buf(send_buf),
           tmp_bufs(tmp_bufs),
@@ -32,7 +33,8 @@ ze_a2a_pipeline_read_write_entry::ze_a2a_pipeline_read_write_entry(
           count(count),
           dtype(dtype),
           op(op),
-          wait_events(wait_events) {}
+          wait_events(wait_events),
+          attrs(attrs) {}
 
 void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
     global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
@@ -50,6 +52,15 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
     size_t block_count_last_rank = block_count;
     block_count_last_rank += base_count % even_comm->size();
 
+    if (!attrs.use_continous_data) {
+        CCL_THROW_IF_NOT(block_count_last_rank == block_count,
+                         "block_count : ",
+                         block_count,
+                         " should be equal to last block_count : ",
+                         block_count_last_rank);
+        pair_comm_offset_bytes = block_count * pair_comm->rank() * dtype.size();
+    }
+
     kernel_name = "reduce_read_write_kernel_" + std::to_string(even_comm->size() - 1) + "_" +
                   to_string(dtype.idx()) + "_" + ccl_reduction_to_str(op);
     kernels.emplace_back(module, kernel_name, worker_idx);
@@ -59,6 +70,9 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
     auto fill_vec = [&](std::vector<void*>& vec, void* base_ptr) {
         for (int idx = 0; idx < even_comm->size(); idx++) {
             auto even_comm_offset_bytes = main_block_count * idx * dtype.size();
+            if (!attrs.use_continous_data) {
+                even_comm_offset_bytes *= pair_comm->size();
+            }
             vec[idx] =
                 static_cast<char*>(base_ptr) + pair_comm_offset_bytes + even_comm_offset_bytes;
         }
@@ -83,7 +97,7 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
     std::vector<void*> tmp_buf_ptrs(even_comm->size());
     for (int idx = 0; idx < even_comm->size(); idx++) {
         int even_peer_rank = (even_comm->rank() + idx + 1) % even_comm->size();
-        if (even_peer_rank != even_comm->rank()) {
+        if (even_peer_rank != even_comm->rank() && attrs.use_remote_target) {
             ccl_buffer buf;
             sched->get_memory().handle_manager.get(
                 even_peer_rank, tmp_buf_idx_start + even_comm->rank(), buf, even_comm);
@@ -91,7 +105,7 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
             tmp_buf_ptrs[even_peer_rank] = buf.get_ptr();
         }
         else {
-            tmp_buf_ptrs[even_peer_rank] = tmp_bufs[even_comm->rank()].get_ptr();
+            tmp_buf_ptrs[even_peer_rank] = tmp_bufs[even_peer_rank].get_ptr();
         }
     }
 
@@ -110,11 +124,6 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
              ze_base_entry::entry_event,
              0,
              nullptr));
-}
-
-void ze_a2a_pipeline_read_write_entry::finalize_ze_hook() {
-    ccl::global_data::get().ze_data->cache->push(
-        worker_idx, module, kernel_name, kernels.back().get_kernel());
 }
 
 std::string ze_a2a_pipeline_read_write_entry::name_ext() const {
@@ -160,7 +169,6 @@ void ze_a2a_pipeline_reduce_entry::init_ze_hook() {
     ccl_comm* even_comm = comm->get_even_comm().get();
 
     size_t base_count = count / pair_comm->size();
-    size_t pair_comm_offset_bytes = base_count * pair_comm->rank() * dtype.size();
     if (pair_comm->rank() == pair_comm->size() - 1)
         base_count += count % pair_comm->size();
 
@@ -180,9 +188,7 @@ void ze_a2a_pipeline_reduce_entry::init_ze_hook() {
         tmp_buf_ptrs.push_back(buf.get_ptr());
     }
 
-    auto even_comm_offset_bytes = main_block_count * even_comm->rank() * dtype.size();
-    void* recv_buf_ptr =
-        static_cast<char*>(recv_buf.get_ptr()) + pair_comm_offset_bytes + even_comm_offset_bytes;
+    void* recv_buf_ptr = recv_buf.get_ptr();
     ze_kernel_arg_t tmp_bufs_arg(tmp_buf_ptrs.data(), tmp_buf_ptrs.size());
     kernels.back().set_args({ &block_count, tmp_bufs_arg, &(recv_buf_ptr) });
     kernels.back().calculate_group_size(block_count);
@@ -194,11 +200,6 @@ void ze_a2a_pipeline_reduce_entry::init_ze_hook() {
              ze_base_entry::entry_event,
              0,
              nullptr));
-}
-
-void ze_a2a_pipeline_reduce_entry::finalize_ze_hook() {
-    ccl::global_data::get().ze_data->cache->push(
-        worker_idx, module, kernel_name, kernels.back().get_kernel());
 }
 
 std::string ze_a2a_pipeline_reduce_entry::name_ext() const {

@@ -618,18 +618,28 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
         std::vector<ze_event_handle_t> wait_events;
         if (use_read_write_pipeline) {
             LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_read_write_entry");
-            auto reduce_entry = entry_factory::create<ze_a2a_pipeline_read_write_entry>(
-                sched, comm, send_buf, tmp_bufs, tmp_buf_idx_start, count, dtype, op, wait_events);
+            ze_a2a_pipeline_read_write_entry::attr attrs{ .use_continous_data = true,
+                                                          .use_remote_target = true };
+            auto reduce_entry =
+                entry_factory::create<ze_a2a_pipeline_read_write_entry>(sched,
+                                                                        comm,
+                                                                        send_buf,
+                                                                        tmp_bufs,
+                                                                        tmp_buf_idx_start,
+                                                                        count,
+                                                                        dtype,
+                                                                        op,
+                                                                        wait_events,
+                                                                        attrs);
             wait_events.push_back(reduce_entry->entry_event);
             ccl::add_comm_barrier(sched, node_comm, wait_events);
 
             LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_reduce_entry");
+            even_comm_recv_buf = recv_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
             auto scatter_entry = entry_factory::create<ze_a2a_pipeline_reduce_entry>(
-                sched, comm, recv_buf, tmp_bufs, count, dtype, op, wait_events);
+                sched, comm, even_comm_recv_buf, tmp_bufs, count, dtype, op, wait_events);
             wait_events.push_back(scatter_entry->entry_event);
             ccl::add_comm_barrier(sched, node_comm, wait_events);
-
-            even_comm_recv_buf = recv_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
         }
         else {
             LOG_DEBUG("topo/scale_up/intra: use ze_onesided_reduce");

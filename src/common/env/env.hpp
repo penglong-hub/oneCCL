@@ -161,6 +161,7 @@ public:
     int reduce_scatter_topo_read;
     int reduce_scatter_monolithic_kernel;
     int reduce_scatter_monolithic_pipeline_kernel;
+    int reduce_scatter_fallback_algo;
     int allgatherv_monolithic_kernel;
     int allgatherv_monolithic_pipeline_kernel;
     int alltoallv_monolithic_kernel;

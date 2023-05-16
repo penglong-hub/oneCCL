@@ -127,6 +127,8 @@ env_data::env_data()
           reduce_scatter_monolithic_kernel(0),
           // reduce_scatter pipelined monolithic kernel for xelink + mdfi transfer
           reduce_scatter_monolithic_pipeline_kernel(0),
+          // reduce_scatter fallback implementation using allreduce
+          reduce_scatter_fallback_algo(0),
           allgatherv_monolithic_kernel(0), // monolithic kernel for xelink transfer
           allgatherv_monolithic_pipeline_kernel(
               0), // pipelined monolithic kernel for xelink + mdfi transfer
@@ -374,6 +376,7 @@ void env_data::parse() {
     env_2_type(CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL, reduce_scatter_monolithic_kernel);
     env_2_type(CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL,
                reduce_scatter_monolithic_pipeline_kernel);
+    env_2_type(CCL_REDUCE_SCATTER_FALLBACK_ALGO, reduce_scatter_fallback_algo);
     env_2_type(CCL_ALLGATHERV_MONOLITHIC_KERNEL, allgatherv_monolithic_kernel);
     env_2_type(CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL, allgatherv_monolithic_pipeline_kernel);
     env_2_type(CCL_ALLTOALLV_MONOLITHIC_KERNEL, alltoallv_monolithic_kernel);
@@ -696,6 +699,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL,
              ": ",
              reduce_scatter_monolithic_pipeline_kernel);
+    LOG_INFO(CCL_REDUCE_SCATTER_FALLBACK_ALGO, ": ", reduce_scatter_fallback_algo);
     LOG_INFO(CCL_ALLGATHERV_MONOLITHIC_KERNEL, ": ", allgatherv_monolithic_kernel);
     LOG_INFO(
         CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL, ": ", allgatherv_monolithic_pipeline_kernel);
