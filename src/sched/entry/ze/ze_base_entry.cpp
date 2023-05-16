@@ -231,6 +231,9 @@ ze_event_handle_t ze_base_entry::create_event() {
     event_desc.wait = ZE_EVENT_SCOPE_FLAG_DEVICE;
     event_desc.index = event_counter++;
     LOG_DEBUG("create event with index ", event_desc.index);
+    // Note: if this exception is encountered, we may need to increase the limit
+    //       in the derived class, e.g., increase event_group_count
+    //       in ze_a2a_reduce_scatter_copy_entry
     CCL_THROW_IF_NOT(event_desc.index < event_pool_desc.count,
                      ", event creation limit exceeded: ",
                      event_desc.index,

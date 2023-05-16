@@ -353,3 +353,275 @@ std::string ze_a2a_reduce_scatter_entry::name_ext() const {
         << std::accumulate(recv_counts.begin(), recv_counts.end(), 0) * dtype.size();
     return out.str();
 }
+
+ze_a2a_reduce_scatter_write_copy_entry::ze_a2a_reduce_scatter_write_copy_entry(
+    ccl_sched* sched,
+    reduce_scatter_args rs_args,
+    reduce_scatter_bufs rs_bufs,
+    std::vector<ze_event_handle_t> wait_events)
+        : ze_base_entry(sched, rs_args.comm, rs_args.comm->size() * event_group_count, wait_events),
+          rs_args(rs_args),
+          rs_bufs(rs_bufs),
+          peer_count(comm->size() - 1) {}
+
+void ze_a2a_reduce_scatter_write_copy_entry::fill_list_copy(
+    const ze_base_entry* entry,
+    const reduce_scatter_args rs_args,
+    const reduce_scatter_bufs rs_bufs,
+    const std::vector<ccl_buffer>& peer_recv_bufs,
+    int peer_count,
+    int comm_rank,
+    int comm_size,
+    std::vector<ze_event_handle_t>& copy_events,
+    ze_event_handle_t& barrier_event,
+    ze_module_handle_t module,
+    ze_device_handle_t device,
+    ze_context_handle_t context,
+    size_t worker_idx) {
+    for (int i = 0; i < peer_count; i++) {
+        const int peer_rank = (comm_rank + i + 1) % comm_size;
+        size_t copy_bytes_peer = rs_args.recv_counts[peer_rank] * rs_args.dtype.size();
+        size_t peer_rank_buf_offset = std::accumulate(
+            rs_args.recv_counts.begin(), rs_args.recv_counts.begin() + peer_rank, 0);
+        void* src_write = static_cast<char*>(rs_bufs.send_buf.get_ptr()) +
+                          (peer_rank_buf_offset + rs_bufs.send_buf_offset) * rs_args.dtype.size();
+        // write to tmp_buffer without creating any gap in the buffer:
+        // When remote ranks write to tmp buffer of a given rank R, each rank fills up the block
+        // corresponding to its rank, but none of them write to the block corresponding to R.
+        // So, a gap is created. We're removing such gap to make the buffer contiguous.
+        // It helps for further processing, e.g., during local reduce.
+        size_t peer_block_offset = (comm_rank > peer_rank) ? comm_rank - 1 : comm_rank;
+        void* dst_write =
+            static_cast<char*>(peer_recv_bufs[i].get_ptr()) + peer_block_offset * copy_bytes_peer;
+        auto list = entry->get_copy_list(copy_direction::c2c, i);
+        ZE_CALL(zeCommandListAppendMemoryCopy,
+                (list, dst_write, src_write, copy_bytes_peer, copy_events.at(i), 0, nullptr));
+    }
+    ZE_CALL(zeCommandListAppendBarrier,
+            (entry->get_comp_list(), barrier_event, copy_events.size(), copy_events.data()));
+}
+
+void ze_a2a_reduce_scatter_write_copy_entry::init_ze_hook() {
+    // get peer buffer pointers
+    std::vector<ccl_buffer> peer_recv_bufs(peer_count);
+    if ((int)rs_bufs.peer_write_buf_idx > 0) {
+        for (int i = 0; i < peer_count; ++i) {
+            int peer_rank = (comm_rank + i + 1) % comm->size();
+            sched->get_memory().handle_manager.get(
+                peer_rank, rs_bufs.peer_write_buf_idx, peer_recv_bufs[i], comm);
+            CCL_THROW_IF_NOT(peer_recv_bufs[i].get_ptr(), "null IPC buffer is received");
+        }
+    }
+
+    pre_copy_events.resize(peer_count);
+    for (auto& event : pre_copy_events) {
+        event = ze_base_entry::create_event();
+    }
+
+    barrier_event = ze_base_entry::create_event();
+
+    // copy segments to peer buffer
+    fill_list_copy(this,
+                   rs_args,
+                   rs_bufs,
+                   peer_recv_bufs,
+                   peer_count,
+                   comm_rank,
+                   comm_size,
+                   pre_copy_events,
+                   barrier_event,
+                   module,
+                   device,
+                   context,
+                   worker_idx);
+
+    post_copy_events.push_back(barrier_event);
+}
+
+void ze_a2a_reduce_scatter_write_copy_entry::update() {
+    for (const auto& event : post_copy_events) {
+        if (!ze_base_entry::is_event_completed(event)) {
+            return;
+        }
+    }
+    ZE_CALL(zeEventHostSignal, (ze_base_entry::entry_event));
+    ze_base_entry::update();
+}
+
+std::string ze_a2a_reduce_scatter_write_copy_entry::name_ext() const {
+    std::stringstream out;
+    out << name() << ":"
+        << std::accumulate(rs_args.recv_counts.begin(), rs_args.recv_counts.end(), 0) *
+               rs_args.dtype.size();
+    return out.str();
+}
+
+ze_a2a_reduce_scatter_write_kernel_entry::ze_a2a_reduce_scatter_write_kernel_entry(
+    ccl_sched* sched,
+    reduce_scatter_args rs_args,
+    reduce_scatter_bufs rs_bufs,
+    std::vector<ze_event_handle_t> wait_events)
+        : ze_base_entry(sched, rs_args.comm, rs_args.comm->size() * event_group_count, wait_events),
+          rs_args(rs_args),
+          rs_bufs(rs_bufs),
+          peer_count(rs_args.comm->size() - 1) {}
+
+void ze_a2a_reduce_scatter_write_kernel_entry::kernel_init(size_t rank_buf_offset,
+                                                           reduce_scatter_args rs_args,
+                                                           reduce_scatter_bufs rs_bufs,
+                                                           int peer_count,
+                                                           int comm_rank,
+                                                           std::vector<ze_kernel>& kernels,
+                                                           ze_module_handle_t module,
+                                                           ze_device_handle_t device,
+                                                           ze_context_handle_t context,
+                                                           size_t worker_idx,
+                                                           bool is_single_kernel) {
+    global_data::get().ze_data->cache->get(context, device, "kernels.spv", &module);
+
+    size_t block_count = rs_args.recv_counts[comm_rank];
+    unsigned long count = block_count;
+    if (is_single_kernel) {
+        std::string kernel_name = "reduce_single_local_inplace_kernel_" +
+                                  to_string(rs_args.dtype.idx()) + "_" +
+                                  ccl_reduction_to_str(rs_args.op);
+
+        // reduce peer values in tmp_buf and own values in send_buf into tmp_buf
+        kernels.reserve(1);
+        void* input_buf = static_cast<char*>(rs_bufs.send_buf.get_ptr()) +
+                          (rank_buf_offset + rs_bufs.send_buf_offset) * rs_args.dtype.size();
+        void* inoutput_buf = rs_bufs.tmp_write_buf.get_ptr();
+        kernels.emplace_back(module, kernel_name, worker_idx);
+        kernels.back().set_args({ &count, &peer_count, &input_buf, &inoutput_buf });
+        kernels.back().calculate_group_size(count);
+    }
+    else {
+        std::string kernel_name = "reduce_local_inplace_kernel_" + to_string(rs_args.dtype.idx()) +
+                                  "_" + ccl_reduction_to_str(rs_args.op);
+        kernels.reserve(peer_count);
+        for (int i = 1; i < peer_count; ++i) {
+            void* input_buf = static_cast<char*>(rs_bufs.send_buf.get_ptr()) +
+                              (i * block_count + rs_bufs.send_buf_offset) * rs_args.dtype.size();
+            void* inoutput_buf = rs_bufs.tmp_write_buf.get_ptr();
+            kernels.emplace_back(module, kernel_name, worker_idx);
+            kernels.back().set_args({ &count, &input_buf, &inoutput_buf });
+            kernels.back().calculate_group_size(count);
+        }
+        void* input_buf =
+            static_cast<char*>(rs_bufs.send_buf.get_ptr()) + rank_buf_offset * rs_args.dtype.size();
+        void* inoutput_buf = static_cast<char*>(rs_bufs.send_buf.get_ptr()) +
+                             rs_bufs.send_buf_offset * rs_args.dtype.size();
+        kernels.emplace_back(module, kernel_name, worker_idx);
+        kernels.back().set_args({ &count, &input_buf, &inoutput_buf });
+        kernels.back().calculate_group_size(count);
+    }
+}
+
+void ze_a2a_reduce_scatter_write_kernel_entry::fill_list_kernel(
+    const ze_base_entry* entry,
+    const reduce_scatter_args rs_args,
+    const reduce_scatter_bufs rs_bufs,
+    int peer_count,
+    int comm_rank,
+    int comm_size,
+    size_t rank_buf_offset,
+    std::vector<ze_kernel>& kernels,
+    std::vector<ze_event_handle_t>& kernel_events,
+    ze_module_handle_t module,
+    ze_device_handle_t device,
+    ze_context_handle_t context,
+    size_t worker_idx,
+    bool is_single_kernel) {
+    kernel_init(rank_buf_offset,
+                rs_args,
+                rs_bufs,
+                peer_count,
+                comm_rank,
+                kernels,
+                module,
+                device,
+                context,
+                worker_idx,
+                is_single_kernel);
+    for (size_t i = 0; i < kernels.size(); ++i) {
+        ZE_CALL(zeCommandListAppendLaunchKernel,
+                (entry->get_comp_list(),
+                 kernels[i].get_kernel(),
+                 kernels[i].get_group_count(),
+                 kernel_events.at(i),
+                 (i == 0) ? 0 : 1,
+                 (i == 0) ? nullptr : &kernel_events.at(i - 1)));
+    }
+}
+
+void ze_a2a_reduce_scatter_write_kernel_entry::init_ze_hook() {
+    size_t buf_bytes = rs_args.dtype.size() * rs_args.recv_counts[comm_rank];
+
+    if (ccl::global_data::env().enable_kernel_single_reduce_peers) {
+        kernel_events.resize(1);
+    }
+    else {
+        kernel_events.resize(peer_count);
+    }
+    for (auto& event : kernel_events) {
+        event = ze_base_entry::create_event();
+    }
+
+    size_t rank_buf_offset =
+        std::accumulate(rs_args.recv_counts.begin(), rs_args.recv_counts.begin() + comm_rank, 0);
+
+    barrier_event = ze_base_entry::create_event();
+
+    fill_list_kernel(this,
+                     rs_args,
+                     rs_bufs,
+                     peer_count,
+                     comm_rank,
+                     comm_size,
+                     rank_buf_offset,
+                     kernels,
+                     kernel_events,
+                     module,
+                     device,
+                     context,
+                     worker_idx,
+                     ccl::global_data::env().enable_kernel_single_reduce_peers);
+    post_copy_events.push_back(kernel_events.front());
+    post_copy_events.push_back(kernel_events.back());
+
+    // add an extra event for the memory copy
+    ze_event_handle_t event = ze_base_entry::create_event();
+    post_copy_events.push_back(event);
+
+    // copy from tmp_write_buf to recv_buf
+    ZE_CALL(zeCommandListAppendMemoryCopy,
+            (ze_base_entry::get_copy_list(),
+             rs_bufs.recv_buf.get_ptr(),
+             rs_bufs.tmp_write_buf.get_ptr(),
+             buf_bytes,
+             post_copy_events.back(),
+             kernel_events.size(),
+             kernel_events.data()));
+
+    ZE_CALL(
+        zeCommandListAppendBarrier,
+        (this->get_comp_list(), barrier_event, post_copy_events.size(), post_copy_events.data()));
+}
+
+void ze_a2a_reduce_scatter_write_kernel_entry::update() {
+    for (const auto& event : post_copy_events) {
+        if (!ze_base_entry::is_event_completed(event)) {
+            return;
+        }
+    }
+    ZE_CALL(zeEventHostSignal, (ze_base_entry::entry_event));
+    ze_base_entry::update();
+}
+
+std::string ze_a2a_reduce_scatter_write_kernel_entry::name_ext() const {
+    std::stringstream out;
+    out << name() << ":"
+        << std::accumulate(rs_args.recv_counts.begin(), rs_args.recv_counts.end(), 0) *
+               rs_args.dtype.size();
+    return out.str();
+}
