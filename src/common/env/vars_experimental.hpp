@@ -87,7 +87,7 @@ constexpr const char* CCL_ZE_DRM_BDF_SUPPORT = "CCL_ZE_DRM_BDF_SUPPORT";
  *
  * "<value>" :  "0", "1"
  *
- * By-default: "1"
+ * By-default: "0"
  */
 constexpr const char* CCL_REDUCE_SCATTER_FALLBACK_ALGO = "CCL_REDUCE_SCATTER_FALLBACK_ALGO";
 /** @} */
