@@ -396,7 +396,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         case ccl_coll_barrier:
             sched->sync_subscheds();
             for (idx = 0; idx < part_count; idx++) {
-                ccl_coll_entry_param param{};
+                ccl_coll_param param{ false };
                 param.ctype = ccl_coll_barrier;
                 param.dtype = ccl_datatype_int8;
                 param.comm = comm;
@@ -406,7 +406,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
         case ccl_coll_bcast:
             for (idx = 0; idx < part_count; idx++) {
-                ccl_coll_entry_param param{};
+                ccl_coll_param param{ false };
                 param.ctype = ccl_coll_bcast;
                 param.recv_buf = ccl_buffer(coll_param.get_recv_buf_ptr(),
                                             coll_param.get_recv_count() * dtype_size,
@@ -423,7 +423,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 
         case ccl_coll_reduce:
             for (idx = 0; idx < part_count; idx++) {
-                ccl_coll_entry_param param{};
+                ccl_coll_param param{ false };
                 param.ctype = ccl_coll_reduce;
                 param.send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
                                             coll_param.get_send_count() * dtype_size,
@@ -446,7 +446,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 
         case ccl_coll_reduce_scatter:
             for (idx = 0; idx < part_count; idx++) {
-                ccl_coll_entry_param param{};
+                ccl_coll_param param{ false };
                 param.ctype = ccl_coll_reduce_scatter;
 
                 bool inplace = coll_param.is_inplace();
@@ -473,7 +473,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 
         case ccl_coll_allreduce: {
             for (idx = 0; idx < part_count; idx++) {
-                ccl_coll_entry_param param{};
+                ccl_coll_param param{ false };
                 param.ctype = ccl_coll_allreduce;
                 param.send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
                                             coll_param.get_send_count() * dtype_size,
@@ -497,7 +497,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         case ccl_coll_allgatherv: {
             if (algo.allgatherv == ccl_coll_allgatherv_direct ||
                 algo.allgatherv == ccl_coll_allgatherv_naive) {
-                ccl_coll_entry_param param{};
+                ccl_coll_param param{ false };
                 param.ctype = ccl_coll_allgatherv;
                 param.send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
                                             coll_param.get_send_count() * dtype_size,
@@ -505,7 +505,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                 param.recv_buf = ccl_buffer(
                     coll_param.get_recv_buf_ptr(), ag_recv_bytes, ccl_buffer_type::INDIRECT);
                 param.send_count = coll_param.get_send_count();
-                param.recv_counts = coll_param.recv_counts.data();
+                param.recv_counts = coll_param.recv_counts;
                 param.dtype = dtype;
                 param.comm = comm;
                 param.stream = coll_param.stream;
@@ -564,7 +564,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
             else {
-                ccl_coll_entry_param param{};
+                ccl_coll_param param{ false };
                 param.ctype = coll_type;
                 param.send_buf = ccl_buffer(
                     coll_param.get_send_buf_ptr(), a2av_send_bytes, ccl_buffer_type::INDIRECT);
@@ -579,8 +579,8 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                     ccl::add_coll_entry(part_scheds[0].get(), param);
                 }
                 else {
-                    param.send_counts = coll_param.send_counts.data();
-                    param.recv_counts = coll_param.recv_counts.data();
+                    param.send_counts = coll_param.send_counts;
+                    param.recv_counts = coll_param.recv_counts;
                     ccl::add_coll_entry(part_scheds[0].get(), param);
                 }
             }
@@ -589,7 +589,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 
         case ccl_coll_recv:
             for (idx = 0; idx < part_count; idx++) {
-                ccl_coll_entry_param param{};
+                ccl_coll_param param{};
                 param.ctype = ccl_coll_recv;
                 param.recv_buf = ccl_buffer(coll_param.get_recv_buf_ptr(),
                                             coll_param.get_recv_count() * dtype_size,
@@ -606,7 +606,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 
         case ccl_coll_send:
             for (idx = 0; idx < part_count; idx++) {
-                ccl_coll_entry_param param{};
+                ccl_coll_param param{};
                 param.ctype = ccl_coll_send;
                 param.send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
                                             coll_param.get_send_count() * dtype_size,

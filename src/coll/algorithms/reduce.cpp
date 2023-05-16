@@ -701,14 +701,15 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
 
         if (!is_single_node) {
             bool one_tmp_buf = use_tmp_buf && !use_read_write_pipeline;
-            ccl_coll_entry_param coll_param{ .ctype = ccl_coll_reduce,
-                                             .send_buf = even_comm_recv_buf,
-                                             .recv_buf = even_comm_recv_buf,
-                                             .count = block_count,
-                                             .dtype = dtype,
-                                             .reduction = op,
-                                             .root = root_node_idx,
-                                             .comm = r2r_comm };
+            ccl_coll_param coll_param{ false };
+            coll_param.ctype = ccl_coll_reduce;
+            coll_param.send_buf = even_comm_recv_buf;
+            coll_param.recv_buf = even_comm_recv_buf;
+            coll_param.count = block_count;
+            coll_param.dtype = dtype;
+            coll_param.reduction = op;
+            coll_param.root = root_node_idx;
+            coll_param.comm = r2r_comm;
 
             out_event = nullptr;
             ccl::add_scaleout(sched,
@@ -805,14 +806,14 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
             CCL_THROW_IF_NOT(comm->size() % node_comm_size == 0);
             int root_node_idx = root / node_comm_size;
 
-            ccl_coll_entry_param coll_param{ .ctype = ccl_coll_reduce,
-                                             .send_buf = partial_tmp_buf,
-                                             .recv_buf = partial_tmp_buf,
-                                             .count = block_count,
-                                             .dtype = dtype,
-                                             .reduction = op,
-                                             .root = root_node_idx,
-                                             .comm = r2r_comm };
+            ccl_coll_param coll_param{ false };
+            coll_param.ctype = ccl_coll_reduce, coll_param.send_buf = partial_tmp_buf;
+            coll_param.recv_buf = partial_tmp_buf;
+            coll_param.count = block_count;
+            coll_param.dtype = dtype;
+            coll_param.reduction = op;
+            coll_param.root = root_node_idx;
+            coll_param.comm = r2r_comm;
 
             copy_attr h2d_copy_attr{};
             if (root_node_idx == r2r_comm->rank()) {

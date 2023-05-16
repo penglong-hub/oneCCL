@@ -412,7 +412,6 @@ void ccl_sched::complete() {
                 ccl_coll_param* profile_param = &(coll_param);
                 ss << ccl_coll_type_to_str(profile_param->ctype);
 
-                /* TODO: tmp check, replace ccl_coll_entry_param by ccl_coll_param */
                 if (!profile_param->send_counts.empty()) {
                     ss << " count:" << profile_param->get_send_count();
                 }

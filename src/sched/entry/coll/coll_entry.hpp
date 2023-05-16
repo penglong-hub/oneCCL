@@ -18,7 +18,7 @@ public:
     }
 
     coll_entry() = delete;
-    coll_entry(ccl_sched* sched, const ccl_coll_entry_param& param, ccl_op_id_t op_id = 0)
+    coll_entry(ccl_sched* sched, const ccl_coll_param& param, ccl_op_id_t op_id = 0)
             : subsched_entry(
                   sched,
                   op_id,
@@ -64,7 +64,7 @@ public:
         return param.send_count;
     }
 
-    static ccl::status build_sched(ccl_sched* sched, const ccl_coll_entry_param& param);
+    static ccl::status build_sched(ccl_sched* sched, const ccl_coll_param& param);
 
 protected:
     void dump_detail(std::stringstream& str) const override {
@@ -87,5 +87,5 @@ protected:
     }
 
 private:
-    ccl_coll_entry_param param;
+    ccl_coll_param param;
 };
