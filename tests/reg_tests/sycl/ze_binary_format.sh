@@ -9,7 +9,7 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
-export SYCL_DEVICE_FILTER=level_zero
+export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 export CCL_ALLREDUCE="ring:0-262143;topo:262144-max"
 export CCL_REDUCE="rabenseifner:0-262143;topo:262144-max"
 

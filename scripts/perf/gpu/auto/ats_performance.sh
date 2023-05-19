@@ -178,7 +178,7 @@ run_benchmark()
     if [ "${TEST_SCOPE}" == "regular" ]
     then
         colls="allreduce alltoall"
-        runtimes="level_zero opencl"
+        runtimes="level_zero:gpu opencl:gpu"
 
         for package in package_1 package_2
         do
@@ -188,7 +188,7 @@ run_benchmark()
                 do
                     source ${PERFORMANCE_WORK_DIR}/${package}/_install/env/vars.sh --ccl-configuration=cpu_gpu_dpcpp
         
-                    cmd=" SYCL_DEVICE_FILTER=${runtime}"
+                    cmd=" ONEAPI_DEVICE_SELECTOR=${runtime}"
                     cmd+=" mpiexec -n 2"
                     cmd+=" ${PERFORMANCE_WORK_DIR}/libraries.performance.communication.oneccl/build/_install/examples/benchmark/benchmark"
                     cmd+=" -i 100 -t 2097152 -j off -l ${coll}"

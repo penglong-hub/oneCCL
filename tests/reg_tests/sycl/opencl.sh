@@ -25,7 +25,7 @@ do
             for cache_mode in ${cache_modes}
             do
                 cmd="CCL_ATL_TRANSPORT=${transport} CCL_WORKER_COUNT=${worker_count}"
-                cmd+=" SYCL_DEVICE_FILTER=opencl"
+                cmd+=" ONEAPI_DEVICE_SELECTOR=opencl:gpu"
                 cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
                 cmd+=" ${bench_options} -p ${cache_mode} > ${TEST_LOG} 2>&1"
                 run_cmd "${cmd}"

@@ -22,7 +22,7 @@ export CCL_ALLTOALL_SCALEOUT=scatter
 export CCL_ALLTOALLV_SCALEOUT=scatter
 export CCL_REDUCE_SCALEOUT=tree
 
-export SYCL_DEVICE_FILTER=level_zero
+export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
 transports="mpi"
 ppns="2"

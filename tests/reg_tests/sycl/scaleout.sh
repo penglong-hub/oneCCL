@@ -17,7 +17,7 @@ export CCL_REDUCE=topo
 export CCL_YIELD=sched_yield
 export CCL_USE_HMEM=1
 
-export SYCL_DEVICE_FILTER=level_zero
+export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
 # TODO: MLSL-to_be_update
 #hmems="0 1"

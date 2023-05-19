@@ -32,11 +32,11 @@ echo "[DEBUG]: SYCL_ROOT_DEV = ${sycl_root_dev}"
 
 case ${mode} in
 "level_zero" )
-	SYCL_DEVICE_FILTER=level_zero mpiexec -n ${n} ./benchmark -c all -g ${sycl_root_dev} -d int32 -b sycl -y ${msg_size} -a gpu -l all
+	ONEAPI_DEVICE_SELECTOR=level_zero:gpu mpiexec -n ${n} ./benchmark -c all -g ${sycl_root_dev} -d int32 -b sycl -y ${msg_size} -a gpu -l all
 	shift
 	;;
 "opencl" )
-	SYCL_DEVICE_FILTER=opencl mpiexec -n ${n} ./benchmark -c all -g ${sycl_root_dev} -d int32 -b sycl -y ${msg_size} -a gpu -l allreduce
+	ONEAPI_DEVICE_SELECTOR=opencl:gpu mpiexec -n ${n} ./benchmark -c all -g ${sycl_root_dev} -d int32 -b sycl -y ${msg_size} -a gpu -l allreduce
 	shift
 	;;
 *)

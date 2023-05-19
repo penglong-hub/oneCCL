@@ -36,7 +36,7 @@ do
                     cmd+=" NEOReadDebugKeys=1 EnableSetPair=1"
                     cmd+=" CCL_ALLREDUCE=${algo}"
                     cmd+=" CCL_BCAST=${algo}"
-                    cmd+=" SYCL_DEVICE_FILTER=level_zero"
+                    cmd+=" ONEAPI_DEVICE_SELECTOR=level_zero:gpu"
                     cmd+=" mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/benchmark"
                     cmd+=" ${bench_options} -g ${root_device_mode} > ${TEST_LOG} 2>&1"
                     run_cmd "${cmd}"

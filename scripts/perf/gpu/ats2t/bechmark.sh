@@ -182,23 +182,23 @@ mpiexec -V | tee -a ${common_log}
 echo -e "\nstart released CCL level zero test\n"
 (
     source ${CCL_RELEASED_PATH}/env/vars.sh --ccl-configuration=cpu_gpu_dpcpp
-    extra_env="xCCL_STAGING_BUFFER=regular SYCL_DEVICE_FILTER=level_zero:*:0"
+    extra_env="xCCL_STAGING_BUFFER=regular ONEAPI_DEVICE_SELECTOR=level_zero:gpu:*:0"
     run_ccl "${base_env}" "${extra_env}" ${released_ccl_l0_raw_log} ${released_ccl_l0_parsed_log}
 )
 echo -e "\nstart CCL level zero test\n"
-extra_env="xCCL_STAGING_BUFFER=regular SYCL_DEVICE_FILTER=level_zero:*:0"
+extra_env="xCCL_STAGING_BUFFER=regular ONEAPI_DEVICE_SELECTOR=level_zero:gpu:*:0"
 run_ccl "${base_env}" "${extra_env}" ${ccl_l0_raw_log} ${ccl_l0_parsed_log}
 
 echo -e "\nstart CCL opencl test\n"
-extra_env="xCCL_STAGING_BUFFER=regular SYCL_DEVICE_FILTER=opencl:*:0"
+extra_env="xCCL_STAGING_BUFFER=regular ONEAPI_DEVICE_SELECTOR=opencl:gpu:*:0"
 run_ccl "${base_env}" "${extra_env}" ${ccl_ocl_raw_log} ${ccl_ocl_parsed_log}
 
 echo -e "\nstart CCL opencl scale outtest\n"
-extra_env="CCL_STAGING_BUFFER=regular SYCL_DEVICE_FILTER=opencl:*:0"
+extra_env="CCL_STAGING_BUFFER=regular ONEAPI_DEVICE_SELECTOR=opencl:gpu:*:0"
 run_ccl "${base_env}" "${extra_env}" ${ccl_ocl_scale_out_raw_log} ${ccl_ocl_scale_out_parsed_log}
 
 echo -e "\nstart CCL level zero scale out test\n"
-extra_env="CCL_STAGING_BUFFER=regular SYCL_DEVICE_FILTER=level_zero:*:0"
+extra_env="CCL_STAGING_BUFFER=regular ONEAPI_DEVICE_SELECTOR=level_zero:gpu:*:0"
 run_ccl "${base_env}" "${extra_env}" ${ccl_l0_scale_out_raw_log} ${ccl_l0_scale_out__parsed_log}
 
 echo -e "\nstart MPI test\n"

@@ -71,7 +71,7 @@ set_run_env() {
 
     # SYCL
     export SYCL_PI_LEVEL_ZERO_BATCH_SIZE=1 # WA for NaN failure on A0/A1 stepping: CMPLRLLVM-35731
-    export SYCL_DEVICE_FILTER=level_zero
+    export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
     # export SYCL_PI_LEVEL_ZERO_TRACK_INDIRECT_ACCESS_MEMORY=1 # not needed since CCL commit 5141eaf70630b364c708cae9eb664511db51dc05
 }
 
