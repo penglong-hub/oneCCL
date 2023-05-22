@@ -752,10 +752,6 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     bool is_single_card = topo_manager.is_single_card;
     bool is_multi_card = (even_comm_size > 1);
 
-    // optimized allreduce_entry is for single node and uses allgatherv write protocol.
-    // this entry combines reduce_scatter and allgather across even_comm
-    bool use_a2a_allreduce_entry = is_single_node && !ccl::global_data::env().allgatherv_topo_read;
-
     // use mdfi + xelink pipeline kernel for reduce_scatter phase
     bool use_reduce_scatter_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel &&
@@ -770,6 +766,13 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     bool is_rs_write =
         !ccl::global_data::env().reduce_scatter_topo_read && !use_reduce_scatter_pipeline &&
         !ccl::global_data::env().reduce_scatter_monolithic_kernel && dtype != ccl::datatype::int8;
+
+    // optimized allreduce_entry is for single node and uses allgatherv write protocol.
+    // this entry combines reduce_scatter and allgather across even_comm
+    // If write based copy is being used reduce_scatter, we should skip a2a_allreduce_entry
+    // because that path uses read based copy instead
+    bool use_a2a_allreduce_entry =
+        is_single_node && !ccl::global_data::env().allgatherv_topo_read && !is_rs_write;
 
     if (is_rs_write) {
         int n_even_comm_sets = comm->size() / even_comm->size();
