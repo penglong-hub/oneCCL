@@ -391,8 +391,9 @@ void ze_a2a_allgatherv_op::write(ze_a2a_allgatherv_op& args, std::vector<ze_kern
             peer_dst_bufs.push_back(dst_buf);
         }
         else {
+            // request copy engine at even index, can be helpful in certain situation
             // TODO: if we on the same device, then use t2t direction
-            auto list = a.entry->get_copy_list(copy_direction::c2c, i);
+            auto list = a.entry->get_copy_list(copy_direction::c2c, (i + 1) * 2);
             ZE_APPEND_CALL_TO_ENTRY(args.entry,
                                     ze_cmd_memory_copy,
                                     list,
