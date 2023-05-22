@@ -408,7 +408,8 @@ void ze_a2a_reduce_scatter_write_copy_entry::fill_list_copy(
         size_t peer_block_offset = (comm_rank > peer_rank) ? comm_rank - 1 : comm_rank;
         void* dst_write =
             static_cast<char*>(peer_recv_bufs[i].get_ptr()) + peer_block_offset * copy_bytes_peer;
-        auto list = entry->get_copy_list(copy_direction::c2c, i);
+        // request copy engine at even index, it can be helpful in certain situations
+        auto list = entry->get_copy_list(copy_direction::c2c, (i + 1) * 2);
 
         ZE_APPEND_CALL_TO_ENTRY(entry,
                                 ze_cmd_memory_copy,
