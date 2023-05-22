@@ -120,7 +120,7 @@ inline std::string get_preferred_gpu_platform_name() {
     std::string result;
 
     std::string filter = "level-zero";
-    char* env = getenv("SYCL_DEVICE_FILTER");
+    char* env = getenv("ONEAPI_DEVICE_SELECTOR");
     if (env) {
         if (std::strstr(env, "level_zero")) {
             filter = "level-zero";

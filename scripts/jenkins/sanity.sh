@@ -224,7 +224,7 @@ function set_transport_env() {
 }
 
 function set_runtime_env() {
-    export CCL_RUNTIME_LIST="level_zero"
+    export CCL_RUNTIME_LIST="level_zero:gpu"
 }
 
 function set_regular_tests_environment()

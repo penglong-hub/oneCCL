@@ -17,6 +17,7 @@ export CCL_ALLTOALLV=topo
 export CCL_BCAST=topo
 export CCL_REDUCE=topo
 export CCL_REDUCE_SCATTER=topo
+export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
 transports="ofi mpi"
 proc_counts="2 4 8"

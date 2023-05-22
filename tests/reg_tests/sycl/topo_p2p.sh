@@ -50,7 +50,7 @@ parse_algo() {
     find_expected_algo "${found_algo_str}" "${expected_strs}"
 }
 
-export SYCL_DEVICE_FILTER=level_zero
+export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
 transports="mpi ofi"
 

@@ -139,7 +139,7 @@ check_environment()
     then
         allowed_runtime_list="${CCL_RUNTIME_LIST}"
     else
-        allowed_runtime_list="level_zero opencl"
+        allowed_runtime_list=""level_zero:gpu" "opencl:gpu""
     fi
     allowed_runtime_list+=" none"
 }
@@ -213,7 +213,7 @@ run_benchmark()
         #usm_list="device shared" https://jira.devtools.intel.com/browse/MLSL-902
         usm_list="device"
 
-        if [ "${runtime}" == "level_zero" ];
+        if [ "${runtime}" == "level_zero:gpu" ];
         then
             # TODO: submit compiler ticket
             buf_count=1
@@ -378,8 +378,9 @@ run()
             ccl_base_env+=" CCL_ZE_DISABLE_FAMILY_CHECK=1"
         fi
         ccl_base_env+=" OverrideDefaultFP64Settings=1 IGC_EnableDPEmulation=1"
-
-        ccl_base_env+=" ZE_ENABLE_VALIDATION_LAYER=1 ZE_ENABLE_PARAMETER_VALIDATION=1"
+        
+        # removed ZE_ENABLE_VALIDATION_LAYER=1 as a w/a https://jira.devtools.intel.com/browse/MLSL-2149
+        ccl_base_env+="  ZE_ENABLE_PARAMETER_VALIDATION=1"
         common_dir_list="benchmark common"
 
         if [[ ${SCOPE} = "pr" ]]
@@ -460,7 +461,7 @@ run()
                             runtime_list="none"
                             if [ "$backend" == "sycl" ];
                             then
-                                runtime_list="opencl level_zero"
+                                runtime_list=""opencl:gpu" "level_zero:gpu""
                             fi
 
                             if [ "$transport" == "mpi_gpu" ];
@@ -469,7 +470,7 @@ run()
                                 then
                                     continue
                                 else
-                                    runtime_list="level_zero"
+                                    runtime_list="level_zero:gpu"
                                 fi
                             fi
 
@@ -483,10 +484,10 @@ run()
                                 ccl_runtime_env="${ccl_transport_env}"
                                 if [ "$runtime" != "none" ]
                                 then
-                                    ccl_runtime_env="SYCL_DEVICE_FILTER=${runtime} ${ccl_runtime_env}"
+                                    ccl_runtime_env="ONEAPI_DEVICE_SELECTOR=${runtime} ${ccl_runtime_env}"
                                 fi
 
-                                if [[ "$runtime" == "level_zero" && "${DASHBOARD_PLATFORM_HW_DISCRETE_GPU}" == *"ats"* ]]
+                                if [[ "$runtime" == "level_zero:gpu" && "${DASHBOARD_PLATFORM_HW_DISCRETE_GPU}" == *"ats"* ]]
                                 then
                                     dtype_list="${base_dtype_list},bfloat16"
                                 else
@@ -511,7 +512,7 @@ run()
                                 ccl_extra_env="CCL_KERNEL_SINGLE_REDUCE_PEERS=0 ${ccl_runtime_env}"
                                 run_benchmark "${ccl_extra_env}" ${dir_name} ${transport} ${example} ${backend} ${runtime} ${n} ${ppn} ${coll_list}
 
-                                if [ "$runtime" != "opencl" ];
+                                if [ "$runtime" != "opencl:gpu" ];
                                 then
                                     # TODO: fix issue with OCL host usm, ticket to be filled
                                     ccl_extra_env="CCL_FUSION=1 ${ccl_runtime_env}"
@@ -529,9 +530,9 @@ run()
                         do
                             if [ "$selector" == "gpu" ];
                             then
-                                runtime_list="opencl level_zero"
+                                runtime_list=""opencl:gpu" "level_zero:gpu""
                             else
-                                runtime_list="opencl"
+                                runtime_list="opencl:gpu"
                             fi
 
                             if [ "$transport" == "mpi_gpu" ];
@@ -540,7 +541,7 @@ run()
                                 then
                                     continue
                                 else
-                                    runtime_list="level_zero"
+                                    runtime_list="level_zero:gpu"
                                 fi
                             fi
 
@@ -564,7 +565,7 @@ run()
                                     continue
                                 fi
 
-                                if [ "$selector" == "cpu" ] && [ "$runtime" == "opencl" ] && [ "$usm_list" != "default" ];
+                                if [ "$selector" == "cpu" ] && [ "$runtime" == "opencl:gpu" ] && [ "$usm_list" != "default" ];
                                 then
                                     # MLSL-856
                                     continue
@@ -573,7 +574,7 @@ run()
                                 for usm in $usm_list
                                 do
                                     echo "selector $selector, runtime $runtime, usm $usm"
-                                    ccl_extra_env="SYCL_DEVICE_FILTER=${runtime} ${ccl_transport_env}"
+                                    ccl_extra_env="ONEAPI_DEVICE_SELECTOR=${runtime} ${ccl_transport_env}"
                                     run_example "${ccl_extra_env}" ${dir_name} ${transport} ${n} ${ppn} ${example} "${selector} ${usm}"
                                 done
                             done

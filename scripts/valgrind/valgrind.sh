@@ -298,10 +298,10 @@ run()
 
                             if [ "$runtime" == "opencl" ];
                             then
-                                ccl_runtime_env="SYCL_DEVICE_FILTER=opencl:*:0 ${ccl_runtime_env}"
+                                ccl_runtime_env="ONEAPI_DEVICE_SELECTOR=opencl:gpu ${ccl_runtime_env}"
                             elif [ "$runtime" == "level_zero" ];
                             then
-                                ccl_runtime_env="SYCL_DEVICE_FILTER=level_zero:*:0 ${ccl_runtime_env}"
+                                ccl_runtime_env="ONEAPI_DEVICE_SELECTOR=level_zero:gpu ${ccl_runtime_env}"
                             fi
 
                             ccl_extra_env="${ccl_runtime_env}"

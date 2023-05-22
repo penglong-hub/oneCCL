@@ -342,7 +342,7 @@ run_bench() {
                             exec_env+=" CCL_REDUCE=${algo}"
                             exec_env+=" CCL_ZE_COPY_ENGINE=${COPY_ENGINE}"
                             exec_env+=" EnableDirectSubmission=${ulls_mode}"
-                            exec_env+=" SYCL_DEVICE_FILTER=level_zero"
+                            exec_env+=" ONEAPI_DEVICE_SELECTOR=level_zero:gpu"
 
                             cmd="${exec_env} ${CCL_ROOT}/bin/mpiexec"
                             cmd+=" -n ${n} -ppn ${ppn} -l -hosts ${HOSTS}"
