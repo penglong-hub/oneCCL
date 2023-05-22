@@ -37,7 +37,7 @@ function install_oneccl_package()
     rm -f "${DEST_DIR}/install.lock"
 }
 
-function check_command_exit_code() 
+function check_command_exit_code()
 {
     local arg=$1
     local err_msg=$2
@@ -313,7 +313,7 @@ activate_conda() {
 
     source ${activate_script} ${CONDA_ENV_NAME}
     https_proxy=${PROXY} conda install -y pip
-    
+
     echo_log "python = $(which python)"
     echo_log "pip    = $(which pip)"
 }
@@ -376,4 +376,18 @@ function set_compute_runtime_env()
     COMPUTE_RUNTIME_DIR="/p/pdsd/scratch/Software/compute_runtime"
     COMPUTE_RUNTIME_VERSION="latest"
     source ${COMPUTE_RUNTIME_DIR}/vars.sh ${COMPUTE_RUNTIME_VERSION}
+}
+
+function wget_cached() {
+    local url=$1
+    local cache_dir=$2
+    local filename=${url##*/}
+    local tmp_suffix=$( echo $RANDOM | md5sum | head -c 8 )
+
+    if [[ ! -e "$cache_dir/$filename" ]]; then
+         mkdir -p $cache_dir
+         wget -nv -e use_proxy=no -O "$cache_dir/$filename.$tmp_suffix" "$url" && mv "$cache_dir/$filename.$tmp_suffix" "$cache_dir/$filename"
+    fi
+
+    cp -v "$cache_dir/$filename" ./
 }
