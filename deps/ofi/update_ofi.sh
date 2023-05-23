@@ -20,7 +20,6 @@ install_path=`pwd`/_install
     --enable-psm3=dl \
     --enable-rxm=dl \
     --enable-shm=dl \
-    --enable-sockets=dl \
     --enable-tcp=dl \
     --enable-verbs=dl \
     --disable-bgq \
@@ -33,6 +32,7 @@ install_path=`pwd`/_install
     --disable-psm \
     --disable-rxd \
     --disable-rstream \
+    --disable-sockets \
     --disable-static \
     --disable-udp \
     --disable-usnic \
@@ -48,6 +48,5 @@ cp -f $install_path/lib/libfabric/libpsmx2-fi.so $runtime_path/lib/prov
 cp -f $install_path/lib/libfabric/libpsm3-fi.so $runtime_path/lib/prov
 cp -f $install_path/lib/libfabric/librxm-fi.so $runtime_path/lib/prov
 cp -f $install_path/lib/libfabric/libshm-fi.so $runtime_path/lib/prov
-cp -f $install_path/lib/libfabric/libsockets-fi.so $runtime_path/lib/prov
 cp -f $install_path/lib/libfabric/libtcp-fi.so $runtime_path/lib/prov
 cp -f $install_path/lib/libfabric/libverbs-fi.so $runtime_path/lib/prov
