@@ -188,6 +188,15 @@ env_data::env_data()
           enable_ze_barrier(0),
           enable_ze_bidir_algo(1),
           enable_ze_cache(1),
+
+          // TODO: make sure allreduce topo/pipe works while
+          // enabling cache for cmdlists/queues/event pools
+          // Note: env. vars are required when
+          // functionality is completed to support bypass/cache
+          enable_ze_cache_cmdlists(1),
+          enable_ze_cache_cmdqueues(1),
+          enable_ze_cache_event_pools(1),
+
           enable_ze_cache_open_ipc_handles(1),
           ze_cache_open_ipc_handles_threshold(100),
           enable_ze_cache_get_ipc_handles(1),
@@ -204,6 +213,7 @@ env_data::env_data()
           enable_ze_list_dump(0),
           ze_queue_index_offset(0),
           ze_close_ipc_wa(0),
+          enable_ze_cmd_bypass(1),
           ze_lib_path(),
           ze_enable(1),
           ze_fini_wa(0),

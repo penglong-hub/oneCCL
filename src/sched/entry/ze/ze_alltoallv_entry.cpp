@@ -18,8 +18,8 @@ ze_alltoallv_entry::ze_alltoallv_entry(ccl_sched* sched,
                                        size_t buf_idx_start,
                                        const ccl_datatype& dtype,
                                        ccl_comm* comm,
-                                       std::vector<ze_event_handle_t> wait_events)
-        : ze_base_entry(sched, comm, 1 /* request additional events */, wait_events),
+                                       const std::vector<ze_event_handle_t>& wait_events)
+        : ze_base_entry(sched, wait_events, comm, 1 /* request additional events */),
           send_bufs(send_bufs),
           recv_bufs(recv_bufs),
           counts(counts),
@@ -37,9 +37,6 @@ void ze_alltoallv_entry::init_ze_hook() {
     kernel_name =
         "alltoallv_kernel_" + std::to_string(comm_size) + "_" + to_string(dtype.idx()) + "_custom";
     LOG_DEBUG("kernel name: ", kernel_name);
-
-    kernels.emplace_back(module, kernel_name, worker_idx);
-    kernels.back().calculate_group_size(counts[comm_rank]);
 
     auto init_in_out_bufs = [&](std::vector<void*>& src_bufs1,
                                 std::vector<void*>& src_bufs2,
@@ -78,30 +75,24 @@ void ze_alltoallv_entry::init_ze_hook() {
     }
 
     // sets in/out bufs for kernel
-    int arg_idx = 0;
+    std::vector<ze_kernel_arg_t> kernel_args;
+    kernel_args.reserve(3 * comm_size + 1);
     for (int idx = 0; idx < comm_size; idx++) {
         const auto global_rank = comm->get_global_rank(idx);
-        ZE_CALL(zeKernelSetArgumentValue,
-                (kernels.back().get_kernel(), arg_idx, dtype.size(), &(in_bufs[global_rank])));
-        arg_idx++;
-        ZE_CALL(zeKernelSetArgumentValue,
-                (kernels.back().get_kernel(), arg_idx, dtype.size(), &(out_bufs[global_rank])));
-        arg_idx++;
-        ZE_CALL(zeKernelSetArgumentValue,
-                (kernels.back().get_kernel(), arg_idx, sizeof(unsigned long), &(counts[idx])));
-        arg_idx++;
+        kernel_args.push_back(&(in_bufs[global_rank]));
+        kernel_args.push_back(&(out_bufs[global_rank]));
+        kernel_args.push_back(&(counts[idx]));
     }
 
-    ZE_CALL(zeKernelSetArgumentValue,
-            (kernels.back().get_kernel(), 3 * comm_size, sizeof(int), &comm_size));
+    kernel_args.push_back(&comm_size);
 
-    ZE_CALL(zeCommandListAppendLaunchKernel,
-            (ze_base_entry::get_comp_list(),
-             kernels.back().get_kernel(),
-             kernels.back().get_group_count(),
-             ze_base_entry::entry_event,
-             0,
-             nullptr));
+    ze_kernel kernel(module, kernel_name, kernel_args, counts[comm_rank], worker_idx);
+
+    ZE_APPEND_CALL(ze_cmd_launch_kernel,
+                   ze_base_entry::get_comp_list(),
+                   std::move(kernel),
+                   ze_base_entry::entry_event,
+                   wait_events);
 }
 
 void ze_alltoallv_entry::finalize_ze_hook() {

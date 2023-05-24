@@ -30,8 +30,10 @@ ccl_sched::ccl_sched(const ccl_sched_create_param& param, ccl_sched* master_sche
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
           // only type = "master" sched should use output event
           use_output_event(false),
-#endif
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
           top_level_sched(false),
+          subsched_entry_parent_sched(nullptr),
+          //   initialized(false),
           restart_manager() {
     configured_preparation = false;
     finished_preparation = false;
@@ -46,8 +48,10 @@ ccl_sched::ccl_sched(const ccl_sched_create_param& param, bool top_level_sched)
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
           use_output_event(top_level_sched &&
                            ccl::utils::should_use_sycl_output_event(coll_param.stream)),
-#endif
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
           top_level_sched(top_level_sched),
+          subsched_entry_parent_sched(nullptr),
+          //   initialized(false),
           restart_manager(std::unique_ptr<sched_restart_manager>(new sched_restart_manager(this))) {
     type = sched_type_t::master;
 
@@ -56,7 +60,7 @@ ccl_sched::ccl_sched(const ccl_sched_create_param& param, bool top_level_sched)
         ccl::global_data::get().ze_data->dynamic_event_pools.try_emplace(
             coll_param.stream->get_ze_context(), coll_param.stream);
     }
-#endif
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 }
 
 ccl_sched::~ccl_sched() {
@@ -115,6 +119,14 @@ void ccl_sched::commit(ccl_parallelizer* parallelizer, bool update_sched_id) {
               subscheds.size());
 }
 
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+void ccl_sched::ze_commands_submit() {
+    for (auto& entry : entries) {
+        entry->ze_commands_submit();
+    }
+};
+#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+
 void ccl_sched::reset_state() {
     reset_request();
 }
@@ -141,7 +153,7 @@ ccl_request* ccl_sched::start(ccl_executor* exec,
 
     prepare_subscheds(update_sched_id);
 
-    // don't reset request on restart, it's already have counter set to correct value
+    // don't reset request on restart, it's counter is already set to correct value
     if (reset_sched && !restart) {
         reset_state();
     }
@@ -307,6 +319,24 @@ ccl_sched::ccl_sched_ptr ccl_sched::create(const ccl_coll_param& param, const cc
     sched->finished_preparation = false;
 
     return sched;
+}
+
+bool ccl_sched::is_submitted_to_gpu() {
+    return submitted_to_gpu;
+}
+
+void ccl_sched::set_submitted_to_gpu(bool submitted) {
+    LOG_DEBUG(
+        "sched ", this, " parent_sched ", parent_sched, " set_submitted_to_gpu(", submitted, ")");
+    if (parent_sched) {
+        parent_sched->set_submitted_to_gpu(submitted);
+    }
+    else {
+        submitted_to_gpu = submitted;
+    }
+    if (subsched_entry_parent_sched) {
+        subsched_entry_parent_sched->set_submitted_to_gpu(submitted);
+    }
 }
 
 #ifdef CCL_ENABLE_SYCL
@@ -500,12 +530,13 @@ void ccl_sched::complete() {
         sched_complete_hook();
 
         // now we completed everything related to finalization of the current sched,
-        // so we can finaly complete it
-        get_request()->complete();
+        // so we can finally complete it
+        bool success = get_request()->complete();
+        CCL_THROW_IF_NOT(success, "request was not completed correctly!");
 
         if (parent_schedule) {
-            // after we call try_to_restart() on the parent, it's request might be changed
-            // so rememeber it here to call complete on
+            // after we call try_to_restart() on the parent, its request might be changed
+            // so rememeber it here to call complete on it
             auto parent_req = parent_schedule->get_request();
             // check for completed parent request, see comment above for how this works
             if (parent_req->complete_counter() == 1) {
@@ -583,6 +614,11 @@ void ccl_sched::set_output_event(ccl_request* request) {
     auto q = coll_param.stream->get_native_stream();
     auto context = q.get_context();
 #ifdef CCL_ENABLE_SYCL_INTEROP_EVENT
+    if (request->has_sync_event()) {
+        LOG_DEBUG("has a sync event, returning");
+        return;
+    }
+
     // even when we use cache in non-async case we cannot really guarantee that
     // some ccl event is not used by a user, so we cannot reuse request for another
     // operation, otherwise we could end up with multiple events referring to the
@@ -593,11 +629,13 @@ void ccl_sched::set_output_event(ccl_request* request) {
     CCL_THROW_IF_NOT(pool_it != pools.end(), "pool must be initialized for the context");
 
     ze_event_handle_t ev = pool_it->second.get_event();
-    LOG_DEBUG("convert L0 event: ", ev, "into a SYCL event and submit a barrier");
+    LOG_DEBUG("convert L0 event: ", ev, " into a SYCL event and submit a barrier");
 
     auto sync_event = ccl::utils::make_event(context, ev);
     request->set_sync_event(sync_event);
-    request->set_native_event(ccl::utils::submit_barrier(q));
+    if ((coll_param.stream->get_native_stream().is_in_order()) || coll_attr.synchronous) {
+        request->set_native_event(ccl::utils::submit_barrier(q));
+    }
 
 #else // CCL_ENABLE_SYCL_INTEROP_EVENT
     CCL_THROW("interop event functionality is not available with current configuration, "

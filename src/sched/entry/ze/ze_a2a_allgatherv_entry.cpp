@@ -15,13 +15,13 @@ ze_a2a_allgatherv_entry::ze_a2a_allgatherv_entry(ccl_sched* sched,
                                                  std::vector<size_t> recv_counts,
                                                  const ccl_datatype& dtype,
                                                  ccl_comm* comm,
-                                                 std::vector<ze_event_handle_t> wait_events,
+                                                 const std::vector<ze_event_handle_t>& wait_events,
                                                  size_t peer_buf_idx,
                                                  size_t peer_buf_offset,
                                                  bool is_monolithic_pipeline,
                                                  ccl_comm* pipeline_comm,
                                                  bool is_separate_block_handles)
-        : ze_base_entry(sched, comm, comm->size() * event_group_count, wait_events),
+        : ze_base_entry(sched, wait_events, comm, comm->size() * event_group_count),
           send_buf(send_buf),
           send_count(send_count),
           recv_bufs(recv_bufs),
@@ -51,7 +51,9 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
             if (pipeline_comm->size() > 1) {
                 ccl_buffer buf_pair{};
                 const int peer_global_rank = comm->get_global_rank(peer_rank);
-                // currently pipepine_comm is pair_comm and it can have a maximum of 2 ranks
+                // currently pipeline_comm is pair_comm and it can have a maximum of 2 ranks
+                CCL_THROW_IF_NOT(pipeline_comm->size() == 2,
+                                 "algorithm only supports pipeline_comm of size 2");
                 const int pair_peer_rank = (pipeline_comm->rank() + 1) % pipeline_comm->size();
                 // when separate handles are used, there is a different handle for each peer rank.
                 // position 0 is for send buffer, therefore add 1 for recv_buffer index.
@@ -114,8 +116,6 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
         event = ze_base_entry::create_event();
     }
 
-    std::vector<ze_event_handle_t> empty_wait_events;
-
     ze_a2a_allgatherv_op init_params(sched,
                                      this,
                                      comm,
@@ -131,7 +131,7 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
                                      rank_buf_offsets,
                                      peer_buf_offset,
                                      copy_events,
-                                     empty_wait_events,
+                                     wait_events,
                                      is_monolithic,
                                      is_monolithic_pipeline,
                                      is_inplace,
@@ -206,30 +206,42 @@ ze_a2a_allgatherv_op::ze_a2a_allgatherv_op(ccl_sched* sched,
 void ze_a2a_allgatherv_op::select(ze_a2a_allgatherv_op& args, std::vector<ze_kernel>& kernels) {
     if (args.is_monolithic_pipeline) {
         // read data using xelink and then write that data through mdfi
+        // input events: wait_events
+        // output event: copy_events[0]
         ze_a2a_allgatherv_op::read_write(args, kernels);
     }
     else if (ccl::global_data::env().allgatherv_topo_read) {
+        // input events: wait_events
+        // output event(s): copy_events[0..peer_count-1]
         ze_a2a_allgatherv_op::read(args);
     }
     else {
+        // input events: wait_events
+        // output event(s): copy_events[0..peer_count-1]
         ze_a2a_allgatherv_op::write(args, kernels);
     }
 
     if (!args.is_inplace) {
+        // args.wait_events must be updated to copy_events[0 .. copy_events.size()-1]
+        args.wait_events.clear();
+        args.wait_events.reserve(args.copy_events.size() - 1);
+        std::copy(
+            args.copy_events.begin(), args.copy_events.end() - 1, back_inserter(args.wait_events));
+
         // copy send_buf to my buffer
         void* dst = args.recv_bufs.at(args.comm->rank()).get_ptr();
         if (args.is_monolithic_pipeline) {
             const int my_global_rank = args.comm->get_global_rank(args.comm->rank());
             dst = args.recv_bufs.at(my_global_rank).get_ptr();
         }
-        ZE_CALL(zeCommandListAppendMemoryCopy,
-                (args.entry->get_copy_list(copy_direction::t2t),
-                 dst,
-                 args.send_buf.get_ptr(), // src
-                 args.copy_bytes.at(args.comm->rank()),
-                 args.copy_events.back(),
-                 args.wait_events.size(),
-                 args.wait_events.data()));
+        ZE_APPEND_CALL_TO_ENTRY(args.entry,
+                                ze_cmd_memory_copy,
+                                args.entry->get_copy_list(copy_direction::t2t),
+                                dst,
+                                args.send_buf.get_ptr(), // src
+                                args.copy_bytes.at(args.comm->rank()),
+                                args.copy_events.back(),
+                                args.wait_events);
     }
 }
 
@@ -308,27 +320,21 @@ void ze_a2a_allgatherv_op::read_write(ze_a2a_allgatherv_op& args, std::vector<ze
     }
 
     for (int i = 0; i < kernel_count; i++) {
-        kernels.emplace_back(module, monolithic_kernel_name, worker_idx);
-        ze_kernel_arg_t peer_send_bufs_ze_arg(peer_even_bufs[i].data(), peer_even_bufs[i].size());
-        ze_kernel_arg_t recv_bufs_ze_arg(local_bufs[i].data(), local_bufs[i].size());
-        ze_kernel_arg_t peer_pair_bufs_ze_arg(peer_pair_bufs[i].data(), peer_pair_bufs[i].size());
-        ze_kernel_arg_t counts_ze_arg(counts[i].data(), counts[i].size());
-        const int pipeline_comm_size = a.pipeline_comm->size();
+        int pipeline_comm_size = a.pipeline_comm->size();
 
-        kernels.back().set_args({ &pipeline_comm_size,
-                                  peer_send_bufs_ze_arg,
-                                  recv_bufs_ze_arg,
-                                  peer_pair_bufs_ze_arg,
-                                  counts_ze_arg });
-        kernels.back().calculate_group_size(*std::max_element(counts[i].begin(), counts[i].end()));
+        ze_kernel_args_t kernel_args{
+            &pipeline_comm_size, peer_even_bufs[i], local_bufs[i], peer_pair_bufs[i], counts[i]
+        };
 
-        ZE_CALL(zeCommandListAppendLaunchKernel,
-                (a.entry->get_comp_list(),
-                 kernels.back().get_kernel(),
-                 kernels.back().get_group_count(),
-                 a.copy_events.at(i),
-                 a.wait_events.size(),
-                 a.wait_events.data()));
+        auto this_count = *std::max_element(counts[i].begin(), counts[i].end());
+        ze_kernel kernel(module, monolithic_kernel_name, kernel_args, this_count, worker_idx);
+
+        ZE_APPEND_CALL_TO_ENTRY(args.entry,
+                                ze_cmd_launch_kernel,
+                                a.entry->get_comp_list(),
+                                std::move(kernel),
+                                a.copy_events.at(i),
+                                a.wait_events);
     }
 }
 
@@ -350,14 +356,14 @@ void ze_a2a_allgatherv_op::read(ze_a2a_allgatherv_op& args) {
                       .get_ptr();
         }
 
-        ZE_CALL(zeCommandListAppendMemoryCopy,
-                (a.entry->get_copy_list(copy_direction::c2c, i),
-                 a.recv_bufs[peer_rank].get_ptr(),
-                 src,
-                 a.copy_bytes.at(peer_rank),
-                 a.copy_events.at(i),
-                 a.wait_events.size(),
-                 a.wait_events.data()));
+        ZE_APPEND_CALL_TO_ENTRY(args.entry,
+                                ze_cmd_memory_copy,
+                                a.entry->get_copy_list(copy_direction::c2c, i),
+                                a.recv_bufs[peer_rank].get_ptr(),
+                                src,
+                                a.copy_bytes.at(peer_rank),
+                                a.copy_events.at(i),
+                                a.wait_events);
     }
 }
 
@@ -387,14 +393,14 @@ void ze_a2a_allgatherv_op::write(ze_a2a_allgatherv_op& args, std::vector<ze_kern
         else {
             // TODO: if we on the same device, then use t2t direction
             auto list = a.entry->get_copy_list(copy_direction::c2c, i);
-            ZE_CALL(zeCommandListAppendMemoryCopy,
-                    (list,
-                     dst_buf.get_ptr(),
-                     src_buf.get_ptr(),
-                     a.copy_bytes.at(a.comm->rank()),
-                     a.copy_events.at(i),
-                     a.wait_events.size(),
-                     a.wait_events.data()));
+            ZE_APPEND_CALL_TO_ENTRY(args.entry,
+                                    ze_cmd_memory_copy,
+                                    list,
+                                    dst_buf.get_ptr(),
+                                    src_buf.get_ptr(),
+                                    a.copy_bytes.at(a.comm->rank()),
+                                    a.copy_events.at(i),
+                                    a.wait_events);
         }
     }
     if (a.is_monolithic) {
@@ -443,18 +449,21 @@ void ze_a2a_allgatherv_op::write(ze_a2a_allgatherv_op& args, std::vector<ze_kern
             for (auto& peer_dst_buf : peer_dst_bufs) {
                 dsts.push_back((peer_dst_buf + offsets[i]).get_ptr());
             }
-            kernels.emplace_back(module, monolithic_kernel_name, worker_idx);
-            ze_kernel_arg_t peer_bufs_ze_arg(dsts.data(), dsts.size());
-            kernels.back().set_args({ &count_local, &src, peer_bufs_ze_arg });
-            kernels.back().calculate_group_size(count_local);
 
-            ZE_CALL(zeCommandListAppendLaunchKernel,
-                    (a.entry->get_comp_list(),
-                     kernels.back().get_kernel(),
-                     kernels.back().get_group_count(),
-                     a.copy_events.at(i),
-                     a.wait_events.size(),
-                     a.wait_events.data()));
+            ze_kernel_args_t kernel_args{
+                &count_local,
+                &src,
+                dsts // peer_bufs_ze_arg
+            };
+            kernels.emplace_back(
+                module, monolithic_kernel_name, kernel_args, count_local, worker_idx);
+
+            ZE_APPEND_CALL_TO_ENTRY(args.entry,
+                                    ze_cmd_launch_kernel,
+                                    a.entry->get_comp_list(),
+                                    std::move(kernels.back()),
+                                    a.copy_events.at(i),
+                                    a.wait_events);
         }
     }
 }

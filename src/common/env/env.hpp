@@ -211,6 +211,9 @@ public:
     int enable_ze_barrier;
     int enable_ze_bidir_algo;
     int enable_ze_cache;
+    int enable_ze_cache_cmdlists;
+    int enable_ze_cache_cmdqueues;
+    int enable_ze_cache_event_pools;
     int enable_ze_cache_open_ipc_handles;
     int ze_cache_open_ipc_handles_threshold;
     int enable_ze_cache_get_ipc_handles;
@@ -227,6 +230,7 @@ public:
     int enable_ze_list_dump;
     int ze_queue_index_offset;
     int ze_close_ipc_wa;
+    int enable_ze_cmd_bypass;
     std::string ze_lib_path;
     int ze_enable;
     int ze_fini_wa;

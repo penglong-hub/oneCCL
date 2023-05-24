@@ -58,8 +58,8 @@ bool ccl_request::is_completed() const {
 
 void ccl_request::set_counter(int counter) {
     // add +1 to the inital counter value, this allows us to order
-    // finalization/cleanup work on the request and its schedule rigth
-    // before it's completion, like this:
+    // finalization/cleanup work on the request and its schedule right
+    // before its completion, like this:
     // if (req->complete_counter() == 1) {
     //    // do cleanup
     //    req->complete();

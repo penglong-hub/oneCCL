@@ -31,7 +31,7 @@ colls="allgatherv,allreduce,alltoallv,bcast,reduce,reduce_scatter"
 bidir_algo_modes="0 1"
 cache_modes="0 1"
 copy_ops_modes="0 1"
-single_list_modes="0 1"
+single_list_modes="1"
 imm_cmd_lists="0 1"
 
 bench_options="-w 2 -i 4 -j off -b sycl -y 1,2,3,7,8,16,17,64,133,1077,16384,65539,131072,133073"

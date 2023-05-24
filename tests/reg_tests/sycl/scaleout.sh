@@ -30,6 +30,16 @@ cache_modes="0 1"
 bidir_algo_modes="0 1"
 colls="allreduce,reduce alltoallv,alltoall,allgatherv"
 
+use_pmix="0"
+
+launcher_options=""
+mpiexec_options=""
+if [[ "${use_pmix}" == "1" ]]
+then
+    launcher_options="CCL_PROCESS_LAUNCHER=pmix"
+    mpiexec_options="--pmi=pmix"
+fi
+
 bench_options="-w 1 -i 2 -c all -b sycl -y 1024,131072 $(get_default_bench_dtype)"
 for coll in ${colls}
 do
@@ -67,7 +77,8 @@ do
                                 cmd+=" CCL_ZE_MULTI_WORKERS=${multi_worker}"
                                 cmd+=" CCL_ATL_HMEM=${hmem}"
                                 cmd+=" CCL_LOG_LEVEL=debug"
-                                cmd+=" mpiexec -l -n $((${ppn}*2)) -ppn ${ppn} ${SCRIPT_DIR}/benchmark"
+                                cmd+=" ${launcher_options}"
+                                cmd+=" mpiexec ${mpiexec_options} -l -n $((${ppn}*2)) -ppn ${ppn} ${SCRIPT_DIR}/benchmark"
                                 cmd+=" ${bench_options} -p ${cache_mode} -l ${coll} > ${TEST_LOG} 2>&1"
                                 run_cmd "${cmd}"
                                 check_log ${TEST_LOG}

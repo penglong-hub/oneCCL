@@ -42,6 +42,7 @@ typedef struct ze_lib_ops {
     decltype(zeCommandListAppendMemoryCopy) *zeCommandListAppendMemoryCopy;
     decltype(zeCommandListAppendLaunchKernel) *zeCommandListAppendLaunchKernel;
     decltype(zeCommandListAppendWaitOnEvents) *zeCommandListAppendWaitOnEvents;
+    decltype(zeCommandListAppendSignalEvent) *zeCommandListAppendSignalEvent;
     decltype(zeCommandListAppendBarrier) *zeCommandListAppendBarrier;
     decltype(zeCommandListClose) *zeCommandListClose;
     decltype(zeCommandListReset) *zeCommandListReset;
@@ -115,6 +116,7 @@ static std::vector<std::string> ze_fn_names = {
     "zeCommandListAppendMemoryCopy",
     "zeCommandListAppendLaunchKernel",
     "zeCommandListAppendWaitOnEvents",
+    "zeCommandListAppendSignalEvent",
     "zeCommandListAppendBarrier",
     "zeCommandListClose",
     "zeCommandListReset",
@@ -190,6 +192,7 @@ extern ccl::ze_lib_ops_t ze_lib_ops;
 #define zeCommandListAppendMemoryCopy     ccl::ze_lib_ops.zeCommandListAppendMemoryCopy
 #define zeCommandListAppendLaunchKernel   ccl::ze_lib_ops.zeCommandListAppendLaunchKernel
 #define zeCommandListAppendWaitOnEvents   ccl::ze_lib_ops.zeCommandListAppendWaitOnEvents
+#define zeCommandListAppendSignalEvent    ccl::ze_lib_ops.zeCommandListAppendSignalEvent
 #define zeCommandListAppendBarrier        ccl::ze_lib_ops.zeCommandListAppendBarrier
 #define zeCommandListClose                ccl::ze_lib_ops.zeCommandListClose
 #define zeCommandListReset                ccl::ze_lib_ops.zeCommandListReset

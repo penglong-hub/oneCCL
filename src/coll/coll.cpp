@@ -102,6 +102,10 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 
     /* 2. create or get schedule */
     ccl_sched* sched = ccl_sched::create(param, attr);
+
+    // TODO: Bug: this should be set by restart_manager, otherwise there's a race condition.
+    //       Also, this code doesn't belong here anyway.
+    //       There has to be a copy constructor for ccl_coll_param; move this code there.
     (sched->coll_param).peer_rank = param.peer_rank;
 
     /* 3. fuse schedule */
@@ -134,14 +138,17 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         return param.comm->get_unordered_coll_manager()->postpone(sched);
     }
 
+    sched->set_submitted_to_gpu(false);
+
     /* 6. regular schedule execution */
     ccl_request* request = sched->start(data.executor.get());
     if (sched->coll_attr.synchronous) {
         request->synchronous = true;
         ccl_wait_impl<ccl_sched>(data.executor.get(), request);
-    }
 #ifdef CCL_ENABLE_SYCL
+    }
     else if (ccl::utils::should_use_sycl_output_event(sched->coll_param.stream)) {
+        LOG_DEBUG("waiting for sched ", sched, " to be submitted_to_gpu");
         bool prepared = false;
         request->urgent = true;
         while (!prepared) {
@@ -151,15 +158,18 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                     prepared = false;
                 }
             }
-            if (!prepared) {
+            while (!prepared && !sched->is_submitted_to_gpu()) {
                 data.executor.get()->do_work();
             }
         }
         request->urgent = false;
-        request->set_native_event(ccl::utils::submit_barrier(
-            sched->coll_param.stream->get_native_stream(), request->get_sync_event()));
-    }
+        LOG_DEBUG("setting sycl_barrier on sched ", sched);
+        if (sched->coll_param.ctype != ccl_coll_recv && sched->coll_param.ctype != ccl_coll_send) {
+            request->set_native_event(ccl::utils::submit_barrier(
+                sched->coll_param.stream->get_native_stream(), request->get_sync_event()));
+        }
 #endif // CCL_ENABLE_SYCL
+    }
 
 #ifdef CCL_ENABLE_ITT
     ccl::profile::itt::task_end(ccl::profile::itt::task_type::api_call);

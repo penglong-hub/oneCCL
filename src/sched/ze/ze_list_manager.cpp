@@ -378,8 +378,14 @@ list_info_t list_manager::get_list(const sched_entry* entry,
     if (new_list_for_queue && new_entry_for_list) {
         auto& list_factory = (is_copy) ? copy_list_factory : comp_list_factory;
         CCL_THROW_IF_NOT(list_factory, "no factory");
-        // creaete new list
+        // create new list
         list = list_factory->get(queue);
+
+#ifdef ENABLE_DEBUG
+        list->list_name = std::string("cmdlistinfo_") + (list->is_copy() ? "copy_" : "comp_") +
+                          std::string(entry->name());
+#endif //ENABLE_DEBUG
+
         access_list.push_back({ queue, list });
         // remember list for current entry
         entry_map[entry].push_back(std::make_pair(queue, list));
@@ -390,7 +396,14 @@ list_info_t list_manager::get_list(const sched_entry* entry,
                   " list with queue index ",
                   list->get_queue_index(),
                   ". total list count ",
-                  access_list.size());
+                  access_list.size()
+#ifdef ENABLE_DEBUG
+                      ,
+                  " name ",
+                  list->list_name
+#endif //ENABLE_DEBUG
+
+        );
     }
 
     // if single_list mode is active and current entry never use this list before,
@@ -403,10 +416,7 @@ list_info_t list_manager::get_list(const sched_entry* entry,
                   list->is_copy() ? "copy" : "comp",
                   " list with queue index ",
                   list->get_queue_index());
-        ZE_CALL(zeCommandListAppendWaitOnEvents,
-                (list->get_native(),
-                 wait_events.size(),
-                 const_cast<ze_event_handle_t*>(wait_events.data())));
+        ZE_APPEND_CALL_TO_ENTRY(entry, ze_cmd_wait_on_events, list->get_native(), wait_events);
     }
 
     return list;
@@ -516,6 +526,9 @@ void list_manager::execute(const sched_entry* entry) {
     for (auto& queue_list_pair : container) {
         auto& queue = queue_list_pair.first;
         auto& list = queue_list_pair.second;
+#ifdef ENABLE_DEBUG
+        LOG_DEBUG("executing list ", list->list_name, " queue ", queue);
+#endif // ENABLE_DEBUG
         execute_list(queue, list);
     }
 
@@ -555,7 +568,6 @@ void list_manager::print_dump() const {
         else if (group.first == queue_group_type::link) {
             map = const_cast<queue_map_t*>(&link_queue_map);
             factory = link_queue_factory.get();
-            ;
         }
         else {
             map = const_cast<queue_map_t*>(&comp_queue_map);
@@ -584,7 +596,11 @@ void list_manager::print_dump() const {
             auto& list = queue_list_pair.second;
             ss << "  " << to_string(queue->get_type())
                << " queue index: " << list->get_queue_index()
-               << ", list type: " << ((list->is_copy()) ? "copy" : "comp") << "\n";
+               << ", list type: " << ((list->is_copy()) ? "copy" : "comp")
+#ifdef ENABLE_DEBUG
+               << ", list name: " << list->list_name
+#endif //ENABLE_DEBUG
+               << "\n";
         }
         ss << "}\n";
     }

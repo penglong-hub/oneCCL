@@ -39,12 +39,11 @@ public:
                                          const ccl_datatype& dtype,
                                          ccl::reduction op,
                                          ccl_comm* comm,
-                                         std::vector<ze_event_handle_t> wait_events = {},
+                                         const std::vector<ze_event_handle_t>& wait_events = {},
                                          size_t peer_buf_idx = 0,
                                          size_t peer_buf_offset = 0);
 
     void init_ze_hook() override;
-
     void update() override;
 
     static void fill_list(const ze_base_entry* entry,
@@ -55,6 +54,7 @@ public:
                           int comm_rank,
                           size_t block_count,
                           size_t rank_buf_offset,
+                          std::vector<ze_event_handle_t>& wait_events,
                           std::vector<ze_event_handle_t>& copy_events,
                           std::vector<ze_kernel>& kernels,
                           std::vector<ze_event_handle_t>& kernel_events,
@@ -82,7 +82,6 @@ private:
     const int peer_count;
 
     std::vector<ze_event_handle_t> pre_copy_events;
-    std::vector<ze_event_handle_t> post_copy_events;
     ze_event_handle_t barrier_event{};
 
     std::vector<ze_kernel> kernels;
@@ -124,7 +123,7 @@ public:
         ccl_sched* sched,
         reduce_scatter_args rs_args,
         reduce_scatter_bufs rs_bufs,
-        std::vector<ze_event_handle_t> wait_events = {});
+        const std::vector<ze_event_handle_t>& wait_events = {});
     void init_ze_hook() override;
 
     void update() override;
@@ -140,7 +139,8 @@ public:
                                ze_module_handle_t module,
                                ze_device_handle_t device,
                                ze_context_handle_t context,
-                               size_t worker_idx);
+                               size_t worker_idx,
+                               const std::vector<ze_event_handle_t>& wait_events);
 
 private:
     static constexpr size_t event_group_count{ 3 };
@@ -150,7 +150,6 @@ private:
     const int peer_count;
 
     std::vector<ze_event_handle_t> pre_copy_events;
-    std::vector<ze_event_handle_t> post_copy_events;
     ze_event_handle_t barrier_event{};
 };
 
@@ -171,7 +170,7 @@ public:
         ccl_sched* sched,
         reduce_scatter_args rs_args,
         reduce_scatter_bufs rs_bufs,
-        std::vector<ze_event_handle_t> wait_events = {});
+        const std::vector<ze_event_handle_t>& wait_events = {});
     void init_ze_hook() override;
 
     void update() override;
@@ -188,7 +187,8 @@ public:
                                  ze_device_handle_t device,
                                  ze_context_handle_t context,
                                  size_t worker_idx,
-                                 bool is_single_kernel);
+                                 bool is_single_kernel,
+                                 const std::vector<ze_event_handle_t>& wait_events);
 
 private:
     static constexpr size_t event_group_count{ 3 };
@@ -197,7 +197,6 @@ private:
     const reduce_scatter_bufs rs_bufs;
     const int peer_count;
 
-    std::vector<ze_event_handle_t> post_copy_events;
     ze_event_handle_t barrier_event{};
 
     std::vector<ze_kernel> kernels;

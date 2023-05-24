@@ -27,6 +27,10 @@ public:
     bool is_closed{};
     bool is_executed{};
 
+#ifdef ENABLE_DEBUG
+    std::string list_name{};
+#endif //ENABLE_DEBUG
+
 private:
     friend class list_factory;
     ze_command_list_handle_t list{};

@@ -62,10 +62,8 @@ private:
 
     const ccl_datatype dtype;
     ccl::reduction op;
-    std::vector<ze_event_handle_t> wait_events;
     const attr attrs;
 
-    std::vector<ze_kernel> kernels;
     std::string kernel_name;
 };
 
@@ -89,7 +87,7 @@ public:
                                           size_t count,
                                           const ccl_datatype& dtype,
                                           ccl::reduction op,
-                                          std::vector<ze_event_handle_t>& wait_events);
+                                          const std::vector<ze_event_handle_t>& wait_events);
 
     void init_ze_hook() override;
 
@@ -104,9 +102,6 @@ private:
 
     const ccl_datatype dtype;
     ccl::reduction op;
-    std::vector<ze_event_handle_t> wait_events;
-
-    std::vector<ze_kernel> kernels;
     std::string kernel_name;
 };
 

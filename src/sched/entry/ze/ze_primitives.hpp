@@ -8,6 +8,7 @@
 #include "sched/entry/ze/ze_call.hpp"
 
 namespace ccl {
+enum class device_family;
 
 namespace ze {
 
@@ -115,21 +116,22 @@ constexpr size_t max_peer_count = 5;
 
 struct ze_kernel_arg_t {
     template <class T>
-    constexpr ze_kernel_arg_t(const T* arg) noexcept
-            : size{ sizeof(T) },
-              ptr{ static_cast<const void*>(arg) } {}
+    ze_kernel_arg_t(const T* arg) noexcept : size{ sizeof(T) } {
+        elems.push_back(std::make_shared<T>(*arg));
+    }
+
     template <class T>
-    constexpr ze_kernel_arg_t(const T* arg, const size_t count) noexcept
-            : size{ sizeof(T) },
-              count{ count },
-              ptr{ static_cast<const void*>(arg) } {}
-    const size_t size;
-    //TODO: should we use a vector of ptr instead of keeping ptr and count
-    const size_t count = 1;
-    const void* ptr;
+    ze_kernel_arg_t(const std::vector<T>& args) noexcept : size{ sizeof(T) } {
+        for (auto& arg : args) {
+            elems.push_back(std::make_shared<T>(arg));
+        }
+    }
+
+    size_t size = 0;
+    std::vector<std::shared_ptr<void>> elems;
 };
 
-using ze_kernel_args_t = typename std::initializer_list<ze_kernel_arg_t>;
+using ze_kernel_args_t = std::vector<ze_kernel_arg_t>;
 void set_kernel_args(ze_kernel_handle_t kernel, const ze_kernel_args_t& kernel_args);
 
 enum class queue_group_type : uint8_t { unknown, compute, main, link };
@@ -185,8 +187,6 @@ std::string to_string(zes_fabric_port_failure_flag_t flag);
 std::string to_string(const zes_fabric_port_state_t& state);
 std::string to_string(queue_group_type type);
 
-std::string join_strings(const std::vector<std::string>& tokens, const std::string& delimeter);
-
 template <typename T>
 std::string flags_to_string(uint32_t flags) {
     constexpr size_t bits = 8;
@@ -204,7 +204,7 @@ std::string flags_to_string(uint32_t flags) {
         output.emplace_back("<empty>");
     }
 
-    return join_strings(output, " | ");
+    return ccl::utils::join_strings(output, " | ");
 }
 
 } // namespace ze
