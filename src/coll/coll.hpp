@@ -131,9 +131,9 @@ ccl_request* ccl_alltoallv_impl(const void* send_buf,
                                 const ccl_stream* stream,
                                 const std::vector<ccl::event>& deps);
 
-void ccl_barrier_impl(ccl_comm* comm,
-                      const ccl_stream* stream,
-                      const std::vector<ccl::event>& deps);
+ccl_request* ccl_barrier_impl(ccl_comm* comm,
+                              const ccl_stream* stream,
+                              const std::vector<ccl::event>& deps);
 
 ccl_request* ccl_broadcast_impl(void* buf,
                                 size_t count,

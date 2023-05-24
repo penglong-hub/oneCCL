@@ -715,15 +715,17 @@ ccl_request* ccl_alltoallv_impl(const void* send_buf,
     return req;
 }
 
-void ccl_barrier_impl(ccl_comm* comm,
-                      const ccl_stream* stream,
-                      const std::vector<ccl::event>& deps) {
+ccl_request* ccl_barrier_impl(ccl_comm* comm,
+                              const ccl_stream* stream,
+                              const std::vector<ccl::event>& deps) {
     ccl_coll_param param = ccl_coll_param::create_barrier_param(comm, stream, deps);
 
     ccl_coll_attr attr{};
     attr.synchronous = 1;
 
-    ccl_coll_create(param, attr);
+    auto req = ccl_coll_create(param, attr);
+
+    LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req)
 
     if (ccl::global_data::get().sched_cache->try_flush()) {
         LOG_DEBUG("flushed cache in barrier");
@@ -731,6 +733,8 @@ void ccl_barrier_impl(ccl_comm* comm,
     else {
         LOG_DEBUG("didn't flush cache in barrier");
     }
+
+    return req;
 }
 
 ccl_request* ccl_broadcast_impl(void* buf,

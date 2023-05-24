@@ -125,5 +125,8 @@ int main(int argc, char *argv[]) {
         cout << "PASSED\n";
     }
 
+    auto event = ccl::barrier(comm, stream, ccl::default_barrier_attr);
+    event.get_native().wait();
+
     return 0;
 }

@@ -353,7 +353,8 @@ int ccl_sched::configure_preparation() {
     param.dtype = parent_sched->coll_param.dtype;
     param.comm = parent_sched->coll_param.comm;
     param.stream = parent_sched->coll_param.stream;
-    param.buf = parent_sched->coll_param.send_bufs.back();
+    if (parent_sched->coll_param.send_bufs.size() > 0)
+        param.buf = parent_sched->coll_param.send_bufs.back();
     param.is_sycl_buf = parent_sched->coll_attr.is_sycl_buf;
     param.hint_algo = parent_sched->hint_algo;
     param.is_scaleout = parent_sched->coll_param.is_scaleout;
