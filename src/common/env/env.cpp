@@ -1077,7 +1077,7 @@ void env_data::env_2_atl_transport() {
 
 bool env_data::with_mpirun() {
     return (getenv("MPI_LOCALRANKID") || getenv("MPI_LOCALNRANKS") || getenv("PMI_RANK") ||
-            getenv("PMI_SIZE"))
+            getenv("PMI_SIZE") || getenv("PMIX_RANK"))
                ? true
                : false;
 }
