@@ -106,11 +106,6 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     /* 2. create or get schedule */
     ccl_sched* sched = ccl_sched::create(param, attr);
 
-    // TODO: Bug: this should be set by restart_manager, otherwise there's a race condition.
-    //       Also, this code doesn't belong here anyway.
-    //       There has to be a copy constructor for ccl_coll_param; move this code there.
-    (sched->coll_param).peer_rank = param.peer_rank;
-
     /* 3. fuse schedule */
     if (!postpone_schedule &&
         ccl::global_data::env().enable_fusion
