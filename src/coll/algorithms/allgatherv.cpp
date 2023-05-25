@@ -675,7 +675,14 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
         // Need to make sure other peers in even_comm have entered the collective
         ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
         clear_and_push_back(wait_events, out_event);
-        recv_from_peers(even_comm);
+        if (ccl::global_data::env().allgatherv_topo_read) {
+            recv_from_peers(even_comm);
+        }
+        else {
+            send_to_peers(even_comm, send_buf, send_count, recv_buf_idx_start + comm->rank());
+            ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
+            clear_and_push_back(wait_events, out_event);
+        }
         add_sched_barrier_for_parallel_copies();
 
         /* Small scale algorithm: step 2 & 3. intra-card copy */

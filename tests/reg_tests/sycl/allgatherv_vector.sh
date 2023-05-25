@@ -15,6 +15,7 @@ inplace_modes="0 1"
 transports="ofi mpi"
 algos="topo multi_bcast flat"
 monolithic_pipeline_modes="0 1"
+allgatherv_read_modes="0 1"
 
 for proc_count in ${proc_counts}
 do
@@ -26,19 +27,23 @@ do
             do
                 for monolithic_pipeline_mode in ${monolithic_pipeline_modes}
                 do
-                    cmd="CCL_ATL_TRANSPORT=${transport}"
-                    cmd+=" CCL_ALLGATHERV=${algo}"
-                    if [[ "${algo}" == "topo" ]]
-                    then
-                        cmd+=" CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL=${monolithic_pipeline_mode}"
-                    fi
-                    if [[ "${monolithic_pipeline_mode}" == "1" ]] && [[ "${algo}" != "topo" ]]
-                    then
-                        continue
-                    fi
-                    cmd+=" mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/${BINFILE} ${inplace_mode} > ${TEST_LOG} 2>&1"
-                    run_cmd "${cmd}"
-                    check_log ${TEST_LOG}
+                    for allgatherv_read_mode in ${allgatherv_read_modes}
+                    do
+                        cmd="CCL_ATL_TRANSPORT=${transport}"
+                        cmd+=" CCL_ALLGATHERV=${algo}"
+                        if [[ "${algo}" == "topo" ]]
+                        then
+                            cmd+=" CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL=${monolithic_pipeline_mode}"
+                            cmd+=" CCL_ALLGATHERV_TOPO_READ=${allgatherv_read_mode}"
+                        fi
+                        if [[ ( "${monolithic_pipeline_mode}" == "1" || "${allgatherv_read_mode}" == "1" ) && "${algo}" != "topo" ]]
+                        then
+                            continue
+                        fi
+                        cmd+=" mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/${BINFILE} ${inplace_mode} > ${TEST_LOG} 2>&1"
+                        run_cmd "${cmd}"
+                        check_log ${TEST_LOG}
+                    done
                 done
             done
         done
