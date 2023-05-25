@@ -2,7 +2,6 @@
 
 #include "common/global/global.hpp"
 #include "comp/comp.hpp"
-#include "sched/entry/coll/coll_entry_param.hpp"
 #include "sched/entry/subsched_entry.hpp"
 
 class coll_entry : public subsched_entry,
