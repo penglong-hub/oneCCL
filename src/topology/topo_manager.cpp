@@ -1078,7 +1078,7 @@ void topo_manager::detect_tune_port_count(const std::vector<ze::device_info>& de
         }
 
         if (first_dev_port_count == topo_manager::tune_port_count) {
-            // TODO: add reduce_scatter_topo_read
+            global_data::env().reduce_scatter_topo_read = 0;
             global_data::env().allgatherv_topo_read = 0;
             global_data::env().alltoallv_topo_read = 0;
             global_data::env().alltoallv_monolithic_read_kernel = 0;
