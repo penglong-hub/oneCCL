@@ -1050,6 +1050,12 @@ bool topo_manager::is_unique_uuid(std::vector<ze_device_uuid_t>& unique_vec,
 }
 
 void topo_manager::detect_tune_port_count(const std::vector<ze::device_info>& devices) {
+    if (!global_data::env().enable_ze_auto_tune_ports) {
+        LOG_INFO("auto tune with port counts disabled");
+        return;
+    }
+
+    LOG_INFO("auto tune with port counts enabled");
     if (!devices.empty()) {
         uint32_t first_dev_port_count = 0;
         if (zesDeviceEnumFabricPorts((zes_device_handle_t)devices[0].device,

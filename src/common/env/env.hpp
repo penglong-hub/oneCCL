@@ -235,6 +235,7 @@ public:
     int ze_enable;
     int ze_fini_wa;
     int ze_multi_workers;
+    int enable_ze_auto_tune_ports;
     ccl::ze::ipc_exchange_mode ze_ipc_exchange;
     int ze_drm_bdf_support;
 #endif // CCL_ENABLE_SYCL

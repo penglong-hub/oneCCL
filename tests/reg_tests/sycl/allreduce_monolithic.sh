@@ -47,7 +47,6 @@ do
                                 cmd+=" mpiexec -l -n $((2*ppn)) -ppn ${ppn} ${SCRIPT_DIR}/benchmark"
                                 cmd+=" ${bench_options} -q ${inplace_mode}"
                                 cmd+=" > ${TEST_LOG} 2>&1"
-                                echo "run_cmd: ${cmd}"
                                 run_cmd "${cmd}"
                                 check_log ${TEST_LOG}
                             done
