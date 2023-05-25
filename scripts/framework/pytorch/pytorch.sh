@@ -509,11 +509,11 @@ install_ofi() {
     check_exit_code $? "Autogen OFI failed"
 
     ./configure --prefix=${OFI_INSTALL_DIR} --libdir="${OFI_INSTALL_DIR}/lib" --enable-atomics=no \
-        --enable-rxm --enable-shm --enable-sockets --enable-tcp --enable-verbs${RDMA_CORE_DIR_OPTION} \
+        --enable-rxm --enable-shm --enable-tcp --enable-verbs${RDMA_CORE_DIR_OPTION} \
         --enable-ze-dlopen \
         --disable-bgq --disable-efa --disable-gni --disable-hook_debug --disable-mrail \
         --disable-perf --disable-psm --disable-psm2 --disable-psm3 --disable-rxd \
-        --disable-rstream --disable-udp --disable-usnic --disable-xpmem
+        --disable-rstream --disable-sockets --disable-udp --disable-usnic --disable-xpmem
 
     check_exit_code $? "Configure OFI failed"
 

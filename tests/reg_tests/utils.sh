@@ -134,15 +134,7 @@ function get_default_bench_dtype() {
 }
 
 function get_default_prov() {
-    if [[ ${PV_ENVIRONMENT} == "yes" ]]
-    then
-        echo "tcp"
-    elif [[ ${TRANSPORT} == "mpich" ]]
-    then
-        echo "sockets"
-    else
-        echo "tcp"
-    fi
+    echo "tcp"
 }
 
 function get_default_and_native_provs() {

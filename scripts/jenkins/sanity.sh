@@ -194,7 +194,7 @@ function set_provider_env() {
     then
         if [[ ${ENABLE_MPICH_OFI_TESTS} = "yes" ]]
         then
-            export FI_PROVIDER=sockets
+            export FI_PROVIDER=tcp
         else
             export FI_PROVIDER=psm3
         fi
