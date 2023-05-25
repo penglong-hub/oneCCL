@@ -44,6 +44,8 @@ do
                     cmd+=" CCL_ALLREDUCE=${algo}"
                     cmd+=" CCL_ALLTOALLV=${a2a_algo}"
                     cmd+=" CCL_BCAST=${algo}"
+                    cmd+=" CCL_REDUCE=${algo}"
+                    cmd+=" CCL_REDUCE_SCATTER=${algo}"
                     cmd+=" CCL_ATL_TRANSPORT=${transport}"
                     cmd+=" mpiexec -l -n 6 -ppn 6 ${SCRIPT_DIR}/${BINFILE}"
                     cmd+=" -c ${comm_size_mode}"
