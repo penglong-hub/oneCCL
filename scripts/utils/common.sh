@@ -293,6 +293,9 @@ create_conda() {
 
 activate_conda() {
     echo_log "\n=== activate conda env ${CONDA_ENV_NAME} ===\n"
+    echo_log "\n=== start printing env ===\n"
+    env
+    echo_log "\n=== end printing env ===\n"
 
     if [ -d "${CONDA_INSTALL_DIR}" ]
     then
