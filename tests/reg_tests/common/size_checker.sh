@@ -20,6 +20,9 @@ source ${ROOT_DIR}/utils.sh
 
 check_ccl
 
+TRESHOLD="1.5"
+rc=0
+
 # '<path_to_lib> <reference release size> <reference debug size>'
 file_list=(
     "/lib/cpu/libccl.so 7047392 60091792"
