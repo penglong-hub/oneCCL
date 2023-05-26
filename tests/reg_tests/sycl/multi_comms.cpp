@@ -96,7 +96,8 @@ int main(int argc, char* argv[]) {
 
     atexit(mpi_finalize);
 
-    sycl::property_list props{ sycl::property::queue::in_order{} };
+    //TODO: add sycl::property::queue::in_order{} property
+    sycl::property_list props{};
     queue q;
 
     if (!create_sycl_queue("gpu", mpi_rank, q, props)) {

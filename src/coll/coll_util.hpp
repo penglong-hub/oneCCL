@@ -49,7 +49,7 @@ void add_scaleout(ccl_sched* sched,
                   ccl_buffer global_recv = {},
                   int global_root = 0);
 
-void enable_sycl_output_event_in_order_queue(const ccl_stream* s);
+void enable_sycl_output_barrier_in_order_queue(const ccl_stream* s);
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
 } // namespace ccl
