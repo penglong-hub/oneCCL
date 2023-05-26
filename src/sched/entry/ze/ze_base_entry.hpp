@@ -30,7 +30,6 @@ public:
     ze_event_handle_t entry_event{};
 
     bool is_finalized{}; // used to detect entries that was not finalized
-    size_t worker_idx{};
 
 protected:
     explicit ze_base_entry(ccl_sched *sched,
@@ -56,6 +55,8 @@ protected:
     ccl_comm *comm{};
     int comm_rank{};
     int comm_size{};
+
+    size_t worker_idx{};
 
     bool is_initialized{};
 

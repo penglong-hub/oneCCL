@@ -182,9 +182,9 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
                 is_monolithic,
                 is_single_kernel);
 
+    CCL_ASSERT(kernels.size(),
+               "expecting to launch monolithic kernel(s), but no kernels were passed");
     if (is_monolithic && peer_count <= (int)ccl::ze::max_peer_count) {
-        CCL_ASSERT(kernels.size(),
-                   "expecting to launch monolithic kernel(s), but no kernels were passed");
         // reduce stage
         for (size_t i = 0; i < kernels.size(); ++i) {
             ZE_APPEND_CALL_TO_ENTRY(entry,
@@ -565,17 +565,15 @@ void ze_a2a_reduce_scatter_write_kernel_entry::fill_list_kernel(
                 context,
                 worker_idx,
                 is_single_kernel);
+    CCL_ASSERT(kernels.size(),
+               "expecting to launch monolithic kernel(s), but no kernels were passed");
     for (size_t i = 0; i < kernels.size(); ++i) {
-        auto events = wait_events;
-        if (i != 0) {
-            events = ze_events_t({ kernel_events.at(i - 1) });
-        }
         ZE_APPEND_CALL_TO_ENTRY(entry,
                                 ze_cmd_launch_kernel,
                                 entry->get_comp_list(),
                                 std::move(kernels[i]),
                                 kernel_events.at(i),
-                                events);
+                                (i == 0) ? wait_events : ze_events_t({ kernel_events.at(i - 1) }));
     }
 }
 

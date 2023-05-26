@@ -61,14 +61,14 @@ ze_kernel::~ze_kernel() {
 void ze_kernel::actually_call_ze(ze_command_list_handle_t list,
                                  ze_event_handle_t out_event,
                                  const std::vector<ze_event_handle_t> &wait_events) {
-    LOG_DEBUG("set_group_size {",
+    LOG_DEBUG("launch kernel set_group_size {",
               " x ",
               this->group_size.groupSizeX,
               " y ",
               this->group_size.groupSizeY,
               " z ",
               this->group_size.groupSizeZ,
-              "}");
+              " }");
     ZE_CALL(zeKernelSetGroupSize,
             (this->kernel,
              this->group_size.groupSizeX,

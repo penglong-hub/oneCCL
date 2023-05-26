@@ -265,7 +265,6 @@ private:
     int prerun_entry_idx = invalid_entry_idx;
 #endif
     const bool top_level_sched;
-    // bool initialized = false;
 
     // pointer to the parent sched if this sched is part of a subsched_entry, nullptr otherwise
     ccl_sched* subsched_entry_parent_sched = nullptr;

@@ -41,7 +41,7 @@ CommandType* create(const ze_commands_t& ze_commands, Arguments&&... args) {
 } // namespace ze_command
 
 class ze_cmd_memory_copy : public ze_command_t {
-    ze_command_list_handle_t command_list_handle{};
+    ze_command_list_handle_t cmdlist{};
     void* dstptr{};
     void* srcptr{};
     size_t size{};
@@ -57,13 +57,13 @@ public:
     }
 
     ze_cmd_memory_copy() = delete;
-    ze_cmd_memory_copy(ze_command_list_handle_t command_list_handle,
+    ze_cmd_memory_copy(ze_command_list_handle_t cmdlist,
                        void* dstptr,
                        void* srcptr,
                        size_t size,
                        ze_event_handle_t signal_event,
                        const std::vector<ze_event_handle_t>& wait_events)
-            : command_list_handle(command_list_handle),
+            : cmdlist(cmdlist),
               dstptr(dstptr),
               srcptr(srcptr),
               size(size),
@@ -74,7 +74,7 @@ public:
 };
 
 class ze_cmd_launch_kernel : public ze_command_t {
-    ze_command_list_handle_t command_list_handle{};
+    ze_command_list_handle_t cmdlist{};
     ccl::ze::ze_kernel kernel;
     ze_event_handle_t signal_event{};
     std::vector<ze_event_handle_t> wait_events{};
@@ -88,11 +88,11 @@ public:
     }
 
     ze_cmd_launch_kernel() = delete;
-    ze_cmd_launch_kernel(ze_command_list_handle_t command_list_handle,
+    ze_cmd_launch_kernel(ze_command_list_handle_t cmdlist,
                          ccl::ze::ze_kernel kernel,
                          ze_event_handle_t signal_event,
                          const std::vector<ze_event_handle_t>& wait_events)
-            : command_list_handle(command_list_handle),
+            : cmdlist(cmdlist),
               kernel(std::move(kernel)),
               signal_event(signal_event),
               wait_events(wait_events) {}
@@ -101,7 +101,7 @@ public:
 };
 
 class ze_cmd_barrier : public ze_command_t {
-    ze_command_list_handle_t command_list_handle{};
+    ze_command_list_handle_t cmdlist{};
     ze_event_handle_t signal_event{};
     std::vector<ze_event_handle_t> wait_events{};
 
@@ -114,10 +114,10 @@ public:
     }
 
     ze_cmd_barrier() = delete;
-    ze_cmd_barrier(ze_command_list_handle_t command_list_handle,
+    ze_cmd_barrier(ze_command_list_handle_t cmdlist,
                    ze_event_handle_t signal_event,
                    const std::vector<ze_event_handle_t>& wait_events)
-            : command_list_handle(command_list_handle),
+            : cmdlist(cmdlist),
               signal_event(signal_event),
               wait_events(wait_events) {}
 
@@ -125,7 +125,7 @@ public:
 };
 
 class ze_cmd_wait_on_events : public ze_command_t {
-    ze_command_list_handle_t command_list_handle{};
+    ze_command_list_handle_t cmdlist{};
     std::vector<ze_event_handle_t> wait_events{};
 
 public:
@@ -137,17 +137,17 @@ public:
     }
 
     ze_cmd_wait_on_events() = delete;
-    ze_cmd_wait_on_events(ze_command_list_handle_t command_list_handle,
+    ze_cmd_wait_on_events(ze_command_list_handle_t cmdlist,
                           const std::vector<ze_event_handle_t>& wait_events)
-            : command_list_handle(command_list_handle),
+            : cmdlist(cmdlist),
               wait_events(wait_events) {}
 
     void ze_call() override;
 };
 
 class ze_cmd_signal_event : public ze_command_t {
-    ze_command_list_handle_t command_list_handle{};
-    ze_event_handle_t hEvent{};
+    ze_command_list_handle_t cmdlist{};
+    ze_event_handle_t signal_event{};
 
 public:
     static constexpr const char* class_name() noexcept {
@@ -158,9 +158,9 @@ public:
     }
 
     ze_cmd_signal_event() = delete;
-    ze_cmd_signal_event(ze_command_list_handle_t command_list_handle, ze_event_handle_t hEvent)
-            : command_list_handle(command_list_handle),
-              hEvent(hEvent) {}
+    ze_cmd_signal_event(ze_command_list_handle_t cmdlist, ze_event_handle_t signal_event)
+            : cmdlist(cmdlist),
+              signal_event(signal_event) {}
 
     void ze_call() override;
 };

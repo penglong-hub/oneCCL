@@ -439,7 +439,8 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
         coll_param_scaleout.comm = r2r_comm;
 
         ccl::add_scaleout(sched, coll_param_scaleout, is_single_node, wait_events, out_event);
-        CCL_THROW_IF_NOT(out_event, "scaleout should have been enabled but it hasn't");
+        CCL_THROW_IF_NOT(out_event,
+                         "scaleout must be added to schedule, but it has not been added");
         clear_and_push_back(wait_events, out_event);
 
         ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
