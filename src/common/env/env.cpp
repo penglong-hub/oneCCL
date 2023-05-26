@@ -182,7 +182,7 @@ env_data::env_data()
           enable_kernel_single_reduce_peers(1),
           enable_close_fd_wa(1),
 
-          enable_sycl_output_event(0),
+          enable_sycl_output_event(1),
           use_hmem(1),
 
           enable_ze_barrier(0),

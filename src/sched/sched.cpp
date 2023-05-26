@@ -367,6 +367,7 @@ int ccl_sched::configure_preparation() {
            ccl::global_data::get().algorithm_selector->get<ccl_coll_allreduce>(param) ==
                ccl_coll_allreduce_ring_rma)) ||
         ccl::global_data::get().executor->get_worker_count() > 1 ||
+        ccl::global_data::env().enable_kernel_1s_copy_ops != 0 ||
         ccl::global_data::env().atl_transport == ccl_atl_ofi ||
         !ccl::global_data::env().enable_ze_bidir_algo ||
         !ccl::global_data::env().enable_ze_single_list ||
@@ -473,11 +474,6 @@ void ccl_sched::do_progress() {
             break;
         }
     }
-#ifdef CCL_ENABLE_SYCL
-    if (!prepared && entries[entries.size() - 1]->get_status() >= ccl_sched_entry_status_complete) {
-        finished_preparation = true;
-    }
-#endif // CCL_ENABLE_SYCL
 }
 
 bool ccl_sched::is_strict_order_satisfied() {
@@ -633,7 +629,7 @@ void ccl_sched::set_output_event(ccl_request* request) {
 
     auto sync_event = ccl::utils::make_event(context, ev);
     request->set_sync_event(sync_event);
-    if ((coll_param.stream->get_native_stream().is_in_order()) || coll_attr.synchronous) {
+    if (coll_attr.synchronous) {
         request->set_native_event(ccl::utils::submit_barrier(q));
     }
 

@@ -145,31 +145,45 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     if (sched->coll_attr.synchronous) {
         request->synchronous = true;
         ccl_wait_impl<ccl_sched>(data.executor.get(), request);
-#ifdef CCL_ENABLE_SYCL
     }
+#ifdef CCL_ENABLE_SYCL
     else if (ccl::utils::should_use_sycl_output_event(sched->coll_param.stream)) {
         LOG_DEBUG("waiting for sched ", sched, " to be submitted_to_gpu");
         bool prepared = false;
+        bool completed = false;
         request->urgent = true;
-        while (!prepared) {
+        while ((!prepared || !sched->is_submitted_to_gpu()) && !completed) {
             prepared = true;
             for (auto& subsched : sched->get_subscheds()) {
                 if (!subsched->finished_preparation) {
                     prepared = false;
                 }
             }
-            while (!prepared && !sched->is_submitted_to_gpu()) {
+            if (request->is_completed()) {
+                completed = true;
+                prepared = true;
+            }
+            if (!prepared) {
                 data.executor.get()->do_work();
             }
         }
         request->urgent = false;
         LOG_DEBUG("setting sycl_barrier on sched ", sched);
-        if (sched->coll_param.ctype != ccl_coll_recv && sched->coll_param.ctype != ccl_coll_send) {
-            request->set_native_event(ccl::utils::submit_barrier(
-                sched->coll_param.stream->get_native_stream(), request->get_sync_event()));
+        if (!completed) {
+            if (sched->coll_param.stream->get_native_stream().is_in_order()) {
+                request->set_native_event(ccl::utils::submit_barrier(
+                    sched->coll_param.stream->get_native_stream(), request->get_sync_event()));
+            }
+            else {
+                request->set_native_event(request->get_sync_event());
+            }
         }
-#endif // CCL_ENABLE_SYCL
+        else {
+            request->set_native_event(
+                ccl::utils::submit_barrier(sched->coll_param.stream->get_native_stream()));
+        }
     }
+#endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_ITT
     ccl::profile::itt::task_end(ccl::profile::itt::task_type::api_call);
