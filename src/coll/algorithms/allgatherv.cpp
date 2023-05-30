@@ -612,7 +612,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             const bool use_c2c_direction = (comm == even_comm) || can_use_small_msg_optimization;
             attr.direction = (use_c2c_direction) ? copy_direction::c2c : copy_direction::d2d;
             attr.map_comm = comm;
-            attr.hint_queue_index = parallel_copy_events.size();
+            attr.hint_queue_index = (peer_idx + 1) * 2;
             auto entry = entry_factory::create<ze_copy_entry>(
                 sched, in_buf, ccl_buffer(), count, dtype, attr, wait_events);
             parallel_copy_events.push_back(entry->entry_event);
@@ -630,7 +630,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             const bool use_c2c_direction = (comm == even_comm) || can_use_small_msg_optimization;
             attr.direction = (use_c2c_direction) ? copy_direction::c2c : copy_direction::d2d;
             attr.map_comm = comm;
-            attr.hint_queue_index = parallel_copy_events.size();
+            attr.hint_queue_index = (peer_idx + 1) * 2;
             auto entry = entry_factory::create<ze_copy_entry>(sched,
                                                               ccl_buffer(),
                                                               recv_bufs[global_rank],
