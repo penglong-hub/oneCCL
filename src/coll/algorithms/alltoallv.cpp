@@ -511,8 +511,10 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
         // alltoallv with equal counts functionaly the same as a simple alltoall
         if (send_counts[idx] != recv_counts[idx]) {
             can_use_monolithic = false;
+            break;
         }
     }
+
     if (ccl::global_data::env().alltoallv_monolithic_kernel && can_use_monolithic) {
         auto add_scaleup_mono_op = [&](std::vector<ccl_buffer>& send_bufs,
                                        std::vector<ccl_buffer>& recv_bufs,
