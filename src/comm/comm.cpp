@@ -335,8 +335,8 @@ ccl::event ccl_comm::barrier(const ccl::stream::impl_value_t& stream,
 ccl::event ccl_comm::barrier_impl(const ccl::stream::impl_value_t& stream,
                                   const ccl::barrier_attr& attr,
                                   const ccl::vector_class<ccl::event>& deps) {
-    ccl_barrier_impl(this, stream.get(), deps);
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(nullptr));
+    ccl_request* req = ccl_barrier_impl(this, stream.get(), deps);
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
 }
 
 /* allgatherv */
