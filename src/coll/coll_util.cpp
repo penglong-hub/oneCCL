@@ -468,7 +468,7 @@ void add_scaleout(ccl_sched* sched,
               " done");
 }
 
-void enable_sycl_output_event_in_order_queue(const ccl_stream* s) {
+void enable_sycl_output_barrier_in_order_queue(const ccl_stream* s) {
     LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT: ", ccl::global_data::env().enable_sycl_output_event);
     if (s != nullptr && s->is_sycl_device_stream() && s->get_native_stream().is_in_order()) {
         ccl::global_data::env().enable_sycl_output_event = 1;

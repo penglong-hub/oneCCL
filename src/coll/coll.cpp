@@ -61,6 +61,9 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     if (ccl::global_data::env().atl_transport == ccl_atl_ofi)
         attr.synchronous = 1;
 
+    auto enable_sycl_output_event_saved = ccl::global_data::env().enable_sycl_output_event;
+    ccl::enable_sycl_output_barrier_in_order_queue(param.stream);
+
 #endif // CCL_ENABLE_SYCL
 
     LOG_DEBUG("\n{\n",
@@ -145,31 +148,47 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     if (sched->coll_attr.synchronous) {
         request->synchronous = true;
         ccl_wait_impl<ccl_sched>(data.executor.get(), request);
-#ifdef CCL_ENABLE_SYCL
     }
+#ifdef CCL_ENABLE_SYCL
     else if (ccl::utils::should_use_sycl_output_event(sched->coll_param.stream)) {
         LOG_DEBUG("waiting for sched ", sched, " to be submitted_to_gpu");
         bool prepared = false;
+        bool completed = false;
         request->urgent = true;
-        while (!prepared) {
+        while ((!prepared || !sched->is_submitted_to_gpu()) && !completed) {
             prepared = true;
             for (auto& subsched : sched->get_subscheds()) {
                 if (!subsched->finished_preparation) {
                     prepared = false;
                 }
             }
-            while (!prepared && !sched->is_submitted_to_gpu()) {
+            if (request->is_completed()) {
+                completed = true;
+                prepared = true;
+            }
+            if (!prepared) {
                 data.executor.get()->do_work();
             }
         }
         request->urgent = false;
         LOG_DEBUG("setting sycl_barrier on sched ", sched);
-        if (sched->coll_param.ctype != ccl_coll_recv && sched->coll_param.ctype != ccl_coll_send) {
-            request->set_native_event(ccl::utils::submit_barrier(
-                sched->coll_param.stream->get_native_stream(), request->get_sync_event()));
+        if (!completed) {
+            if (sched->coll_param.stream->get_native_stream().is_in_order()) {
+                request->set_native_event(ccl::utils::submit_barrier(
+                    sched->coll_param.stream->get_native_stream(), request->get_sync_event()));
+            }
+            else {
+                request->set_native_event(request->get_sync_event());
+            }
         }
-#endif // CCL_ENABLE_SYCL
+        else {
+            request->set_native_event(
+                ccl::utils::submit_barrier(sched->coll_param.stream->get_native_stream()));
+        }
     }
+    ccl::global_data::env().enable_sycl_output_event = enable_sycl_output_event_saved;
+    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT is restored: ", enable_sycl_output_event_saved);
+#endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_ITT
     ccl::profile::itt::task_end(ccl::profile::itt::task_type::api_call);
@@ -799,16 +818,8 @@ ccl_request* ccl_recv_impl(void* recv_buf,
     ccl_coll_param param = ccl_coll_param::create_recv_param(
         recv_buf, recv_count, dtype, peer_rank, attr, comm, stream, deps);
 
-#ifdef CCL_ENABLE_SYCL
-    auto enable_sycl_output_event_saved = ccl::global_data::env().enable_sycl_output_event;
-    // TODO: remove when CCL_SYCL_OUTPUT_EVENT will be enabled by default
-    ccl::enable_sycl_output_event_in_order_queue(stream);
-#endif // CCL_ENABLE_SYCL
     auto req = ccl_coll_create(param, attr);
-#ifdef CCL_ENABLE_SYCL
-    ccl::global_data::env().enable_sycl_output_event = enable_sycl_output_event_saved;
-    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT is restored: ", enable_sycl_output_event_saved);
-#endif // CCL_ENABLE_SYCL
+
     LOG_DEBUG("op ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;
 }
@@ -824,16 +835,8 @@ ccl_request* ccl_send_impl(const void* send_buf,
     ccl_coll_param param = ccl_coll_param::create_send_param(
         send_buf, send_count, dtype, peer_rank, attr, comm, stream, deps);
 
-#ifdef CCL_ENABLE_SYCL
-    auto enable_sycl_output_event_saved = ccl::global_data::env().enable_sycl_output_event;
-    // TODO: remove when CCL_SYCL_OUTPUT_EVENT will be enabled by default
-    ccl::enable_sycl_output_event_in_order_queue(stream);
-#endif // CCL_ENABLE_SYCL
     auto req = ccl_coll_create(param, attr);
-#ifdef CCL_ENABLE_SYCL
-    ccl::global_data::env().enable_sycl_output_event = enable_sycl_output_event_saved;
-    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT is restored: ", enable_sycl_output_event_saved);
-#endif // CCL_ENABLE_SYCL
+
     LOG_DEBUG("op ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;
 }
