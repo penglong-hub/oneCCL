@@ -138,7 +138,7 @@ void ze_base_entry::start() {
     // in single_list mode globally we have only one list per queue, so execute it elsewhere
     // in non single_list mode each entry execute only own lists
     if ((use_single_list && sched->ze_entries.front() == this &&
-         ze_command::bypass_command_flag()) ||
+         sched->get_ze_commands_bypass_flag()) ||
         !use_single_list) {
         sched_entry::ze_commands_submit();
         sched->get_memory().list_manager->execute(this);

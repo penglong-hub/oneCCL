@@ -16,7 +16,7 @@ public:
 
     void init() override {
         LOG_DEBUG("execute cmdlists entry");
-        if (sched->use_single_list && !ze_command::bypass_command_flag()) {
+        if (sched->use_single_list && !sched->get_ze_commands_bypass_flag()) {
             // submit commands to command lists
             sched->ze_commands_submit();
 

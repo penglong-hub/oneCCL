@@ -121,6 +121,20 @@ void ccl_sched::ze_commands_submit() {
         entry->ze_commands_submit();
     }
 };
+
+bool ccl_sched::get_ze_commands_bypass_flag() {
+    return is_ze_commands_bypass;
+}
+
+void ccl_sched::set_ze_commands_bypass_flag(bool bypass) {
+    if (subsched_entry_parent_sched) {
+        subsched_entry_parent_sched->set_ze_commands_bypass_flag(bypass);
+    }
+    if (parent_sched) {
+        parent_sched->set_ze_commands_bypass_flag(bypass);
+    }
+    is_ze_commands_bypass = bypass;
+}
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
 void ccl_sched::reset_state() {
