@@ -369,16 +369,21 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
     const bool use_reduce_scatter_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel && pair_comm_size > 1 &&
         dtype != ccl::datatype::int8;
+    LOG_DEBUG("topo/reduce_scatter pipeline ", use_reduce_scatter_pipeline);
 
     // optimized non-fallback algorithm is currently supported for scaleup and is bidirectional
     const bool use_non_fallback_algo = !ccl::global_data::env().reduce_scatter_fallback_algo &&
                                        ccl::global_data::env().enable_ze_bidir_algo &&
                                        is_single_node;
+    LOG_DEBUG("topo/reduce_scatter fallback algo ", !use_non_fallback_algo);
 
-    // temporary buffer is used for scaleout and fallback algorithm.
+    const bool is_inplace = send_buf == recv_buf;
+    LOG_DEBUG("topo/reduce_scatter is_inplace ", is_inplace);
+
+    // temporary buffer is used for scaleout, fallback algorithm and inplace.
     // for non fallback version, temp buffer is not used for single card and single plane
-    const bool use_tmp_buf =
-        !is_single_node || !use_non_fallback_algo || !is_single_card || pair_comm_size > 1;
+    const bool use_tmp_buf = !is_single_node || !use_non_fallback_algo || !is_single_card ||
+                             pair_comm_size > 1 || is_inplace;
 
     std::vector<ccl_buffer> tmp_bufs;
     size_t tmp_buf_idx_start = -1;
@@ -445,17 +450,29 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
             LOG_DEBUG("topo/scale_up/intra: use ze_onesided_reduce");
             const size_t pair_comm_offset = recv_count * pair_comm->rank();
             const ccl_buffer pair_comm_send_buf = send_buf + pair_comm_offset * dtype.size();
-            auto entry = entry_factory::create<ze_onesided_reduce_entry>(sched,
-                                                                         pair_comm_send_buf,
-                                                                         recv_buf,
-                                                                         recv_count,
-                                                                         dtype,
-                                                                         op,
-                                                                         pair_comm->rank(),
-                                                                         pair_comm,
-                                                                         wait_events,
-                                                                         pair_comm_offset);
+            // for inplace, write to temp buffer instead of recv_buf since
+            // the other rank is reading from send_buf which is same as recv_buf
+            auto entry = entry_factory::create<ze_onesided_reduce_entry>(
+                sched,
+                pair_comm_send_buf,
+                is_inplace ? *tmp_bufs.begin() : recv_buf,
+                recv_count,
+                dtype,
+                op,
+                pair_comm->rank(),
+                pair_comm,
+                wait_events,
+                pair_comm_offset);
             clear_and_push_back(wait_events, entry->entry_event);
+            if (is_inplace) {
+                ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
+                clear_and_push_back(wait_events, out_event);
+                copy_attr attr{};
+                attr.direction = copy_direction::d2d;
+                auto copy_entry = entry_factory::create<ze_copy_entry>(
+                    sched, *tmp_bufs.begin(), recv_buf, recv_count, dtype, attr, wait_events);
+                clear_and_push_back(wait_events, copy_entry->entry_event);
+            }
             entry_factory::create<execute_cmdlists_entry>(sched);
             return ccl::status::success;
         }
@@ -481,7 +498,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                                                                                  wait_events,
                                                                                  attrs);
             clear_and_push_back(wait_events, entry->entry_event);
-            ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
+            // TODO: can even_comm be used instead of node_comm
+            ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
             clear_and_push_back(wait_events, out_event);
         }
 
