@@ -33,6 +33,7 @@ using ccl_sycl_buffer_one_dim_types = std::tuple<ccl_sycl_typed_buffer_t<int8_t>
 #define CCL_INVALID_GROUP_IDX     (-1)
 #define CCL_INVALID_PROC_IDX      (-1)
 #define CCL_INVALID_PEER_RANK_IDX (-1)
+#define CCL_INVALID_ROOT_RANK_IDX (-1)
 
 struct ccl_coll_attr {
     ccl_coll_attr() = default;
@@ -105,7 +106,7 @@ struct ccl_coll_param {
 
     ccl_datatype dtype = {};
     ccl::reduction reduction = ccl::reduction::sum;
-    int root, peer_rank = CCL_INVALID_PEER_RANK_IDX;
+    int root = CCL_INVALID_ROOT_RANK_IDX, peer_rank = CCL_INVALID_PEER_RANK_IDX;
 
     int group_id = CCL_INVALID_GROUP_IDX;
 
