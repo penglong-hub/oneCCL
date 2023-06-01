@@ -33,7 +33,6 @@ ccl_sched::ccl_sched(const ccl_sched_create_param& param, ccl_sched* master_sche
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
           top_level_sched(false),
           subsched_entry_parent_sched(nullptr),
-          //   initialized(false),
           restart_manager() {
     configured_preparation = false;
     finished_preparation = false;
@@ -51,7 +50,6 @@ ccl_sched::ccl_sched(const ccl_sched_create_param& param, bool top_level_sched)
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
           top_level_sched(top_level_sched),
           subsched_entry_parent_sched(nullptr),
-          //   initialized(false),
           restart_manager(std::unique_ptr<sched_restart_manager>(new sched_restart_manager(this))) {
     type = sched_type_t::master;
 

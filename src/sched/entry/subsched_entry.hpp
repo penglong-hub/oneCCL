@@ -86,9 +86,11 @@ public:
     void ze_commands_submit() override {
         LOG_DEBUG("entry ", name(), " calling parent ze_commands_submit");
         sched_entry::ze_commands_submit();
-        LOG_DEBUG("entry ", name(), " calling subsched ze_commands_submit");
-        if (subsched)
+
+        if (subsched) {
+            LOG_DEBUG("entry ", name(), " calling subsched ze_commands_submit");
             subsched->ze_commands_submit();
+        }
     }
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
