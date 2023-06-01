@@ -1,5 +1,6 @@
 #include <numeric>
 
+#include "coll/coll_util.hpp"
 #include "coll/coll_param.hpp"
 #include "common/global/global.hpp"
 
@@ -451,7 +452,7 @@ void ccl_coll_param::sync_deps(const ccl_stream* s, const std::vector<ccl::event
     // We don't really need anything like this for the case when user has out-of-order queue as
     // there is no ordering requirement unless dependencies are explicitly provided and which we
     // handle as well.
-    if (s != nullptr && s->is_sycl_device_stream() && s->get_native_stream().is_in_order()) {
+    if (ccl::is_queue_in_order(s)) {
         // TODO: it would be nice to pass here all the dependencies as parameters to submit_barrier
         // and get a single event to use later. Note: submit_barrier with empty event vector doesn't
         // do anything and just return an empty event as opposed to submit_barrier without paramers

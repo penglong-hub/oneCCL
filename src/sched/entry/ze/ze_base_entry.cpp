@@ -188,9 +188,6 @@ void ze_base_entry::update() {
             reset_events();
         }
 
-        sched->configured_preparation = false;
-        sched->finished_preparation = false;
-
         // Finalize must go after all operation with the event because it's destroyed there.
         if (!sched->coll_attr.to_cache) {
             if (use_single_list) {

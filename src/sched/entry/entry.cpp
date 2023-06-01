@@ -133,9 +133,6 @@ void sched_entry::reset(size_t idx) {
         is_update_time_expired = false;
     }
 
-    sched->configured_preparation = false;
-    sched->finished_preparation = false;
-
     if (status == ccl_sched_entry_status_complete_once) {
         return;
     }

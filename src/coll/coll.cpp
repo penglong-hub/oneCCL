@@ -61,6 +61,10 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     if (ccl::global_data::env().atl_transport == ccl_atl_ofi)
         attr.synchronous = 1;
 
+    auto is_inorder_queue = ccl::is_queue_in_order(param.stream);
+    if (param.ctype == ccl_coll_recv && is_inorder_queue)
+        attr.synchronous = 1;
+
     auto enable_sycl_output_event_saved = ccl::global_data::env().enable_sycl_output_event;
     ccl::enable_sycl_output_barrier_in_order_queue(param.stream);
 
@@ -152,28 +156,12 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 #ifdef CCL_ENABLE_SYCL
     else if (ccl::utils::should_use_sycl_output_event(sched->coll_param.stream)) {
         LOG_DEBUG("waiting for sched ", sched, " to be submitted_to_gpu");
-        bool prepared = false;
-        bool completed = false;
-        request->urgent = true;
-        while ((!prepared || !sched->is_submitted_to_gpu()) && !completed) {
-            prepared = true;
-            for (auto& subsched : sched->get_subscheds()) {
-                if (!subsched->finished_preparation) {
-                    prepared = false;
-                }
-            }
-            if (request->is_completed()) {
-                completed = true;
-                prepared = true;
-            }
-            if (!prepared) {
-                data.executor.get()->do_work();
-            }
+        while (!sched->is_submitted_to_gpu() && !request->is_completed()) {
+            data.executor.get()->do_work();
         }
-        request->urgent = false;
         LOG_DEBUG("setting sycl_barrier on sched ", sched);
-        if (!completed) {
-            if (sched->coll_param.stream->get_native_stream().is_in_order()) {
+        if (!request->is_completed()) {
+            if (is_inorder_queue) {
                 request->set_native_event(ccl::utils::submit_barrier(
                     sched->coll_param.stream->get_native_stream(), request->get_sync_event()));
             }
