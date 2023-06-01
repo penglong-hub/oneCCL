@@ -17,7 +17,7 @@ ccl::status ccl_coll_build_direct_send(ccl_sched* sched,
                                        ccl_comm* comm) {
     ccl::status status = ccl::status::success;
 
-    LOG_DEBUG("build SEND: ", comm->rank(), ", count: ", count, ", peer_rank: ", peer_rank);
+    LOG_DEBUG("build direct SEND: ", comm->rank(), ", count: ", count, ", peer_rank: ", peer_rank);
     CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
                      "invalid peer_rank: ",
                      peer_rank);
@@ -36,12 +36,14 @@ ccl::status ccl_coll_build_topo_send(ccl_sched* sched,
     ccl::status status = ccl::status::success;
 
     ccl_comm* node_comm = comm->get_node_comm().get();
+    auto node_peer_rank = node_comm->get_rank_from_global(peer_rank);
 
-    LOG_DEBUG("build SEND buf: ", buf.get_ptr(), " and peer_rank: ", peer_rank);
-    CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < node_comm->size(),
-                     "invalid peer_rank: ",
-                     peer_rank,
-                     " for send op");
+    LOG_DEBUG("build topo SEND buf: ", buf.get_ptr(), " and peer_rank: ", node_peer_rank);
+    CCL_THROW_IF_NOT(
+        node_peer_rank > CCL_INVALID_PEER_RANK_IDX && node_peer_rank < node_comm->size(),
+        "invalid peer_rank: ",
+        node_peer_rank,
+        " for send op");
 
     const std::vector<ze_handle_exchange_entry::mem_desc_t> buffer{
         { buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 0 idx
@@ -56,16 +58,17 @@ ccl::status ccl_coll_build_topo_send(ccl_sched* sched,
                              out_event,
                              buffer,
                              ccl_comm::invalid_rank /*skip_rank*/,
-                             peer_rank);
+                             node_peer_rank);
     LOG_DEBUG("build SEND: add_handle_exchange is done");
 
-    ccl::utils::recv_ack_from_peer(comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag, peer_rank);
+    ccl::utils::recv_ack_from_peer(
+        node_comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag, node_peer_rank);
     LOG_DEBUG("build SEND: recv_ack_from_peer is done with tag: ",
               ccl_comm::pt2pt_ack_tag,
               ", comm_rank: ",
               comm->rank(),
               ", peer_rank: ",
-              peer_rank);
+              node_peer_rank);
     entry_factory::create<execute_cmdlists_entry>(sched);
     return status;
 }

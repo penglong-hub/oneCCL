@@ -17,7 +17,7 @@ ccl::status ccl_coll_build_direct_recv(ccl_sched* sched,
                                        ccl_comm* comm) {
     ccl::status status = ccl::status::success;
 
-    LOG_DEBUG("build RECV: ", comm->rank(), " count: ", count, ", peer_rank: ", peer_rank);
+    LOG_DEBUG("build direct RECV: ", comm->rank(), " count: ", count, ", peer_rank: ", peer_rank);
     CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
                      "invalid peer_rank: ",
                      peer_rank);
@@ -36,12 +36,14 @@ ccl::status ccl_coll_build_topo_recv(ccl_sched* sched,
     ccl::status status = ccl::status::success;
 
     ccl_comm* node_comm = comm->get_node_comm().get();
+    auto node_peer_rank = node_comm->get_rank_from_global(peer_rank);
 
-    LOG_DEBUG("build RECV buf: ", buf.get_ptr(), " and peer_rank: ", peer_rank);
-    CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < node_comm->size(),
-                     "invalid peer_rank: ",
-                     peer_rank,
-                     " for recv op");
+    LOG_DEBUG("build topo RECV buf: ", buf.get_ptr(), " and peer_rank: ", node_peer_rank);
+    CCL_THROW_IF_NOT(
+        node_peer_rank > CCL_INVALID_PEER_RANK_IDX && node_peer_rank < node_comm->size(),
+        "invalid peer_rank: ",
+        node_peer_rank,
+        " for recv op");
     const std::vector<ze_handle_exchange_entry::mem_desc_t> buffer{
         { buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 0 idx
     };
@@ -50,7 +52,7 @@ ccl::status ccl_coll_build_topo_recv(ccl_sched* sched,
     ze_event_handle_t out_event{};
 
     ccl::add_handle_exchange(
-        sched, node_comm, wait_events, out_event, buffer, ccl_comm::invalid_rank, peer_rank);
+        sched, node_comm, wait_events, out_event, buffer, ccl_comm::invalid_rank, node_peer_rank);
     LOG_DEBUG("build RECV: add_handle_exchange is done");
 
     entry_factory::create<copy_entry>(
@@ -59,16 +61,17 @@ ccl::status ccl_coll_build_topo_recv(ccl_sched* sched,
         buf,
         count,
         dtype,
-        copy_attr(peer_rank, 0, copy_direction::d2d, true /*pt2pt_op*/));
+        copy_attr(node_peer_rank, 0, copy_direction::d2d, true /*pt2pt_op*/));
     LOG_DEBUG("build RECV: copy_entry is done");
 
-    ccl::utils::send_ack_to_peer(comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag, peer_rank);
+    ccl::utils::send_ack_to_peer(
+        node_comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag, node_peer_rank);
     LOG_DEBUG("build RECV: send_ack_to_peer is done with tag: ",
               ccl_comm::pt2pt_ack_tag,
               ", comm_rank: ",
               comm->rank(),
               ", peer_rank: ",
-              peer_rank);
+              node_peer_rank);
     entry_factory::create<execute_cmdlists_entry>(sched);
     return status;
 }
