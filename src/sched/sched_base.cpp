@@ -74,6 +74,8 @@ void ccl_sched_base::update_coll_param_and_attr(const ccl_coll_param& param,
         coll_param.recv_bufs = param.recv_bufs;
     }
 
+    coll_param.stream = param.stream;
+
     int comm_size = coll_param.comm->size();
 
     if (coll_param.ctype == ccl_coll_allgatherv) {
