@@ -31,6 +31,7 @@ void add_handle_exchange(ccl_sched* sched,
                          ze_event_handle_t& out_event,
                          const std::vector<ze_handle_exchange_entry::mem_desc_t>& in_buffers,
                          int skip_rank = ccl_comm::invalid_rank,
+                         int peer_rank = ccl_comm::invalid_rank,
                          ze_event_pool_handle_t pool = nullptr,
                          size_t event_idx = 0);
 

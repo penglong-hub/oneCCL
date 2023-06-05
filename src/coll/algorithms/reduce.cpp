@@ -573,10 +573,10 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
                              wait_events,
                              out_event,
                              in_buffers,
-                             ccl_comm::invalid_rank,
+                             ccl_comm::invalid_rank /*skip_rank*/,
+                             ccl_comm::invalid_rank /*peer_rank*/,
                              ipc_event_pool,
                              ipc_event_count++);
-    clear_and_push_back(wait_events, out_event);
 
     CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
     CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
@@ -737,8 +737,13 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
                 node_comm->rank() == root_in_node_comm ? recv_buf : ccl_buffer(),
                 block_count,
                 dtype,
-                copy_attr(
-                    root_in_node_comm, recv_buf_idx, copy_direction::d2d, node_comm, 0, offset),
+                copy_attr(root_in_node_comm,
+                          recv_buf_idx,
+                          copy_direction::d2d,
+                          false /*pt2pt_op*/,
+                          node_comm,
+                          0,
+                          offset),
                 wait_events);
             clear_and_push_back(wait_events, entry_copy->entry_event);
             ccl::add_comm_barrier(
@@ -817,6 +822,7 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
                 copy_attr local_attr(root_in_node_comm,
                                      recv_buf_idx,
                                      copy_direction::h2d,
+                                     false, /*pt2pt_op*/
                                      node_comm,
                                      0,
                                      offset_count);

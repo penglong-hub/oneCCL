@@ -438,9 +438,9 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                              out_event,
                              in_buffers,
                              skip_rank,
+                             ccl_comm::invalid_rank /*peer_rank*/,
                              ipc_event_pool,
                              ipc_event_count++);
-    clear_and_push_back(wait_events, out_event);
 
     CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
     CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
@@ -714,6 +714,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                                                           copy_attr(peer_rank,
                                                                     tmp_recv_buf_idx,
                                                                     copy_direction::t2t,
+                                                                    false, /*pt2pt_op*/
                                                                     pair_comm,
                                                                     pair_comm_offset,
                                                                     pair_comm_offset),

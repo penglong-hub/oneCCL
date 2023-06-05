@@ -110,11 +110,6 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     /* 2. create or get schedule */
     ccl_sched* sched = ccl_sched::create(param, attr);
 
-    // TODO: Bug: this should be set by restart_manager, otherwise there's a race condition.
-    //       Also, this code doesn't belong here anyway.
-    //       There has to be a copy constructor for ccl_coll_param; move this code there.
-    (sched->coll_param).peer_rank = param.peer_rank;
-
     /* 3. fuse schedule */
     if (!postpone_schedule &&
         ccl::global_data::env().enable_fusion
@@ -627,12 +622,36 @@ ccl::status ccl_coll_build_recv(ccl_sched* sched,
                                 ccl_comm* comm) {
     ccl::status status = ccl::status::success;
 
-    LOG_DEBUG("build recv ", comm->rank(), " count: ", count, ", peer_rank: ", peer_rank);
-    CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
-                     "invalid peer_rank: ",
-                     peer_rank);
+    ccl_selector_param param;
     sched->coll_param.ctype = ccl_coll_recv;
-    entry_factory::create<recv_entry>(sched, buf, count, dtype, peer_rank, comm);
+    param.ctype = sched->coll_param.ctype;
+    param.count = count;
+    param.dtype = dtype;
+    param.comm = comm;
+    param.stream = sched->coll_param.stream;
+    param.buf = buf.get_ptr();
+#ifdef CCL_ENABLE_SYCL
+    param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+    param.peer_rank = peer_rank;
+    param.hint_algo = sched->hint_algo;
+
+    auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_recv>(param);
+
+    switch (algo) {
+        case ccl_coll_recv_direct:
+            CCL_CALL(ccl_coll_build_direct_recv(sched, buf, count, dtype, peer_rank, comm));
+            break;
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+        case ccl_coll_recv_topo:
+            CCL_CALL(ccl_coll_build_topo_recv(sched, buf, count, dtype, peer_rank, comm));
+            break;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+        default:
+            CCL_FATAL("unexpected recv_algo ", ccl_coll_algorithm_to_str(algo));
+            return ccl::status::invalid_arguments;
+    }
 
     return status;
 }
@@ -645,12 +664,36 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
                                 ccl_comm* comm) {
     ccl::status status = ccl::status::success;
 
-    LOG_DEBUG("build send: ", comm->rank(), ", count: ", count, ", peer_rank: ", peer_rank);
-    CCL_THROW_IF_NOT(peer_rank > CCL_INVALID_PEER_RANK_IDX && peer_rank < comm->size(),
-                     "invalid peer_rank: ",
-                     peer_rank);
+    ccl_selector_param param;
     sched->coll_param.ctype = ccl_coll_send;
-    entry_factory::create<send_entry>(sched, buf, count, dtype, peer_rank, comm);
+    param.ctype = sched->coll_param.ctype;
+    param.count = count;
+    param.dtype = dtype;
+    param.comm = comm;
+    param.stream = sched->coll_param.stream;
+    param.buf = buf.get_ptr();
+#ifdef CCL_ENABLE_SYCL
+    param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+    param.peer_rank = peer_rank;
+    param.hint_algo = sched->hint_algo;
+
+    auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_send>(param);
+
+    switch (algo) {
+        case ccl_coll_send_direct:
+            CCL_CALL(ccl_coll_build_direct_send(sched, buf, count, dtype, peer_rank, comm));
+            break;
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+        case ccl_coll_send_topo:
+            CCL_CALL(ccl_coll_build_topo_send(sched, buf, count, dtype, peer_rank, comm));
+            break;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+        default:
+            CCL_FATAL("unexpected send_algo ", ccl_coll_algorithm_to_str(algo));
+            return ccl::status::invalid_arguments;
+    }
 
     return status;
 }

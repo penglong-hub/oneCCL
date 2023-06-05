@@ -104,6 +104,7 @@ void ccl_coll_param::copy(const ccl_coll_param& other) {
     root = other.root;
     comm = other.comm;
     stream = other.stream;
+    peer_rank = other.peer_rank;
     is_scaleout = other.is_scaleout;
     copy_deps(other.deps);
     validate();

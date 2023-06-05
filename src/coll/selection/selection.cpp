@@ -15,7 +15,11 @@ std::string to_string(const ccl_selector_param& param) {
        << ", dt: " << ccl::global_data::get().dtypes->name(param.dtype);
 
     if (param.comm) {
-        ss << ", comm: { rank: " << param.comm->rank() << ", size: " << param.comm->size() << " }";
+        ss << ", comm: { rank: " << param.comm->rank() << ", size: " << param.comm->size();
+        if (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) {
+            ss << ", peer_rank: " << param.peer_rank;
+        }
+        ss << " }";
     }
 
     if (param.stream) {
@@ -68,11 +72,17 @@ bool ccl_is_direct_algo(const ccl_selector_param& param) {
     else if (param.ctype == ccl_coll_bcast) {
         res = (selector->get<ccl_coll_bcast>(param) == ccl_coll_bcast_direct);
     }
+    else if (param.ctype == ccl_coll_recv) {
+        res = (selector->get<ccl_coll_recv>(param) == ccl_coll_recv_direct);
+    }
     else if (param.ctype == ccl_coll_reduce) {
         res = (selector->get<ccl_coll_reduce>(param) == ccl_coll_reduce_direct);
     }
     else if (param.ctype == ccl_coll_reduce_scatter) {
         res = (selector->get<ccl_coll_reduce_scatter>(param) == ccl_coll_reduce_scatter_direct);
+    }
+    else if (param.ctype == ccl_coll_send) {
+        res = (selector->get<ccl_coll_send>(param) == ccl_coll_send_direct);
     }
 
     return res;
@@ -168,6 +178,9 @@ static bool ccl_is_device_side_algo(ccl_coll_algo algo, const ccl_selector_param
     else if (param.ctype == ccl_coll_bcast) {
         return algo.bcast == ccl_coll_bcast_topo;
     }
+    else if (param.ctype == ccl_coll_recv) {
+        return algo.recv == ccl_coll_recv_topo;
+    }
     else if (param.ctype == ccl_coll_reduce) {
         return algo.reduce == ccl_coll_reduce_topo;
     }
@@ -176,9 +189,12 @@ static bool ccl_is_device_side_algo(ccl_coll_algo algo, const ccl_selector_param
 #ifdef CCL_ENABLE_SYCL
         return algo.reduce_scatter == ccl_coll_reduce_scatter_topo &&
                ccl::global_data::env().enable_ze_bidir_algo;
-#else
+#else // CCL_ENABLE_SYCL
         return algo.reduce_scatter == ccl_coll_reduce_scatter_topo;
 #endif // CCL_ENABLE_SYCL
+    }
+    else if (param.ctype == ccl_coll_send) {
+        return algo.send == ccl_coll_send_topo;
     }
 
     return false;
@@ -189,9 +205,9 @@ bool ccl_is_device_side_algo(const ccl_selector_param& param) {
     return false;
 #endif // CCL_ENABLE_SYCL
 
-    auto supported_colls = { ccl_coll_allgatherv,    ccl_coll_allreduce, ccl_coll_alltoall,
-                             ccl_coll_alltoallv,     ccl_coll_bcast,     ccl_coll_reduce,
-                             ccl_coll_reduce_scatter };
+    auto supported_colls = { ccl_coll_allgatherv, ccl_coll_allreduce,      ccl_coll_alltoall,
+                             ccl_coll_alltoallv,  ccl_coll_bcast,          ccl_coll_recv,
+                             ccl_coll_reduce,     ccl_coll_reduce_scatter, ccl_coll_send };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
                     "coll ",
                     ccl_coll_type_to_str(param.ctype),
@@ -215,11 +231,17 @@ bool ccl_is_device_side_algo(const ccl_selector_param& param) {
     else if (param.ctype == ccl_coll_bcast) {
         algo.bcast = selector->get<ccl_coll_bcast>(param);
     }
+    else if (param.ctype == ccl_coll_recv) {
+        algo.recv = selector->get<ccl_coll_recv>(param);
+    }
     else if (param.ctype == ccl_coll_reduce) {
         algo.reduce = selector->get<ccl_coll_reduce>(param);
     }
     else if (param.ctype == ccl_coll_reduce_scatter) {
         algo.reduce_scatter = selector->get<ccl_coll_reduce_scatter>(param);
+    }
+    else if (param.ctype == ccl_coll_send) {
+        algo.send = selector->get<ccl_coll_send>(param);
     }
 
     return ccl_is_device_side_algo(algo, param);
@@ -232,9 +254,9 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
     return false;
 #endif // CCL_ENABLE_SYCL
 
-    auto supported_colls = { ccl_coll_allgatherv,    ccl_coll_allreduce, ccl_coll_alltoall,
-                             ccl_coll_alltoallv,     ccl_coll_bcast,     ccl_coll_reduce,
-                             ccl_coll_reduce_scatter };
+    auto supported_colls = { ccl_coll_allgatherv, ccl_coll_allreduce,      ccl_coll_alltoall,
+                             ccl_coll_alltoallv,  ccl_coll_bcast,          ccl_coll_recv,
+                             ccl_coll_reduce,     ccl_coll_reduce_scatter, ccl_coll_send };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
                     "coll is not supported");
 
@@ -343,8 +365,43 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
     RETURN_FALSE_IF(!checkers::is_single_card(param) && !checkers::is_single_node(param) &&
                         (local_proc_count % 2 != 0),
                     "odd proc count per node is not supported");
+
     RETURN_FALSE_IF((param.ctype == ccl_coll_reduce) && (param.count < size_t(param.comm->size())),
                     "reduce with count < comm_size not supported");
+
+    auto node_comm = param.comm->get_node_comm().get();
+    bool peer_rank_in_node_comm = node_comm->try_get_rank_from_global(param.peer_rank);
+    bool rank_in_node_comm = node_comm->try_get_rank_from_global(param.comm->rank());
+
+    RETURN_FALSE_IF((param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) &&
+                        !(rank_in_node_comm && peer_rank_in_node_comm),
+                    "peer_rank must be on the same node as own rank is: comm_rank: ",
+                    param.comm->rank(),
+                    ", peer_rank: ",
+                    param.peer_rank,
+                    ", rank_in_node_comm: ",
+                    rank_in_node_comm,
+                    ", peer_rank_in_node_comm: ",
+                    peer_rank_in_node_comm,
+                    ", node_comm_size: ",
+                    node_comm->size());
+
+    if (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) {
+        if (ccl::global_data::env().recv_algo_raw.length() != 0 &&
+            ccl::global_data::env().send_algo_raw.length() != 0) {
+            auto recv_algo = ccl_algorithm_selector_helper<ccl_coll_recv_algo>::algo_from_str(
+                ccl::global_data::env().recv_algo_raw);
+            auto send_algo = ccl_algorithm_selector_helper<ccl_coll_send_algo>::algo_from_str(
+                ccl::global_data::env().send_algo_raw);
+            RETURN_FALSE_IF(
+                (recv_algo == ccl_coll_recv_direct) || (send_algo == ccl_coll_send_direct),
+                " pt2pt operations algo must be the same: CCL_SEND=",
+                ccl::global_data::env().send_algo_raw,
+                ", CCL_RECV=",
+                ccl::global_data::env().recv_algo_raw);
+        }
+    }
+
     return true;
 }
 

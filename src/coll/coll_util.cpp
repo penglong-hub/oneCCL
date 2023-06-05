@@ -4,6 +4,7 @@
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
 #include "sched/entry/ze/ze_event_signal_entry.hpp"
 #include "sched/entry/ze/ze_event_wait_entry.hpp"
+#include "sched/entry/ze/ze_pt2pt_barrier_entry.hpp"
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
 namespace ccl {
@@ -30,6 +31,7 @@ void add_coll_entry(ccl_sched* sched, const ccl_coll_entry_param& param) {
         selector_param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
         selector_param.hint_algo = param.hint_algo;
+        selector_param.peer_rank = param.peer_rank;
         selector_param.is_scaleout = param.is_scaleout;
 
 #ifdef CCL_ENABLE_SYCL
@@ -133,6 +135,7 @@ void add_handle_exchange(ccl_sched* sched,
                          ze_event_handle_t& out_event,
                          const std::vector<ze_handle_exchange_entry::mem_desc_t>& in_buffers,
                          int skip_rank,
+                         int peer_rank,
                          ze_event_pool_handle_t pool,
                          size_t event_idx) {
     if (!wait_events.empty()) {
@@ -140,15 +143,30 @@ void add_handle_exchange(ccl_sched* sched,
     }
     if (sched->coll_attr.to_cache) {
         sched->set_entry_exec_mode(ccl_sched_entry_exec_once);
-        entry_factory::create<ze_handle_exchange_entry>(sched, comm, in_buffers, skip_rank);
+        entry_factory::create<ze_handle_exchange_entry>(
+            sched, comm, in_buffers, skip_rank, peer_rank);
         sched->add_barrier();
         sched->set_entry_exec_mode(ccl_sched_entry_exec_regular);
 
-        // TODO: no need barrier for the first iteration where ze_handle_exchange_entry exists
-        add_comm_barrier(sched, comm, {}, out_event, pool, event_idx);
+        if (sched->coll_param.ctype == ccl_coll_recv || sched->coll_param.ctype == ccl_coll_send) {
+            // the entry emulates 'alignment' between send and recv op-s
+            // the 'alignment' is needed to avoid situations when send or recv
+            // can be faster executed (e.g. initialize the send buffer), not
+            // waiting the previous pair of op-s to be finished. it must be as
+            // entry because 'alignment' must be in the schedule with other
+            // entries. such 'alignment' should be exectuted before other
+            // entries that's why sched->add_barrier is used.
+            entry_factory::create<ze_pt2pt_barrier_entry>(sched, comm, peer_rank);
+            sched->add_barrier();
+        }
+        else {
+            // TODO: no need barrier for the first iteration where ze_handle_exchange_entry exists
+            add_comm_barrier(sched, comm, {}, out_event, pool, event_idx);
+        }
     }
     else {
-        entry_factory::create<ze_handle_exchange_entry>(sched, comm, in_buffers, skip_rank);
+        entry_factory::create<ze_handle_exchange_entry>(
+            sched, comm, in_buffers, skip_rank, peer_rank);
         sched->add_barrier();
         out_event = ccl::add_signal_event(sched);
     }

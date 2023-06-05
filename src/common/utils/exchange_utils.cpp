@@ -52,6 +52,71 @@ bool allgatherv(std::shared_ptr<atl_base_comm> comm,
     return ret;
 }
 
+void check(std::shared_ptr<atl_base_comm> comm, atl_req_t& req) {
+    atl_status_t atl_status = comm->check(0, req);
+
+    if (unlikely(atl_status != ATL_STATUS_SUCCESS)) {
+        CCL_THROW("check failed: atl_status: ", atl_status_to_str(atl_status));
+    }
+
+    while (!req.is_completed) {
+        comm->check(0, req);
+        if (req.is_completed) {
+            break;
+        }
+    }
+}
+
+void recv(std::shared_ptr<atl_base_comm> comm,
+          void* buf,
+          int count,
+          int peer_rank,
+          int tag,
+          bool sync) {
+    atl_req_t req{};
+    comm->recv(0 /* ep_idx */, buf, count, peer_rank /*src rank*/, tag, req);
+
+    if (sync) {
+        check(comm, req);
+    }
+    else {
+        CCL_THROW("unexpected sync parameter");
+    }
+}
+
+void send(std::shared_ptr<atl_base_comm> comm,
+          void* buf,
+          int count,
+          int peer_rank,
+          int tag,
+          bool sync) {
+    atl_req_t req{};
+    comm->send(0 /* ep_idx */, buf, count, peer_rank /*dst rank*/, tag, req);
+
+    if (sync) {
+        check(comm, req);
+    }
+    else {
+        CCL_THROW("unexpected sync parameter");
+    }
+}
+
+int tag_callc(int comm_size, int comm_rank, int peer_rank, int koef) {
+    int tag = (comm_rank * comm_size + peer_rank) + koef;
+    return tag;
+}
+
+void send_ack_to_peer(std::shared_ptr<atl_base_comm> comm, int tag, int peer_rank) {
+    ccl::utils::send(comm, nullptr, 0, peer_rank, tag);
+    LOG_DEBUG("send ack msg with tag: ", tag);
+}
+
+void recv_ack_from_peer(std::shared_ptr<atl_base_comm> comm, int tag, int peer_rank) {
+    char ack[1];
+    ccl::utils::recv(comm, ack, 0, peer_rank, tag);
+    LOG_DEBUG("recv ack msg with tag: ", tag);
+}
+
 int check_msg_retval(std::string operation_name,
                      ssize_t bytes,
                      struct iovec iov,

@@ -25,6 +25,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         sched/entry/ze/ze_event_wait_entry.cpp
         sched/entry/ze/ze_onesided_reduce_entry.cpp
         sched/entry/ze/ze_primitives.cpp
+        sched/entry/ze/ze_pt2pt_barrier_entry.cpp
         sched/entry/ze/ze_reduce_local_entry.cpp
 
         common/global/ze/ze_data.cpp
@@ -85,8 +86,10 @@ set(CCL_SRC
     coll/algorithms/barrier.cpp
     coll/algorithms/bcast.cpp
     coll/algorithms/double_tree_ops.cpp
+    coll/algorithms/recv.cpp
     coll/algorithms/reduce.cpp
     coll/algorithms/reduce_scatter.cpp
+    coll/algorithms/send.cpp
     coll/coll.cpp
     coll/coll_check.cpp
     coll/selection/selection.cpp
@@ -96,8 +99,10 @@ set(CCL_SRC
     coll/selection/selector_alltoallv.cpp
     coll/selection/selector_barrier.cpp
     coll/selection/selector_bcast.cpp
+    coll/selection/selector_recv.cpp
     coll/selection/selector_reduce.cpp
     coll/selection/selector_reduce_scatter.cpp
+    coll/selection/selector_send.cpp
 
     comm/atl_tag.cpp
     comm/comm.cpp

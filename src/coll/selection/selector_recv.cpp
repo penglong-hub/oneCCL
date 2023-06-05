@@ -1,0 +1,47 @@
+#include "coll/selection/selection.hpp"
+
+template <>
+std::map<ccl_coll_recv_algo, std::string>
+    ccl_algorithm_selector_helper<ccl_coll_recv_algo>::algo_names = {
+        std::make_pair(ccl_coll_recv_direct, "direct"),
+#ifdef CCL_ENABLE_SYCL
+        std::make_pair(ccl_coll_recv_topo, "topo")
+#endif // CCL_ENABLE_SYCL
+    };
+
+ccl_algorithm_selector<ccl_coll_recv>::ccl_algorithm_selector() {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_recv_topo);
+#else // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_recv_direct);
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_recv_direct);
+
+    // recv currently does not support scale-out selection, but the table
+    // has to be defined, therefore duplicating main table
+    scaleout_table = main_table;
+}
+
+template <>
+bool ccl_algorithm_selector_helper<ccl_coll_recv_algo>::can_use(
+    ccl_coll_recv_algo algo,
+    const ccl_selector_param& param,
+    const ccl_selection_table_t<ccl_coll_recv_algo>& table) {
+    bool can_use = true;
+
+    ccl_coll_algo algo_param;
+    algo_param.recv = algo;
+    can_use = ccl_can_use_datatype(algo_param, param);
+
+    if (algo == ccl_coll_recv_topo && !ccl_can_use_topo_algo(param)) {
+        can_use = false;
+    }
+
+    return can_use;
+}
+
+CCL_SELECTION_DEFINE_HELPER_METHODS(ccl_coll_recv_algo,
+                                    ccl_coll_recv,
+                                    ccl::global_data::env().recv_algo_raw,
+                                    param.count,
+                                    ccl::global_data::env().recv_scaleout_algo_raw);

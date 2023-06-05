@@ -301,6 +301,22 @@ int ccl_comm::get_rank_from_global(int global_rank) const {
     return rank;
 }
 
+bool ccl_comm::try_get_rank_from_global(int global_rank) const {
+    bool ret = false;
+    if (local2global_map.empty()) {
+        // global comm and its copies do not have entries in the map
+        return ret;
+    }
+
+    for (size_t i = 0; i < local2global_map.size(); ++i) {
+        if (local2global_map[i] == global_rank) {
+            return true;
+        }
+    }
+
+    return ret;
+}
+
 ccl_sched_id_t ccl_comm::get_sched_id(bool use_internal_space) {
     ccl_sched_id_t& next_sched_id =
         (use_internal_space) ? next_sched_id_internal : next_sched_id_external;
