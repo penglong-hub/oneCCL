@@ -368,6 +368,11 @@ int case_envs_3_ranks(const test_args& args) {
         exit(0);
     }
 
+    sycl::property_list props{};
+    if (args.queue_type) {
+        props = { sycl::property::queue::in_order{} };
+    }
+
     sycl::queue q;
     if (!create_sycl_queue("gpu", rank, q)) {
         return -1;
@@ -557,6 +562,286 @@ int case_envs_3_ranks(const test_args& args) {
     return 0;
 }
 
+int case_envs_8_ranks(const test_args& args) {
+    int size = 0;
+    int rank = 0;
+
+    size_t count = args.count;
+    size_t iter = args.iter;
+    uint32_t wait_type = args.wait_type;
+
+    ccl::init();
+
+    MPI_Init(nullptr, nullptr);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+
+    atexit(mpi_finalize);
+
+    if (args.print_type) {
+        args.print(rank);
+    }
+
+    if (size < 8) {
+        std::cout << "This test requires at least 8 ranks" << std::endl;
+        exit(0);
+    }
+
+    sycl::property_list props{};
+    if (args.queue_type) {
+        props = { sycl::property::queue::in_order{} };
+    }
+    sycl::queue q;
+    if (!create_sycl_queue("gpu", rank, q)) {
+        return -1;
+    }
+
+    /* create kvs */
+    ccl::shared_ptr_class<ccl::kvs> kvs;
+    ccl::kvs::address_type main_addr;
+    if (rank == 0) {
+        kvs = ccl::create_main_kvs();
+        main_addr = kvs->get_address();
+        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
+    }
+    else {
+        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
+        kvs = ccl::create_kvs(main_addr);
+    }
+
+    /* create communicator */
+    auto dev = ccl::create_device(q.get_device());
+    auto ctx = ccl::create_context(q.get_context());
+    auto comm = ccl::create_communicator(size, rank, dev, ctx, kvs);
+
+    /* create stream */
+    auto stream = ccl::create_stream(q);
+
+    // buffer for rank1 send -> rank3 recv
+    auto buf_send = sycl::malloc_device<int>(count, q);
+    auto buf_recv = sycl::malloc_device<int>(count, q);
+
+    // buffer for rank3 send -> rank5 recv
+    auto buf_send1 = sycl::malloc_device<int>(count, q);
+    auto buf_recv1 = sycl::malloc_device<int>(count, q);
+
+    // buffer for rank5 send -> rank7 recv
+    auto buf_send2 = sycl::malloc_device<int>(count, q);
+    auto buf_recv2 = sycl::malloc_device<int>(count, q);
+
+    sycl::buffer<int> check_buf(count);
+    sycl::buffer<int> check_buf1(count);
+    sycl::buffer<int> check_buf2(count);
+
+    auto attr = create_attr(args.cache_type, count, to_string(0));
+    auto attr1 = create_attr(args.cache_type, count, to_string(1));
+    auto attr2 = create_attr(args.cache_type, count, to_string(2));
+
+    bool failed = false, failed1 = false, failed2 = false;
+
+    for (size_t i = 0; i < iter; i++) {
+        // rank1 (send) -> rank3
+        if (rank == 1) {
+            /* init the buffer */
+            auto e = q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_send[id] = id + i;
+                });
+            });
+
+            if (wait_type) {
+                e.wait_and_throw();
+            }
+
+            auto send_event =
+                ccl::send(buf_send, count, ccl::datatype::int32, 3, comm, stream, attr);
+            if (wait_type) {
+                send_event.wait();
+            }
+        }
+        // rank1 -> rank3(recv)
+        else if (rank == 3) {
+            /* init the buffer */
+            auto e = q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_recv[id] = -1;
+                });
+            });
+
+            if (wait_type) {
+                e.wait_and_throw();
+            }
+
+            auto recv_event =
+                ccl::recv(buf_recv, count, ccl::datatype::int32, 1, comm, stream, attr);
+            if (wait_type) {
+                recv_event.wait();
+            }
+
+            /* init the buffer */
+            e = q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_send1[id] = id + i;
+                });
+            });
+
+            if (wait_type) {
+                e.wait_and_throw();
+            }
+
+            auto send_event =
+                ccl::send(buf_send1, count, ccl::datatype::int32, 5, comm, stream, attr1);
+            if (wait_type) {
+                send_event.wait();
+            }
+        }
+        // rank3 -> rank5 (recv)
+        else if (rank == 5) {
+            /* init the buffer */
+            auto e = q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_recv1[id] = -1;
+                });
+            });
+
+            if (wait_type) {
+                e.wait_and_throw();
+            }
+
+            auto recv_event =
+                ccl::recv(buf_recv1, count, ccl::datatype::int32, 3, comm, stream, attr1);
+            if (wait_type) {
+                recv_event.wait();
+            }
+
+            /* init the buffer */
+            e = q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_send2[id] = id + i;
+                });
+            });
+
+            if (wait_type) {
+                e.wait_and_throw();
+            }
+
+            auto send_event =
+                ccl::send(buf_send2, count, ccl::datatype::int32, 7, comm, stream, attr2);
+            if (wait_type) {
+                send_event.wait();
+            }
+        }
+        // rank15 -> rank7 (recv)
+        else if (rank == 7) {
+            /* init the buffer */
+            auto e = q.submit([&](auto& h) {
+                h.parallel_for(count, [=](auto id) {
+                    buf_recv2[id] = -1;
+                });
+            });
+
+            if (wait_type) {
+                e.wait_and_throw();
+            }
+
+            auto recv_event =
+                ccl::recv(buf_recv2, count, ccl::datatype::int32, 5, comm, stream, attr2);
+            if (wait_type) {
+                recv_event.wait();
+            }
+        }
+
+        if (rank == 1 || rank == 3 || rank == 5 || rank == 7) {
+            auto e = q.submit([&](auto& h) {
+                sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+                sycl::accessor check_buf_acc2(check_buf1, h, sycl::write_only);
+                sycl::accessor check_buf_acc3(check_buf2, h, sycl::write_only);
+                h.parallel_for(count, [=](auto id) {
+                    if (buf_recv[id] != static_cast<int>(id + i)) {
+                        check_buf_acc[id] = -1;
+                    }
+                    if (buf_recv1[id] != static_cast<int>(id + i)) {
+                        check_buf_acc2[id] = -1;
+                    }
+                    if (buf_recv2[id] != static_cast<int>(id + i)) {
+                        check_buf_acc3[id] = -1;
+                    }
+                });
+            });
+
+            if (wait_type) {
+                e.wait_and_throw();
+            }
+
+            {
+                sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
+                sycl::host_accessor check_buf_acc1(check_buf1, sycl::read_only);
+                sycl::host_accessor check_buf_acc2(check_buf2, sycl::read_only);
+                for (size_t j = 0; j < count; j++) {
+                    if (check_buf_acc[j] == -1) {
+                        failed = true;
+                        break;
+                    }
+                    if (check_buf_acc1[j] == -1) {
+                        failed1 = true;
+                        break;
+                    }
+                    if (check_buf_acc2[j] == -1) {
+                        failed2 = true;
+                        break;
+                    }
+                }
+            }
+        }
+        else {
+            q.submit([&](auto& h) {
+                sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+                sycl::accessor check_buf_acc1(check_buf1, h, sycl::write_only);
+                sycl::accessor check_buf_acc2(check_buf2, h, sycl::write_only);
+                h.parallel_for(count, [=](auto id) {
+                    check_buf_acc[id] = 0;
+                    check_buf_acc1[id] = 0;
+                    check_buf_acc2[id] = 0;
+                });
+            });
+        }
+    }
+
+    if (rank == 3) {
+        if (failed) {
+            std::cerr << "Rank " << rank << " test FAILED (rank1 -> rank3)" << std::endl;
+        }
+        else {
+            std::cout << "Rank " << rank << " test PASSED (rank1 -> rank3)" << std::endl;
+        }
+    }
+    else if (rank == 5) {
+        if (failed1) {
+            std::cerr << "Rank " << rank << " test FAILED (rank3 -> rank5)" << std::endl;
+        }
+        else {
+            std::cout << "Rank " << rank << " test PASSED (rank3 -> rank5)" << std::endl;
+        }
+    }
+    else if (rank == 7) {
+        if (failed2) {
+            std::cerr << "Rank " << rank << " test FAILED (rank5 -> rank7)" << std::endl;
+        }
+        else {
+            std::cout << "Rank " << rank << " test PASSED (rank5 -> rank7)" << std::endl;
+        }
+    }
+
+    sycl::free(buf_send, q);
+    sycl::free(buf_recv, q);
+    sycl::free(buf_send1, q);
+    sycl::free(buf_recv1, q);
+    sycl::free(buf_send2, q);
+    sycl::free(buf_recv2, q);
+
+    return 0;
+}
+
 int main(int argc, char* argv[]) {
     test_args args(argc, argv);
     parse_args(args);
@@ -565,6 +850,9 @@ int main(int argc, char* argv[]) {
     switch (test_case) {
         case 1: case_envs_2_ranks(args); break;
         case 2: case_envs_3_ranks(args); break;
+        case 3:
+            case_envs_8_ranks(args);
+            break; // TODO: include in testing, when sclale-out is enabled
         default: throw std::runtime_error("unexpected test case: " + std::to_string(test_case));
     }
 
