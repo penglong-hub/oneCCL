@@ -104,3 +104,13 @@ inline void mpi_finalize() {
     if (!is_finalized)
         MPI_Finalize();
 }
+
+inline bool is_valid_integer_option(const char* option) {
+    std::string str(option);
+    bool only_digits = (str.find_first_not_of("0123456789") == std::string::npos);
+    return (only_digits && atoi(option) >= 0);
+}
+
+inline bool is_valid_integer_option(int option) {
+    return (option >= 0);
+}

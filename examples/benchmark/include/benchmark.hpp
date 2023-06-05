@@ -536,16 +536,6 @@ void adjust_elem_counts(user_options_t& options) {
     }
 }
 
-bool is_valid_integer_option(const char* option) {
-    std::string str(option);
-    bool only_digits = (str.find_first_not_of("0123456789") == std::string::npos);
-    return (only_digits && atoi(option) >= 0);
-}
-
-bool is_valid_integer_option(int option) {
-    return (option >= 0);
-}
-
 void adjust_user_options(user_options_t& options) {
     adjust_elem_counts(options);
 }
