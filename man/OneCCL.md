@@ -565,6 +565,30 @@ To obtain the physical device id based on the bdf, we need get and then parse th
 By-default: &quot;1&quot; 
         
 
+## CCL_REDUCE_SCATTER_FALLBACK_ALGO
+
+
+Use the fallback algorithm for reduce_scatter. 
+        
+
+
+The fallback algorithm performs a full allreduce and then copies a subset of its output to the recv buffer. Currently, the fallback algorithm is used for scaleout whereas scaleup uses optimized algorithm.
+&quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
+By-default: &quot;0&quot; 
+        
+
+## CCL_ZE_AUTO_TUNE_PORTS
+
+
+Automatically tune algorithm protocols based on port count. 
+        
+
+
+Use number of ports to detect the 12 ports system and use write protocols on such systems for collectives. Users can disable this automatic detection and select the protocols manually.
+&quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
+By-default: &quot;1&quot; 
+        
+
 
 Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed. 
     
