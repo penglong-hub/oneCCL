@@ -62,7 +62,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         attr.synchronous = 1;
 
     auto is_inorder_queue = ccl::is_queue_in_order(param.stream);
-    if (param.ctype == ccl_coll_recv && is_inorder_queue)
+    if ((param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) && is_inorder_queue)
         attr.synchronous = 1;
 
     auto enable_sycl_output_event_saved = ccl::global_data::env().enable_sycl_output_event;
