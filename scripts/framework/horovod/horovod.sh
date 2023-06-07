@@ -93,19 +93,21 @@ WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl f
 
 if [ -z "$ITEX_LINK" ]
 then
-    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/PVC/ww39/intel_extension_for_tensorflow-1.0.0-cp39-cp39-linux_x86_64.whl"
+    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2023_weekly/ww23/39/intel_extension_for_tensorflow-1.3.0-cp39-cp39-linux_x86_64.whl"
 fi
 
 ITEX_NAME=`basename $ITEX_LINK`
 
 if [ -z "$PT_LINK" ]
 then
-    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww11/intelpython39/torch-1.13.0a0+git6c9b55e-cp39-cp39-linux_x86_64.whl"
+    PT_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww24/py39/torch-2.0.0a0+git7ca13eb-cp39-cp39-linux_x86_64.whl"
+    #"https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww21/intelpython39/torch-1.13.0a0+git922f52a-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_LINK" ]
 then
-    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww11/intelpython39/intel_extension_for_pytorch-1.13.120+gite7a39e3-cp39-cp39-linux_x86_64.whl"
+    IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww24/py39/intel_extension_for_pytorch-2.0.110+gitacb995b-cp39-cp39-linux_x86_64.whl"
+    #"https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww21/intelpython39/intel_extension_for_pytorch-1.13.120+gitbdb4557-cp39-cp39-linux_x86_64.whl"
 fi
 
 PT_NAME=`basename $PT_LINK`
@@ -900,7 +902,7 @@ install_fw() {
         echo_log "\n=== install TF ===\n"
 
         # Since agama-prq-17, a TF library newer than 2.8.0 has not been uploaded on the mlpc website
-        python -m pip install tensorflow==2.10.0
+        python -m pip install tensorflow==2.12.0
         CheckCommandExitCode $? "TF install failed"
     fi
 
