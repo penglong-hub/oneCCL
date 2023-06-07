@@ -1,8 +1,11 @@
+#!/bin/bash
+
 SCRIPT_DIR=$(cd $(dirname "${BASH_SOURCE}") && pwd -P)
-ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
+ROOT_DIR="$(dirname "${SCRIPT_DIR}")/../"
 BASENAME="$(basename $0 .sh)"
 TEST_LOG="${BASENAME}.log"
 BINFILE="${BASENAME}"
+PATH_TO_BINFILE="${SCRIPT_DIR}/${BINFILE}"
 
 source ${ROOT_DIR}/utils.sh
 
@@ -39,7 +42,7 @@ do
                     cmd="CCL_ATL_TRANSPORT=mpi"
                     cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
                     cmd+=" mpiexec -l -n 4 -ppn 4"
-                    cmd+=" ${SCRIPT_DIR}/${BINFILE} --test_case 1 --queue ${queue_mode}"
+                    cmd+=" ${PATH_TO_BINFILE} --test_case 1 --queue ${queue_mode}"
                     cmd+=" --cache ${cache_mode} --wait ${wait_mode} --peers ${peer_pair}"
                     cmd+=" --iter 3 > ${TEST_LOG} 2>&1"
                     run_cmd "${cmd}"
@@ -61,7 +64,7 @@ do
             do
                 cmd="CCL_ATL_TRANSPORT=${transport}"
                 cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
-                cmd+=" mpiexec -l -n 2 ${SCRIPT_DIR}/${BINFILE} --test_case 1 --queue ${queue_mode}"
+                cmd+=" mpiexec -l -n 2 ${PATH_TO_BINFILE} --test_case 1 --queue ${queue_mode}"
                 cmd+=" --cache ${cache_mode} --wait ${wait_mode} --peers 1,0"
                 cmd+=" --iter 2 > ${TEST_LOG} 2>&1"
                 run_cmd "${cmd}"
@@ -82,7 +85,7 @@ do
         do
             cmd="CCL_ATL_TRANSPORT=mpi"
             cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
-            cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/${BINFILE} --test_case 2 --peers ${peer_trio}"
+            cmd+=" mpiexec -l -n ${proc_count} ${PATH_TO_BINFILE} --test_case 2 --peers ${peer_trio}"
             cmd+=" > ${TEST_LOG} 2>&1"
             run_cmd "${cmd}"
             check_log ${TEST_LOG}
@@ -95,7 +98,7 @@ for algo in ${algos}
 do
     cmd="CCL_ATL_TRANSPORT=mpi"
     cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
-    cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/${BINFILE} --test_case 1 --serialize 1 --wait 1"
+    cmd+=" mpiexec -l -n ${proc_count} ${PATH_TO_BINFILE} --test_case 1 --serialize 1 --wait 1"
     cmd+=" > ${TEST_LOG} 2>&1"
     run_cmd "${cmd}"
     check_log ${TEST_LOG}
@@ -104,7 +107,7 @@ done
 # case with pidfd
 cmd="CCL_ATL_TRANSPORT=mpi"
 cmd+=" CCL_ZE_IPC_EXCHANGE=pidfd CCL_SEND=${algo} CCL_RECV=${algo}"
-cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/${BINFILE} --test_case 1 --wait 1"
+cmd+=" mpiexec -l -n ${proc_count} ${PATH_TO_BINFILE} --test_case 1 --wait 1"
 cmd+=" > ${TEST_LOG} 2>&1"
 run_cmd "${cmd}"
 check_log ${TEST_LOG}
