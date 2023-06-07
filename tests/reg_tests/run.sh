@@ -283,7 +283,7 @@ run_tests() {
 
         if [[ ${MODE} = "gpu" ]]
         then
-            test_dirs="${test_dirs} sycl"
+            test_dirs="${test_dirs} sycl sycl/pt2pt"
         fi
 
         local tests_count=0

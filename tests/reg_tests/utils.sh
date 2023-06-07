@@ -92,6 +92,7 @@ function get_bench() {
     dst_dir=$1
     log_path=$2
     backend=$3
+    bench_type=$4
 
     src_root_dir=$(realpath "${REG_TESTS_DIR}/../../")
 
@@ -101,31 +102,68 @@ function get_bench() {
     if [[ -z ${PV_ENVIRONMENT} ]]
     then
         examples_dir="${src_root_dir}/examples"
-        benchmark_dir="${examples_dir}/benchmark"
+        if [ "${bench_type}" == "pt2pt" ];
+        then
+            benchmark_dir="${examples_dir}/pt2pt"
+        else
+            benchmark_dir="${examples_dir}/benchmark"
+        fi
     else
         examples_dir="${REG_TESTS_DIR}/../examples"
-        benchmark_dir="${examples_dir}/build/benchmark"
+        if [ "${bench_type}" == "pt2pt" ];
+        then
+            benchmark_dir="${examples_dir}/build/pt2pt"
+        else
+            benchmark_dir="${examples_dir}/build/benchmark"
+        fi
     fi
 
-    if [ ! -f ${benchmark_dir}/benchmark ]
+    if [ "${bench_type}" == "pt2pt" ];
     then
-        cd ${examples_dir}
+        bench_latency="${benchmark_dir}/ccl_latency"
+        bench_bw="${benchmark_dir}/ccl_bw"
+    else
+        bench="${benchmark_dir}/benchmark"
+    fi
+
+    if [ ! -f "${benchmark_dir}/benchmark" ] || \
+       ([ ! -f "${bench_latency}" ] && [ ! -f "${bench_bw}" ] && [ "${bench_type}" == "pt2pt" ] );
+    then
+        cd "${examples_dir}"
 
         if [ "${backend}" == "sycl" ]
         then
             build_dir="build_sycl"
             cmake_str="-DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx -DCOMPUTE_BACKEND=dpcpp"
         fi
-        mkdir -p ${build_dir}
-        cd ${build_dir}
+        mkdir -p "${build_dir}"
+        cd "${build_dir}"
 
-        cmake .. $cmake_str &>> ${log_path}
-        make benchmark &>> ${log_path}
+        cmake .. $cmake_str &>> "${log_path}"
+        if [ "${bench_type}" == "pt2pt" ];
+        then
+            make ccl_latency &>> "${log_path}"
+            make ccl_bw &>> "${log_path}"
+        else
+            make benchmark &>> "${log_path}"
+        fi
 
         check_command_exit_code $? "Benchmark build failed"
-        cp ${examples_dir}/${build_dir}/benchmark/benchmark ${dst_dir}
+
+        if [ "${bench_type}" == "pt2pt" ];
+        then
+            cp "${examples_dir}/${build_dir}/pt2pt/ccl_latency" "${dst_dir}"
+            cp "${examples_dir}/${build_dir}/pt2pt/ccl_bw" "${dst_dir}"
+        else
+            cp "${examples_dir}/${build_dir}/benchmark/benchmark" "${dst_dir}"
+        fi
     else
-        cp ${benchmark_dir}/benchmark ${dst_dir}
+        if [ "${bench_type}" == "pt2pt" ];
+        then
+            cp "${benchmark_dir}/pt2pt" "${dst_dir}"
+        else
+            cp "${benchmark_dir}/benchmark" "${dst_dir}"
+        fi
     fi
 }
 
@@ -181,10 +219,12 @@ make_common_actions() {
     work_dir=$1
     log_path=$2
     bench_backend=${3:-}
+    bench_type=${4:-}
 
     check_impi
     check_ccl
-    get_bench ${work_dir} ${log_path} ${bench_backend}
+
+    get_bench ${work_dir} ${log_path} ${bench_backend} ${bench_type}
 
     cd ${work_dir}
 }
