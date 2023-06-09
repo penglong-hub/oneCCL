@@ -381,12 +381,25 @@ void mem_handle_cache::clear() {
 }
 
 void mem_handle_cache::make_clean(size_t limit) {
+    static bool limit_warning_printed = false;
+    // the function cleans up the cache by removing elements
+    // from it until its size reaches the specified limit
     while (cache.size() > limit) {
         auto it = cache_list.end();
         --it;
         // handle will be closed from handle_desc class destructor
         cache.erase(it->first);
         cache_list.pop_back();
+        if (!limit_warning_printed) {
+            LOG_WARN(
+                "mem handle cache limit is reached: mem_handle_cache size: ",
+                cache.size(),
+                ", limit: ",
+                limit,
+                ", it will remove older elements from the cache."
+                " Cache size can be increased with 'CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD=value'");
+            limit_warning_printed = true;
+        }
     }
 }
 
