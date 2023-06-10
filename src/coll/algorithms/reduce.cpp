@@ -514,6 +514,7 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
     ccl_comm* r2r_comm = comm->get_r2r_comm().get();
 
     int comm_size = comm->size();
+    int pair_comm_size = pair_comm->size();
     int even_comm_size = even_comm->size();
     int node_comm_size = node_comm->size();
 
@@ -524,6 +525,19 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
     bool use_read_write_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel &&
         even_comm->size() > 1 && pair_comm->size() > 1 && (int)count >= comm_size;
+
+    // allocate tmp buff for write
+    ccl_buffer tmp_write_buf;
+    bool is_rs_write =
+        !ccl::global_data::env().reduce_scatter_topo_read && !use_read_write_pipeline &&
+        !ccl::global_data::env().reduce_scatter_monolithic_kernel && dtype != ccl::datatype::int8;
+    if (is_rs_write) {
+        size_t buf_bytes = dtype.size() * count;
+        size_t tmp_buf_bytes = buf_bytes / pair_comm_size;
+        ccl::alloc_param alloc_param(
+            tmp_buf_bytes, ccl::buffer_type::ze, ccl::buffer_place::device);
+        tmp_write_buf = sched->alloc_buffer(alloc_param);
+    }
 
     ccl_buffer tmp_buf{};
     size_t tmp_buf_cnt = count;
@@ -546,6 +560,12 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
         { recv_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 1
     };
 
+    size_t tmp_write_buf_idx = -1;
+    if (is_rs_write) {
+        in_buffers.push_back({ tmp_write_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }); // 2
+        tmp_write_buf_idx = in_buffers.size() - 1;
+    }
+
     size_t recv_buf_idx = 1;
     size_t tmp_buf_idx = std::numeric_limits<size_t>::max();
     if (use_tmp_buf && !use_read_write_pipeline) {
@@ -561,11 +581,18 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
     }
 
     size_t ipc_event_count{};
-    size_t max_ipc_event_count{ 5 };
+    // note: increase this for each new IPC operation added in the source code,
+    //       which often also involves ipc_event_count++
+    size_t max_ipc_event_count{ 6 };
     ze_event_pool_handle_t ipc_event_pool{};
     if (ccl::global_data::env().enable_ze_barrier) {
         ipc_event_pool = sched->get_memory().ipc_event_pool_manager.create(max_ipc_event_count);
         in_buffers.push_back({ static_cast<void*>(ipc_event_pool), ccl::ze::ipc_mem_type::pool });
+    }
+
+    // TODO: remove this if() condition. We want to always use a single list
+    if (is_rs_write) {
+        sched->try_enable_ze_single_list();
     }
 
     ccl::add_handle_exchange(sched,
@@ -677,22 +704,53 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
 
             LOG_DEBUG("topo/scale_up/inter: use ze_a2a_reduce_scatter_entry");
             std::vector<size_t> block_counts(even_comm->size(), main_block_count);
-            block_counts.back() = block_count;
-            auto entry_reduce_scatter =
-                entry_factory::create<ze_a2a_reduce_scatter_entry>(sched,
-                                                                   pair_comm_recv_buf,
-                                                                   even_comm_recv_buf,
-                                                                   block_counts.data(),
-                                                                   dtype,
-                                                                   op,
-                                                                   even_comm,
-                                                                   wait_events,
-                                                                   tmp_buf_idx,
-                                                                   0 /*pair_comm_offset*/);
-            clear_and_push_back(wait_events, entry_reduce_scatter->entry_event);
-            ccl::add_comm_barrier(
-                sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
-            clear_and_push_back(wait_events, out_event);
+            // need to add extra length, if any, to the last block
+            block_counts.back() += base_count % even_comm_size;
+            if (!is_rs_write) {
+                LOG_DEBUG("topo/scale_up/inter: use ze_a2a_reduce_scatter_entry");
+                auto entry_reduce_scatter =
+                    entry_factory::create<ze_a2a_reduce_scatter_entry>(sched,
+                                                                       pair_comm_recv_buf,
+                                                                       even_comm_recv_buf,
+                                                                       block_counts.data(),
+                                                                       dtype,
+                                                                       op,
+                                                                       even_comm,
+                                                                       wait_events,
+                                                                       tmp_buf_idx,
+                                                                       0 /*pair_comm_offset*/);
+                clear_and_push_back(wait_events, entry_reduce_scatter->entry_event);
+                ccl::add_comm_barrier(
+                    sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+                clear_and_push_back(wait_events, out_event);
+            }
+            else {
+                // copy using write
+                LOG_DEBUG("topo/scale_up/inter: use ze_a2a_reduce_scatter_write_copy_entry");
+
+                reduce_scatter_args rs_args = { even_comm, block_counts, dtype, op };
+                reduce_scatter_bufs rs_bufs = { tmp_buf,
+                                                even_comm_recv_buf,
+                                                tmp_write_buf,
+                                                tmp_write_buf_idx,
+                                                0 /* pair_comm_offset */ };
+
+                auto copy_entry = entry_factory::create<ze_a2a_reduce_scatter_write_copy_entry>(
+                    sched, rs_args, rs_bufs, wait_events);
+                clear_and_push_back(wait_events, copy_entry->entry_event);
+                ccl::add_comm_barrier(
+                    sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+                clear_and_push_back(wait_events, out_event);
+
+                LOG_DEBUG("topo/scale_up/inter: use ze_a2a_reduce_scatter_write_kernel_entry");
+                // local reduction
+                auto kernel_entry = entry_factory::create<ze_a2a_reduce_scatter_write_kernel_entry>(
+                    sched, rs_args, rs_bufs, wait_events);
+                clear_and_push_back(wait_events, kernel_entry->entry_event);
+                ccl::add_comm_barrier(
+                    sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+                clear_and_push_back(wait_events, out_event);
+            }
         }
 
         CCL_THROW_IF_NOT(comm->size() % node_comm_size == 0);
