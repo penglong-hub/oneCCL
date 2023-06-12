@@ -196,7 +196,7 @@ env_data::env_data()
           enable_ze_cache_event_pools(1),
 
           enable_ze_cache_open_ipc_handles(1),
-          ze_cache_open_ipc_handles_threshold(100),
+          ze_cache_open_ipc_handles_threshold(1000),
           enable_ze_cache_get_ipc_handles(1),
           enable_ze_single_list(1),
           disable_ze_family_check(0),
