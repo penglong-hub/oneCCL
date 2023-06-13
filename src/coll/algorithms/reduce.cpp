@@ -50,6 +50,9 @@ ccl::status ccl_coll_build_direct_reduce(ccl_sched* sched,
                                          ccl_comm* comm) {
     LOG_DEBUG("build direct reduce");
 
+    if (count == 0)
+        return ccl::status::success;
+
     entry_factory::create<reduce_entry>(
         sched, send_buf, recv_buf, count, dtype, reduction, root, comm);
     return ccl::status::success;
@@ -66,6 +69,9 @@ ccl::status ccl_coll_build_rabenseifner_reduce(ccl_sched* sched,
     LOG_DEBUG("build Rabenseifner's reduce");
 
     ccl::status status = ccl::status::success;
+
+    if (count == 0)
+        return ccl::status::success;
 
     int i, j, comm_size, rank, local_root, pof2;
     int rem, dst, new_rank, new_dst, mask, send_idx, recv_idx, last_idx;
@@ -351,6 +357,9 @@ ccl::status ccl_coll_build_ring_reduce(ccl_sched* sched,
     int comm_size = comm->size();
     ccl::status status = ccl::status::success;
 
+    if (count == 0)
+        return status;
+
     if (rank != local_root) {
         recv_buf = sched->alloc_buffer({ count * dtype_size, send_buf });
     }
@@ -507,6 +516,9 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
                                        int root,
                                        ccl_comm* comm) {
     LOG_DEBUG("build gpu topo reduce");
+
+    if (count == 0)
+        return ccl::status::success;
 
     ccl_comm* pair_comm = comm->get_pair_comm().get();
     ccl_comm* even_comm = comm->get_even_comm().get();
