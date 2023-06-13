@@ -19,7 +19,7 @@ ccl::status ccl_parallelizer::process(ccl_sched* sched, bool update_sched_id) {
 #ifdef CCL_ENABLE_SYCL
     ccl_coll_param& param = sched->coll_param;
     if (param.stream && param.stream->is_sycl_device_stream() &&
-        (!param.device_send_bufs.empty() || !param.device_recv_bufs.empty())) {
+        (!param.send_dev_bufs.empty() || !param.recv_dev_bufs.empty())) {
         process_pre_post_copies(sched);
     }
     process_output_event(sched);
@@ -68,7 +68,7 @@ ccl::status ccl_parallelizer::process_pre_post_copies(ccl_sched* sched) {
 
     if ((coll_type == ccl_coll_allgatherv) &&
         coll_param.is_inplace(ccl_coll_param::buf_type::device) &&
-        (coll_param.device_recv_bufs.size() == 1)) {
+        (coll_param.recv_dev_bufs.size() == 1)) {
         device_in_buf_offset = std::accumulate(
             coll_param.recv_counts.begin(), coll_param.recv_counts.begin() + my_rank, 0);
         LOG_TRACE("device_in_buf_offset = ", device_in_buf_offset);

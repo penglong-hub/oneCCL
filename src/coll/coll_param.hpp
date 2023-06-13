@@ -96,8 +96,8 @@ struct ccl_coll_param {
         to keep original send/recv buffers
         send_buf and recv_buf fields are replaced by staging buffers
     */
-    std::vector<void*> device_send_bufs{};
-    std::vector<void*> device_recv_bufs{};
+    std::vector<void*> send_dev_bufs{};
+    std::vector<void*> recv_dev_bufs{};
 
     std::vector<size_t> send_counts{};
     std::vector<size_t> recv_counts{};

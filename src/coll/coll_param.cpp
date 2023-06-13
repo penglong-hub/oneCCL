@@ -88,8 +88,8 @@ void ccl_coll_param::copy(const ccl_coll_param& other) {
     recv_buf = other.recv_buf;
     send_bufs = other.send_bufs;
     recv_bufs = other.recv_bufs;
-    device_send_bufs = other.device_send_bufs;
-    device_recv_bufs = other.device_recv_bufs;
+    send_dev_bufs = other.send_dev_bufs;
+    recv_dev_bufs = other.recv_dev_bufs;
     send_counts = other.send_counts;
     recv_counts = other.recv_counts;
     send_count = other.send_count;
@@ -174,26 +174,26 @@ std::string ccl_coll_param::to_string() const {
 }
 
 void* ccl_coll_param::get_send_buf(size_t idx, ccl_coll_param::buf_type type) const {
-    auto& vec = (type == ccl_coll_param::buf_type::regular) ? send_bufs : device_send_bufs;
+    auto& vec = (type == ccl_coll_param::buf_type::regular) ? send_bufs : send_dev_bufs;
     CCL_THROW_IF_NOT(idx < vec.size(), "coll ", ctype, ", unexpected idx ", idx);
     return vec[idx];
 }
 
 void* ccl_coll_param::get_recv_buf(size_t idx, ccl_coll_param::buf_type type) const {
-    auto& vec = (type == ccl_coll_param::buf_type::regular) ? recv_bufs : device_recv_bufs;
+    auto& vec = (type == ccl_coll_param::buf_type::regular) ? recv_bufs : recv_dev_bufs;
     CCL_THROW_IF_NOT(idx < vec.size(), "coll ", ctype, ", unexpected idx ", idx);
     return vec[idx];
 }
 
 void* ccl_coll_param::get_send_buf_ptr(size_t idx, ccl_coll_param::buf_type type) const {
-    auto& vec = (type == ccl_coll_param::buf_type::regular) ? send_bufs : device_send_bufs;
+    auto& vec = (type == ccl_coll_param::buf_type::regular) ? send_bufs : send_dev_bufs;
     CCL_THROW_IF_NOT(idx < vec.size(), "coll ", ctype, ", unexpected idx ", idx);
     void* res = (void*)(&vec[idx]);
     return res;
 }
 
 void* ccl_coll_param::get_recv_buf_ptr(size_t idx, ccl_coll_param::buf_type type) const {
-    auto& vec = (type == ccl_coll_param::buf_type::regular) ? recv_bufs : device_recv_bufs;
+    auto& vec = (type == ccl_coll_param::buf_type::regular) ? recv_bufs : recv_dev_bufs;
     CCL_THROW_IF_NOT(idx < vec.size(), "coll ", ctype, ", unexpected idx ", idx);
     void* res = (void*)(&vec[idx]);
     return res;
