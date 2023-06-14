@@ -777,7 +777,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
 
     if (is_rs_write) {
         int n_even_comm_sets = comm->size() / even_comm->size();
-        size_t tmp_buf_bytes = dtype.size() * count / n_even_comm_sets + count % n_even_comm_sets;
+        size_t tmp_buf_bytes = dtype.size() * (count / n_even_comm_sets + count % n_even_comm_sets);
         ccl::alloc_param alloc_param(
             tmp_buf_bytes, ccl::buffer_type::ze, ccl::buffer_place::device);
         tmp_write_buf = sched->alloc_buffer(alloc_param);
