@@ -48,7 +48,7 @@ ccl::status ccl_coll_build_naive_allgatherv(ccl_sched* sched,
         offsets[rank] = offsets[rank - 1] + recv_counts[rank - 1] * dtype_size;
     }
 
-    if (send_buf != recv_buf) {
+    if ((send_buf != recv_buf) && (send_count > 0)) {
         // out-of-place case
         entry_factory::create<copy_entry>(
             sched, send_buf, recv_buf + offsets[comm_rank], send_count, dtype);
@@ -58,13 +58,17 @@ ccl::status ccl_coll_build_naive_allgatherv(ccl_sched* sched,
         int dst = (comm_rank + idx) % comm_size;
         int src = (comm_rank - idx + comm_size) % comm_size;
 
-        // send own buffer to other ranks
-        entry_factory::create<send_entry>(
-            sched, recv_buf + offsets[comm_rank], send_count, dtype, dst, comm);
+        if (send_count > 0) {
+            // send own buffer to other ranks
+            entry_factory::create<send_entry>(
+                sched, recv_buf + offsets[comm_rank], send_count, dtype, dst, comm);
+        }
 
-        // recv other's rank buffer
-        entry_factory::create<recv_entry>(
-            sched, recv_buf + offsets[src], recv_counts[src], dtype, src, comm);
+        if (recv_counts[src] > 0) {
+            // recv other's rank buffer
+            entry_factory::create<recv_entry>(
+                sched, recv_buf + offsets[src], recv_counts[src], dtype, src, comm);
+        }
     }
 
     return status;
@@ -98,7 +102,7 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
         offsets[rank_idx] = offsets[rank_idx - 1] + recv_counts[rank_idx - 1] * dtype_size;
     }
 
-    if (send_buf != recv_buf) {
+    if ((send_buf != recv_buf) && (send_count > 0)) {
         // initialize recv_buffer with initial send_buf value
         // scheds.front contains either main scheduler or first sub-scheduler
         entry_factory::create<copy_entry>(
@@ -146,18 +150,22 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
         }
 
         for (size_t s_idx = 0; s_idx < sched_count; s_idx++) {
-            entry_factory::create<send_entry>(scheds[s_idx],
-                                              sbuf + send_sched_offset[s_idx],
-                                              send_block_thread_counts[s_idx],
-                                              dtype,
-                                              dst,
-                                              comm);
-            entry_factory::create<recv_entry>(scheds[s_idx],
-                                              rbuf + recv_sched_offset[s_idx],
-                                              recv_block_thread_counts[s_idx],
-                                              dtype,
-                                              src,
-                                              comm);
+            if (send_block_thread_counts[s_idx]) {
+                entry_factory::create<send_entry>(scheds[s_idx],
+                                                  sbuf + send_sched_offset[s_idx],
+                                                  send_block_thread_counts[s_idx],
+                                                  dtype,
+                                                  dst,
+                                                  comm);
+            }
+            if (recv_block_thread_counts[s_idx]) {
+                entry_factory::create<recv_entry>(scheds[s_idx],
+                                                  rbuf + recv_sched_offset[s_idx],
+                                                  recv_block_thread_counts[s_idx],
+                                                  dtype,
+                                                  src,
+                                                  comm);
+            }
             // recv_entry has to be completed before the send_entry operation
             // in the next loop iteration, we are sending the received data-block forward
             // following the ring algorithm. Therefore, barrier is needed.
@@ -232,12 +240,14 @@ ccl::status ccl_coll_build_flat_allgatherv(ccl_sched* main_sched,
     auto send_seg = ccl_buffer(coll_param.get_send_buf(), coll_param.get_send_count() * dtype_size);
 
     if (!inplace) {
-        entry_factory::create<copy_entry>(
-            scheds[2 * comm_rank % sched_count],
-            ccl_buffer(coll_param.get_send_buf(), coll_param.get_send_count() * dtype_size),
-            recv_bufs[comm_rank],
-            coll_param.get_recv_count(comm_rank),
-            dtype);
+        if (coll_param.get_recv_count(comm_rank)) {
+            entry_factory::create<copy_entry>(
+                scheds[2 * comm_rank % sched_count],
+                ccl_buffer(coll_param.get_send_buf(), coll_param.get_send_count() * dtype_size),
+                recv_bufs[comm_rank],
+                coll_param.get_recv_count(comm_rank),
+                dtype);
+        }
     }
     else {
         size_t total_recv_bytes =
@@ -257,19 +267,23 @@ ccl::status ccl_coll_build_flat_allgatherv(ccl_sched* main_sched,
         if (static_cast<int>(idx) == comm_rank)
             continue;
 
-        entry_factory::create<recv_entry>(scheds[(comm_rank + idx) % sched_count],
-                                          recv_bufs[idx],
-                                          coll_param.get_recv_count(idx),
-                                          dtype,
-                                          idx,
-                                          comm);
+        if (coll_param.get_recv_count(idx)) {
+            entry_factory::create<recv_entry>(scheds[(comm_rank + idx) % sched_count],
+                                              recv_bufs[idx],
+                                              coll_param.get_recv_count(idx),
+                                              dtype,
+                                              idx,
+                                              comm);
+        }
 
-        entry_factory::create<send_entry>(scheds[(comm_rank + idx) % sched_count],
-                                          send_seg,
-                                          coll_param.get_recv_count(comm_rank),
-                                          dtype,
-                                          idx,
-                                          comm);
+        if (coll_param.get_recv_count(comm_rank)) {
+            entry_factory::create<send_entry>(scheds[(comm_rank + idx) % sched_count],
+                                              send_seg,
+                                              coll_param.get_recv_count(comm_rank),
+                                              dtype,
+                                              idx,
+                                              comm);
+        }
     }
     if (main_sched) {
         main_sched->sync_subscheds();
@@ -314,14 +328,17 @@ ccl::status ccl_coll_build_multi_bcast_allgatherv(ccl_sched* main_sched,
         CCL_ASSERT(scheds.size() >= data_partition_count);
 
         for (size_t idx = 0; idx < data_partition_count; idx++) {
-            entry_factory::create<copy_entry>(scheds[idx],
-                                              ccl_buffer(coll_param.get_send_buf_ptr(),
-                                                         coll_param.get_send_count() * dtype_size,
-                                                         copy_offsets[idx],
-                                                         ccl_buffer_type::INDIRECT),
-                                              recv_bufs[comm_rank] + copy_offsets[idx],
-                                              copy_counts[idx],
-                                              dtype);
+            if (copy_counts[idx]) {
+                ccl_buffer cbuf(coll_param.get_send_buf_ptr(),
+                                coll_param.get_send_count() * dtype_size,
+                                copy_offsets[idx],
+                                ccl_buffer_type::INDIRECT);
+                entry_factory::create<copy_entry>(scheds[idx],
+                                                  cbuf,
+                                                  recv_bufs[comm_rank] + copy_offsets[idx],
+                                                  copy_counts[idx],
+                                                  dtype);
+            }
         }
         if (main_sched) {
             main_sched->sync_subscheds();
@@ -329,15 +346,17 @@ ccl::status ccl_coll_build_multi_bcast_allgatherv(ccl_sched* main_sched,
     }
 
     for (int idx = 0; idx < comm_size; idx++) {
-        ccl_coll_param param{ false };
-        param.ctype = ccl_coll_bcast;
-        param.recv_buf = recv_bufs[idx];
-        param.count = coll_param.get_recv_count(idx);
-        param.dtype = dtype;
-        param.root = idx;
-        param.comm = comm;
-        param.stream = coll_param.stream;
-        ccl::add_coll_entry(scheds[idx % sched_count], param);
+        if (coll_param.get_recv_count(idx)) {
+            ccl_coll_param param{ false };
+            param.ctype = ccl_coll_bcast;
+            param.recv_buf = recv_bufs[idx];
+            param.count = coll_param.get_recv_count(idx);
+            param.dtype = dtype;
+            param.root = idx;
+            param.comm = comm;
+            param.stream = coll_param.stream;
+            ccl::add_coll_entry(scheds[idx % sched_count], param);
+        }
     }
 
     return ccl::status::success;
@@ -415,7 +434,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
     };
 
     if (!is_single_node) {
-        if (!is_inplace) {
+        if (!is_inplace && recv_counts[comm->rank()] > 0) {
             // copy data from my send_buf to my recv_buf
             copy_attr attr{};
             attr.direction = copy_direction::d2d;
@@ -466,6 +485,10 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
                 CCL_THROW_IF_NOT(recv_comm->rank() != peer_rank, "Do not copy from own rank");
                 const int global_rank =
                     (recv_comm->get_global_rank(peer_rank) + scaleout_offset) % comm->size();
+                if (recv_counts[global_rank] == 0) {
+                    continue;
+                }
+
                 copy_attr attr{};
                 attr.peer_rank = peer_rank;
                 if (is_inplace)
@@ -529,6 +552,10 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             copy_attr attr_send{};
             attr_send.peer_rank = send_rank;
             const int global_rank = r2r_comm->get_global_rank(r2r_rank);
+            if (recv_counts[global_rank] == 0) {
+                continue;
+            }
+
             attr_send.peer_buf_idx = recv_buf_idx_start + global_rank;
             attr_send.direction = copy_direction::t2t;
             attr_send.map_comm = pair_comm;
@@ -559,16 +586,23 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
             clear_and_push_back(wait_events, out_event);
 
-            size_t peer_pair_rank = (pair_comm->rank() + 1) % pair_comm->size();
-            copy_attr attr{};
-            attr.peer_rank = peer_pair_rank;
-            attr.peer_buf_idx = recv_buf_idx_start + comm->rank();
-            attr.direction = copy_direction::t2t;
-            attr.map_comm = pair_comm;
-            // copy send buffer to the pair_comm tile recv buffer
-            auto entry_pair = entry_factory::create<ze_copy_entry>(
-                sched, send_buf, ccl_buffer(), recv_counts[comm->rank()], dtype, attr, wait_events);
-            clear_and_push_back(wait_events, entry_pair->entry_event);
+            if (recv_counts[comm->rank()] > 0) {
+                size_t peer_pair_rank = (pair_comm->rank() + 1) % pair_comm->size();
+                copy_attr attr{};
+                attr.peer_rank = peer_pair_rank;
+                attr.peer_buf_idx = recv_buf_idx_start + comm->rank();
+                attr.direction = copy_direction::t2t;
+                attr.map_comm = pair_comm;
+                // copy send buffer to the pair_comm tile recv buffer
+                auto entry_pair = entry_factory::create<ze_copy_entry>(sched,
+                                                                       send_buf,
+                                                                       ccl_buffer(),
+                                                                       recv_counts[comm->rank()],
+                                                                       dtype,
+                                                                       attr,
+                                                                       wait_events);
+                clear_and_push_back(wait_events, entry_pair->entry_event);
+            }
         }
 
         // Need to set an even_comm barrier to avoid accessing peer's buffers before they start the collective
@@ -614,6 +648,10 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
     //ccl::global_data::env().ze_max_copy_queues /* here must be real queue count */ >= even_comm_size-1) or unspecified;
 
     auto send_to_peers = [&](ccl_comm* comm, ccl_buffer in_buf, size_t count, size_t peer_buf_idx) {
+        if (count == 0) {
+            return;
+        }
+
         for (int peer_idx = 0; peer_idx < comm->size() - 1; peer_idx++) {
             const int peer_rank = (comm->rank() + peer_idx + 1) % comm->size();
             CCL_THROW_IF_NOT(comm->rank() != peer_rank);
@@ -636,6 +674,10 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             const int peer_rank = (comm->rank() + peer_idx + 1) % comm->size();
             CCL_THROW_IF_NOT(comm->rank() != peer_rank);
             const int global_rank = comm->get_global_rank(peer_rank);
+            if (recv_counts[global_rank] == 0) {
+                continue;
+            }
+
             copy_attr attr{};
             attr.peer_rank = peer_rank;
             attr.peer_buf_idx = send_buf_idx;
@@ -654,7 +696,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
         }
     };
 
-    const bool do_self_copy = !is_inplace;
+    const bool do_self_copy = !is_inplace && (recv_counts[comm->rank()] > 0);
     if (do_self_copy) {
         /* copy data from my send_buf to my recv_buf */
         copy_attr attr{};
