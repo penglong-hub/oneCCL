@@ -143,6 +143,11 @@ void get_suggested_group_count(const ze_group_size_t& group_size,
 void set_kernel_args(ze_kernel_handle_t kernel, const std::vector<ze_kernel_arg_t>& kernel_args) {
     uint32_t idx = 0;
     for (const auto& arg : kernel_args) {
+        if (arg.is_skip_arg()) {
+            // skip argument - don't call zeKernelSetArgumentValue
+            ++idx;
+            continue;
+        }
         for (const auto& elem : arg.elems) {
             auto ptr = elem.get();
             auto res = ZE_CALL(zeKernelSetArgumentValue, (kernel, idx, arg.size, ptr));

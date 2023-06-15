@@ -86,6 +86,10 @@ ccl::status ccl_parallelizer::process_pre_post_copies(ccl_sched* sched) {
         for (size_t idx = 0; idx < d2h_counts.size(); idx++) {
             size_t sched_idx = idx % sched_count;
             size_t count = d2h_counts[idx];
+            if (count == 0) {
+                continue;
+            }
+
             size_t bytes = count * dtype_size;
 
             entry_factory::create<copy_entry>(
@@ -109,7 +113,14 @@ ccl::status ccl_parallelizer::process_pre_post_copies(ccl_sched* sched) {
         for (size_t idx = 0; idx < h2d_counts.size(); idx++) {
             size_t sched_idx = idx % sched_count;
             size_t count = h2d_counts[idx];
+            if (count == 0) {
+                continue;
+            }
+
             size_t bytes = count * dtype_size;
+            if (bytes == 0) {
+                continue;
+            }
 
             entry_factory::create<copy_entry>(
                 part_scheds[sched_idx].get(),

@@ -115,6 +115,9 @@ void get_suggested_group_count(const ze_group_size_t& group_size,
 constexpr size_t max_peer_count = 5;
 
 struct ze_kernel_arg_t {
+    /// create empty arg to skip argument setting
+    ze_kernel_arg_t() noexcept : size{ 0 } {}
+
     template <class T>
     ze_kernel_arg_t(const T* arg) noexcept : size{ sizeof(T) } {
         elems.push_back(std::make_shared<T>(*arg));
@@ -125,6 +128,10 @@ struct ze_kernel_arg_t {
         for (auto& arg : args) {
             elems.push_back(std::make_shared<T>(arg));
         }
+    }
+
+    bool is_skip_arg() const {
+        return size == 0;
     }
 
     size_t size = 0;

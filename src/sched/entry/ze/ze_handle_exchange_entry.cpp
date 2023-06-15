@@ -103,7 +103,10 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
     for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
         int mem_handle = ccl::utils::invalid_mem_handle;
         auto mem_ptr = in_buffers[buf_idx].first;
-        CCL_THROW_IF_NOT(mem_ptr, "memory pointer is nullptr");
+        if (mem_ptr == nullptr) {
+            continue;
+        }
+
         auto mem_type = in_buffers[buf_idx].second;
         mem_info_t mem_info{};
 
@@ -194,10 +197,14 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload,
     payload.mem_offset = handles[handle_idx][buf_idx].mem_offset;
     payload.remote_pid = getpid();
     const void* ptr = bufs[buf_idx].first;
+    if (ptr == nullptr) {
+        return;
+    }
 
     ze_context_handle_t remote_context{};
     ze_device_handle_t remote_device{};
-    ze_memory_allocation_properties_t mem_alloc_props;
+    ze_memory_allocation_properties_t mem_alloc_props{};
+
     if (!ccl::ze::get_buffer_context_and_device(
             ptr, &remote_context, &remote_device, &mem_alloc_props)) {
         CCL_THROW("unable to get context from ptr\n");
@@ -257,7 +264,10 @@ void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_des
             if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
                 auto remote_device_id = payloads[idx].remote_device_id;
                 auto device = ccl::global_data::get().ze_data->devices[remote_device_id];
-                payloads[idx].device_fd = physical_devices[get_remote_device_id(device)].fd;
+                // empty buffers do not have devices specified
+                payloads[idx].device_fd = (physical_devices.size() > 0)
+                                              ? physical_devices[get_remote_device_id(device)].fd
+                                              : -1;
             }
             else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
                 opened_pidfds.push_back(ccl::ze::fd_manager::pidfd_open(payloads[idx].remote_pid));
