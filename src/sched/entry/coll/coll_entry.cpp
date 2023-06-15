@@ -1,6 +1,6 @@
 #include "sched/entry/coll/coll_entry.hpp"
 
-ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_entry_param& param) {
+ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_param& param) {
     ccl::status res = ccl::status::success;
 
     sched->hint_algo = param.hint_algo;
@@ -11,7 +11,7 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_entry_param
                                             param.send_buf,
                                             param.send_count,
                                             param.recv_buf,
-                                            param.recv_counts,
+                                            param.recv_counts.data(),
                                             param.dtype,
                                             param.comm,
                                             param.is_scaleout);
@@ -41,9 +41,9 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_entry_param
         case ccl_coll_alltoallv: {
             res = ccl_coll_build_alltoallv(sched,
                                            param.send_buf,
-                                           param.send_counts,
+                                           param.send_counts.data(),
                                            param.recv_buf,
-                                           param.recv_counts,
+                                           param.recv_counts.data(),
                                            param.dtype,
                                            param.comm,
                                            param.is_scaleout);

@@ -56,16 +56,15 @@ void ccl_sched_base::update_coll_param_and_attr(const ccl_coll_param& param,
 #endif // CCL_ENABLE_SYCL
 
     bool has_pre_post_copies =
-        (!coll_param.device_send_bufs.empty() || !coll_param.device_recv_bufs.empty()) ? true
-                                                                                       : false;
+        (!coll_param.send_dev_bufs.empty() || !coll_param.recv_dev_bufs.empty()) ? true : false;
 
     if (has_pre_post_copies) {
-        CCL_THROW_IF_NOT(coll_param.device_send_bufs.size() == param.send_bufs.size(),
+        CCL_THROW_IF_NOT(coll_param.send_dev_bufs.size() == param.send_bufs.size(),
                          "send_bufs sizes mismatch");
-        CCL_THROW_IF_NOT(coll_param.device_recv_bufs.size() == param.recv_bufs.size(),
+        CCL_THROW_IF_NOT(coll_param.recv_dev_bufs.size() == param.recv_bufs.size(),
                          "recv_bufs sizes mismatch");
-        coll_param.device_send_bufs = param.send_bufs;
-        coll_param.device_recv_bufs = param.recv_bufs;
+        coll_param.send_dev_bufs = param.send_bufs;
+        coll_param.recv_dev_bufs = param.recv_bufs;
     }
     else {
         CCL_THROW_IF_NOT(coll_param.send_bufs.size() == param.send_bufs.size(),
@@ -362,8 +361,8 @@ void ccl_sched_base::alloc_buffers_for_pre_post_copy() {
 
     ccl_coll_param& param = coll_param;
 
-    param.device_send_bufs.clear();
-    param.device_recv_bufs.clear();
+    param.send_dev_bufs.clear();
+    param.recv_dev_bufs.clear();
 
     ccl_selector_param selector_param;
     selector_param.ctype = param.ctype;
@@ -416,8 +415,8 @@ void ccl_sched_base::alloc_buffers_for_pre_post_copy() {
         move user-supplied pointers into device_* fields
         they will be used further for pre-post copies
     */
-    param.device_send_bufs = param.send_bufs;
-    param.device_recv_bufs = param.recv_bufs;
+    param.send_dev_bufs = param.send_bufs;
+    param.recv_dev_bufs = param.recv_bufs;
 
     std::vector<size_t> d2h_counts;
     std::vector<size_t> h2d_counts;
@@ -472,17 +471,17 @@ void ccl_sched_base::alloc_buffers_for_pre_post_copy() {
         param.recv_bufs = param.send_bufs;
     }
 
-    CCL_THROW_IF_NOT(param.send_bufs.size() == param.device_send_bufs.size(),
+    CCL_THROW_IF_NOT(param.send_bufs.size() == param.send_dev_bufs.size(),
                      "send_bufs.size() mismatch: ",
                      param.send_bufs.size(),
                      " vs ",
-                     param.device_send_bufs.size());
+                     param.send_dev_bufs.size());
 
-    CCL_THROW_IF_NOT(param.recv_bufs.size() == param.device_recv_bufs.size(),
+    CCL_THROW_IF_NOT(param.recv_bufs.size() == param.recv_dev_bufs.size(),
                      "recv_bufs.size() mismatch: ",
                      param.recv_bufs.size(),
                      " vs ",
-                     param.device_recv_bufs.size());
+                     param.recv_dev_bufs.size());
 
 #endif // CCL_ENABLE_SYCL
 }
