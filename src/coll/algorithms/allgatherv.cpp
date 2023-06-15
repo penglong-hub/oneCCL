@@ -30,6 +30,11 @@ ccl::status ccl_coll_build_naive_allgatherv(ccl_sched* sched,
                                             const ccl_datatype& dtype,
                                             ccl_comm* comm) {
     LOG_DEBUG("build naive allgatherv");
+    CCL_THROW_IF_NOT(recv_counts[comm->rank()] == send_count,
+                     "unexpected send count: ",
+                     send_count,
+                     " vs ",
+                     recv_counts[comm->rank()]);
 
     ccl::status status = ccl::status::success;
 
@@ -76,6 +81,11 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
     LOG_DEBUG("build ring allgatherv, send_count ", send_count);
     CCL_THROW_IF_NOT(main_sched || (!main_sched && scheds.size() == 1),
                      "unexpected scheduler/sub-schedulers combination");
+    CCL_THROW_IF_NOT(recv_counts[comm->rank()] == send_count,
+                     "unexpected send count: ",
+                     send_count,
+                     " vs ",
+                     recv_counts[comm->rank()]);
 
     int rank = comm->rank();
     int comm_size = comm->size();
@@ -570,7 +580,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
         auto entry =
             entry_factory::create<ze_a2a_allgatherv_entry>(sched,
                                                            send_buf,
-                                                           send_count,
+                                                           recv_counts[even_comm->rank()],
                                                            recv_bufs,
                                                            recv_counts,
                                                            dtype,
