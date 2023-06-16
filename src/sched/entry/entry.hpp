@@ -90,6 +90,8 @@ public:
     virtual void ze_commands_submit();
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
+    ccl_sched* get_sched() const;
+
 protected:
     virtual void start() = 0;
     virtual void update();

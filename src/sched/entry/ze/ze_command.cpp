@@ -3,14 +3,6 @@
 #include "sched/entry/ze/ze_command.hpp"
 #include "common/global/global.hpp"
 
-namespace ze_command {
-
-bool bypass_command_flag() {
-    return ccl::global_data::env().enable_ze_cmd_bypass;
-}
-
-} // namespace ze_command
-
 void ze_cmd_memory_copy::ze_call() {
     ZE_CALL(zeCommandListAppendMemoryCopy,
             (cmdlist, //ze_command_list_handle_t command_list_handle,

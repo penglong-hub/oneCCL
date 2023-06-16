@@ -13,19 +13,19 @@ public:
 using ze_commands_t = std::vector<std::unique_ptr<ze_command_t>>;
 
 #define ZE_APPEND_CALL_TO_ENTRY(base_entry, command, params...) \
-    ze_command::create<command>(base_entry->get_ze_commands(), params);
+    ze_command::create<command>(base_entry->get_ze_commands(), \
+                                base_entry->get_sched()->get_ze_commands_bypass_flag(), \
+                                params);
 
 #define ZE_APPEND_CALL(command, params...) ZE_APPEND_CALL_TO_ENTRY(this, command, params);
 
 namespace ze_command {
 
-bool bypass_command_flag();
-
 template <class CommandType, class... Arguments>
-CommandType* create(const ze_commands_t& ze_commands, Arguments&&... args) {
+CommandType* create(const ze_commands_t& ze_commands, bool bypass_flag, Arguments&&... args) {
     LOG_DEBUG("creating: ", CommandType::class_name(), " command");
 
-    if (bypass_command_flag()) {
+    if (bypass_flag) {
         auto cmd = std::make_unique<CommandType>(std::forward<Arguments>(args)...);
         cmd->ze_call();
         return nullptr;

@@ -240,6 +240,11 @@ public:
     void set_submitted_to_gpu(bool submitted_to_gpu);
     bool is_submitted_to_gpu();
 
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    bool get_ze_commands_bypass_flag();
+    void set_ze_commands_bypass_flag(bool bypass);
+#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+
 private:
     void set_output_event(ccl_request* request);
     void update_active_request(bool use_delayed);
@@ -252,6 +257,7 @@ private:
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     void ze_commands_submit();
+    bool is_ze_commands_bypass{ true };
 
     const bool use_output_event = false;
 #endif

@@ -215,6 +215,10 @@ void sched_entry::ze_commands_submit() {
 }
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
+ccl_sched* sched_entry::get_sched() const {
+    return sched;
+}
+
 void sched_entry::set_exec_mode(ccl_sched_entry_exec_mode mode) {
     exec_mode = mode;
 }
