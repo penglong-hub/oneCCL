@@ -757,8 +757,11 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     bool use_reduce_scatter_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel &&
         even_comm->size() > 1 && pair_comm->size() > 1 && count >= (size_t)comm_size &&
-        is_multi_card &&
-        ccl::global_data::env().allgatherv_topo_read; // TODO: remove after refactoring allgatherv
+        is_multi_card;
+
+    // allgatherv pipeline uses xelink read and mdfi write
+    const bool use_allgatherv_pipeline =
+        ccl::global_data::env().allgatherv_monolithic_pipeline_kernel && count >= (size_t)comm_size;
 
     // tmp buff for write mode reduce scatter
     // TODO: fix - write based reduce_scatter fails intermittently for int8. However, such
@@ -772,8 +775,9 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     // this entry combines reduce_scatter and allgather across even_comm
     // If write based copy is being used reduce_scatter, we should skip a2a_allreduce_entry
     // because that path uses read based copy instead
-    bool use_a2a_allreduce_entry =
-        is_single_node && !ccl::global_data::env().allgatherv_topo_read && !is_rs_write;
+    bool use_a2a_allreduce_entry = is_single_node &&
+                                   !ccl::global_data::env().allgatherv_topo_read && !is_rs_write &&
+                                   !use_reduce_scatter_pipeline && !use_allgatherv_pipeline;
 
     if (is_rs_write) {
         int n_even_comm_sets = comm->size() / even_comm->size();
@@ -1105,16 +1109,11 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
         clear_and_push_back(wait_events, out_event);
     }
 
-    // allgatherv pipeline uses xelink read which is is_read_allgatherv=1
-    const bool use_allgatherv_pipeline =
-        ccl::global_data::env().allgatherv_monolithic_pipeline_kernel &&
-        count >= (size_t)comm_size && is_read_allgatherv;
-
     if (is_multi_card && !use_a2a_allreduce_entry) {
         LOG_DEBUG("topo/scale_up/inter: use ze_a2a_allgatherv");
-        // for multinode with allgatherv_read, use a comm_barrier to make sure all
+        // for multinode with xelink read, use a comm_barrier to make sure all
         // r2r scaleout within even_comm has finished so that remote reads are valid
-        if (!is_single_node && is_read_allgatherv) {
+        if (!is_single_node && (is_read_allgatherv || use_allgatherv_pipeline)) {
             ccl::add_comm_barrier(
                 sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
             clear_and_push_back(wait_events, out_event);
