@@ -74,6 +74,7 @@ enum ccl_coll_recv_algo {
     ccl_coll_recv_undefined = 0,
 
     ccl_coll_recv_direct,
+    ccl_coll_recv_offload,
     ccl_coll_recv_topo
 };
 
@@ -100,6 +101,7 @@ enum ccl_coll_send_algo {
     ccl_coll_send_undefined = 0,
 
     ccl_coll_send_direct,
+    ccl_coll_send_offload,
     ccl_coll_send_topo
 };
 

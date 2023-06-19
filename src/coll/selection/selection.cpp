@@ -1,3 +1,4 @@
+#include "atl/mpi/atl_mpi_ctx.hpp"
 #include "coll/selection/selection.hpp"
 #include "comm/comm.hpp"
 #include "common/global/global.hpp"
@@ -472,4 +473,21 @@ bool ccl_can_use_datatype(ccl_coll_algo algo, const ccl_selector_param& param) {
     }
 
     return can_use;
+}
+
+void set_offload_pt2pt_mpi_env() {
+    auto lib_attr = atl_mpi_ctx::get_lib_attr();
+    if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_IMPI && lib_attr.hmem == 1) {
+        setenv("I_MPI_OFFLOAD", "2", 0);
+        LOG_DEBUG("IMPI case: I_MPI_OFFLOAD is set");
+    }
+    else if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_MPICH && lib_attr.hmem == 1) {
+        setenv("MPIR_CVAR_CH4_OFI_ENABLE_GPU_PIPELINE", "1", 0);
+        setenv("MPIR_CVAR_CH4_OFI_GPU_PIPELINE_MAX_NUM_BUFFERS", "8", 0);
+        setenv("MPIR_CVAR_CH4_OFI_GPU_PIPELINE_NUM_BUFFERS_PER_CHUNK", "4", 0);
+        setenv("MPIR_CVAR_CH4_OFI_GPU_PIPELINE_BUFFER_SZ", "524288", 0);
+        setenv("MPIR_CVAR_CH4_OFI_GPU_PIPELINE_H2D_ENGINE_TYPE", "1", 0);
+        setenv("MPIR_CVAR_CH4_OFI_GPU_PIPELINE_D2H_ENGINE_TYPE", "1", 0);
+        LOG_DEBUG("MPIR case: MPIR_CVAR_ENABLE_GPU is set in MPICH internally");
+    }
 }
