@@ -124,6 +124,7 @@ struct ccl_sched_base {
 
     void try_enable_ze_single_list();
     void append_to_ze_entries_list(sched_entry* entry);
+    bool check_pt2pt_pre_post_copy_support(const ccl_coll_param& param, bool enable_pt2pt_offload);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     ccl_sched_type sched_type = ccl_sched_regular;

@@ -4,6 +4,7 @@
 
 bool ccl_is_direct_algo(const ccl_selector_param& param);
 bool ccl_is_device_side_algo(const ccl_selector_param& param);
+bool ccl_is_offload_pt2pt_algo(const ccl_selector_param& param);
 
 bool ccl_can_use_topo_algo(const ccl_selector_param& param);
 

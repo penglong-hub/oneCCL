@@ -89,6 +89,21 @@ bool ccl_is_direct_algo(const ccl_selector_param& param) {
     return res;
 }
 
+bool ccl_is_offload_pt2pt_algo(const ccl_selector_param& param) {
+    bool res = false;
+
+    auto& selector = ccl::global_data::get().algorithm_selector;
+
+    if (param.ctype == ccl_coll_recv) {
+        res = (selector->get<ccl_coll_recv>(param) == ccl_coll_recv_offload);
+    }
+    else if (param.ctype == ccl_coll_send) {
+        res = (selector->get<ccl_coll_send>(param) == ccl_coll_send_offload);
+    }
+
+    return res;
+}
+
 namespace checkers {
 
 bool is_unknown_device_family(const ccl_selector_param& param) {

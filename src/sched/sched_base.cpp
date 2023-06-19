@@ -408,29 +408,8 @@ void ccl_sched_base::alloc_buffers_for_pre_post_copy() {
         return;
     }
 
-    if ((param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) &&
-        (param.stream || param.stream->is_sycl_device_stream())) {
-        bool enable_hmem =
-            (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
-        LOG_DEBUG("value of hmem is: ", enable_hmem);
-
-        auto& selector = ccl::global_data::get().algorithm_selector;
-
-        if (enable_hmem) {
-            LOG_DEBUG("hmem is enabled, no need for pre/post copy");
-            return;
-        }
-        else if (param.ctype == ccl_coll_recv) {
-            if (selector->get<ccl_coll_recv>(selector_param) == ccl_coll_recv_offload) {
-                LOG_DEBUG("offload recv: no need for pre/post copy");
-                return;
-            }
-        } else if (param.ctype == ccl_coll_send) {
-            if (selector->get<ccl_coll_send>(selector_param) == ccl_coll_send_offload) {
-                LOG_DEBUG("offload send: no need for pre/post copy");
-                return;
-            }
-        }
+    if (!check_pt2pt_pre_post_copy_support(param, ccl_is_offload_pt2pt_algo(selector_param))) {
+        return;
     }
 
     bool should_alloc_buffers = true;
