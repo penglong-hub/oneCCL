@@ -551,6 +551,7 @@ atl_status_t atl_mpi_ctx::set_impi_env(const atl_attr_t& attr, const atl_mpi_lib
                because setenv is invoked with overwrite=0 */
             setenv("I_MPI_THREAD_LOCK_LEVEL", "global", 0);
         }
+        LOG_DEBUG("IMPI case: gpu support is enabled");
     }
 #endif // CCL_ENABLE_SYCL
 
@@ -571,18 +572,6 @@ atl_status_t atl_mpi_ctx::set_mpich_env(const atl_attr_t& attr) {
     setenv("MPIR_CVAR_CH4_NUM_VCIS", ep_count_str, 0);
     setenv("MPIR_CVAR_CH4_OFI_MAX_VCIS", ep_count_str, 0);
     setenv("MPIR_COMM_HINT_VCI", EP_IDX_KEY, 0);
-
-    int enable_gpu = 0;
-#ifdef CCL_ENABLE_SYCL
-    if (attr.in.enable_hmem) {
-        enable_gpu = 1;
-    }
-#endif // CCL_ENABLE_SYCL
-    setenv("MPIR_CVAR_ENABLE_GPU", (enable_gpu ? "1" : "0"), 0);
-
-    if (enable_gpu) {
-        setenv("MPIR_CVAR_CH4_IPC_ZE_SHAREABLE_HANDLE", "pidfd", 0);
-    }
 
     auto& env = ccl::global_data::env();
     if (env.log_level >= ccl_log_level::debug) {
