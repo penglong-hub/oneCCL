@@ -9,6 +9,8 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
+export CCL_ZE_AUTO_TUNE_PORTS=0
+
 ppns="2 4"
 inplace_modes="0 1"
 reduce_scatter_modes="0 1"
