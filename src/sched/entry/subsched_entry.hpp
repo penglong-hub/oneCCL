@@ -62,6 +62,8 @@ public:
     }
 
     void set_params() {
+        subsched->subsched_entry_parent_sched = sched;
+
         if (!is_master_sched) {
             subsched->set_op_id(op_id);
 
@@ -115,7 +117,6 @@ public:
         }
         else {
             build_subsched({ build_sched_id, sched->coll_param });
-            subsched->subsched_entry_parent_sched = sched;
             subsched->renew();
             subsched->get_request()->set_counter(1);
             subsched->bin = sched->bin;
