@@ -286,5 +286,6 @@ private:
 
     friend class sched_restart_manager;
     friend class ze_execute_cmdlists_on_init_entry; // need to call ze_commands_submit();
+    friend class ze_execute_cmdlists_on_start_entry; // need to call ze_commands_submit();
     friend class subsched_entry; // need to call ze_commands_submit();
 };
