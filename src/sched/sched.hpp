@@ -266,7 +266,7 @@ private:
     ccl_request* req;
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    void ze_commands_submit();
+    uint32_t ze_commands_submit();
     bool is_ze_commands_bypass{ true };
 
     const bool use_output_event = false;

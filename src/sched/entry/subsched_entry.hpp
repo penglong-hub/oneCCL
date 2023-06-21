@@ -83,14 +83,16 @@ public:
 
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
     // Submits all ze commands that have been stored both in the entry or on the subsched
-    void ze_commands_submit() override {
+    uint32_t ze_commands_submit() override {
         LOG_DEBUG("entry ", name(), " calling parent ze_commands_submit");
-        sched_entry::ze_commands_submit();
+        uint32_t cmd_counter = sched_entry::ze_commands_submit();
 
         if (subsched) {
             LOG_DEBUG("entry ", name(), " calling subsched ze_commands_submit");
-            subsched->ze_commands_submit();
+            cmd_counter += subsched->ze_commands_submit();
         }
+
+        return cmd_counter;
     }
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 

@@ -116,10 +116,12 @@ void ccl_sched::commit(ccl_parallelizer* parallelizer, bool update_sched_id) {
 }
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-void ccl_sched::ze_commands_submit() {
+uint32_t ccl_sched::ze_commands_submit() {
+    uint32_t cmd_counter = 0;
     for (auto& entry : entries) {
-        entry->ze_commands_submit();
+        cmd_counter += entry->ze_commands_submit();
     }
+    return cmd_counter;
 };
 
 bool ccl_sched::get_ze_commands_bypass_flag() {

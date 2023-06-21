@@ -203,15 +203,18 @@ const ze_commands_t& sched_entry::get_ze_commands() const {
     return ze_commands;
 }
 
-void sched_entry::ze_commands_submit() {
+uint32_t sched_entry::ze_commands_submit() {
+    uint32_t cmd_counter = 0;
     LOG_DEBUG("entry ", name(), " ze_commands.size() ", ze_commands.size());
     for (auto& command : ze_commands) {
         LOG_DEBUG("adding command ", command->name(), " to command list");
         command->ze_call();
+        ++cmd_counter;
     }
     LOG_DEBUG("entry ", name(), " all commands submitted");
     // TODO: determine the effect of destroying the commands on the cache (e.g. kernel cache)
     ze_commands.clear();
+    return cmd_counter;
 }
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
