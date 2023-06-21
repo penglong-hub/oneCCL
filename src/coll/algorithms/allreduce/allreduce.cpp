@@ -1211,7 +1211,7 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                           ccl_comm* comm) {
     ccl_coll_build_topo_allreduce_fill(sched, send_buf, recv_buf, count, dtype, op, comm);
 
-    entry_factory::create<execute_cmdlists_entry>(sched);
+    entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
 
     return ccl::status::success;
 }

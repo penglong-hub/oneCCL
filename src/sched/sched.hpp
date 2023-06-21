@@ -280,6 +280,6 @@ private:
     std::unique_ptr<sched_restart_manager> restart_manager;
 
     friend class sched_restart_manager;
-    friend class execute_cmdlists_entry; // need to call ze_commands_submit();
+    friend class ze_execute_cmdlists_on_init_entry; // need to call ze_commands_submit();
     friend class subsched_entry; // need to call ze_commands_submit();
 };
