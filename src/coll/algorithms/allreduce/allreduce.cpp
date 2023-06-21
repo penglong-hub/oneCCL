@@ -849,7 +849,6 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                              out_event,
                              in_buffers,
                              skip_rank,
-                             ccl_comm::invalid_rank /*peer_rank*/,
                              ipc_event_pool,
                              ipc_event_count++);
     clear_and_push_back(wait_events, out_event);

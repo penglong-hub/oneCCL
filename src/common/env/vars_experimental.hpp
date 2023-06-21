@@ -105,4 +105,6 @@ constexpr const char* CCL_REDUCE_SCATTER_FALLBACK_ALGO = "CCL_REDUCE_SCATTER_FAL
 constexpr const char* CCL_ZE_AUTO_TUNE_PORTS = "CCL_ZE_AUTO_TUNE_PORTS";
 /** @} */
 
+constexpr const char* CCL_ZE_PT2PT_READ = "CCL_ZE_PT2PT_READ";
+
 #endif // CCL_ENABLE_SYCL
