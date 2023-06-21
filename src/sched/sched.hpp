@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/request/request.hpp"
+#include "common/utils/sync_object.hpp"
 #include "sched/sched_base.hpp"
 #include "sched/sched_timer.hpp"
 #include "sched/queue/flow_control.hpp"
@@ -253,6 +254,9 @@ public:
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     bool get_ze_commands_bypass_flag();
     void set_ze_commands_bypass_flag(bool bypass);
+
+    std::shared_ptr<sync_object>& get_init_ze_hook_sync_obj();
+    void set_init_ze_hook_sync_obj(std::shared_ptr<sync_object> sync_obj);
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
 private:
@@ -268,6 +272,7 @@ private:
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     uint32_t ze_commands_submit();
     bool is_ze_commands_bypass{ true };
+    std::shared_ptr<sync_object> init_ze_hook_sync_obj;
 
     const bool use_output_event = false;
 #endif
