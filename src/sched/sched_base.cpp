@@ -229,7 +229,13 @@ void ccl_sched_base::clear_memory() {
         }
         memory.handle_manager.clear();
         memory.ipc_event_pool_manager.clear();
-        if (memory.list_manager) {
+
+        // Since list_manager is a shared_ptr, call clear only for the last
+        //  reference (when use_count() is 1).
+        // In all other cases, it is correct to simply skip calling clear since
+        //  other schedules may have inherited the same list_manager entry, and,
+        //  therefore, the same lists may still be in use.
+        if (memory.list_manager.use_count() == 1) {
             memory.list_manager->clear();
         }
     }

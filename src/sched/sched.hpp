@@ -66,6 +66,16 @@ public:
                        // if true - we're restarting the same sched after it's been delayed
                        bool restart = false);
 
+#if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
+    void inherit_ze_managers_from(ccl_sched* sched) {
+        CCL_THROW_IF_NOT(entries.empty());
+        CCL_THROW_IF_NOT(subscheds.empty());
+        CCL_THROW_IF_NOT(sched);
+
+        memory.list_manager = sched->memory.list_manager;
+    }
+#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+
     /**
      * Reset completion counter of @b req
      * @return pointer to req that can be used to track completion
