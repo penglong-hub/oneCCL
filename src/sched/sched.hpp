@@ -257,7 +257,7 @@ public:
 
     std::shared_ptr<sync_object>& get_init_ze_hook_sync_obj();
     void set_init_ze_hook_sync_obj(std::shared_ptr<sync_object> sync_obj);
-#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 private:
     void set_output_event(ccl_request* request);
@@ -275,7 +275,7 @@ private:
     std::shared_ptr<sync_object> init_ze_hook_sync_obj;
 
     const bool use_output_event = false;
-#endif
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     const bool top_level_sched;
 
     // pointer to the parent sched if this sched is part of a subsched_entry, nullptr otherwise
