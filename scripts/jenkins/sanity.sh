@@ -315,10 +315,10 @@ function set_ats_environment()
 
 function set_pvc_environment()
 {
-    PVC_WORKSPACE_DIR="/home/sys_ctlab/jenkins/workspace/workspace/"
+    PVC_WORKSPACE_DIR="/home/sys_oneccl/jenkins/workspace/workspace/"
     PVC_ARTEFACT_DIR="${PVC_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
-    CCL_ONEAPI_DIR="/home/sys_ctlab/oneapi"
-    CCL_ONEAPI_MPI_DIR="/home/sys_ctlab/oneapi_prerelease"
+    CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi"
+    CCL_ONEAPI_MPI_DIR="/home/sys_oneccl/oneapi_prerelease"
     export BUILD_COMPILER_TYPE="dpcpp"
     export IMPI_PATH="${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/last/"
 
@@ -336,12 +336,12 @@ function set_aurora_environment()
     module unload oneapi
     module load cmake
 
-    PVC_WORKSPACE_DIR="/home/sys_ctlab/workspace/workspace/"
+    PVC_WORKSPACE_DIR="/home/sys_oneccl/jenkins/workspace/workspace/"
     PVC_ARTEFACT_DIR="${PVC_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
 
     # Compiler
     export BUILD_COMPILER_TYPE="dpcpp"
-    export SYCL_BUNDLE_ROOT="/home/sys_ctlab/oneapi/compiler/last/"
+    export SYCL_BUNDLE_ROOT="/home/sys_oneccl/oneapi/compiler/last/"
 
     if [ -z ${CCL_ROOT} ]
     then
@@ -357,10 +357,10 @@ function set_aurora_environment()
 
 function set_cpu_environment()
 {
-    WORKSPACE_DIR="/home2/sys_ctlab/jenkins_an/workspace/"
+    WORKSPACE_DIR="/home/sys_oneccl/jenkins/workspace/workspace/"
     ARTEFACT_DIR="${WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
-    CCL_ONEAPI_DIR="/home2/sys_ctlab/oneapi/"
-    CCL_ONEAPI_MPI_DIR="/home2/sys_ctlab/oneapi_prerelease/"
+    CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi/"
+    CCL_ONEAPI_MPI_DIR="/home/sys_oneccl/oneapi_prerelease/"
 
     if [[ -z ${CCL_ROOT} ]]
     then
@@ -746,7 +746,7 @@ function run_torch_ccl_tests()
 
 function set_modulefile_environment()
 {
-    MODULES_DIR="/home/sys_ctlab/Software/modules/latest"
+    MODULES_DIR="/home/sys_oneccl/Software/modules/latest"
     source ${MODULES_DIR}/init/profile.sh
     export CCL_CONFIGURATION=cpu
     if [ -z "$build_type" ]

@@ -7,9 +7,9 @@ BASENAME=`basename $0 .sh`
 
 if [[ ${node_label} == "ccl_test_cpu" && ${site} == "an" ]]
 then
-    VALGRIND_DIR="/home2/sys_ctlab/prog/valgrind/last"
+    VALGRIND_DIR="/home/sys_oneccl/prog/valgrind/last"
 else
-    VALGRIND_DIR="/home/sys_ctlab/prog/valgrind/last"
+    VALGRIND_DIR="/home/sys_oneccl/prog/valgrind/last"
 fi
 SCRIPT_DIR=$(cd $(dirname "$BASH_SOURCE") && pwd -P)
 EXAMPLE_WORK_DIR=${SCRIPT_DIR}/../../examples/build
