@@ -23,7 +23,7 @@ namespace ze_command {
 
 template <class CommandType, class... Arguments>
 CommandType* create(const ze_commands_t& ze_commands, bool bypass_flag, Arguments&&... args) {
-    LOG_DEBUG("creating: ", CommandType::class_name(), " command");
+    LOG_DEBUG("creating: ", CommandType::class_name(), " command. bypass: ", bypass_flag);
 
     if (bypass_flag) {
         auto cmd = std::make_unique<CommandType>(std::forward<Arguments>(args)...);
