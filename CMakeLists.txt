@@ -325,6 +325,8 @@ if (ENABLE_MPI_TESTS)
         endif()
         if (CCL_ENABLE_SYCL)
             add_subdirectory(examples/sycl)
+            #TODO: add cpu support
+            add_subdirectory(examples/pt2pt)
         endif()
     endif()
     if (BUILD_FT)
