@@ -399,6 +399,26 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
                 ", CCL_RECV=",
                 ccl::global_data::env().recv_algo_raw);
         }
+
+#ifdef CCL_ENABLE_SYCL
+        auto rank_color = param.comm->get_topo_manager().get_intra_card_color(param.comm->rank());
+        auto peer_rank_color = param.comm->get_topo_manager().get_intra_card_color(param.peer_rank);
+
+        if (rank_color == peer_rank_color && !ccl::global_data::env().ze_pt2pt_read) {
+            ccl::global_data::env().ze_pt2pt_read = 1;
+            LOG_DEBUG("pt2pt: force read algo for within card execution case:"
+                      " { color: ",
+                      rank_color,
+                      ", rank: ",
+                      node_comm->rank(),
+                      " },"
+                      " { peer_color: ",
+                      peer_rank_color,
+                      ", peer_rank: ",
+                      param.peer_rank,
+                      " }");
+        }
+#endif // CCL_ENABLE_SYCL
     }
 
     return true;
