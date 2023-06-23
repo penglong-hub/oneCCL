@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Tue Jun 6 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Tue Jun 27 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -541,7 +541,7 @@ By-default: 'not-specified'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Tue Jun 6 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Tue Jun 27 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -575,6 +575,10 @@ ExpOneCCLvars \- Experimental OneCCL Environment Variables
 .RI "\fBCCL_ZE_AUTO_TUNE_PORTS\fP"
 .br
 .RI "Automatically tune algorithm protocols based on port count\&. "
+.ti -1c
+.RI "constexpr const char * \fBCCL_ZE_PT2PT_READ\fP = 'CCL_ZE_PT2PT_READ'"
+.br
+.RI "Enable switching of read and write protocols for pt2pt topo algorithm\&. "
 .in -1c
 .SH "Detailed Description"
 .PP 
@@ -629,6 +633,22 @@ Set to specify the mechanism to use for Level Zero IPC exchange\&.
 '<value>': 'drmfd', 'pidfd', 'sockets'
 .PP
 By-default: 'drmfd' 
+.SS "constexpr const char* CCL_ZE_PT2PT_READ = 'CCL_ZE_PT2PT_READ'\fC [constexpr]\fP"
+
+.PP
+Enable switching of read and write protocols for pt2pt topo algorithm\&. Control pt2pt read/write protocols\&.
+.br
+ Read Protocol:
+.br
+ It means SEND side is exchanging the handle with RECV side\&. Then execute the copy operation on the RECV operation side, where the dst buf is the local buffer and the source buffer is the remote buffer\&.
+.br
+ Write Protocol:
+.br
+ it means RECV side is exchanging the handle with SEND side\&. Execute the copy operation on the SEND operation side, where the dst buf is the remote buffer and the source buffer is the local buffer\&. 
+.br
+ '<value>' : '0', '1' 
+.br
+ By-default: '1' 
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
