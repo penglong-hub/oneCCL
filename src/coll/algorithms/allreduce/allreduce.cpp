@@ -803,8 +803,13 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                                    !use_reduce_scatter_pipeline && !use_allgatherv_pipeline;
 
     if (is_rs_write) {
-        int n_even_comm_sets = comm->size() / even_comm->size();
-        size_t tmp_buf_bytes = dtype.size() * (count / n_even_comm_sets + count % n_even_comm_sets);
+        // local rank does not store its data in the tmp buffer, so skip 1 block
+        // under uneven division, the last block can have extra data, reflected in block_count
+        size_t tmp_buf_bytes = dtype.size() * ((even_comm->size() - 1) * block_count);
+        // workaround with dummy 1 byte allocation to still enable handle exchange when tmp bytes is 0
+        if (tmp_buf_bytes == 0)
+            tmp_buf_bytes = 1;
+
         ccl::alloc_param alloc_param(
             tmp_buf_bytes, ccl::buffer_type::ze, ccl::buffer_place::device);
         tmp_write_buf = sched->alloc_buffer(alloc_param);
