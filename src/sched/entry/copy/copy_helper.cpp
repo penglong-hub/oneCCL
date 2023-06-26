@@ -23,14 +23,16 @@ copy_attr::copy_attr(int peer_rank,
                      bool pt2pt_op,
                      ccl_comm* map_comm,
                      size_t in_buf_offset,
-                     size_t out_buf_offset)
+                     size_t out_buf_offset,
+                     bool use_nontemporal)
         : peer_rank(peer_rank),
           peer_buf_idx(peer_buf_idx),
           direction(direction),
           pt2pt_op(pt2pt_op),
           map_comm(map_comm),
           in_buf_offset(in_buf_offset),
-          out_buf_offset(out_buf_offset) {}
+          out_buf_offset(out_buf_offset),
+          use_nontemporal(use_nontemporal) {}
 
 copy_attr::copy_attr(copy_direction direction, size_t in_buf_offset, size_t out_buf_offset)
         : direction(direction),

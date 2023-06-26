@@ -35,7 +35,8 @@ struct copy_attr {
               bool pt2pt_op = false,
               ccl_comm* map_comm = nullptr,
               size_t in_buf_offset = 0,
-              size_t out_buf_offset = 0);
+              size_t out_buf_offset = 0,
+              bool use_nontemporal = false);
     copy_attr(copy_direction direction, size_t in_buf_offset = 0, size_t out_buf_offset = 0);
 };
 
