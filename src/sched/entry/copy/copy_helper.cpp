@@ -24,7 +24,12 @@ copy_attr::copy_attr(int peer_rank,
                      ccl_comm* map_comm,
                      size_t in_buf_offset,
                      size_t out_buf_offset,
-                     bool use_nontemporal)
+                     bool use_nontemporal
+#ifdef CCL_ENABLE_ZE
+                     ,
+                     int hint_queue_index
+#endif // CCL_ENABLE_ZE
+                     )
         : peer_rank(peer_rank),
           peer_buf_idx(peer_buf_idx),
           direction(direction),
@@ -32,7 +37,13 @@ copy_attr::copy_attr(int peer_rank,
           map_comm(map_comm),
           in_buf_offset(in_buf_offset),
           out_buf_offset(out_buf_offset),
-          use_nontemporal(use_nontemporal) {}
+          use_nontemporal(use_nontemporal)
+#ifdef CCL_ENABLE_ZE
+          ,
+          hint_queue_index(hint_queue_index)
+#endif // CCL_ENABLE_ZE
+{
+}
 
 copy_attr::copy_attr(copy_direction direction, size_t in_buf_offset, size_t out_buf_offset)
         : direction(direction),
