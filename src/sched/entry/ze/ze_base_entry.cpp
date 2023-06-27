@@ -142,7 +142,11 @@ void ze_base_entry::start() {
         !use_single_list) {
         sched_entry::ze_commands_submit();
         sched->get_memory().list_manager->execute(this);
-        sched->set_submitted_to_gpu(true);
+        // in case we are not in single list mode, we can only set_submitted_to_gpu(true)
+        // on submission of the last ze_entry, as it means that everything is submitted
+        if (use_single_list || (!use_single_list && sched->ze_entries.back() == this)) {
+            sched->set_submitted_to_gpu(true);
+        }
     }
 
     status = ccl_sched_entry_status_started;
