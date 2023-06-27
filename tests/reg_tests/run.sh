@@ -253,7 +253,7 @@ build() {
     if [[ ${ENABLE_BUILD} = "yes" ]]
     then
         print_header "Build tests..."
-        rm -rf build
+        rm -rf ${SCRIPT_DIR}/build
         mkdir ${SCRIPT_DIR}/build
         pushd ${SCRIPT_DIR}/build
         if [[ ! -z ${COMPUTE_BACKEND} ]]
