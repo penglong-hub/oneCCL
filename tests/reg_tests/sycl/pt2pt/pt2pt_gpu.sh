@@ -11,6 +11,8 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG}
 
+export CCL_ZE_AUTO_TUNE_PORTS=0
+
 # common
 algos="direct topo"
 transports="mpi ofi"
@@ -22,6 +24,7 @@ peer_pairs="0,1 3,1 2,3 3,0"
 serialize_modes="0 1"
 queue_modes="0 1"
 wait_modes="0 1"
+read_modes="0 1"
 
 # case with 4 ranks
 for algo in ${algos}
@@ -94,14 +97,17 @@ do
 done
 
 # case with serialize
-for algo in ${algos}
+for read_mode in ${read_modes}
 do
-    cmd="CCL_ATL_TRANSPORT=mpi"
-    cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
-    cmd+=" mpiexec -l -n ${proc_count} ${PATH_TO_BINFILE} --test_case 1 --serialize 1 --wait 1"
-    cmd+=" > ${TEST_LOG} 2>&1"
-    run_cmd "${cmd}"
-    check_log ${TEST_LOG}
+    for algo in ${algos}
+    do
+        cmd="CCL_ATL_TRANSPORT=mpi"
+        cmd+=" CCL_ZE_AUTO_TUNE_PORTS=${read_mode} CCL_SEND=${algo} CCL_RECV=${algo}"
+        cmd+=" mpiexec -l -n ${proc_count} ${PATH_TO_BINFILE} --test_case 1 --serialize 1 --wait 1"
+        cmd+=" > ${TEST_LOG} 2>&1"
+        run_cmd "${cmd}"
+        check_log ${TEST_LOG}
+    done
 done
 
 # case with pidfd
