@@ -167,14 +167,14 @@ struct sycl_copier {
     std::string get_dtype_name(const ccl_datatype& dt) const;
 
     copy_direction direction;
-    ccl_buffer in_buf;
-    ccl_buffer out_buf;
-    size_t count;
-    ccl_datatype dtype;
-    bool is_sycl_buf;
-    sycl::queue* q;
-    size_t in_buf_offset;
-    size_t out_buf_offset;
-    sycl::event e;
+    ccl_buffer in_buf{};
+    ccl_buffer out_buf{};
+    size_t count = 0;
+    ccl_datatype dtype{};
+    bool is_sycl_buf = false;
+    sycl::queue* q{ nullptr };
+    size_t in_buf_offset = 0;
+    size_t out_buf_offset = 0;
+    sycl::event e{};
 };
 #endif // CCL_ENABLE_SYCL
