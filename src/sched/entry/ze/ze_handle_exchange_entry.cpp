@@ -495,6 +495,11 @@ int ze_handle_exchange_entry::sockets_mode_exchange(const std::vector<mem_desc_t
 
 void ze_handle_exchange_entry::update() {
     if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::sockets) {
+        if (sched->coll_param.ctype == ccl_coll_send || sched->coll_param.ctype == ccl_coll_recv) {
+            CCL_THROW(
+                "sockets ipc_exchange_mode is not supported for pt2pt operations, use drmfd or pidfd");
+        }
+
         if (sockets_mode_exchange(in_buffers)) {
             return;
         }
