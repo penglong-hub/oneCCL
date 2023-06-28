@@ -256,7 +256,7 @@ ccl::status ccl_coll_build_topo_bcast(ccl_sched* sched,
 
     ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
 
-    entry_factory::create<execute_cmdlists_entry>(sched);
+    entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
 
     return ccl::status::success;
 }

@@ -107,6 +107,10 @@ void ze_base_entry::init_entries() {
         for (auto &entry : entries) {
             entry->init();
         }
+        auto sync_obj = sched->get_init_ze_hook_sync_obj();
+        if (sync_obj) {
+            sync_obj->visit();
+        }
     }
 }
 

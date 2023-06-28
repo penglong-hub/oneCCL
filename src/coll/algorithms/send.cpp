@@ -69,7 +69,7 @@ ccl::status ccl_coll_build_topo_send(ccl_sched* sched,
               comm->rank(),
               ", peer_rank: ",
               node_peer_rank);
-    entry_factory::create<execute_cmdlists_entry>(sched);
+    entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
     return status;
 }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
