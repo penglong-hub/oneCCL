@@ -49,7 +49,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     ccl_coll_attr& attr = const_cast<ccl_coll_attr&>(in_attr);
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_start(ccl::profile::itt::task_type::api_call);
+    ccl::profile::itt::task_start(ccl_coll_type_to_str(param.ctype));
 #endif // CCL_ENABLE_ITT
 
 #ifdef CCL_ENABLE_SYCL
@@ -174,7 +174,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end(ccl::profile::itt::task_type::api_call);
+    ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
 
     return request;

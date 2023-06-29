@@ -29,6 +29,7 @@ public:
               param(param) {}
 
     void start() override;
+    void update() override;
 
     bool is_strict_order_satisfied() override {
 #ifdef CCL_ENABLE_SYCL

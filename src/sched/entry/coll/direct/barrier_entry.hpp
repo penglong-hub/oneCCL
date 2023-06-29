@@ -20,8 +20,13 @@ public:
         if (unlikely(atl_status != ATL_STATUS_SUCCESS)) {
             CCL_THROW("BARRIER entry failed. atl_status: ", atl_status_to_str(atl_status));
         }
-        else
+        else {
             status = ccl_sched_entry_status_started;
+
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_start(ccl::profile::itt::task_type::barrier);
+#endif // CCL_ENABLE_ITT
+        }
     }
 
     void update() override {
@@ -31,8 +36,13 @@ public:
             CCL_THROW("BARRIER entry failed. atl_status: ", atl_status_to_str(atl_status));
         }
 
-        if (req.is_completed)
+        if (req.is_completed) {
             status = ccl_sched_entry_status_complete;
+
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_end(ccl::profile::itt::task_type::barrier);
+#endif // CCL_ENABLE_ITT
+        }
     }
 
     const char* name() const override {
