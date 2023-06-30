@@ -321,7 +321,6 @@ ccl_sched::ccl_sched_ptr ccl_sched::create(const ccl_coll_param& param, const cc
     else {
         // we can't update params of the cached sched immediately, it might still be executing using
         // old parameters, they'll be updated once it's ready to launch with them.
-
         sched->restart_manager->add_launch_params({ param, attr });
         LOG_DEBUG(
             "found sched, reuse ", sched, ", type ", ccl_coll_type_to_str(sched->coll_param.ctype));
