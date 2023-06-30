@@ -198,36 +198,6 @@ void task_end() {
     __itt_task_end(get_domain());
 }
 
-__itt_event event_create(const char* name) {
-    if (ccl::global_data::env().itt_level < 2)
-        return 0;
-
-    return __itt_event_create(name, strlen(name));
-}
-
-__itt_event coll_event_create(ccl_coll_type ctype) {
-    if (ccl::global_data::env().itt_level < 2)
-        return 0;
-
-    // We should add max coll length or something
-    char event_name[64] = "ccl_coll_create::";
-    return __itt_event_create(strcat(event_name, ccl_coll_type_to_str(ctype)), strlen(event_name));
-}
-
-void event_start(__itt_event event) {
-    if (ccl::global_data::env().itt_level < 2)
-        return;
-
-    __itt_event_start(event);
-}
-
-void event_end(__itt_event event) {
-    if (ccl::global_data::env().itt_level < 2)
-        return;
-
-    __itt_event_end(event);
-}
-
 } // namespace itt
 } // namespace profile
 

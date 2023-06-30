@@ -64,11 +64,6 @@ void task_start(const char* name);
 void task_end(task_type type);
 void task_end();
 
-__itt_event event_create(const char* name);
-__itt_event coll_event_create(ccl_coll_type ctype);
-void event_start(__itt_event event);
-void event_end(__itt_event event);
-
 } // namespace itt
 } // namespace profile
 
