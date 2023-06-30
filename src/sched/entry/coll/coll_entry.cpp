@@ -6,7 +6,6 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_param& para
     sched->hint_algo = param.hint_algo;
 
 #ifdef CCL_ENABLE_ITT
-    // We should add max coll length or something
     ccl::profile::itt::task_start(ccl::profile::itt::task_type::coll_build);
 #endif // CCL_ENABLE_ITT
 
@@ -102,8 +101,6 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_param& para
     ccl::profile::itt::task_end(ccl::profile::itt::task_type::coll_build);
 #endif // CCL_ENABLE_ITT
 
-    // end
-    // finished building
     return res;
 }
 
