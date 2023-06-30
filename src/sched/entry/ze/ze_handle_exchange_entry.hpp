@@ -28,7 +28,7 @@ public:
                                       const std::vector<mem_desc_t>& in_buffers,
                                       int skip_rank,
                                       // only for pt2pt usage:
-                                      int peer_rank = ccl_comm::invalid_rank);
+                                      ccl::utils::pt2pt_handle_exchange_info pt2pt_info);
     ~ze_handle_exchange_entry();
 
     void start() override;
@@ -50,7 +50,7 @@ private:
     const int rank;
     const int comm_size;
     int skip_rank;
-    const int peer_rank;
+    ccl::utils::pt2pt_handle_exchange_info pt2pt_info;
 
     pid_t current_pid = ccl::utils::invalid_pid;
 

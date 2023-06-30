@@ -438,7 +438,6 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                              out_event,
                              in_buffers,
                              skip_rank,
-                             ccl_comm::invalid_rank /*peer_rank*/,
                              ipc_event_pool,
                              ipc_event_count++);
 

@@ -136,16 +136,15 @@ void add_handle_exchange(ccl_sched* sched,
                          ze_event_handle_t& out_event,
                          const std::vector<ze_handle_exchange_entry::mem_desc_t>& in_buffers,
                          int skip_rank,
-                         int peer_rank,
                          ze_event_pool_handle_t pool,
-                         size_t event_idx) {
+                         size_t event_idx,
+                         const ccl::utils::pt2pt_handle_exchange_info& info) {
     if (!wait_events.empty()) {
         ccl::add_wait_events(sched, wait_events);
     }
     if (sched->coll_attr.to_cache) {
         sched->set_entry_exec_mode(ccl_sched_entry_exec_once);
-        entry_factory::create<ze_handle_exchange_entry>(
-            sched, comm, in_buffers, skip_rank, peer_rank);
+        entry_factory::create<ze_handle_exchange_entry>(sched, comm, in_buffers, skip_rank, info);
         sched->add_barrier();
         sched->set_entry_exec_mode(ccl_sched_entry_exec_regular);
 
@@ -157,7 +156,7 @@ void add_handle_exchange(ccl_sched* sched,
             // entry because 'alignment' must be in the schedule with other
             // entries. such 'alignment' should be exectuted before other
             // entries that's why sched->add_barrier is used.
-            entry_factory::create<ze_pt2pt_barrier_entry>(sched, comm, peer_rank);
+            entry_factory::create<ze_pt2pt_barrier_entry>(sched, comm, info.peer_rank);
             sched->add_barrier();
         }
         else {
@@ -166,8 +165,7 @@ void add_handle_exchange(ccl_sched* sched,
         }
     }
     else {
-        entry_factory::create<ze_handle_exchange_entry>(
-            sched, comm, in_buffers, skip_rank, peer_rank);
+        entry_factory::create<ze_handle_exchange_entry>(sched, comm, in_buffers, skip_rank, info);
         sched->add_barrier();
         out_event = ccl::add_signal_event(sched);
     }

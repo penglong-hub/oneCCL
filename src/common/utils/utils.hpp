@@ -140,6 +140,12 @@ static constexpr int invalid_pid = -1;
 
 enum class align_kernels { unaligned, aligned, count };
 
+enum class pt2pt_handle_exchange_role { sender, receiver, none };
+struct pt2pt_handle_exchange_info {
+    int peer_rank = invalid_err_code;
+    pt2pt_handle_exchange_role role = pt2pt_handle_exchange_role::none;
+};
+
 size_t get_ptr_diff(const void* ptr1, const void* ptr2);
 size_t pof2(size_t number);
 size_t aligned_sz(size_t size, size_t alignment);

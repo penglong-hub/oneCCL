@@ -14,18 +14,19 @@ static void cast_pool_to_mem_handle(ze_ipc_mem_handle_t* mem,
     memcpy(mem, pool, sizeof(*pool));
 }
 
-ze_handle_exchange_entry::ze_handle_exchange_entry(ccl_sched* sched,
-                                                   ccl_comm* comm,
-                                                   const std::vector<mem_desc_t>& in_buffers,
-                                                   int skip_rank,
-                                                   int peer_rank)
+ze_handle_exchange_entry::ze_handle_exchange_entry(
+    ccl_sched* sched,
+    ccl_comm* comm,
+    const std::vector<mem_desc_t>& in_buffers,
+    int skip_rank,
+    ccl::utils::pt2pt_handle_exchange_info pt2pt_info)
         : sched_entry(sched, false /*is_barrier*/, true /*is_urgent*/),
           comm(comm),
           in_buffers(in_buffers),
           rank(comm->rank()),
           comm_size(comm->size()),
           skip_rank(skip_rank),
-          peer_rank(peer_rank) {
+          pt2pt_info(pt2pt_info) {
     LOG_DEBUG("init");
 
     CCL_THROW_IF_NOT(sched, "no sched");
@@ -293,6 +294,8 @@ void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_des
 }
 
 void ze_handle_exchange_entry::pt2pt_fd_mode_exchange(const std::vector<mem_desc_t>& bufs) {
+    int peer_rank = pt2pt_info.peer_rank;
+
     LOG_DEBUG("pt2pt_fd_mode_exchange is chosen: bufs size: ",
               bufs.size(),
               ", rank: ",
@@ -304,7 +307,7 @@ void ze_handle_exchange_entry::pt2pt_fd_mode_exchange(const std::vector<mem_desc
         payload_t payload{};
         fill_payload(payload, bufs, buf_idx);
 
-        if (sched->coll_param.ctype == ccl_coll_send) {
+        if (pt2pt_info.role == ccl::utils::pt2pt_handle_exchange_role::sender) {
             ccl::utils::send(comm->get_atl_comm(),
                              &payload,
                              sizeof(payload_t),
@@ -319,8 +322,7 @@ void ze_handle_exchange_entry::pt2pt_fd_mode_exchange(const std::vector<mem_desc
                       ", size msg: ",
                       sizeof(payload_t));
         }
-
-        if (sched->coll_param.ctype == ccl_coll_recv) {
+        else if (pt2pt_info.role == ccl::utils::pt2pt_handle_exchange_role::receiver) {
             ccl::utils::recv(comm->get_atl_comm(),
                              payloads.data(),
                              sizeof(payload_t),
@@ -356,6 +358,10 @@ void ze_handle_exchange_entry::pt2pt_fd_mode_exchange(const std::vector<mem_desc
                     idx,
                     buf_idx);
             }
+        }
+        else {
+            CCL_THROW_IF_NOT("unexpected pt2pt_handle_exchange_mode,"
+                             " could not idetify the role of rank");
         }
     }
 
@@ -489,6 +495,11 @@ int ze_handle_exchange_entry::sockets_mode_exchange(const std::vector<mem_desc_t
 
 void ze_handle_exchange_entry::update() {
     if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::sockets) {
+        if (sched->coll_param.ctype == ccl_coll_send || sched->coll_param.ctype == ccl_coll_recv) {
+            CCL_THROW(
+                "sockets ipc_exchange_mode is not supported for pt2pt operations, use drmfd or pidfd");
+        }
+
         if (sockets_mode_exchange(in_buffers)) {
             return;
         }
