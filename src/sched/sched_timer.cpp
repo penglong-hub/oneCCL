@@ -55,16 +55,6 @@ static __itt_domain* get_domain() {
     return domain;
 }
 
-static __itt_string_handle* get_operation_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("ccl_operation");
-    return handle;
-}
-
-static __itt_string_handle* get_api_call_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("ccl_api_call");
-    return handle;
-}
-
 static __itt_string_handle* get_sched_create_handle() {
     static __itt_string_handle* handle = __itt_string_handle_create("sched::build");
     return handle;
@@ -95,32 +85,17 @@ static __itt_string_handle* get_entry_handle(const char* name) {
     return handle;
 }
 
+static __itt_string_handle* get_collective_execution_handle() {
+    static __itt_string_handle* handle = __itt_string_handle_create("collective_execution");
+    return handle;
+}
+
 static __itt_string_handle* get_barrier_handle() {
     static __itt_string_handle* handle = __itt_string_handle_create("barrier");
     return handle;
 }
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-
-static __itt_string_handle* get_preparation_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("ccl_init");
-    return handle;
-}
-
-static __itt_string_handle* get_device_work_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("gpu_execution");
-    return handle;
-}
-
-static __itt_string_handle* get_deps_handling_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("ccl_deps_handling");
-    return handle;
-}
-
-static __itt_string_handle* get_completion_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("ccl_finalize");
-    return handle;
-}
 
 static __itt_string_handle* get_gpu_submission_handle() {
     static __itt_string_handle* handle = __itt_string_handle_create("gpu_submission");
@@ -132,11 +107,6 @@ static __itt_string_handle* get_ze_handles_exchange_handle() {
     return handle;
 }
 
-static __itt_string_handle* get_collective_execution_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("collective_execution");
-    return handle;
-}
-
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 void set_thread_name(const std::string& name) {
@@ -145,8 +115,6 @@ void set_thread_name(const std::string& name) {
 
 static __itt_string_handle* get_handle_for_type(task_type type) {
     switch (type) {
-        case task_type::operation: return get_operation_handle();
-        case task_type::api_call: return get_api_call_handle();
         case task_type::sched_create: return get_sched_create_handle();
         case task_type::sched_new: return get_sched_new_handle();
         case task_type::sched_cached: return get_sched_cached_handle();
@@ -155,10 +123,6 @@ static __itt_string_handle* get_handle_for_type(task_type type) {
         case task_type::collective_execution: return get_collective_execution_handle();
         case task_type::barrier: return get_barrier_handle();
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-        case task_type::preparation: return get_preparation_handle();
-        case task_type::device_work: return get_device_work_handle();
-        case task_type::deps_handling: return get_deps_handling_handle();
-        case task_type::completion: return get_completion_handle();
         case task_type::gpu_submission: return get_gpu_submission_handle();
         case task_type::ze_handles_exchange: return get_ze_handles_exchange_handle();
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
