@@ -8,6 +8,8 @@
 
 #ifdef CCL_ENABLE_ITT
 #include "ittnotify.h"
+#include <map>
+#include <stack>
 #endif // CCL_ENABLE_ITT
 
 namespace ccl {
@@ -50,6 +52,12 @@ std::string to_string(const sched_timer& timer) {
 namespace profile {
 namespace itt {
 
+std::map<const char*, __itt_string_handle*> entry_handles;
+// ITT profiling is bound to thread scope, so we have to monitor
+// tasks in the scope of a thread. Having one tasks stack
+// for the whole process would result in false positives.
+thread_local std::stack<__itt_string_handle*> started_tasks;
+
 static __itt_domain* get_domain() {
     static __itt_domain* domain = __itt_domain_create("ccl");
     return domain;
@@ -81,7 +89,15 @@ static __itt_string_handle* get_deps_handle() {
 }
 
 static __itt_string_handle* get_entry_handle(const char* name) {
-    __itt_string_handle* handle = __itt_string_handle_create(name);
+    __itt_string_handle* handle;
+
+    if(entry_handles.count(name) == 0) {
+        handle = __itt_string_handle_create(name);
+        entry_handles[name] = handle;
+    } else {
+        handle = entry_handles[name];
+    }
+
     return handle;
 }
 
@@ -135,6 +151,7 @@ void task_start(const char* name) {
         return;
 
     auto* handle = get_entry_handle(name);
+    started_tasks.push(handle);
     __itt_task_begin(get_domain(), __itt_null, __itt_null, handle);
 }
 
@@ -143,6 +160,7 @@ void task_start(task_type type) {
         return;
 
     auto* handle = get_handle_for_type(type);
+    started_tasks.push(handle);
     __itt_task_begin(get_domain(), __itt_null, __itt_null, handle);
 }
 
@@ -152,8 +170,12 @@ void task_end(const char* name) {
 
     auto* handle = get_entry_handle(name);
 
-    // ignore for now, use only to identify the task that's being ended
-    (void)handle;
+    if(started_tasks.top() != handle) {
+        // We try to end a task we have not begun !!!
+        LOG_WARN("Profiling error encountered. Application could provide misleading information at entry: ", name);
+    }
+
+    started_tasks.pop();
     __itt_task_end(get_domain());
 }
 
@@ -161,8 +183,14 @@ void task_end(task_type type) {
     if (ccl::global_data::env().itt_level == 0)
         return;
 
-    // ignore for now, use only to identify the task that's being ended
-    (void)type;
+    auto* handle = get_handle_for_type(type);
+
+    if(started_tasks.top() != handle) {
+        // We try to end a task we have not begun !!!
+        LOG_WARN("Profiling error encountered. Application could provide misleading information at type: ", (int)type);
+    }
+
+    started_tasks.pop();
     __itt_task_end(get_domain());
 }
 
