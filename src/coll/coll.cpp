@@ -174,7 +174,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end();
+    ccl::profile::itt::task_end(ccl_coll_type_to_str(param.ctype));
 #endif // CCL_ENABLE_ITT
 
     return request;

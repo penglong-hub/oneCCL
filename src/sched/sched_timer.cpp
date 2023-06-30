@@ -182,19 +182,23 @@ void task_start(task_type type) {
     __itt_task_begin(get_domain(), __itt_null, __itt_null, handle);
 }
 
+void task_end(const char* name) {
+    if (ccl::global_data::env().itt_level == 0)
+        return;
+
+    auto* handle = get_entry_handle(name);
+
+    // ignore for now, use only to identify the task that's being ended
+    (void)handle;
+    __itt_task_end(get_domain());
+}
+
 void task_end(task_type type) {
     if (ccl::global_data::env().itt_level == 0)
         return;
 
     // ignore for now, use only to identify the task that's being ended
     (void)type;
-    __itt_task_end(get_domain());
-}
-
-void task_end() {
-    if (ccl::global_data::env().itt_level == 0)
-        return;
-
     __itt_task_end(get_domain());
 }
 

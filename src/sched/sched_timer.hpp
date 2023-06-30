@@ -62,7 +62,7 @@ enum class task_type : int {
 void task_start(task_type type);
 void task_start(const char* name);
 void task_end(task_type type);
-void task_end();
+void task_end(const char* name);
 
 } // namespace itt
 } // namespace profile

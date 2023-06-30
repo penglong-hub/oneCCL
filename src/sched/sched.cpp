@@ -328,7 +328,7 @@ ccl_sched::ccl_sched_ptr ccl_sched::create(const ccl_coll_param& param, const cc
     }
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end();
+    ccl::profile::itt::task_end(ccl::profile::itt::task_type::sched_create);
 #endif // CCL_ENABLE_ITT
 
     return sched;
@@ -368,15 +368,7 @@ void ccl_sched::do_progress() {
                       "]");
         }
 
-#ifdef CCL_ENABLE_ITT
-        //ccl::profile::itt::task_start(entry->name());
-#endif // CCL_ENABLE_ITT
-
         entry->do_progress();
-
-#ifdef CCL_ENABLE_ITT
-        //ccl::profile::itt::task_end();
-#endif // CCL_ENABLE_ITT
 
         if (entry->get_status() == ccl_sched_entry_status_again) {
             LOG_DEBUG("entry ",

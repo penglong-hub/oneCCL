@@ -206,7 +206,7 @@ void ze_base_entry::update() {
     }
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end();
+    ccl::profile::itt::task_end(this->name());
 #endif // CCL_ENABLE_ITT
 }
 

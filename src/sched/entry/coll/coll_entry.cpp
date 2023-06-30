@@ -161,7 +161,7 @@ void coll_entry::update() {
     subsched_entry::update();
     if (status == ccl_sched_entry_status_complete) {
 #ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_end();
+        ccl::profile::itt::task_end(ccl::profile::itt::task_type::collective_execution);
 #endif // CCL_ENABLE_ITT
     }
 }
