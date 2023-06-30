@@ -144,10 +144,13 @@ void ze_base_entry::start() {
         sched_entry::ze_commands_submit();
         sched->get_memory().list_manager->execute(this);
         sched->set_submitted_to_gpu(true);
-    }
+
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end(ccl::profile::itt::task_type::gpu_submission);
+        // TODO: Validate corectness of the task_end call
+        ccl::profile::itt::task_end(ccl::profile::itt::task_type::gpu_submission);
 #endif // CCL_ENABLE_ITT
+    }
+
 #ifdef CCL_ENABLE_ITT
     ccl::profile::itt::task_start(this->name());
 #endif // CCL_ENABLE_ITT
