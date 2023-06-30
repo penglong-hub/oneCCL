@@ -91,10 +91,11 @@ static __itt_string_handle* get_deps_handle() {
 static __itt_string_handle* get_entry_handle(const char* name) {
     __itt_string_handle* handle;
 
-    if(entry_handles.count(name) == 0) {
+    if (entry_handles.count(name) == 0) {
         handle = __itt_string_handle_create(name);
         entry_handles[name] = handle;
-    } else {
+    }
+    else {
         handle = entry_handles[name];
     }
 
@@ -170,9 +171,12 @@ void task_end(const char* name) {
 
     auto* handle = get_entry_handle(name);
 
-    if(started_tasks.top() != handle) {
+    if (started_tasks.top() != handle) {
         // We try to end a task we have not begun !!!
-        LOG_WARN("Profiling error encountered. Application could provide misleading information at entry: ", name);
+        LOG_WARN(
+            "Profiling error encountered. Logs will provide misleading information. (Attempting to end handle: ",
+            name,
+            ")");
     }
 
     started_tasks.pop();
@@ -185,9 +189,12 @@ void task_end(task_type type) {
 
     auto* handle = get_handle_for_type(type);
 
-    if(started_tasks.top() != handle) {
+    if (started_tasks.top() != handle) {
         // We try to end a task we have not begun !!!
-        LOG_WARN("Profiling error encountered. Application could provide misleading information at type: ", (int)type);
+        LOG_WARN(
+            "Profiling error encountered. Logs will provide misleading information. (Attempting to end handle: ",
+            (int)type,
+            ")");
     }
 
     started_tasks.pop();
