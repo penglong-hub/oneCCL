@@ -16,6 +16,10 @@ public:
     void start() override {
         LOG_DEBUG("BARRIER entry req ", &req);
 
+        #ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_start(ccl::profile::itt::task_type::barrier);
+        #endif // CCL_ENABLE_ITT
+
         atl_status_t atl_status = comm->get_atl_comm()->barrier(sched->bin->get_atl_ep(), req);
         if (unlikely(atl_status != ATL_STATUS_SUCCESS)) {
             CCL_THROW("BARRIER entry failed. atl_status: ", atl_status_to_str(atl_status));
@@ -23,9 +27,6 @@ public:
         else {
             status = ccl_sched_entry_status_started;
 
-#ifdef CCL_ENABLE_ITT
-            ccl::profile::itt::task_start(ccl::profile::itt::task_type::barrier);
-#endif // CCL_ENABLE_ITT
         }
     }
 
