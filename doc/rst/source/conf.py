@@ -18,7 +18,7 @@
 # -- Project information -----------------------------------------------------
 
 project = 'oneCCL'
-copyright = '2019–2022'
+copyright = '2023'
 author = 'Intel'
 
 # The full version, including alpha/beta/rc tags
@@ -113,7 +113,7 @@ html_favicon = '_static/favicons.png'
 # Theme options
 html_theme_options = {
     'repository_url': 'https://github.com/oneapi-src/oneCCL',
-    'path_to_docs': 'doc/rst/source',
+    'path_to_docs': 'doc/source',
     'use_issues_button': True,
     'use_edit_page_button': True,
     'repository_branch': 'master',
