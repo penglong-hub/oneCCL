@@ -18,7 +18,7 @@
 # -- Project information -----------------------------------------------------
 
 project = 'oneCCL'
-copyright = '2019–2022'
+copyright = '2023'
 author = 'Intel'
 
 # The full version, including alpha/beta/rc tags
