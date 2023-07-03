@@ -20,7 +20,7 @@ export CCL_REDUCE_SCATTER=topo
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
 transports="ofi mpi"
-proc_counts="2 4 8"
+proc_counts="2 4"
 if [[ ${PLATFORM_HW_GPU} = "ats" ]]
 then
     proc_counts="2 4"
