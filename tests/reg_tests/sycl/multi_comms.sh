@@ -47,7 +47,7 @@ do
                     cmd+=" CCL_REDUCE=${algo}"
                     cmd+=" CCL_REDUCE_SCATTER=${algo}"
                     cmd+=" CCL_ATL_TRANSPORT=${transport}"
-                    cmd+=" mpiexec -l -n 6 -ppn 6 ${SCRIPT_DIR}/${BINFILE}"
+                    cmd+=" mpiexec -l -n 4 -ppn 4 ${SCRIPT_DIR}/${BINFILE}"
                     cmd+=" -c ${comm_size_mode}"
                     cmd+=" -o ${rank_order_mode}"
                     cmd+=" -p ${parallel_comm_mode} > ${TEST_LOG} 2>&1"
