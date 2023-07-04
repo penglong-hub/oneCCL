@@ -5,7 +5,6 @@
 #include "common/utils/utils.hpp"
 #include "common/utils/yield.hpp"
 
-#include <dirent.h>
 #ifdef CCL_ENABLE_DRM
 #include "i915_drm.h"
 #endif // CCL_ENABLE_DRM
@@ -193,6 +192,7 @@ std::vector<int> fd_manager::init_device_fds() {
 
     DIR *dir = opendir(device_dir);
     CCL_THROW_IF_NOT(dir, "opendir failed: could not open device directory");
+    dir_raii dir_obj(dir);
 
     LOG_DEBUG("search for all devices in the device directory");
     while ((ent = readdir(dir)) != nullptr) {
@@ -204,6 +204,7 @@ std::vector<int> fd_manager::init_device_fds() {
         CCL_THROW_IF_NOT(ret > 0 || ret <= NAME_MAX, "could not create device name");
         device_names.push_back(device_name);
     }
+
     return fill_device_fds(device_names);
 }
 
@@ -219,6 +220,7 @@ std::vector<bdf_info> fd_manager::init_device_bdfs(const size_t size) {
 
     DIR *dir = opendir(device_dir);
     CCL_THROW_IF_NOT(dir, "bdfs opendir failed: could not open device directory");
+    dir_raii dir_obj(dir);
 
     LOG_DEBUG("BDF search for all devices in the device directory");
     while ((ent = readdir(dir)) != nullptr) {
@@ -241,8 +243,6 @@ std::vector<bdf_info> fd_manager::init_device_bdfs(const size_t size) {
 
     qsort(&bdfs[0], bdfs.size(), sizeof(bdf_info), fd_manager::compare_bdf);
     LOG_DEBUG("sorted bdf size: ", bdfs.size());
-
-    closedir(dir);
 #endif // ZE_PCI_PROPERTIES_EXT_NAME
     return bdfs;
 }
