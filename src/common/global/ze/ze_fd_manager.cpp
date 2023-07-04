@@ -543,7 +543,11 @@ void fd_manager::exchange_device_fds() {
                              ", errno: ",
                              strerror(errno));
 
-            setsockopt(all_socks[i], SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int));
+            if (setsockopt(all_socks[i], SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int)) ==
+                ccl::utils::invalid_err_code) {
+                CCL_THROW("setsockopt failed: sock: ", all_socks[i], ", errno: ", strerror(errno));
+            }
+
             sockaddr.sun_family = AF_UNIX;
             strncpy(sockaddr.sun_path, sock_name.c_str(), sizeof(sockaddr.sun_path) - 1);
 
@@ -587,7 +591,10 @@ void fd_manager::exchange_device_fds() {
                          ", errno: ",
                          strerror(errno));
 
-        setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int));
+        if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int)) ==
+            ccl::utils::invalid_err_code) {
+            CCL_THROW("setsockopt failed: sock: ", sock, ", errno: ", strerror(errno));
+        }
         sockaddr.sun_family = AF_UNIX;
         strncpy(sockaddr.sun_path, sock_name.c_str(), sizeof(sockaddr.sun_path) - 1);
 
@@ -616,7 +623,10 @@ void fd_manager::exchange_device_fds() {
                          ", errno: ",
                          strerror(errno));
 
-        setsockopt(all_socks[0], SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int));
+        if (setsockopt(all_socks[0], SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int)) ==
+            ccl::utils::invalid_err_code) {
+            CCL_THROW("setsockopt failed: sock: ", all_socks[0], ", errno: ", strerror(errno));
+        }
         close(sock);
     }
 
