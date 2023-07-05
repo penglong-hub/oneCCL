@@ -68,7 +68,7 @@ rm -f ${LOG_FILE}
 
 HOSTNAME=`hostname -s`
 
-CCL_VERSION_FORMAT="2021.10.0"
+CCL_VERSION_FORMAT="2021.11.0"
 
 if [ -z "${CCL_PACKAGE_PREFIX}" ]
 then
