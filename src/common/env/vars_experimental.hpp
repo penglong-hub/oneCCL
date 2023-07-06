@@ -124,4 +124,6 @@ constexpr const char* CCL_ZE_AUTO_TUNE_PORTS = "CCL_ZE_AUTO_TUNE_PORTS";
 constexpr const char* CCL_ZE_PT2PT_READ = "CCL_ZE_PT2PT_READ";
 /** @} */
 
+constexpr const char* CCL_TOPO_SMC_TUNE = "CCL_TOPO_SMC_TUNE";
+
 #endif // CCL_ENABLE_SYCL

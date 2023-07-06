@@ -248,6 +248,7 @@ public:
     ccl::ze::ipc_exchange_mode ze_ipc_exchange;
     int ze_drm_bdf_support;
     int ze_pt2pt_read;
+    smc_tune_mode smc_mode;
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX

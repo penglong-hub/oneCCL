@@ -442,7 +442,13 @@ void ze_a2a_allgatherv_op::write(ze_a2a_allgatherv_op& args, std::vector<ze_kern
         else if (a.copy_bytes.at(a.comm->rank()) > 0) {
             // request copy engine at even index, can be helpful in certain situation
             // TODO: if we on the same device, then use t2t direction
-            auto list = a.entry->get_copy_list(copy_direction::c2c, (i + 1) * 2);
+            auto copy_engine_idx = (i + 1) * 2;
+            if (ccl::global_data::env().smc_mode == smc_tune_mode::detected ||
+                ccl::global_data::env().smc_mode == smc_tune_mode::on) {
+                copy_engine_idx = i * 2;
+            }
+
+            auto list = a.entry->get_copy_list(copy_direction::c2c, copy_engine_idx);
             ZE_APPEND_CALL_TO_ENTRY(args.entry,
                                     ze_cmd_memory_copy,
                                     list,

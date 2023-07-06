@@ -1091,7 +1091,8 @@ void topo_manager::detect_tune_port_count(const std::vector<ze::device_info>& de
             }
         }
 
-        if (first_dev_port_count == topo_manager::tune_port_count) {
+        if (first_dev_port_count == topo_manager::lrz_tune_port_count ||
+            first_dev_port_count == topo_manager::smc_tune_port_count) {
             global_data::env().reduce_scatter_topo_read = 0;
             global_data::env().allgatherv_topo_read = 0;
             global_data::env().alltoallv_topo_read = 0;
@@ -1099,7 +1100,13 @@ void topo_manager::detect_tune_port_count(const std::vector<ze::device_info>& de
             // 12 ports system, blocked by GSD-3670
             global_data::env().alltoallv_monolithic_read_kernel = 1;
             global_data::env().ze_pt2pt_read = 0;
-            LOG_INFO("12 ports system is detected, write mode is set");
+
+            if (!(global_data::env().smc_mode == smc_tune_mode::off &&
+                  first_dev_port_count == topo_manager::smc_tune_port_count)) {
+                global_data::env().smc_mode = smc_tune_mode::detected;
+                LOG_DEBUG("SMC system is detected, write mode is set");
+            }
+            LOG_INFO(first_dev_port_count, " ports system is detected, write mode is set");
         }
     }
     else {
