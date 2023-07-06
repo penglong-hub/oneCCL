@@ -757,7 +757,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     bool use_reduce_scatter_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel &&
         even_comm->size() > 1 && pair_comm->size() > 1 && count >= (size_t)comm_size &&
-        is_multi_card;
+        is_multi_card && dtype != ccl::datatype::int8;
 
     // allgatherv pipeline uses xelink read and mdfi write
     const bool use_allgatherv_pipeline =
@@ -838,10 +838,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     std::vector<ze_event_handle_t> wait_events{};
     ze_event_handle_t out_event{};
 
-    // TODO: remove this if() condition. We want to always use a single list
-    if (!use_reduce_scatter_pipeline) {
-        sched->try_enable_ze_single_list();
-    }
+    sched->try_enable_ze_single_list();
 
     ccl::add_handle_exchange(sched,
                              node_comm,
