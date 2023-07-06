@@ -369,24 +369,23 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
     RETURN_FALSE_IF((param.ctype == ccl_coll_reduce) && (param.count < size_t(param.comm->size())),
                     "reduce with count < comm_size not supported");
 
-    auto node_comm = param.comm->get_node_comm().get();
-    bool peer_rank_in_node_comm = node_comm->try_get_rank_from_global(param.peer_rank);
-    bool rank_in_node_comm = node_comm->try_get_rank_from_global(param.comm->rank());
-
-    RETURN_FALSE_IF((param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) &&
-                        !(rank_in_node_comm && peer_rank_in_node_comm),
-                    "peer_rank must be on the same node as own rank is: comm_rank: ",
-                    param.comm->rank(),
-                    ", peer_rank: ",
-                    param.peer_rank,
-                    ", rank_in_node_comm: ",
-                    rank_in_node_comm,
-                    ", peer_rank_in_node_comm: ",
-                    peer_rank_in_node_comm,
-                    ", node_comm_size: ",
-                    node_comm->size());
-
     if (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) {
+        auto node_comm = param.comm->get_node_comm().get();
+        bool peer_rank_in_node_comm = node_comm->try_get_rank_from_global(param.peer_rank);
+        bool rank_in_node_comm = node_comm->try_get_rank_from_global(param.comm->rank());
+
+        RETURN_FALSE_IF(!(rank_in_node_comm && peer_rank_in_node_comm),
+                        "peer_rank must be on the same node as own rank is: comm_rank: ",
+                        param.comm->rank(),
+                        ", peer_rank: ",
+                        param.peer_rank,
+                        ", rank_in_node_comm: ",
+                        rank_in_node_comm,
+                        ", peer_rank_in_node_comm: ",
+                        peer_rank_in_node_comm,
+                        ", node_comm_size: ",
+                        node_comm->size());
+
         if (ccl::global_data::env().recv_algo_raw.length() != 0 &&
             ccl::global_data::env().send_algo_raw.length() != 0) {
             auto recv_algo = ccl_algorithm_selector_helper<ccl_coll_recv_algo>::algo_from_str(
@@ -400,6 +399,26 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
                 ", CCL_RECV=",
                 ccl::global_data::env().recv_algo_raw);
         }
+
+#ifdef CCL_ENABLE_SYCL
+        auto rank_color = param.comm->get_topo_manager().get_intra_card_color(param.comm->rank());
+        auto peer_rank_color = param.comm->get_topo_manager().get_intra_card_color(param.peer_rank);
+
+        if (rank_color == peer_rank_color && !ccl::global_data::env().ze_pt2pt_read) {
+            ccl::global_data::env().ze_pt2pt_read = 1;
+            LOG_DEBUG("pt2pt: force read algo for within card execution case:"
+                      " { color: ",
+                      rank_color,
+                      ", rank: ",
+                      node_comm->rank(),
+                      " },"
+                      " { peer_color: ",
+                      peer_rank_color,
+                      ", peer_rank: ",
+                      param.peer_rank,
+                      " }");
+        }
+#endif // CCL_ENABLE_SYCL
     }
 
     return true;

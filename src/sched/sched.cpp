@@ -116,11 +116,35 @@ void ccl_sched::commit(ccl_parallelizer* parallelizer, bool update_sched_id) {
 }
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-void ccl_sched::ze_commands_submit() {
+uint32_t ccl_sched::ze_commands_submit() {
+    uint32_t cmd_counter = 0;
     for (auto& entry : entries) {
-        entry->ze_commands_submit();
+        cmd_counter += entry->ze_commands_submit();
     }
+    return cmd_counter;
 };
+
+bool ccl_sched::get_ze_commands_bypass_flag() {
+    return is_ze_commands_bypass;
+}
+
+void ccl_sched::set_ze_commands_bypass_flag(bool bypass) {
+    if (subsched_entry_parent_sched) {
+        subsched_entry_parent_sched->set_ze_commands_bypass_flag(bypass);
+    }
+    if (parent_sched) {
+        parent_sched->set_ze_commands_bypass_flag(bypass);
+    }
+    is_ze_commands_bypass = bypass;
+}
+
+std::shared_ptr<sync_object>& ccl_sched::get_init_ze_hook_sync_obj() {
+    return init_ze_hook_sync_obj;
+}
+
+void ccl_sched::set_init_ze_hook_sync_obj(std::shared_ptr<sync_object> sync_obj) {
+    init_ze_hook_sync_obj = sync_obj;
+}
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
 void ccl_sched::reset_state() {
@@ -282,6 +306,10 @@ ccl_sched::ccl_sched_ptr ccl_sched::create(const ccl_coll_param& param, const cc
                              /* top-level sched */ true);
     };
 
+#ifdef CCL_ENABLE_ITT
+    ccl::profile::itt::task_start(ccl::profile::itt::task_type::sched_create);
+#endif // CCL_ENABLE_ITT
+
     if (attr.to_cache) {
         key.set(param, attr);
         std::tie(sched, is_created) =
@@ -307,6 +335,10 @@ ccl_sched::ccl_sched_ptr ccl_sched::create(const ccl_coll_param& param, const cc
         LOG_DEBUG(
             "found sched, reuse ", sched, ", type ", ccl_coll_type_to_str(sched->coll_param.ctype));
     }
+
+#ifdef CCL_ENABLE_ITT
+    ccl::profile::itt::task_end(ccl::profile::itt::task_type::sched_create);
+#endif // CCL_ENABLE_ITT
 
     return sched;
 }
@@ -412,7 +444,6 @@ void ccl_sched::complete() {
                 ccl_coll_param* profile_param = &(coll_param);
                 ss << ccl_coll_type_to_str(profile_param->ctype);
 
-                /* TODO: tmp check, replace ccl_coll_entry_param by ccl_coll_param */
                 if (!profile_param->send_counts.empty()) {
                     ss << " count:" << profile_param->get_send_count();
                 }
@@ -479,6 +510,12 @@ void ccl_sched::renew(bool need_update_id, bool reset) {
 
     if (reset)
         reset_state();
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    if (init_ze_hook_sync_obj && ze_entries.empty()) {
+        init_ze_hook_sync_obj->visit();
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 }
 
 void ccl_sched::add_barrier() {
@@ -599,15 +636,5 @@ void ccl_sched::update_active_request(bool use_delayed) {
 }
 
 void ccl_sched::complete_itt(const ccl_stream* stream) {
-#ifdef CCL_ENABLE_ITT
-#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    // only applicable for device execution
-    if (stream) {
-        ccl::profile::itt::task_end(ccl::profile::itt::task_type::completion);
-    }
-#endif // CCL_ENABLE_SYCL
-    ccl::profile::itt::task_end(ccl::profile::itt::task_type::operation);
-#else
     (void)stream;
-#endif // CCL_ENABLE_ITT
 }

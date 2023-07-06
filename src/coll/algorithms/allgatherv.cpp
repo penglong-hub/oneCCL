@@ -319,7 +319,7 @@ ccl::status ccl_coll_build_multi_bcast_allgatherv(ccl_sched* main_sched,
     }
 
     for (int idx = 0; idx < comm_size; idx++) {
-        ccl_coll_entry_param param{};
+        ccl_coll_param param{ false };
         param.ctype = ccl_coll_bcast;
         param.recv_buf = recv_bufs[idx];
         param.count = coll_param.get_recv_count(idx);
@@ -429,12 +429,12 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             recv_counts_r2r.push_back(recv_counts[global_rank]);
         }
 
-        ccl_coll_entry_param coll_param_scaleout{};
+        ccl_coll_param coll_param_scaleout{ false };
         coll_param_scaleout.ctype = ccl_coll_allgatherv;
         coll_param_scaleout.send_buf = send_buf;
-        coll_param_scaleout.recv_bufs = recv_bufs_r2r;
+        coll_param_scaleout.recv_scale_out_bufs = recv_bufs_r2r;
         coll_param_scaleout.send_count = send_count;
-        coll_param_scaleout.recv_counts = recv_counts_r2r.data();
+        coll_param_scaleout.recv_counts = recv_counts_r2r;
         coll_param_scaleout.dtype = dtype;
         coll_param_scaleout.comm = r2r_comm;
 
@@ -445,6 +445,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
 
         ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
         clear_and_push_back(wait_events, out_event);
+
         auto recv_send_peers = [&](ccl_comm* recv_comm,
                                    ccl_comm* send_comm,
                                    size_t scaleout_offset = 0,
@@ -534,7 +535,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
         add_sched_barrier_for_parallel_copies();
         ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
 
-        entry_factory::create<execute_cmdlists_entry>(sched);
+        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
 
         return ccl::status::success;
     }
@@ -585,7 +586,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
         // TODO: understand barrier logic and see whether a smaller communicator can be used
         ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
 
-        entry_factory::create<execute_cmdlists_entry>(sched);
+        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
 
         return ccl::status::success;
     }
@@ -748,7 +749,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
     ccl_comm* barrier_comm = (is_large_scale_algorithm) ? even_comm : pair_comm;
     ccl::add_comm_barrier(sched, barrier_comm, wait_events, out_event);
 
-    entry_factory::create<execute_cmdlists_entry>(sched);
+    entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
 
     return ccl::status::success;
 }

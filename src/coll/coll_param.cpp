@@ -81,7 +81,35 @@ std::string ccl_coll_attr::to_string() const {
     return ss.str();
 }
 
-ccl_coll_param::ccl_coll_param() {
+void ccl_coll_param::copy(const ccl_coll_param& other) {
+    ctype = other.ctype;
+    hint_algo = other.hint_algo;
+    send_buf = other.send_buf;
+    recv_buf = other.recv_buf;
+    send_bufs = other.send_bufs;
+    recv_bufs = other.recv_bufs;
+    send_dev_bufs = other.send_dev_bufs;
+    recv_dev_bufs = other.recv_dev_bufs;
+    send_counts = other.send_counts;
+    recv_counts = other.recv_counts;
+    send_count = other.send_count;
+    count = other.count;
+    dtype = other.dtype;
+    reduction = other.reduction;
+    root = other.root;
+    comm = other.comm;
+    stream = other.stream;
+    peer_rank = other.peer_rank;
+    is_scaleout = other.is_scaleout;
+    is_validate = other.is_validate;
+    copy_deps(other.deps);
+
+    if (is_validate) {
+        validate();
+    }
+}
+
+ccl_coll_param::ccl_coll_param(bool in_is_validate) {
     ctype = ccl_coll_last_value;
     send_bufs.reserve(1);
     recv_bufs.reserve(1);
@@ -90,25 +118,9 @@ ccl_coll_param::ccl_coll_param() {
     stream = nullptr;
     comm = nullptr;
     is_scaleout = false;
+    is_validate = in_is_validate;
 }
-void ccl_coll_param::copy(const ccl_coll_param& other) {
-    ctype = other.ctype;
-    send_bufs = other.send_bufs;
-    recv_bufs = other.recv_bufs;
-    device_send_bufs = other.device_send_bufs;
-    device_recv_bufs = other.device_recv_bufs;
-    send_counts = other.send_counts;
-    recv_counts = other.recv_counts;
-    dtype = other.dtype;
-    reduction = other.reduction;
-    root = other.root;
-    comm = other.comm;
-    stream = other.stream;
-    peer_rank = other.peer_rank;
-    is_scaleout = other.is_scaleout;
-    copy_deps(other.deps);
-    validate();
-}
+
 ccl_coll_param::ccl_coll_param(const ccl_coll_param& other) {
     copy(other);
 }
@@ -162,26 +174,26 @@ std::string ccl_coll_param::to_string() const {
 }
 
 void* ccl_coll_param::get_send_buf(size_t idx, ccl_coll_param::buf_type type) const {
-    auto& vec = (type == ccl_coll_param::buf_type::regular) ? send_bufs : device_send_bufs;
+    auto& vec = (type == ccl_coll_param::buf_type::regular) ? send_bufs : send_dev_bufs;
     CCL_THROW_IF_NOT(idx < vec.size(), "coll ", ctype, ", unexpected idx ", idx);
     return vec[idx];
 }
 
 void* ccl_coll_param::get_recv_buf(size_t idx, ccl_coll_param::buf_type type) const {
-    auto& vec = (type == ccl_coll_param::buf_type::regular) ? recv_bufs : device_recv_bufs;
+    auto& vec = (type == ccl_coll_param::buf_type::regular) ? recv_bufs : recv_dev_bufs;
     CCL_THROW_IF_NOT(idx < vec.size(), "coll ", ctype, ", unexpected idx ", idx);
     return vec[idx];
 }
 
 void* ccl_coll_param::get_send_buf_ptr(size_t idx, ccl_coll_param::buf_type type) const {
-    auto& vec = (type == ccl_coll_param::buf_type::regular) ? send_bufs : device_send_bufs;
+    auto& vec = (type == ccl_coll_param::buf_type::regular) ? send_bufs : send_dev_bufs;
     CCL_THROW_IF_NOT(idx < vec.size(), "coll ", ctype, ", unexpected idx ", idx);
     void* res = (void*)(&vec[idx]);
     return res;
 }
 
 void* ccl_coll_param::get_recv_buf_ptr(size_t idx, ccl_coll_param::buf_type type) const {
-    auto& vec = (type == ccl_coll_param::buf_type::regular) ? recv_bufs : device_recv_bufs;
+    auto& vec = (type == ccl_coll_param::buf_type::regular) ? recv_bufs : recv_dev_bufs;
     CCL_THROW_IF_NOT(idx < vec.size(), "coll ", ctype, ", unexpected idx ", idx);
     void* res = (void*)(&vec[idx]);
     return res;
@@ -202,26 +214,26 @@ bool ccl_coll_param::is_inplace(buf_type type) const {
         return true;
     }
 
-    void* send_buf = nullptr;
-    void* recv_buf = nullptr;
+    void* send_buf_ptr = nullptr;
+    void* recv_buf_ptr = nullptr;
 
     if ((ctype == ccl_coll_alltoall || ctype == ccl_coll_alltoallv) && (send_bufs.size() > 1)) {
-        send_buf = get_send_buf(comm->rank(), type);
+        send_buf_ptr = get_send_buf(comm->rank(), type);
     }
     else {
-        send_buf = get_send_buf(0, type);
+        send_buf_ptr = get_send_buf(0, type);
     }
 
     if ((ctype == ccl_coll_allgatherv || ctype == ccl_coll_alltoall ||
          ctype == ccl_coll_alltoallv) &&
         (recv_bufs.size() > 1)) {
-        recv_buf = get_recv_buf(comm->rank(), type);
+        recv_buf_ptr = get_recv_buf(comm->rank(), type);
     }
     else {
-        recv_buf = get_recv_buf(0, type);
+        recv_buf_ptr = get_recv_buf(0, type);
     }
 
-    return (send_buf && (send_buf == recv_buf)) ? true : false;
+    return (send_buf_ptr && (send_buf_ptr == recv_buf_ptr)) ? true : false;
 }
 
 std::vector<void*> ccl_coll_param::get_all_non_zero_bufs() const {
@@ -283,14 +295,15 @@ void ccl_coll_param::validate() const {
         return;
     }
 
-    LOG_TRACE("validate coll_param, coll: ", ccl_coll_type_to_str(ctype));
-    CCL_THROW_IF_NOT(!send_counts.empty(), "empty send_counts");
-    CCL_THROW_IF_NOT(!recv_counts.empty(), "empty recv_counts");
-    CCL_THROW_IF_NOT(comm, "null comm");
-
     if (ctype == ccl_coll_barrier) {
         return;
     }
+
+    LOG_TRACE("validate coll_param, coll: ", ccl_coll_type_to_str(ctype));
+    CCL_THROW_IF_NOT(
+        !send_counts.empty(), "empty send_counts: ctype: ", ccl_coll_type_to_str(ctype));
+    CCL_THROW_IF_NOT(
+        !recv_counts.empty(), "empty recv_counts ctype: ", ccl_coll_type_to_str(ctype));
 
     CCL_THROW_IF_NOT(!send_bufs.empty(), "empty send_bufs");
     CCL_THROW_IF_NOT(!recv_bufs.empty(), "empty recv_bufs");

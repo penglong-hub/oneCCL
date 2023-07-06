@@ -4,7 +4,7 @@ using namespace std;
 using namespace sycl;
 
 int main(int argc, char *argv[]) {
-    std::list<int> elem_counts = { 2 };
+    std::list<int> elem_counts = { 0, 2 };
 
     int size;
     int rank;
@@ -70,8 +70,10 @@ int main(int argc, char *argv[]) {
             }
         }
 
-        sycl::buffer<int> expected_buf(elem_count * size);
-        sycl::buffer<int> check_buf(elem_count * size);
+        // sycl buffers can't be empty
+        // allocate single-element buffer if elem_count == 0
+        sycl::buffer<int> expected_buf((elem_count ? elem_count : 1) * size);
+        sycl::buffer<int> check_buf((elem_count ? elem_count : 1) * size);
         vector<size_t> send_counts(size, elem_count);
         vector<size_t> recv_counts(size, elem_count);
         std::vector<sycl::event> events;

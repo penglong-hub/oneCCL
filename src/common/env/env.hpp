@@ -234,7 +234,6 @@ public:
     int enable_ze_list_dump;
     int ze_queue_index_offset;
     int ze_close_ipc_wa;
-    int enable_ze_cmd_bypass;
     std::string ze_lib_path;
     int ze_enable;
     int ze_fini_wa;
@@ -242,6 +241,7 @@ public:
     int enable_ze_auto_tune_ports;
     ccl::ze::ipc_exchange_mode ze_ipc_exchange;
     int ze_drm_bdf_support;
+    int ze_pt2pt_read;
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX

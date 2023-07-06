@@ -3,6 +3,11 @@
 #include <chrono>
 #include <string>
 
+#ifdef CCL_ENABLE_ITT
+#include "ittnotify.h"
+#include "coll/algorithms/algorithm_utils.hpp"
+#endif // CCL_ENABLE_ITT
+
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 #include "common/api_wrapper/ze_api_wrapper.hpp"
 #endif
@@ -35,18 +40,23 @@ namespace itt {
 void set_thread_name(const std::string& name);
 
 enum class task_type : int {
-    operation = 0,
-    api_call = 1,
+    sched_create = 1,
+    sched_new = 2,
+    sched_cached = 3,
+    coll_build = 4,
+    deps = 5,
+    collective_execution = 6,
+    barrier = 7,
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    preparation = 2,
-    device_work = 3,
-    deps_handling = 4,
-    completion = 5
+    gpu_submission = 10,
+    ze_handles_exchange = 11
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 };
 
 void task_start(task_type type);
+void task_start(const char* name);
 void task_end(task_type type);
+void task_end(const char* name);
 
 } // namespace itt
 } // namespace profile

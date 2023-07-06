@@ -7,6 +7,7 @@
 
 #include "coll/algorithms/algorithms.hpp"
 #include "coll/coll_util.hpp"
+#include "common/utils/utils.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
 
 ccl::status ccl_coll_build_direct_recv(ccl_sched* sched,
@@ -51,28 +52,42 @@ ccl::status ccl_coll_build_topo_recv(ccl_sched* sched,
     std::vector<ze_event_handle_t> wait_events{};
     ze_event_handle_t out_event{};
 
+    ccl::utils::pt2pt_handle_exchange_info info{ node_peer_rank,
+                                                 ccl::utils::pt2pt_handle_exchange_role::receiver };
+    if (!ccl::global_data::env().ze_pt2pt_read) {
+        info.role = ccl::utils::pt2pt_handle_exchange_role::sender;
+    }
+
     ccl::add_handle_exchange(
-        sched, node_comm, wait_events, out_event, buffer, ccl_comm::invalid_rank, node_peer_rank);
+        sched, node_comm, wait_events, out_event, buffer, ccl_comm::invalid_rank, nullptr, 0, info);
     LOG_DEBUG("build RECV: add_handle_exchange is done");
 
-    entry_factory::create<copy_entry>(
-        sched,
-        ccl_buffer(),
-        buf,
-        count,
-        dtype,
-        copy_attr(node_peer_rank, 0, copy_direction::d2d, true /*pt2pt_op*/));
-    LOG_DEBUG("build RECV: copy_entry is done");
+    if (ccl::global_data::env().ze_pt2pt_read) {
+        LOG_DEBUG("build RECV: read mode is enabled");
+        entry_factory::create<copy_entry>(
+            sched,
+            ccl_buffer(),
+            buf,
+            count,
+            dtype,
+            copy_attr(node_peer_rank, 0, copy_direction::d2d, true /*pt2pt_op*/));
+        LOG_DEBUG("build RECV: copy_entry is done");
 
-    ccl::utils::send_ack_to_peer(
-        node_comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag, node_peer_rank);
-    LOG_DEBUG("build RECV: send_ack_to_peer is done with tag: ",
-              ccl_comm::pt2pt_ack_tag,
-              ", comm_rank: ",
-              comm->rank(),
-              ", peer_rank: ",
-              node_peer_rank);
-    entry_factory::create<execute_cmdlists_entry>(sched);
+        ccl::utils::send_ack_to_peer(
+            node_comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag, node_peer_rank);
+    }
+    else {
+        ccl::utils::recv_ack_from_peer(
+            node_comm->get_atl_comm(), ccl_comm::pt2pt_ack_tag, node_peer_rank);
+        LOG_DEBUG("build RECV: send_ack_to_peer is done with tag: ",
+                  ccl_comm::pt2pt_ack_tag,
+                  ", comm_rank: ",
+                  comm->rank(),
+                  ", peer_rank: ",
+                  node_peer_rank);
+    }
+
+    entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
     return status;
 }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE

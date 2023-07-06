@@ -5,6 +5,11 @@ exec | tee ./main_output.txt
 
 BASENAME=`basename $0 .sh`
 
+unsupported_platforms="dg2 ats-m ats-m1 ats-m3"
+
+# we need to use only appropriate ifaces, with this env variable we can exclude docker iface
+export CCL_MNIC_NAME="eno,enp,eth,hfi,mlx,^unknown"
+
 create_logs_dir()
 {
     SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
@@ -201,8 +206,20 @@ run_benchmark()
         options="${options} --reduction ${reduction}"
     fi
 
-    buf_count=16
-    iter_count=16
+    # run benchmark with arbitraty sizes that should cover all the cases
+    if [ "${DASHBOARD_PLATFORM_HW_MACHINE_TYPE}" == "virtual" ]
+    then
+        # reduce list of sizes for virtual machines to avoid high load the system
+        options="${options} -y 1,2,8,133,16387"
+        buf_count=4
+        iter_count=4
+    else
+        # run benchmark with arbitraty sizes that should cover all the cases
+        options="${options} -y 1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387"
+        buf_count=16
+        iter_count=16
+    fi
+
     extra_options=""
     if [ "${backend}" == "sycl" ];
     then
@@ -222,17 +239,6 @@ run_benchmark()
     fi
     options="${options} --buf_count ${buf_count} --iters ${iter_count} ${extra_options}"
 
-    # run benchmark with arbitraty sizes that should cover all the cases
-    if [ "${DASHBOARD_PLATFORM_HW_MACHINE_TYPE}" == "virtual" ]
-    then
-        # reduce list of sizes for virtual machines to avoid high load the system
-        options="${options} -y 1,2,8,133,16387"
-        log_level="info"
-    else
-        # run benchmark with arbitraty sizes that should cover all the cases
-        options="${options} -y 1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387"
-        log_level="debug"
-    fi
     for usm in $usm_list;
     do
         echo "usm: " $usm
@@ -378,7 +384,7 @@ run()
             ccl_base_env+=" CCL_ZE_DISABLE_FAMILY_CHECK=1"
         fi
         ccl_base_env+=" OverrideDefaultFP64Settings=1 IGC_EnableDPEmulation=1"
-        
+
         # removed ZE_ENABLE_VALIDATION_LAYER=1 as a w/a https://jira.devtools.intel.com/browse/MLSL-2149
         ccl_base_env+="  ZE_ENABLE_PARAMETER_VALIDATION=1"
         common_dir_list="benchmark common"

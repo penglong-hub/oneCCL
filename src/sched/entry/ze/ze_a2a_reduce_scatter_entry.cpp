@@ -580,6 +580,14 @@ void ze_a2a_reduce_scatter_write_kernel_entry::fill_list_kernel(
 void ze_a2a_reduce_scatter_write_kernel_entry::init_ze_hook() {
     size_t buf_bytes = rs_args.dtype.size() * rs_args.recv_counts[comm_rank];
 
+    if (!buf_bytes) {
+        ZE_APPEND_CALL(ze_cmd_barrier,
+                       ze_base_entry::get_copy_list(),
+                       ze_base_entry::entry_event,
+                       wait_events);
+        return;
+    }
+
     if (ccl::global_data::env().enable_kernel_single_reduce_peers) {
         kernel_events.resize(1);
     }
@@ -618,9 +626,6 @@ void ze_a2a_reduce_scatter_write_kernel_entry::init_ze_hook() {
                    buf_bytes,
                    ze_base_entry::entry_event,
                    kernel_events);
-
-    ZE_APPEND_CALL(
-        ze_cmd_barrier, ze_base_entry::get_copy_list(), ze_base_entry::entry_event, kernel_events);
 }
 
 void ze_a2a_reduce_scatter_write_kernel_entry::update() {

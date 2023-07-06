@@ -49,7 +49,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     ccl_coll_attr& attr = const_cast<ccl_coll_attr&>(in_attr);
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_start(ccl::profile::itt::task_type::api_call);
+    ccl::profile::itt::task_start(ccl_coll_type_to_str(param.ctype));
 #endif // CCL_ENABLE_ITT
 
 #ifdef CCL_ENABLE_SYCL
@@ -174,7 +174,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end(ccl::profile::itt::task_type::api_call);
+    ccl::profile::itt::task_end(ccl_coll_type_to_str(param.ctype));
 #endif // CCL_ENABLE_ITT
 
     return request;
@@ -209,15 +209,13 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
 
     auto get_coll_param = [&]() {
         ccl_coll_param coll_param{};
-        coll_param.ctype = ccl_coll_allgatherv;
-        coll_param.send_bufs.push_back(send_buf.get_ptr());
-        coll_param.send_counts.push_back(send_count);
-        coll_param.recv_bufs.push_back(recv_buf.get_ptr());
-        coll_param.recv_counts.reserve(comm->size());
+        coll_param.ctype = ccl_coll_allgatherv, coll_param.send_bufs.push_back(send_buf.get_ptr()),
+        coll_param.send_counts.push_back(send_count),
+        coll_param.recv_bufs.push_back(recv_buf.get_ptr()),
+        coll_param.recv_counts.reserve(comm->size()),
         coll_param.recv_counts.insert(
-            coll_param.recv_counts.end(), recv_counts, recv_counts + comm->size());
-        coll_param.dtype = dtype;
-        coll_param.comm = comm;
+            coll_param.recv_counts.end(), recv_counts, recv_counts + comm->size()),
+        coll_param.dtype = dtype, coll_param.comm = comm,
         coll_param.stream = sched->coll_param.stream;
         return coll_param;
     };

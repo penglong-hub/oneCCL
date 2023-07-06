@@ -57,7 +57,7 @@ function set_pvc_mpich_ofi_env() {
     then
         ${CURRENT_WORK_DIR}/scripts/mpich_ofi/mpich_ofi.sh
     fi
-    export MPICH_LIBFABRIC_PATH="/home/sys_ctlab/Software/libfabric/sockets/lib"
+    export MPICH_LIBFABRIC_PATH="/home/sys_oneccl/Software/libfabric/sockets/lib"
     MPICH_OFI_INSTALL_PATH=$( cd ${CURRENT_WORK_DIR}/scripts/mpich_ofi/install/usr/mpi/mpich-ofi*/ && pwd -P )
     echo "MPICH_OFI_INSTALL_PATH: ${MPICH_OFI_INSTALL_PATH}"
     export PATH="${MPICH_OFI_INSTALL_PATH}/bin:${PATH}"

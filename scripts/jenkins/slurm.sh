@@ -7,7 +7,7 @@ cp ${SCRIPT_DIR}/sanity.sh ${SCRIPT_DIR}/slurm_sanity.sh
 function set_default_env()
 {
     export CURRENT_WORK_DIR=$(realpath ${SCRIPT_DIR}/../../)
-    export PVC_WORKSPACE_DIR="/home/sys_ctlab/workspace/workspace/"
+    export PVC_WORKSPACE_DIR="/home/sys_oneccl/jenkins/workspace/workspace/"
     export PVC_ARTEFACT_DIR="${PVC_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
     export NUM_OF_HOSTS="1"
 

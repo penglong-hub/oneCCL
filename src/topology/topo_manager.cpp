@@ -1087,7 +1087,10 @@ void topo_manager::detect_tune_port_count(const std::vector<ze::device_info>& de
             global_data::env().reduce_scatter_topo_read = 0;
             global_data::env().allgatherv_topo_read = 0;
             global_data::env().alltoallv_topo_read = 0;
-            global_data::env().alltoallv_monolithic_read_kernel = 0;
+            // WA: alltoallv kernel algo has to be set read mode for
+            // 12 ports system, blocked by GSD-3670
+            global_data::env().alltoallv_monolithic_read_kernel = 1;
+            global_data::env().ze_pt2pt_read = 0;
             LOG_INFO("12 ports system is detected, write mode is set");
         }
     }

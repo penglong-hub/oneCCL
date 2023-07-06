@@ -390,7 +390,7 @@ void mem_handle_cache::make_clean(size_t limit) {
         // handle will be closed from handle_desc class destructor
         cache.erase(it->first);
         cache_list.pop_back();
-        if (!limit_warning_printed) {
+        if (!limit_warning_printed && limit != 0) {
             LOG_WARN(
                 "mem handle cache limit is reached: mem_handle_cache size: ",
                 cache.size(),

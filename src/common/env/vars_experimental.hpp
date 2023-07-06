@@ -103,6 +103,25 @@ constexpr const char* CCL_REDUCE_SCATTER_FALLBACK_ALGO = "CCL_REDUCE_SCATTER_FAL
  * By-default: "1"
  */
 constexpr const char* CCL_ZE_AUTO_TUNE_PORTS = "CCL_ZE_AUTO_TUNE_PORTS";
+
+/**
+ * @brief Enable switching of read and write protocols for pt2pt topo algorithm
+ *
+ * @details Control pt2pt read/write protocols.\n Read Protocol:\n
+ * It means SEND side is exchanging the handle with RECV side.
+ * Then execute the copy operation on the RECV operation side, where the dst buf
+ * is the local buffer and the source buffer is the remote buffer.\n
+ *
+ * Write Protocol:\n
+ * it means RECV side is exchanging the handle with SEND side.
+ * Execute the copy operation on the SEND operation side, where the dst buf is the
+ * remote buffer and the source buffer is the local buffer.
+ *\n
+ * "<value>" :  "0", "1"
+ *\n
+ * By-default: "1"
+ */
+constexpr const char* CCL_ZE_PT2PT_READ = "CCL_ZE_PT2PT_READ";
 /** @} */
 
 #endif // CCL_ENABLE_SYCL

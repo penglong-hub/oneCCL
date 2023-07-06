@@ -757,8 +757,11 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     bool use_reduce_scatter_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel &&
         even_comm->size() > 1 && pair_comm->size() > 1 && count >= (size_t)comm_size &&
-        is_multi_card &&
-        ccl::global_data::env().allgatherv_topo_read; // TODO: remove after refactoring allgatherv
+        is_multi_card && dtype != ccl::datatype::int8;
+
+    // allgatherv pipeline uses xelink read and mdfi write
+    const bool use_allgatherv_pipeline =
+        ccl::global_data::env().allgatherv_monolithic_pipeline_kernel && count >= (size_t)comm_size;
 
     // tmp buff for write mode reduce scatter
     // TODO: fix - write based reduce_scatter fails intermittently for int8. However, such
@@ -772,12 +775,13 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     // this entry combines reduce_scatter and allgather across even_comm
     // If write based copy is being used reduce_scatter, we should skip a2a_allreduce_entry
     // because that path uses read based copy instead
-    bool use_a2a_allreduce_entry =
-        is_single_node && !ccl::global_data::env().allgatherv_topo_read && !is_rs_write;
+    bool use_a2a_allreduce_entry = is_single_node &&
+                                   !ccl::global_data::env().allgatherv_topo_read && !is_rs_write &&
+                                   !use_reduce_scatter_pipeline && !use_allgatherv_pipeline;
 
     if (is_rs_write) {
         int n_even_comm_sets = comm->size() / even_comm->size();
-        size_t tmp_buf_bytes = dtype.size() * count / n_even_comm_sets + count % n_even_comm_sets;
+        size_t tmp_buf_bytes = dtype.size() * (count / n_even_comm_sets + count % n_even_comm_sets);
         ccl::alloc_param alloc_param(
             tmp_buf_bytes, ccl::buffer_type::ze, ccl::buffer_place::device);
         tmp_write_buf = sched->alloc_buffer(alloc_param);
@@ -834,10 +838,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     std::vector<ze_event_handle_t> wait_events{};
     ze_event_handle_t out_event{};
 
-    // TODO: remove this if() condition. We want to always use a single list
-    if (!use_reduce_scatter_pipeline) {
-        sched->try_enable_ze_single_list();
-    }
+    sched->try_enable_ze_single_list();
 
     ccl::add_handle_exchange(sched,
                              node_comm,
@@ -845,7 +846,6 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                              out_event,
                              in_buffers,
                              skip_rank,
-                             ccl_comm::invalid_rank /*peer_rank*/,
                              ipc_event_pool,
                              ipc_event_count++);
     clear_and_push_back(wait_events, out_event);
@@ -1090,13 +1090,14 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
         }
     }
 
-    ccl_coll_entry_param coll_param{ .ctype = ccl_coll_allreduce,
-                                     .send_buf = even_comm_recv_buf,
-                                     .recv_buf = even_comm_recv_buf,
-                                     .count = block_count,
-                                     .dtype = dtype,
-                                     .reduction = op,
-                                     .comm = r2r_comm };
+    ccl_coll_param coll_param{ false };
+    coll_param.ctype = ccl_coll_allreduce;
+    coll_param.send_buf = even_comm_recv_buf;
+    coll_param.recv_buf = even_comm_recv_buf;
+    coll_param.count = block_count;
+    coll_param.dtype = dtype;
+    coll_param.reduction = op;
+    coll_param.comm = r2r_comm;
 
     out_event = nullptr;
     ccl::add_scaleout(sched, coll_param, is_single_node, wait_events, out_event);
@@ -1104,16 +1105,11 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
         clear_and_push_back(wait_events, out_event);
     }
 
-    // allgatherv pipeline uses xelink read which is is_read_allgatherv=1
-    const bool use_allgatherv_pipeline =
-        ccl::global_data::env().allgatherv_monolithic_pipeline_kernel &&
-        count >= (size_t)comm_size && is_read_allgatherv;
-
     if (is_multi_card && !use_a2a_allreduce_entry) {
         LOG_DEBUG("topo/scale_up/inter: use ze_a2a_allgatherv");
-        // for multinode with allgatherv_read, use a comm_barrier to make sure all
+        // for multinode with xelink read, use a comm_barrier to make sure all
         // r2r scaleout within even_comm has finished so that remote reads are valid
-        if (!is_single_node && is_read_allgatherv) {
+        if (!is_single_node && (is_read_allgatherv || use_allgatherv_pipeline)) {
             ccl::add_comm_barrier(
                 sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
             clear_and_push_back(wait_events, out_event);
@@ -1211,7 +1207,7 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                           ccl_comm* comm) {
     ccl_coll_build_topo_allreduce_fill(sched, send_buf, recv_buf, count, dtype, op, comm);
 
-    entry_factory::create<execute_cmdlists_entry>(sched);
+    entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
 
     return ccl::status::success;
 }

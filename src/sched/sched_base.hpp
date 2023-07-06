@@ -43,7 +43,7 @@ struct ccl_sched_memory {
     std::unique_ptr<ccl::ze::event_manager> event_manager;
     ccl::ze::ipc_handle_manager handle_manager;
     ccl::ze::ipc_event_pool_manager ipc_event_pool_manager;
-    std::unique_ptr<ccl::ze::list_manager> list_manager;
+    std::shared_ptr<ccl::ze::list_manager> list_manager;
 #endif // CCL_ENABLE_ZE
 
     std::list<atl_mr_t*> mr_list;
@@ -122,7 +122,7 @@ struct ccl_sched_base {
     std::vector<sched_entry*> ze_entries;
     bool use_single_list{};
 
-    bool try_enable_ze_single_list();
+    void try_enable_ze_single_list();
     void append_to_ze_entries_list(sched_entry* entry);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 

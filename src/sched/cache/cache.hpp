@@ -3,6 +3,7 @@
 #include "common/utils/spinlock.hpp"
 #include "sched/cache/key.hpp"
 #include "sched/sched.hpp"
+#include "sched/sched_timer.hpp"
 
 #include <atomic>
 #include <functional>
@@ -47,14 +48,24 @@ private:
 template <class Lambda>
 std::pair<ccl_sched*, bool> ccl_sched_cache::find_or_create(ccl_sched_key&& key, Lambda create_fn) {
     ccl_sched* sched = nullptr;
+
     bool is_created = false;
     {
         std::lock_guard<sched_cache_lock_t> lock{ guard };
         sched = find_unsafe(key);
         if (sched) {
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_start(ccl::profile::itt::task_type::sched_cached);
+#endif // CCL_ENABLE_ITT
             reference_counter++;
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_end(ccl::profile::itt::task_type::sched_cached);
+#endif // CCL_ENABLE_ITT
         }
         else {
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_start(ccl::profile::itt::task_type::sched_new);
+#endif // CCL_ENABLE_ITT
             LOG_DEBUG("didn't find sched in cache, the new one will be created");
             sched = create_fn();
             {
@@ -72,6 +83,9 @@ std::pair<ccl_sched*, bool> ccl_sched_cache::find_or_create(ccl_sched_key&& key,
                       table.load_factor(),
                       ", max_load_factor ",
                       table.max_load_factor());
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_end(ccl::profile::itt::task_type::sched_new);
+#endif // CCL_ENABLE_ITT
         }
     }
     LOG_TRACE("reference_counter=", reference_counter);

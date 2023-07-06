@@ -1,9 +1,13 @@
 #include "sched/entry/coll/coll_entry.hpp"
 
-ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_entry_param& param) {
+ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_param& param) {
     ccl::status res = ccl::status::success;
 
     sched->hint_algo = param.hint_algo;
+
+#ifdef CCL_ENABLE_ITT
+    ccl::profile::itt::task_start(ccl::profile::itt::task_type::coll_build);
+#endif // CCL_ENABLE_ITT
 
     switch (param.ctype) {
         case ccl_coll_allgatherv: {
@@ -11,7 +15,7 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_entry_param
                                             param.send_buf,
                                             param.send_count,
                                             param.recv_buf,
-                                            param.recv_counts,
+                                            param.recv_counts.data(),
                                             param.dtype,
                                             param.comm,
                                             param.is_scaleout);
@@ -41,9 +45,9 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_entry_param
         case ccl_coll_alltoallv: {
             res = ccl_coll_build_alltoallv(sched,
                                            param.send_buf,
-                                           param.send_counts,
+                                           param.send_counts.data(),
                                            param.recv_buf,
-                                           param.recv_counts,
+                                           param.recv_counts.data(),
                                            param.dtype,
                                            param.comm,
                                            param.is_scaleout);
@@ -92,10 +96,19 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_entry_param
         }
         default: CCL_FATAL("not supported coll_type ", param.ctype); break;
     }
+
+#ifdef CCL_ENABLE_ITT
+    ccl::profile::itt::task_end(ccl::profile::itt::task_type::coll_build);
+#endif // CCL_ENABLE_ITT
+
     return res;
 }
 
 void coll_entry::start() {
+#ifdef CCL_ENABLE_ITT
+    ccl::profile::itt::task_start(ccl::profile::itt::task_type::collective_execution);
+#endif // CCL_ENABLE_ITT
+
     if (update_fields()) {
         LOG_DEBUG("updated fields in COLL entry: ", this);
         subsched.reset();
@@ -139,4 +152,13 @@ void coll_entry::start() {
               this,
               ", subsched: ",
               subsched.get());
+}
+
+void coll_entry::update() {
+    subsched_entry::update();
+    if (status == ccl_sched_entry_status_complete) {
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_end(ccl::profile::itt::task_type::collective_execution);
+#endif // CCL_ENABLE_ITT
+    }
 }

@@ -253,7 +253,7 @@ build() {
     if [[ ${ENABLE_BUILD} = "yes" ]]
     then
         print_header "Build tests..."
-        rm -rf build
+        rm -rf ${SCRIPT_DIR}/build
         mkdir ${SCRIPT_DIR}/build
         pushd ${SCRIPT_DIR}/build
         if [[ ! -z ${COMPUTE_BACKEND} ]]
@@ -283,7 +283,7 @@ run_tests() {
 
         if [[ ${MODE} = "gpu" ]]
         then
-            test_dirs="${test_dirs} sycl"
+            test_dirs="${test_dirs} sycl sycl/pt2pt"
         fi
 
         local tests_count=0

@@ -589,6 +589,22 @@ Use number of ports to detect the 12 ports system and use write protocols on suc
 By-default: &quot;1&quot; 
         
 
+## CCL_ZE_PT2PT_READ
+
+
+Enable switching of read and write protocols for pt2pt topo algorithm. 
+        
+
+
+Control pt2pt read/write protocols.<br />
+ Read Protocol:<br />
+ It means SEND side is exchanging the handle with RECV side. Then execute the copy operation on the RECV operation side, where the dst buf is the local buffer and the source buffer is the remote buffer.<br />
+ Write Protocol:<br />
+ it means RECV side is exchanging the handle with SEND side. Execute the copy operation on the SEND operation side, where the dst buf is the remote buffer and the source buffer is the local buffer. <br />
+ &quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot; <br />
+ By-default: &quot;1&quot; 
+        
+
 
 Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed. 
     

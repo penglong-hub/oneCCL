@@ -10,6 +10,7 @@ source ${ROOT_DIR}/utils.sh
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
 export CCL_REDUCE=topo
+export CCL_ZE_AUTO_TUNE_PORTS=0
 
 proc_counts="2 4"
 reduce_scatter_pipeline_modes="0 1"

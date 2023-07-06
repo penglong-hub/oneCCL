@@ -9,7 +9,7 @@
 
 namespace ccl {
 
-void add_coll_entry(ccl_sched* sched, const ccl_coll_entry_param& param) {
+void add_coll_entry(ccl_sched* sched, const ccl_coll_param& param) {
     ccl_selector_param selector_param;
 
     if (param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) {
@@ -21,7 +21,8 @@ void add_coll_entry(ccl_sched* sched, const ccl_coll_entry_param& param) {
         if (param.ctype == ccl_coll_allgatherv) {
             selector_param.count = param.send_count;
         }
-        selector_param.recv_counts = param.recv_counts;
+        selector_param.recv_counts =
+            const_cast<size_t*>(reinterpret_cast<const size_t*>(param.recv_counts.data()));
         selector_param.dtype = param.dtype;
         selector_param.comm = param.comm;
         selector_param.stream = param.stream;
@@ -101,7 +102,7 @@ void add_comm_barrier(ccl_sched* sched,
         entry_factory::create<ze_barrier_entry>(sched, comm, ipc_pool, ipc_event_idx);
     }
     else {
-        ccl_coll_entry_param barrier_param{};
+        ccl_coll_param barrier_param{};
         barrier_param.ctype = ccl_coll_barrier;
         barrier_param.comm = comm;
 
@@ -135,16 +136,15 @@ void add_handle_exchange(ccl_sched* sched,
                          ze_event_handle_t& out_event,
                          const std::vector<ze_handle_exchange_entry::mem_desc_t>& in_buffers,
                          int skip_rank,
-                         int peer_rank,
                          ze_event_pool_handle_t pool,
-                         size_t event_idx) {
+                         size_t event_idx,
+                         const ccl::utils::pt2pt_handle_exchange_info& info) {
     if (!wait_events.empty()) {
         ccl::add_wait_events(sched, wait_events);
     }
     if (sched->coll_attr.to_cache) {
         sched->set_entry_exec_mode(ccl_sched_entry_exec_once);
-        entry_factory::create<ze_handle_exchange_entry>(
-            sched, comm, in_buffers, skip_rank, peer_rank);
+        entry_factory::create<ze_handle_exchange_entry>(sched, comm, in_buffers, skip_rank, info);
         sched->add_barrier();
         sched->set_entry_exec_mode(ccl_sched_entry_exec_regular);
 
@@ -156,7 +156,7 @@ void add_handle_exchange(ccl_sched* sched,
             // entry because 'alignment' must be in the schedule with other
             // entries. such 'alignment' should be exectuted before other
             // entries that's why sched->add_barrier is used.
-            entry_factory::create<ze_pt2pt_barrier_entry>(sched, comm, peer_rank);
+            entry_factory::create<ze_pt2pt_barrier_entry>(sched, comm, info.peer_rank);
             sched->add_barrier();
         }
         else {
@@ -165,15 +165,14 @@ void add_handle_exchange(ccl_sched* sched,
         }
     }
     else {
-        entry_factory::create<ze_handle_exchange_entry>(
-            sched, comm, in_buffers, skip_rank, peer_rank);
+        entry_factory::create<ze_handle_exchange_entry>(sched, comm, in_buffers, skip_rank, info);
         sched->add_barrier();
         out_event = ccl::add_signal_event(sched);
     }
 }
 
 void add_coll(ccl_sched* sched,
-              const ccl_coll_entry_param& param,
+              const ccl_coll_param& param,
               const std::vector<ze_event_handle_t>& wait_events,
               ze_event_handle_t& out_event) {
     if (sched->use_single_list) {
@@ -208,9 +207,9 @@ void add_coll(ccl_sched* sched,
             }
             case ccl_coll_alltoallv: {
                 coll_param = ccl_coll_param::create_alltoallv_param(param.send_buf.get_src(),
-                                                                    param.send_counts,
+                                                                    param.send_counts.data(),
                                                                     param.recv_buf.get_src(),
-                                                                    param.recv_counts,
+                                                                    param.recv_counts.data(),
                                                                     param.dtype.idx(),
                                                                     attr,
                                                                     param.comm,
@@ -221,7 +220,7 @@ void add_coll(ccl_sched* sched,
                 coll_param = ccl_coll_param::create_allgatherv_param(param.send_buf.get_src(),
                                                                      param.send_count,
                                                                      param.recv_buf.get_src(),
-                                                                     param.recv_counts,
+                                                                     param.recv_counts.data(),
                                                                      param.dtype.idx(),
                                                                      attr,
                                                                      param.comm,
@@ -264,7 +263,7 @@ ze_event_handle_t add_copy_entry(ccl_buffer src,
 
 ze_event_handle_t add_copy_entry_with_offset(std::vector<ccl_buffer> bufs,
                                              ccl_buffer buf,
-                                             const size_t* counts,
+                                             const std::vector<size_t> counts,
                                              const size_t counts_size,
                                              const ccl_datatype dtype,
                                              const copy_attr& copy_attr,
@@ -298,8 +297,8 @@ ze_event_handle_t add_copy_entry_with_offset(std::vector<ccl_buffer> bufs,
     return add_signal_event(sched);
 }
 
-ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_entry_param& in_coll_param,
-                                           ccl_coll_entry_param& out_coll_param,
+ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
+                                           ccl_coll_param& out_coll_param,
                                            ccl_sched* sched,
                                            const std::vector<ze_event_handle_t>& wait_events) {
     ze_event_handle_t out_event{};
@@ -316,9 +315,9 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_entry_param& in_coll_p
     // calculate counts
     if (ctype == ccl_coll_alltoallv) {
         size_t a2av_send_count = std::accumulate(
-            out_coll_param.send_counts, out_coll_param.send_counts + counts_size, 0);
+            out_coll_param.send_counts.begin(), out_coll_param.send_counts.end(), 0);
         size_t a2av_recv_count = std::accumulate(
-            out_coll_param.recv_counts, out_coll_param.recv_counts + counts_size, 0);
+            out_coll_param.recv_counts.begin(), out_coll_param.recv_counts.end(), 0);
         a2av_send_bytes = a2av_send_count * dtype_size;
         a2av_recv_bytes = a2av_recv_count * dtype_size;
     }
@@ -326,7 +325,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_entry_param& in_coll_p
         // assume sum of send_counts and recv_counts are equal
         host_buf_size =
             std::accumulate(
-                out_coll_param.recv_counts, out_coll_param.recv_counts + counts_size, 0) *
+                out_coll_param.recv_counts.begin(), out_coll_param.recv_counts.end(), 0) *
             dtype_size;
         LOG_DEBUG("alltoall(v)/allgatherv scale_out host buf size: ", host_buf_size);
     }
@@ -354,7 +353,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_entry_param& in_coll_p
 
     // transform array of buffers in contiguos buffer with offsets
     if (ctype == ccl_coll_alltoallv) {
-        auto send_out_event = add_copy_entry_with_offset(in_coll_param.send_bufs,
+        auto send_out_event = add_copy_entry_with_offset(in_coll_param.send_scale_out_bufs,
                                                          out_coll_param.send_buf,
                                                          out_coll_param.send_counts,
                                                          counts_size,
@@ -362,7 +361,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_entry_param& in_coll_p
                                                          copy_attr(copy_direction::d2h),
                                                          sched,
                                                          wait_events);
-        out_event = add_copy_entry_with_offset(in_coll_param.recv_bufs,
+        out_event = add_copy_entry_with_offset(in_coll_param.recv_scale_out_bufs,
                                                out_coll_param.recv_buf,
                                                out_coll_param.recv_counts,
                                                counts_size,
@@ -372,7 +371,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_entry_param& in_coll_p
                                                std::vector<ze_event_handle_t>{ send_out_event });
     }
     else if (ctype == ccl_coll_alltoall) {
-        out_event = add_copy_entry_with_offset(in_coll_param.send_bufs,
+        out_event = add_copy_entry_with_offset(in_coll_param.send_scale_out_bufs,
                                                out_coll_param.send_buf,
                                                out_coll_param.send_counts,
                                                counts_size,
@@ -382,10 +381,11 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_entry_param& in_coll_p
                                                wait_events);
     }
     else if (ctype == ccl_coll_allgatherv) {
-        size_t offset = std::accumulate(out_coll_param.recv_counts,
-                                        out_coll_param.recv_counts + out_coll_param.comm->rank(),
-                                        0) *
-                        dtype_size;
+        size_t offset =
+            std::accumulate(out_coll_param.recv_counts.begin(),
+                            out_coll_param.recv_counts.begin() + out_coll_param.comm->rank(),
+                            0) *
+            dtype_size;
         out_event = add_copy_entry(in_coll_param.send_buf,
                                    out_coll_param.send_buf + offset,
                                    out_coll_param.send_count,
@@ -407,7 +407,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_entry_param& in_coll_p
 }
 
 void add_scaleout(ccl_sched* sched,
-                  const ccl_coll_entry_param& in_coll_param,
+                  const ccl_coll_param& in_coll_param,
                   const bool is_single_node,
                   const std::vector<ze_event_handle_t>& in_wait_events,
                   ze_event_handle_t& out_event,
@@ -416,10 +416,11 @@ void add_scaleout(ccl_sched* sched,
                   ccl_buffer global_recv_buf,
                   int global_root) {
     std::vector<ze_event_handle_t> wait_events{ in_wait_events };
-    ccl_coll_entry_param coll_param(in_coll_param);
+    ccl_coll_param coll_param(in_coll_param);
     out_event = nullptr;
 
-    bool multi_node = (!is_single_node && (coll_param.count || coll_param.recv_counts));
+    bool multi_node =
+        (!is_single_node && (coll_param.count != 0 || coll_param.recv_counts.size() != 0));
     bool enable_hmem = (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
     bool do_h2d_copy =
         ((coll_param.ctype == ccl_coll_allreduce || coll_param.ctype == ccl_coll_alltoallv ||
@@ -461,7 +462,7 @@ void add_scaleout(ccl_sched* sched,
 
     if (coll_param.ctype == ccl_coll_alltoallv || coll_param.ctype == ccl_coll_alltoall ||
         coll_param.ctype == ccl_coll_allgatherv) {
-        out_event = add_copy_entry_with_offset(in_coll_param.recv_bufs,
+        out_event = add_copy_entry_with_offset(in_coll_param.recv_scale_out_bufs,
                                                coll_param.recv_buf,
                                                coll_param.recv_counts,
                                                coll_param.comm->size(),
