@@ -15,6 +15,12 @@ host_event_impl::host_event_impl(ccl_request* r) : req(r) {
     }
 #ifdef CCL_ENABLE_SYCL
     native_event = req->share_native_event();
+    sync_event = req->share_sync_event();
+#ifdef CCL_ENABLE_ZE
+    if (sync_event) {
+        ze_context = req->get_sched()->coll_param.stream->get_ze_context();
+    }
+#endif // CCL_ENABLE_ZE
 #endif // CCL_ENABLE_SYCL
     if (req->synchronous) {
         if (!ccl::global_data::get().executor.get()->is_locked) {
@@ -48,6 +54,18 @@ host_event_impl::~host_event_impl() {
     // but we need to ensure that the bound schedule is actually destroyed. For this
     // to happen, call wait() to do a proper finalization and cleanup.
     wait();
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    if (sync_event) {
+        auto& pools = ccl::global_data::get().ze_data->dynamic_event_pools;
+        auto pool_it = pools.find(ze_context);
+        if (pool_it == pools.end()) {
+            LOG_ERROR("pool must be initialized for the context");
+        }
+
+        pool_it->second.put_event(ccl::utils::get_native_event(*sync_event));
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 }
 
 void host_event_impl::wait() {

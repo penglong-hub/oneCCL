@@ -26,6 +26,10 @@ private:
 #ifdef CCL_ENABLE_SYCL
     // the actual sycl::event returned to the user via ccl::event.get_native()
     std::shared_ptr<sycl::event> native_event;
+    std::shared_ptr<sycl::event> sync_event;
+#ifdef CCL_ENABLE_ZE
+    ze_context_handle_t ze_context;
+#endif // CCL_ENABLE_ZE
 #endif // CCL_ENABLE_SYCL
 };
 

@@ -605,27 +605,6 @@ void ccl_sched::try_to_restart() {
                 /* restart */ true);
 }
 
-void ccl_sched::release_sync_event(ccl_request* request) {
-#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    if (use_output_event) {
-        // check if the event has been reset already(is_host is true for an empty one)
-        if (!request->has_sync_event()) {
-            LOG_DEBUG("request's event has been released already, skipping");
-        }
-        else {
-            auto& pools = ccl::global_data::get().ze_data->dynamic_event_pools;
-            auto pool_it = pools.find(coll_param.stream->get_ze_context());
-            CCL_THROW_IF_NOT(pool_it != pools.end(), "pool must be initialized for the context");
-
-            pool_it->second.put_event(ccl::utils::get_native_event(request->get_sync_event()));
-        }
-    }
-    else {
-        LOG_DEBUG("skip sync event destruction");
-    }
-#endif
-}
-
 void ccl_sched::update_active_request(bool use_delayed) {
     // at this point we reset the active request, but it still can
     // be referenced via an event, returned previously to the user.

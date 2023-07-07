@@ -242,10 +242,6 @@ public:
     // cleanup structs related to the request from
     // the schedule
     bool release_request(ccl_request* req);
-    // release event associated with the request, this
-    // needs to be here because the pool is stored per
-    // schedule
-    void release_sync_event(ccl_request* req);
 
     void set_submitted_to_gpu(bool submitted_to_gpu);
     bool is_submitted_to_gpu();
