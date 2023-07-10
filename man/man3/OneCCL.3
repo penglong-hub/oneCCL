@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Thu Jul 13 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Sun Jul 16 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -106,6 +106,22 @@ OneCCLvars \- OneCCL Environment Variables
 .br
 .RI "Set this environment variable to enable compute kernels for Alltoall and Alltoallv collectives using device (GPU) buffers\&. "
 .ti -1c
+.RI "\fBCCL_ALLGATHERV_PIPE_CHUNK_COUNT\fP"
+.br
+.RI "Set this environment variable to enable pipelining implementation for Allgatherv collectives using device (GPU) buffers\&. "
+.ti -1c
+.RI "\fBCCL_ALLREDUCE_PIPE_CHUNK_COUNT\fP"
+.br
+.RI "Set this environment variable to enable pipelining implementation for Allreduce collectives using device (GPU) buffers\&. "
+.ti -1c
+.RI "\fBCCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT\fP"
+.br
+.RI "Set this environment variable to enable pipelining implementation for Reduce_Scatter collectives using device (GPU) buffers\&. "
+.ti -1c
+.RI "\fBCCL_REDUCE_PIPE_CHUNK_COUNT\fP"
+.br
+.RI "Set this environment variable to enable pipelining implementation for Reduce collectives using device (GPU) buffers\&. "
+.ti -1c
 .RI "\fBCCL_LOCAL_RANK\fP"
 .br
 .RI "Set this environment variable to specify the rank number of the current process in the local host\&. "
@@ -169,6 +185,27 @@ Description
 Set this environment variable to enable compute kernels for Allgather collectives using device (GPU) buffers
 .PP
 By-default: '0' 
+.SS "CCL_ALLGATHERV_PIPE_CHUNK_COUNT"
+
+.PP
+Set this environment variable to enable pipelining implementation for Allgatherv collectives using device (GPU) buffers\&. Syntax
+.PP
+CCL_ALLGATHERV_PIPE_CHUNK_COUNT='<value>' Arguments
+.PP
+'<value>' Description
+.IP "\(bu" 2
+0: (default) Bypasses the chunking/pipelining code and directly calls the topology-aware code
+.IP "\(bu" 2
+1: Calls the pipelining code with a single chunk\&. Effectively, it has identical behavior and performance as with '0', but exercises the chunking code path with a single chunk\&.
+.PP
+.PP
+2 or higher: Divides the message into as many logical parts, or chunks, as specified\&. Then, it executes the collective with each logical chunk\&. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource\&. Effectively, this should increase performance\&.
+.PP
+Description
+.PP
+Set this environment variable to enable control how many chunks are used for Allgatherv, pipeline-based collectives using device (GPU) buffers\&.
+.PP
+By-default: '0' 
 .SS "CCL_ALLGATHERV_SCALEOUT"
 
 .PP
@@ -209,6 +246,27 @@ topo Topo scaleup algorithm (available if sycl and l0 are enabled)
 .PP
 .PP
 By-default: 'topo', if sycl and l0 are enable, otherwise 'ring' 
+.SS "CCL_ALLREDUCE_PIPE_CHUNK_COUNT"
+
+.PP
+Set this environment variable to enable pipelining implementation for Allreduce collectives using device (GPU) buffers\&. Syntax
+.PP
+CCL_ALLREDUCE_PIPE_CHUNK_COUNT='<value>' Arguments
+.PP
+'<value>' Description
+.IP "\(bu" 2
+0: (default) Bypasses the chunking/pipelining code and directly calls the topology-aware code
+.IP "\(bu" 2
+1: Calls the pipelining code with a single chunk\&. Effectively, it has identical behavior and performance as with '0', but exercises the chunking code path with a single chunk\&.
+.PP
+.PP
+2 or higher: Divides the message into as many logical parts, or chunks, as specified\&. Then, it executes the collective with each logical chunk\&. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource\&. Effectively, this should increase performance\&.
+.PP
+Description
+.PP
+Set this environment variable to enable control how many chunks are used for Allreduce pipeline-based collectives using device (GPU) buffers\&.
+.PP
+By-default: '0' 
 .SS "CCL_ALLREDUCE_SCALEOUT"
 
 .PP
@@ -455,6 +513,27 @@ topo Topo scaleup algorithm (available if sycl and l0 are enabled)
 .PP
 .PP
 By-default: 'topo' if sycl and l0 are enabled, otherwise tree for ofi transport or direct for mpi 
+.SS "CCL_REDUCE_PIPE_CHUNK_COUNT"
+
+.PP
+Set this environment variable to enable pipelining implementation for Reduce collectives using device (GPU) buffers\&. Syntax
+.PP
+CCL_REDUCE_PIPE_CHUNK_COUNT='<value>' Arguments
+.PP
+'<value>' Description
+.IP "\(bu" 2
+0: (default) Bypasses the chunking/pipelining code and directly calls the topology-aware code
+.IP "\(bu" 2
+1: Calls the pipelining code with a single chunk\&. Effectively, it has identical behavior and performance as with '0', but exercises the chunking code path with a single chunk\&.
+.PP
+.PP
+2 or higher: Divides the message into as many logical parts, or chunks, as specified\&. Then, it executes the collective with each logical chunk\&. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource\&. Effectively, this should increase performance\&.
+.PP
+Description
+.PP
+Set this environment variable to enable control how many chunks are used for Reduce pipeline-based collectives using device (GPU) buffers\&.
+.PP
+By-default: '0' 
 .SS "CCL_REDUCE_SCALEOUT"
 
 .PP
@@ -504,6 +583,27 @@ Arguments
 Description
 .PP
 Set this environment variable to enable compute kernels for Allreduce, Reduce, and Reduce-Scatter collectives using device (GPU) buffers
+.PP
+By-default: '0' 
+.SS "CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT"
+
+.PP
+Set this environment variable to enable pipelining implementation for Reduce_Scatter collectives using device (GPU) buffers\&. Syntax
+.PP
+CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT='<value>' Arguments
+.PP
+'<value>' Description
+.IP "\(bu" 2
+0: (default) Bypasses the chunking/pipelining code and directly calls the topology-aware code
+.IP "\(bu" 2
+1: Calls the pipelining code with a single chunk\&. Effectively, it has identical behavior and performance as with '0', but exercises the chunking code path with a single chunk\&.
+.PP
+.PP
+2 or higher: Divides the message into as many logical parts, or chunks, as specified\&. Then, it executes the collective with each logical chunk\&. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource\&. Effectively, this should increase performance\&.
+.PP
+Description
+.PP
+Set this environment variable to enable control how many chunks are used for Reduce_Scatter pipeline-based collectives using device (GPU) buffers\&.
 .PP
 By-default: '0' 
 .SS "CCL_RS_CHUNK_COUNT"
@@ -565,7 +665,7 @@ By-default: '1'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Thu Jul 13 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Sun Jul 16 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME

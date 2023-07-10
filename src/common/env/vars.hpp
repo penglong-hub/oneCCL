@@ -519,6 +519,137 @@ constexpr const char* CCL_ALLTOALLV_MONOLITHIC_KERNEL = "CCL_ALLTOALLV_MONOLITHI
 /** @} */
 constexpr const char* CCL_ALLTOALLV_MONOLITHIC_READ_KERNEL = "CCL_ALLTOALLV_MONOLITHIC_READ_KERNEL";
 constexpr const char* CCL_REDUCE_MONOLITHIC_KERNEL = "CCL_REDUCE_MONOLITHIC_KERNEL";
+
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set this environment variable to enable pipelining implementation for Allgatherv collectives using device (GPU) buffers
+ *
+ * @details
+ *
+ * Syntax
+ *
+ * CCL_ALLGATHERV_PIPE_CHUNK_COUNT="<value>"
+ * Arguments
+ *
+ * "<value>"	Description
+ * 	- 0:    (default) Bypasses the chunking/pipelining code and directly calls
+ *          the topology-aware code
+ * 	- 1:    Calls the pipelining code with a single chunk. Effectively, it has
+ *          identical behavior and performance as with "0", but exercises the
+ *          chunking code path with a single chunk.
+ *  - 2 or higher:  Divides the message into as many logical parts, or chunks,
+ *          as specified. Then, it executes the collective with each logical
+ *          chunk. This should allow for several phases of the algorithm to
+ *          run in parallel, as long as they don't use the same physical
+ *          resource. Effectively, this should increase performance.
+ *
+ * Description
+ *
+ * Set this environment variable to enable control how many chunks are used for
+ * Allgatherv, pipeline-based collectives using device (GPU) buffers.
+ *
+ * By-default: "0"
+ */
+constexpr const char* CCL_ALLGATHERV_PIPE_CHUNK_COUNT = "CCL_ALLGATHERV_PIPE_CHUNK_COUNT";
+
+/**
+ * @brief Set this environment variable to enable pipelining implementation for Allreduce collectives using device (GPU) buffers
+ *
+ * @details
+ *
+ * Syntax
+ *
+ * CCL_ALLREDUCE_PIPE_CHUNK_COUNT="<value>"
+ * Arguments
+ *
+ * "<value>"	Description
+ * 	- 0:    (default) Bypasses the chunking/pipelining code and directly calls
+ *          the topology-aware code
+ * 	- 1:    Calls the pipelining code with a single chunk. Effectively, it has
+ *          identical behavior and performance as with "0", but exercises the
+ *          chunking code path with a single chunk.
+ *  - 2 or higher:  Divides the message into as many logical parts, or chunks,
+ *          as specified. Then, it executes the collective with each logical
+ *          chunk. This should allow for several phases of the algorithm to
+ *          run in parallel, as long as they don't use the same physical
+ *          resource. Effectively, this should increase performance.
+ *
+ * Description
+ *
+ * Set this environment variable to enable control how many chunks are used for
+ * Allreduce pipeline-based collectives using device (GPU) buffers.
+ *
+ * By-default: "0"
+ */
+constexpr const char* CCL_ALLREDUCE_PIPE_CHUNK_COUNT = "CCL_ALLREDUCE_PIPE_CHUNK_COUNT";
+
+/**
+ * @brief Set this environment variable to enable pipelining implementation for Reduce_Scatter collectives using device (GPU) buffers
+ *
+ * @details
+ *
+ * Syntax
+ *
+ * CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT="<value>"
+ * Arguments
+ *
+ * "<value>"	Description
+ * 	- 0:    (default) Bypasses the chunking/pipelining code and directly calls
+ *          the topology-aware code
+ * 	- 1:    Calls the pipelining code with a single chunk. Effectively, it has
+ *          identical behavior and performance as with "0", but exercises the
+ *          chunking code path with a single chunk.
+ *  - 2 or higher:  Divides the message into as many logical parts, or chunks,
+ *          as specified. Then, it executes the collective with each logical
+ *          chunk. This should allow for several phases of the algorithm to
+ *          run in parallel, as long as they don't use the same physical
+ *          resource. Effectively, this should increase performance.
+ *
+ * Description
+ *
+ * Set this environment variable to enable control how many chunks are used for
+ * Reduce_Scatter pipeline-based collectives using device (GPU) buffers.
+ *
+ * By-default: "0"
+ */
+constexpr const char* CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT = "CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT";
+
+/**
+ * @brief Set this environment variable to enable pipelining implementation for Reduce collectives using device (GPU) buffers
+ *
+ * @details
+ *
+ * Syntax
+ *
+ * CCL_REDUCE_PIPE_CHUNK_COUNT="<value>"
+ * Arguments
+ *
+ * "<value>"	Description
+ * 	- 0:    (default) Bypasses the chunking/pipelining code and directly calls
+ *          the topology-aware code
+ * 	- 1:    Calls the pipelining code with a single chunk. Effectively, it has
+ *          identical behavior and performance as with "0", but exercises the
+ *          chunking code path with a single chunk.
+ *  - 2 or higher:  Divides the message into as many logical parts, or chunks,
+ *          as specified. Then, it executes the collective with each logical
+ *          chunk. This should allow for several phases of the algorithm to
+ *          run in parallel, as long as they don't use the same physical
+ *          resource. Effectively, this should increase performance.
+ *
+ * Description
+ *
+ * Set this environment variable to enable control how many chunks are used for
+ * Reduce pipeline-based collectives using device (GPU) buffers.
+ *
+ * By-default: "0"
+ */
+constexpr const char* CCL_REDUCE_PIPE_CHUNK_COUNT = "CCL_REDUCE_PIPE_CHUNK_COUNT";
+
+/** @} */
+
 #endif // CCL_ENABLE_SYCL
 
 constexpr const char* CCL_ALLREDUCE_NREDUCE_BUFFERING = "CCL_ALLREDUCE_NREDUCE_BUFFERING";
