@@ -763,6 +763,29 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     const bool use_allgatherv_pipeline =
         ccl::global_data::env().allgatherv_monolithic_pipeline_kernel && count >= (size_t)comm_size;
 
+    size_t base_count = count;
+    size_t pair_comm_offset = 0;
+    size_t pair_comm_offset_bytes = 0;
+
+    bool barrier_1s_handle_exchange = false;
+    if (ccl::global_data::env().enable_ze_bidir_algo && (base_count / pair_comm->size()) > 0) {
+        base_count = count / pair_comm->size();
+        pair_comm_offset = base_count * pair_comm->rank();
+        pair_comm_offset_bytes = pair_comm_offset * dtype.size();
+
+        if (pair_comm->rank() == pair_comm->size() - 1)
+            base_count += count % pair_comm->size();
+    }
+    else if (pair_comm->rank() != ccl::global_data::env().kernel_1s_lead) {
+        barrier_1s_handle_exchange = true;
+    }
+
+    size_t main_block_count = base_count / even_comm_size;
+    size_t block_count = main_block_count;
+    if (even_comm->rank() == even_comm_size - 1) {
+        block_count += base_count % even_comm_size;
+    }
+
     // tmp buff for write mode reduce scatter
     // TODO: fix - write based reduce_scatter fails intermittently for int8. However, such
     // failure has been seem for the read based path as well.
@@ -780,8 +803,13 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                                    !use_reduce_scatter_pipeline && !use_allgatherv_pipeline;
 
     if (is_rs_write) {
-        int n_even_comm_sets = comm->size() / even_comm->size();
-        size_t tmp_buf_bytes = dtype.size() * (count / n_even_comm_sets + count % n_even_comm_sets);
+        // local rank does not store its data in the tmp buffer, so skip 1 block
+        // under uneven division, the last block can have extra data, reflected in block_count
+        size_t tmp_buf_bytes = dtype.size() * ((even_comm->size() - 1) * block_count);
+        // workaround with dummy 1 byte allocation to still enable handle exchange when tmp bytes is 0
+        if (tmp_buf_bytes == 0)
+            tmp_buf_bytes = 1;
+
         ccl::alloc_param alloc_param(
             tmp_buf_bytes, ccl::buffer_type::ze, ccl::buffer_place::device);
         tmp_write_buf = sched->alloc_buffer(alloc_param);
@@ -853,19 +881,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
     CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
 
-    size_t base_count = count;
-    size_t pair_comm_offset = 0;
-    size_t pair_comm_offset_bytes = 0;
-
-    if (ccl::global_data::env().enable_ze_bidir_algo && (base_count / pair_comm->size()) > 0) {
-        base_count = count / pair_comm->size();
-        pair_comm_offset = base_count * pair_comm->rank();
-        pair_comm_offset_bytes = pair_comm_offset * dtype.size();
-
-        if (pair_comm->rank() == pair_comm->size() - 1)
-            base_count += count % pair_comm->size();
-    }
-    else if (pair_comm->rank() != ccl::global_data::env().kernel_1s_lead) {
+    if (barrier_1s_handle_exchange) {
         ccl::add_comm_barrier(
             sched, pair_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
         CCL_THROW_IF_NOT(ipc_event_count <= max_ipc_event_count,
@@ -874,12 +890,6 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                          ", expected max ",
                          max_ipc_event_count);
         return ccl::status::success;
-    }
-
-    size_t main_block_count = base_count / even_comm_size;
-    size_t block_count = main_block_count;
-    if (even_comm->rank() == even_comm_size - 1) {
-        block_count += base_count % even_comm_size;
     }
 
     const size_t even_comm_offset = main_block_count * even_comm->rank();
