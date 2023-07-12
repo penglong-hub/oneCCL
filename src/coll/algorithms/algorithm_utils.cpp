@@ -46,7 +46,8 @@ void ccl_get_segment_sizes(size_t dtype_size,
         seg_sizes.resize(total_seg_count, regular_seg_size);
         std::fill(seg_sizes.begin() + regular_seg_count, seg_sizes.end(), large_seg_size);
 
-        size_t sum = std::accumulate(seg_sizes.begin(), seg_sizes.end(), 0);
+        size_t sum =
+            std::accumulate(seg_sizes.begin(), seg_sizes.end(), ccl::utils::initial_count_value);
         if (sum != elem_count) {
             std::stringstream ss;
             for (size_t idx = 0; idx < seg_sizes.size(); idx++) {

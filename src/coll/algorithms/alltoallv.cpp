@@ -71,8 +71,10 @@ ccl::status ccl_coll_calculate_alltoallv_counts(const ccl_coll_param& coll_param
         recv_offsets[idx] = recv_offsets[idx - 1] + recv_counts[idx - 1] * dtype_size;
     }
 
-    total_send_count = std::accumulate(send_counts.begin(), send_counts.end(), 0);
-    total_recv_count = std::accumulate(recv_counts.begin(), recv_counts.end(), 0);
+    total_send_count =
+        std::accumulate(send_counts.begin(), send_counts.end(), ccl::utils::initial_count_value);
+    total_recv_count =
+        std::accumulate(recv_counts.begin(), recv_counts.end(), ccl::utils::initial_count_value);
 
     total_send_bytes = total_send_count * dtype_size;
     total_recv_bytes = total_recv_count * dtype_size;

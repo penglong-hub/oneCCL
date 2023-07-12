@@ -867,7 +867,8 @@ fabric_ports_t topo_manager::get_fabric_ports() {
 
     utils::allgather(comm, &my_port_count, all_port_counts.data(), sizeof(my_port_count));
 
-    size_t total_port_count = std::accumulate(all_port_counts.begin(), all_port_counts.end(), 0);
+    size_t total_port_count =
+        std::accumulate(all_port_counts.begin(), all_port_counts.end(), size_t(0));
 
     if (total_port_count == 0) {
         LOG_DEBUG("no ports detected");

@@ -132,13 +132,15 @@ std::string ccl_coll_param::to_string() const {
     ss << "coll: " << ccl_coll_type_to_str(ctype);
 
     if (!send_bufs.empty()) {
-        ss << ", sb: " << get_send_buf()
-           << ", sc: " << std::accumulate(send_counts.begin(), send_counts.end(), 0);
+        ss << ", sb: " << get_send_buf() << ", sc: "
+           << std::accumulate(
+                  send_counts.begin(), send_counts.end(), ccl::utils::initial_count_value);
     }
 
     if (!recv_bufs.empty()) {
-        ss << ", rb: " << get_recv_buf()
-           << ", rc: " << std::accumulate(recv_counts.begin(), recv_counts.end(), 0);
+        ss << ", rb: " << get_recv_buf() << ", rc: "
+           << std::accumulate(
+                  recv_counts.begin(), recv_counts.end(), ccl::utils::initial_count_value);
     }
 
     if (ctype != ccl_coll_barrier) {
@@ -245,11 +247,13 @@ std::vector<void*> ccl_coll_param::get_all_non_zero_bufs() const {
                 including nullptr and invalid pointer
                 don't validate nor dereference it
             */
-            if (std::accumulate(send_counts.begin(), send_counts.end(), 0) > 0) {
+            if (std::accumulate(
+                    send_counts.begin(), send_counts.end(), ccl::utils::initial_count_value) > 0) {
                 bufs.push_back(get_send_buf());
             }
 
-            if (std::accumulate(recv_counts.begin(), recv_counts.end(), 0) > 0) {
+            if (std::accumulate(
+                    recv_counts.begin(), recv_counts.end(), ccl::utils::initial_count_value) > 0) {
                 bufs.push_back(get_recv_buf());
             }
             break;
@@ -259,7 +263,8 @@ std::vector<void*> ccl_coll_param::get_all_non_zero_bufs() const {
                 bufs.push_back(get_send_buf());
             }
 
-            if (std::accumulate(recv_counts.begin(), recv_counts.end(), 0) > 0) {
+            if (std::accumulate(
+                    recv_counts.begin(), recv_counts.end(), ccl::utils::initial_count_value) > 0) {
                 if (recv_bufs.size() == 1) {
                     bufs.push_back(get_recv_buf());
                 }

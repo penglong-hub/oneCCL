@@ -230,9 +230,10 @@ ccl::status ccl_coll_build_flat_allgatherv(ccl_sched* main_sched,
             dtype);
     }
     else {
-        size_t total_recv_bytes =
-            std::accumulate(coll_param.recv_counts.begin(), coll_param.recv_counts.end(), 0) *
-            dtype_size;
+        size_t total_recv_bytes = std::accumulate(coll_param.recv_counts.begin(),
+                                                  coll_param.recv_counts.end(),
+                                                  ccl::utils::initial_count_value) *
+                                  dtype_size;
         send_seg = ccl_buffer(coll_param.get_send_buf(), total_recv_bytes, recv_offsets[comm_rank]);
     }
 

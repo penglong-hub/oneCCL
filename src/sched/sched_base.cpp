@@ -308,8 +308,9 @@ void ccl_sched_base::get_pre_post_copy_counts(std::vector<size_t>& d2h_counts,
                     h2d_counts.end(), param.recv_counts.begin(), param.recv_counts.end());
             }
             else {
-                h2d_counts.push_back(
-                    std::accumulate(param.recv_counts.begin(), param.recv_counts.end(), 0));
+                h2d_counts.push_back(std::accumulate(param.recv_counts.begin(),
+                                                     param.recv_counts.end(),
+                                                     ccl::utils::initial_count_value));
             }
             break;
         case ccl_coll_allreduce:
@@ -331,10 +332,12 @@ void ccl_sched_base::get_pre_post_copy_counts(std::vector<size_t>& d2h_counts,
                     h2d_counts.end(), param.recv_counts.begin(), param.recv_counts.end());
             }
             else {
-                d2h_counts.push_back(
-                    std::accumulate(param.send_counts.begin(), param.send_counts.end(), 0));
-                h2d_counts.push_back(
-                    std::accumulate(param.recv_counts.begin(), param.recv_counts.end(), 0));
+                d2h_counts.push_back(std::accumulate(param.send_counts.begin(),
+                                                     param.send_counts.end(),
+                                                     ccl::utils::initial_count_value));
+                h2d_counts.push_back(std::accumulate(param.recv_counts.begin(),
+                                                     param.recv_counts.end(),
+                                                     ccl::utils::initial_count_value));
             }
             break;
         case ccl_coll_bcast:

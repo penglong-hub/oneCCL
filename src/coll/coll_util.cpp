@@ -314,19 +314,21 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
 
     // calculate counts
     if (ctype == ccl_coll_alltoallv) {
-        size_t a2av_send_count = std::accumulate(
-            out_coll_param.send_counts.begin(), out_coll_param.send_counts.end(), 0);
-        size_t a2av_recv_count = std::accumulate(
-            out_coll_param.recv_counts.begin(), out_coll_param.recv_counts.end(), 0);
+        size_t a2av_send_count = std::accumulate(out_coll_param.send_counts.begin(),
+                                                 out_coll_param.send_counts.end(),
+                                                 ccl::utils::initial_count_value);
+        size_t a2av_recv_count = std::accumulate(out_coll_param.recv_counts.begin(),
+                                                 out_coll_param.recv_counts.end(),
+                                                 ccl::utils::initial_count_value);
         a2av_send_bytes = a2av_send_count * dtype_size;
         a2av_recv_bytes = a2av_recv_count * dtype_size;
     }
     else if (ctype == ccl_coll_alltoall || ctype == ccl_coll_allgatherv) {
         // assume sum of send_counts and recv_counts are equal
-        host_buf_size =
-            std::accumulate(
-                out_coll_param.recv_counts.begin(), out_coll_param.recv_counts.end(), 0) *
-            dtype_size;
+        host_buf_size = std::accumulate(out_coll_param.recv_counts.begin(),
+                                        out_coll_param.recv_counts.end(),
+                                        ccl::utils::initial_count_value) *
+                        dtype_size;
         LOG_DEBUG("alltoall(v)/allgatherv scale_out host buf size: ", host_buf_size);
     }
     else {
@@ -384,7 +386,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
         size_t offset =
             std::accumulate(out_coll_param.recv_counts.begin(),
                             out_coll_param.recv_counts.begin() + out_coll_param.comm->rank(),
-                            0) *
+                            ccl::utils::initial_count_value) *
             dtype_size;
         out_event = add_copy_entry(in_coll_param.send_buf,
                                    out_coll_param.send_buf + offset,
