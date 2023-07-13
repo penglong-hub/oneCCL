@@ -638,8 +638,34 @@ constexpr const char* CCL_ZE_CACHE = "CCL_ZE_CACHE";
 constexpr const char* CCL_ZE_CACHE_OPEN_IPC_HANDLES = "CCL_ZE_CACHE_OPEN_IPC_HANDLES";
 constexpr const char* CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD = "CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD";
 constexpr const char* CCL_ZE_CACHE_GET_IPC_HANDLES = "CCL_ZE_CACHE_GET_IPC_HANDLES";
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set to enable oversubscription in topo fallback stage for
+ * all collectives.
+ *
+ * @details This enviroment variable enables or disables the oversubscription fallback
+ * from topo algorithm to copy in/out
+ *
+ * "<value>" :  "0", "1"
+ *
+ * By-default: "1"
+ */
 constexpr const char* CCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK = "CCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK";
+/**
+ * @brief Set to enable oversubscription throw for all collectives.
+ *
+ * @details This enviroment variable enables or disables the oversubscription throw check
+ *
+ * "<value>" :  "0", "1"
+ *
+ * By-default: "1"
+ */
 constexpr const char* CCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW = "CCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW";
+/** @} */
+
 constexpr const char* CCL_ZE_SERIALIZE = "CCL_ZE_SERIALIZE";
 
 constexpr const char* CCL_ZE_COPY_ENGINE = "CCL_ZE_COPY_ENGINE";

@@ -519,6 +519,30 @@ Set this environment variable to specify the job launcher to use.
 By-default: &quot;hydra&quot; 
         
 
+## CCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK
+
+
+Set to enable oversubscription in topo fallback stage for all collectives. 
+        
+
+
+This enviroment variable enables or disables the oversubscription fallback from topo algorithm to copy in/out
+&quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
+By-default: &quot;1&quot; 
+        
+
+## CCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW
+
+
+Set to enable oversubscription throw for all collectives. 
+        
+
+
+This enviroment variable enables or disables the oversubscription throw check
+&quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
+By-default: &quot;1&quot; 
+        
+
 
     
 
