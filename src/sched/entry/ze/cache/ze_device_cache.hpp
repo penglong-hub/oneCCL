@@ -9,10 +9,39 @@
 namespace ccl {
 namespace ze {
 
+enum class device_cache_policy_mode : int { plain, chunk, none };
+static std::map<device_cache_policy_mode, std::string> device_cache_policy_names = {
+    std::make_pair(device_cache_policy_mode::plain, "plain"),
+    std::make_pair(device_cache_policy_mode::chunk, "chunk"),
+    std::make_pair(device_cache_policy_mode::none, "none")
+};
+
 class device_mem_cache {
 public:
     device_mem_cache() = default;
-    ~device_mem_cache();
+    virtual ~device_mem_cache() = default;
+
+    virtual void clear() = 0;
+
+    virtual void get(ze_context_handle_t context,
+                     ze_device_handle_t device,
+                     const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+                     size_t bytes,
+                     size_t alignment,
+                     void** pptr) = 0;
+
+    virtual void push(ze_context_handle_t context,
+                      ze_device_handle_t device,
+                      const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+                      size_t bytes,
+                      size_t alignment,
+                      void* ptr) = 0;
+};
+
+class plain_device_mem_cache : public device_mem_cache {
+public:
+    plain_device_mem_cache() = default;
+    ~plain_device_mem_cache();
 
     void clear();
 
@@ -41,6 +70,49 @@ private:
     std::mutex mutex;
 };
 
+// chunk_device_mem_cache
+class chunk_device_mem_cache : public device_mem_cache {
+public:
+    chunk_device_mem_cache() = default;
+    ~chunk_device_mem_cache();
+    void clear();
+
+    void get(ze_context_handle_t context,
+             ze_device_handle_t device,
+             const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+             size_t bytes,
+             size_t alignment,
+             void** pptr);
+
+    void push(ze_context_handle_t context,
+              ze_device_handle_t device,
+              const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+              size_t bytes,
+              size_t alignment,
+              void* ptr);
+
+private:
+    struct memory_chunk {
+        size_t size;
+        size_t block_size;
+        void* base_ptr;
+        std::vector<bool> used_blocks;
+
+        memory_chunk(size_t chunk_size, size_t block_size)
+                : size(chunk_size),
+                  block_size(block_size),
+                  used_blocks(chunk_size / block_size, false) {}
+    };
+
+    void allocate_new_chunk(const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+                            ze_context_handle_t context,
+                            ze_device_handle_t device,
+                            size_t bytes,
+                            size_t alignment);
+
+    std::vector<memory_chunk> memory_chunks;
+    std::mutex mutex;
+};
+
 } // namespace ze
 } // namespace ccl
-

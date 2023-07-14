@@ -485,13 +485,32 @@ void ipc_handle_cache::push(ze_context_handle_t context,
 }
 
 // cache
+cache::cache(size_t instance_count)
+        : instance_count(instance_count),
+          kernels(instance_count),
+          lists(instance_count),
+          queues(instance_count),
+          event_pools(instance_count) {
+    if (global_data::env().ze_device_cache_policy == device_cache_policy_mode::chunk) {
+        for (size_t i = 0; i < instance_count; ++i) {
+            device_mems.push_back(std::make_unique<chunk_device_mem_cache>());
+        }
+    }
+    else if (global_data::env().ze_device_cache_policy == device_cache_policy_mode::plain) {
+        for (size_t i = 0; i < instance_count; ++i) {
+            device_mems.push_back(std::make_unique<plain_device_mem_cache>());
+        }
+    }
+    LOG_DEBUG("create cache with ", instance_count, " instances");
+}
+
 cache::~cache() {
     for (size_t i = 0; i < instance_count; ++i) {
         kernels[i].clear();
         lists[i].clear();
         queues[i].clear();
         event_pools[i].clear();
-        device_mems[i].clear();
+        device_mems[i]->clear();
     }
 
     modules.clear();

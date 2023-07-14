@@ -1,19 +1,60 @@
+#include "common/global/global.hpp"
 #include "sched/entry/ze/cache/ze_device_cache.hpp"
 #include "sched/entry/ze/cache/ze_cache.hpp"
 
 namespace ccl {
 namespace ze {
 
-// device_mem_cache
-device_mem_cache::~device_mem_cache() {
+template <class map_t, class... keys_t>
+bool get_from_cache(map_t& cache, typename map_t::mapped_type& object, keys_t... keys) {
+    bool success{};
+
+    if (!global_data::env().enable_ze_cache)
+        return success;
+
+    typename map_t::key_type key(keys...);
+    auto key_value = cache.find(key);
+    if (key_value != cache.end()) {
+        object = key_value->second;
+        cache.erase(key_value);
+        LOG_DEBUG("loaded from cache: object: ", object);
+        success = true;
+    }
+    return success;
+}
+
+template <class map_t, class... keys_t>
+bool push_to_cache(map_t& cache, const typename map_t::mapped_type& object, keys_t... keys) {
+    bool success{};
+
+    if (!global_data::env().enable_ze_cache)
+        return success;
+
+    typename map_t::key_type key(keys...);
+    auto range = cache.equal_range(key);
+    auto range_len = std::distance(range.first, range.second);
+    if (range_len > 0) {
+        LOG_DEBUG("cache already contain ", range_len, " objects with the same key");
+        for (auto i = range.first; i != range.second; ++i) {
+            CCL_THROW_IF_NOT(i->second != object, "trying to push object that already exists");
+        }
+    }
+    cache.insert({ std::move(key), object });
+    LOG_DEBUG("inserted to cache: object: ", object);
+    success = true;
+    return success;
+}
+
+// plain_device_mem_cache
+plain_device_mem_cache::~plain_device_mem_cache() {
     if (!cache.empty()) {
         LOG_WARN("device memory cache is not empty, size: ", cache.size());
         clear();
     }
 }
 
-void device_mem_cache::clear() {
-    LOG_DEBUG("clear device memory cache: size: ", cache.size());
+void plain_device_mem_cache::clear() {
+    LOG_DEBUG("clear plain device memory cache: size: ", cache.size());
     std::lock_guard<std::mutex> lock(mutex);
     //for (auto& key_value : cache) {
     // TODO: there is a segfault on this call, when ~cache is invoked w/ or w/0 api cache.
@@ -24,12 +65,12 @@ void device_mem_cache::clear() {
     cache.clear();
 }
 
-void device_mem_cache::get(ze_context_handle_t context,
-                           ze_device_handle_t device,
-                           const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
-                           size_t bytes,
-                           size_t alignment,
-                           void** pptr) {
+void plain_device_mem_cache::get(ze_context_handle_t context,
+                                 ze_device_handle_t device,
+                                 const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+                                 size_t bytes,
+                                 size_t alignment,
+                                 void** pptr) {
     CCL_THROW_IF_NOT(context);
     CCL_THROW_IF_NOT(device);
     CCL_THROW_IF_NOT(pptr);
@@ -46,12 +87,12 @@ void device_mem_cache::get(ze_context_handle_t context,
     }
 }
 
-void device_mem_cache::push(ze_context_handle_t context,
-                            ze_device_handle_t device,
-                            const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
-                            size_t bytes,
-                            size_t alignment,
-                            void* ptr) {
+void plain_device_mem_cache::push(ze_context_handle_t context,
+                                  ze_device_handle_t device,
+                                  const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+                                  size_t bytes,
+                                  size_t alignment,
+                                  void* ptr) {
     CCL_THROW_IF_NOT(context);
     CCL_THROW_IF_NOT(device);
     CCL_THROW_IF_NOT(ptr);
@@ -65,6 +106,163 @@ void device_mem_cache::push(ze_context_handle_t context,
                        device_mem_alloc_desc.ordinal)) {
         ZE_CALL(zeMemFree, (context, ptr));
     }
+}
+
+// chunk implementation
+chunk_device_mem_cache::~chunk_device_mem_cache() {
+    if (!memory_chunks.empty()) {
+        LOG_WARN("device memory cache is not empty, size: ", memory_chunks.size());
+        clear();
+    }
+}
+
+void chunk_device_mem_cache::clear() {
+    LOG_DEBUG("clear plain device memory cache: size: ", memory_chunks.size());
+    std::lock_guard<std::mutex> lock(mutex);
+
+    // TODO: there is a segfault on this call, when ~cache is invoked w/ or w/0 api cache.
+    // free all memory chunks and reset the vector.
+    // for (auto& chunk : memory_chunks) {
+    //     ZE_CALL(zeMemFree, (std::get<0>(key_value.first), chunk.base_ptr));
+    // }
+    memory_chunks.clear();
+}
+
+// get a memory chunk from the cache
+void chunk_device_mem_cache::get(ze_context_handle_t context,
+                                 ze_device_handle_t device,
+                                 const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+                                 size_t bytes,
+                                 size_t alignment,
+                                 void** pptr) {
+    CCL_THROW_IF_NOT(context);
+    CCL_THROW_IF_NOT(device);
+    CCL_THROW_IF_NOT(pptr);
+
+    std::lock_guard<std::mutex> lock(mutex);
+
+    if (global_data::env().enable_ze_cache) {
+        // find a suitable memory chunk that has enough space.
+        size_t block_size = bytes;
+        for (auto& chunk : memory_chunks) {
+            size_t num_blocks = chunk.size / block_size;
+            if (chunk.block_size > block_size &&
+                !global_data::env().ze_device_skip_diff_block_sizes) {
+                LOG_DEBUG("skip chunks with different block size: chunk.block_size: ",
+                          chunk.block_size,
+                          ", block_size: ",
+                          block_size);
+                continue;
+            }
+
+            for (size_t block_idx = 0; block_idx < num_blocks; block_idx++) {
+                if (!chunk.used_blocks[block_idx]) {
+                    // found a free block in the chunk, use it.
+                    chunk.used_blocks[block_idx] = true;
+                    *pptr = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(chunk.base_ptr) +
+                                                    block_idx * block_size);
+                    LOG_DEBUG("loaded from cache: object: ", *pptr);
+                    return;
+                }
+            }
+        }
+
+        // if no suitable block found, allocate a new chunk and use the first block.
+        allocate_new_chunk(device_mem_alloc_desc, context, device, bytes, alignment);
+        *pptr = memory_chunks.back().base_ptr;
+        LOG_DEBUG("allocated new chunk: object: ", *pptr);
+    }
+    else {
+        ZE_CALL(zeMemAllocDevice,
+                (context, &device_mem_alloc_desc, bytes, alignment, device, pptr));
+        LOG_DEBUG("allocated directly: object: ", *pptr);
+    }
+}
+
+// push a memory chunk back to the cache
+void chunk_device_mem_cache::push(ze_context_handle_t context,
+                                  ze_device_handle_t device,
+                                  const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+                                  size_t bytes,
+                                  size_t alignment,
+                                  void* ptr) {
+    CCL_THROW_IF_NOT(context);
+    CCL_THROW_IF_NOT(device);
+    CCL_THROW_IF_NOT(ptr);
+
+    std::lock_guard<std::mutex> lock(mutex);
+
+    if (global_data::env().enable_ze_cache) {
+        // find the corresponding memory chunk and mark the block as free.
+        for (auto& chunk : memory_chunks) {
+            if (ptr >= chunk.base_ptr && ptr < static_cast<char*>(chunk.base_ptr) + chunk.size) {
+                if (chunk.block_size > bytes &&
+                    !global_data::env().ze_device_skip_diff_block_sizes) {
+                    // The chunk is now used with a different block size, mark the whole chunk as unused.
+                    std::fill(chunk.used_blocks.begin(), chunk.used_blocks.end(), false);
+                }
+                else {
+                    // The chunk is still used with the same block size, mark the specific block as unused.
+                    size_t offset = reinterpret_cast<uintptr_t>(ptr) -
+                                    reinterpret_cast<uintptr_t>(chunk.base_ptr);
+                    size_t block_index = offset / chunk.block_size;
+                    chunk.used_blocks[block_index] = false;
+                }
+                LOG_DEBUG("pushed to cache: object: ", ptr);
+                return;
+            }
+        }
+    }
+
+    // if the pointer does not belong to any existing chunk, free it directly.
+    ZE_CALL(zeMemFree, (context, ptr));
+    LOG_DEBUG("freed directly: object: ", ptr);
+}
+
+// allocate a new memory chunk
+void chunk_device_mem_cache::allocate_new_chunk(
+    const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+    ze_context_handle_t context,
+    ze_device_handle_t device,
+    size_t bytes,
+    size_t alignment) {
+    // define the chunk size as a multiple of the block size to avoid fragmentation.
+    size_t block_size = bytes;
+    size_t num_blocks_per_chunk =
+        global_data::env()
+            .ze_device_num_blocks_in_chunk; // you can adjust this value based on your needs.
+    size_t chunk_size = block_size * num_blocks_per_chunk;
+
+    // allocate the memory chunk and create the memory_chunk structure.
+    void* base_ptr;
+    ZE_CALL(zeMemAllocDevice,
+            (context, &device_mem_alloc_desc, chunk_size, alignment, device, &base_ptr));
+    memory_chunks.emplace_back(chunk_size, block_size);
+    memory_chunks.back().base_ptr = base_ptr;
+    memory_chunks.back().used_blocks[0] = true; // mark the first block as used
+}
+
+// cache
+void cache::get(size_t instance_idx,
+                ze_context_handle_t context,
+                ze_device_handle_t device,
+                const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+                size_t bytes,
+                size_t alignment,
+                void** pptr) {
+    device_mems.at(instance_idx % device_mems.size())
+        ->get(context, device, device_mem_alloc_desc, bytes, alignment, pptr);
+}
+
+void cache::push(size_t instance_idx,
+                 ze_context_handle_t context,
+                 ze_device_handle_t device,
+                 const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
+                 size_t bytes,
+                 size_t alignment,
+                 void* ptr) {
+    device_mems.at(instance_idx % device_mems.size())
+        ->push(context, device, device_mem_alloc_desc, bytes, alignment, ptr);
 }
 
 } // namespace ze

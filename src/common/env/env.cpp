@@ -195,6 +195,9 @@ env_data::env_data()
           enable_ze_barrier(0),
           enable_ze_bidir_algo(1),
           enable_ze_cache(1),
+          ze_device_skip_diff_block_sizes(0),
+          ze_device_num_blocks_in_chunk(1),
+          ze_device_cache_policy(ccl::ze::device_cache_policy_mode::chunk),
 
           // Note: env. vars are required when
           // functionality is completed to support bypass/cache
@@ -474,6 +477,9 @@ void env_data::parse() {
     env_2_type(CCL_ZE_BARRIER, enable_ze_barrier);
     env_2_type(CCL_ZE_BIDIR_ALGO, enable_ze_bidir_algo);
     env_2_type(CCL_ZE_CACHE, enable_ze_cache);
+    env_2_type(CCL_ZE_DEVICE_SKIP_DIFF_BLOCK_SIZES, ze_device_skip_diff_block_sizes);
+    env_2_type(CCL_ZE_DEVICE_NUM_BLOCKS_IN_CHUNK, ze_device_num_blocks_in_chunk);
+    env_2_enum(CCL_ZE_DEVICE_CACHE_POLICY, ccl::ze::device_cache_policy_names, ze_device_cache_policy);
     env_2_type(CCL_ZE_CACHE_OPEN_IPC_HANDLES, enable_ze_cache_open_ipc_handles);
     env_2_type(CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD, ze_cache_open_ipc_handles_threshold);
     if (enable_ze_cache == 0) {
@@ -815,6 +821,9 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ZE_BARRIER, ": ", enable_ze_barrier);
     LOG_INFO(CCL_ZE_BIDIR_ALGO, ": ", enable_ze_bidir_algo);
     LOG_INFO(CCL_ZE_CACHE, ": ", enable_ze_cache);
+    LOG_INFO(CCL_ZE_DEVICE_SKIP_DIFF_BLOCK_SIZES, ": ", ze_device_skip_diff_block_sizes);
+    LOG_INFO(CCL_ZE_DEVICE_NUM_BLOCKS_IN_CHUNK, ": ", ze_device_num_blocks_in_chunk);
+    LOG_INFO(CCL_ZE_DEVICE_CACHE_POLICY, ": ", str_by_enum(ccl::ze::device_cache_policy_names, ze_device_cache_policy));
     LOG_INFO(CCL_ZE_CACHE_OPEN_IPC_HANDLES, ": ", enable_ze_cache_open_ipc_handles);
     LOG_INFO(CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD, ": ", ze_cache_open_ipc_handles_threshold);
     LOG_INFO(CCL_ZE_CACHE_GET_IPC_HANDLES, ": ", enable_ze_cache_get_ipc_handles);

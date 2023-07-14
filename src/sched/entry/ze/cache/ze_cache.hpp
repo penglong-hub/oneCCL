@@ -221,15 +221,7 @@ private:
 
 class cache {
 public:
-    cache(size_t instance_count)
-            : instance_count(instance_count),
-              kernels(instance_count),
-              lists(instance_count),
-              queues(instance_count),
-              event_pools(instance_count),
-              device_mems(instance_count) {
-        LOG_DEBUG("create cache with ", instance_count, " instances");
-    }
+    cache(size_t instance_count);
     cache(const cache&) = delete;
     cache& operator=(const cache&) = delete;
     ~cache();
@@ -271,10 +263,7 @@ public:
              const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
              size_t bytes,
              size_t alignment,
-             void** pptr) {
-        device_mems.at(instance_idx % device_mems.size())
-            .get(context, device, device_mem_alloc_desc, bytes, alignment, pptr);
-    }
+             void** pptr);
 
     void get(ze_context_handle_t context,
              ze_device_handle_t device,
@@ -334,10 +323,7 @@ public:
               const ze_device_mem_alloc_desc_t& device_mem_alloc_desc,
               size_t bytes,
               size_t alignment,
-              void* ptr) {
-        device_mems.at(instance_idx % device_mems.size())
-            .push(context, device, device_mem_alloc_desc, bytes, alignment, ptr);
-    }
+              void* ptr);
 
 private:
     const size_t instance_count;
@@ -345,7 +331,7 @@ private:
     std::vector<list_cache> lists;
     std::vector<queue_cache> queues;
     std::vector<event_pool_cache> event_pools;
-    std::vector<device_mem_cache> device_mems;
+    std::vector<std::unique_ptr<device_mem_cache>> device_mems;
     module_cache modules{};
     mem_handle_cache mem_handles{};
     ipc_handle_cache ipc_handles{};
