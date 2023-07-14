@@ -15,7 +15,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         sched/entry/ze/ze_alltoallv_entry.cpp
         sched/entry/ze/ze_base_entry.cpp
         sched/entry/ze/ze_barrier_entry.cpp
-        sched/entry/ze/ze_cache.cpp
+        sched/entry/ze/cache/ze_cache.cpp
         sched/entry/ze/ze_call.cpp
         sched/entry/ze/ze_command.cpp
         sched/entry/ze/ze_copy_entry.cpp
