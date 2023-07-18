@@ -111,6 +111,7 @@ void ze_a2a_reduce_scatter_entry::kernel_init(size_t rank_buf_offset,
         std::string kernel_name = "reduce_single_local_inplace_kernel_" + to_string(dtype.idx()) +
                                   "_" + ccl_reduction_to_str(op);
 
+        LOG_DEBUG("get kernel_name: ", kernel_name);
         // reduce peer values in tmp_buf and own values in send_buf into tmp_buf
         kernels.reserve(1);
         void* input_buf = static_cast<char*>(send_buf) + rank_buf_offset * dtype.size();
@@ -121,7 +122,7 @@ void ze_a2a_reduce_scatter_entry::kernel_init(size_t rank_buf_offset,
     else {
         std::string kernel_name = "reduce_local_inplace_kernel_" + to_string(dtype.idx()) + "_" +
                                   ccl_reduction_to_str(op);
-
+        LOG_DEBUG("get kernel_name: ", kernel_name);
         // reduce peer values in tmp_buf only
         kernels.reserve(peer_count);
         for (int i = 1; i < peer_count; ++i) {
@@ -185,7 +186,7 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
     CCL_ASSERT(kernels.size(),
                "expecting to launch monolithic kernel(s), but no kernels were passed");
     if (is_monolithic && peer_count <= (int)ccl::ze::max_peer_count) {
-        // reduce stage
+        LOG_DEBUG("reduce stage with kernels");
         for (size_t i = 0; i < kernels.size(); ++i) {
             ZE_APPEND_CALL_TO_ENTRY(entry,
                                     ze_cmd_launch_kernel,
@@ -208,6 +209,7 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
         }
     }
     else {
+        LOG_DEBUG("copy peer segments to temp buffer");
         size_t copy_bytes = block_count * dtype.size();
         /* copy peer segments to temp buffer */
         for (int i = 0; i < peer_count; i++) {
@@ -395,6 +397,8 @@ void ze_a2a_reduce_scatter_write_copy_entry::fill_list_copy(
     ze_context_handle_t context,
     size_t worker_idx,
     const std::vector<ze_event_handle_t>& wait_events) {
+    LOG_DEBUG("use fill_list_copy");
+
     for (int i = 0; i < peer_count; i++) {
         const int peer_rank = (comm_rank + i + 1) % comm_size;
         size_t copy_bytes_peer = rs_args.recv_counts[peer_rank] * rs_args.dtype.size();
@@ -513,6 +517,7 @@ void ze_a2a_reduce_scatter_write_kernel_entry::kernel_init(size_t rank_buf_offse
                                   to_string(rs_args.dtype.idx()) + "_" +
                                   ccl_reduction_to_str(rs_args.op);
 
+        LOG_DEBUG("get kernel name: ", kernel_name);
         // reduce peer values in tmp_buf and own values in send_buf into tmp_buf
         kernels.reserve(1);
         void* input_buf = static_cast<char*>(rs_bufs.send_buf.get_ptr()) +
@@ -525,6 +530,8 @@ void ze_a2a_reduce_scatter_write_kernel_entry::kernel_init(size_t rank_buf_offse
     else {
         std::string kernel_name = "reduce_local_inplace_kernel_" + to_string(rs_args.dtype.idx()) +
                                   "_" + ccl_reduction_to_str(rs_args.op);
+        LOG_DEBUG("get kernel name: ", kernel_name);
+
         kernels.reserve(peer_count);
         for (int i = 1; i < peer_count; ++i) {
             void* input_buf = static_cast<char*>(rs_bufs.send_buf.get_ptr()) +
