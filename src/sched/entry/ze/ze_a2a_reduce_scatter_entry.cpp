@@ -307,8 +307,8 @@ void ze_a2a_reduce_scatter_entry::init_ze_hook() {
         event = ze_base_entry::create_event();
     }
 
-    size_t rank_buf_offset =
-        std::accumulate(recv_counts.begin(), recv_counts.begin() + comm_rank, 0);
+    size_t rank_buf_offset = std::accumulate(
+        recv_counts.begin(), recv_counts.begin() + comm_rank, ccl::utils::initial_count_value);
 
     barrier_event = ze_base_entry::create_event();
 
@@ -364,7 +364,9 @@ void ze_a2a_reduce_scatter_entry::update() {
 std::string ze_a2a_reduce_scatter_entry::name_ext() const {
     std::stringstream out;
     out << name() << ":"
-        << std::accumulate(recv_counts.begin(), recv_counts.end(), 0) * dtype.size();
+        << std::accumulate(
+               recv_counts.begin(), recv_counts.end(), ccl::utils::initial_count_value) *
+               dtype.size();
     return out.str();
 }
 
@@ -396,8 +398,9 @@ void ze_a2a_reduce_scatter_write_copy_entry::fill_list_copy(
     for (int i = 0; i < peer_count; i++) {
         const int peer_rank = (comm_rank + i + 1) % comm_size;
         size_t copy_bytes_peer = rs_args.recv_counts[peer_rank] * rs_args.dtype.size();
-        size_t peer_rank_buf_offset = std::accumulate(
-            rs_args.recv_counts.begin(), rs_args.recv_counts.begin() + peer_rank, 0);
+        size_t peer_rank_buf_offset = std::accumulate(rs_args.recv_counts.begin(),
+                                                      rs_args.recv_counts.begin() + peer_rank,
+                                                      ccl::utils::initial_count_value);
         void* src_write = static_cast<char*>(rs_bufs.send_buf.get_ptr()) +
                           (peer_rank_buf_offset + rs_bufs.send_buf_offset) * rs_args.dtype.size();
         // write to tmp_buffer without creating any gap in the buffer:
@@ -473,7 +476,9 @@ void ze_a2a_reduce_scatter_write_copy_entry::update() {
 std::string ze_a2a_reduce_scatter_write_copy_entry::name_ext() const {
     std::stringstream out;
     out << name() << ":"
-        << std::accumulate(rs_args.recv_counts.begin(), rs_args.recv_counts.end(), 0) *
+        << std::accumulate(rs_args.recv_counts.begin(),
+                           rs_args.recv_counts.end(),
+                           ccl::utils::initial_count_value) *
                rs_args.dtype.size();
     return out.str();
 }
@@ -598,8 +603,9 @@ void ze_a2a_reduce_scatter_write_kernel_entry::init_ze_hook() {
         event = ze_base_entry::create_event();
     }
 
-    size_t rank_buf_offset =
-        std::accumulate(rs_args.recv_counts.begin(), rs_args.recv_counts.begin() + comm_rank, 0);
+    size_t rank_buf_offset = std::accumulate(rs_args.recv_counts.begin(),
+                                             rs_args.recv_counts.begin() + comm_rank,
+                                             ccl::utils::initial_count_value);
 
     barrier_event = ze_base_entry::create_event();
 
@@ -635,7 +641,9 @@ void ze_a2a_reduce_scatter_write_kernel_entry::update() {
 std::string ze_a2a_reduce_scatter_write_kernel_entry::name_ext() const {
     std::stringstream out;
     out << name() << ":"
-        << std::accumulate(rs_args.recv_counts.begin(), rs_args.recv_counts.end(), 0) *
+        << std::accumulate(rs_args.recv_counts.begin(),
+                           rs_args.recv_counts.end(),
+                           ccl::utils::initial_count_value) *
                rs_args.dtype.size();
     return out.str();
 }

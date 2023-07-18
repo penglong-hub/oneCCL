@@ -113,7 +113,7 @@ int main(int argc, char* argv[]) {
     if (rank == empty_recv_rank)
         return 0;
 
-    size_t total_recv = std::accumulate(recv_counts.begin(), recv_counts.end(), 0);
+    size_t total_recv = std::accumulate(recv_counts.begin(), recv_counts.end(), size_t(0));
 
     sycl::buffer<int> check_buf(count * size);
     q.submit([&](auto& h) {
