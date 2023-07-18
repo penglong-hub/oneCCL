@@ -170,6 +170,11 @@ public:
     int allgatherv_monolithic_pipeline_kernel;
     int alltoallv_monolithic_kernel;
     int alltoallv_monolithic_read_kernel;
+
+    size_t allgatherv_pipe_chunk_count;
+    size_t allreduce_pipe_chunk_count;
+    size_t reduce_scatter_pipe_chunk_count;
+    size_t reduce_pipe_chunk_count;
 #endif // CCL_ENABLE_SYCL
 
     int allreduce_nreduce_buffering;

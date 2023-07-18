@@ -1208,6 +1208,40 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     return ccl::status::success;
 }
 
+ccl::status ccl_coll_build_pipe_allreduce(ccl_sched* sched,
+                                          ccl_buffer send_buf,
+                                          ccl_buffer recv_buf,
+                                          size_t count,
+                                          const ccl_datatype& dtype,
+                                          ccl::reduction op,
+                                          ccl_comm* comm) {
+    LOG_DEBUG("build pipe allreduce");
+
+    size_t chunk_count = std::min(ccl::global_data::env().allreduce_pipe_chunk_count, count);
+
+    for (size_t chunk_idx = 0; chunk_idx < chunk_count; ++chunk_idx) {
+        size_t main_chunk_size = count / chunk_count;
+        size_t last_chunk_size = main_chunk_size + count % chunk_count;
+        size_t chunk_offset = chunk_idx * main_chunk_size * dtype.size();
+        ccl_buffer sbuf = send_buf + chunk_offset;
+        ccl_buffer rbuf = recv_buf + chunk_offset;
+        size_t this_chunk_count =
+            (chunk_idx == (chunk_count - 1)) ? last_chunk_size : main_chunk_size;
+        entry_factory::create<subsched_entry>(
+            sched,
+            chunk_idx,
+            [sbuf, rbuf, count, &dtype, op, comm, chunk_idx, this_chunk_count](ccl_sched* s) {
+                if (this_chunk_count || (count == 0 && chunk_idx == 0))
+                    ccl_coll_build_topo_allreduce_fill(
+                        s, sbuf, rbuf, this_chunk_count, dtype, op, comm);
+            },
+            ("ALLREDUCE_PIPE" + std::to_string(chunk_idx)).c_str());
+        sched->add_barrier();
+    }
+
+    return ccl::status::success;
+}
+
 ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                           ccl_buffer send_buf,
                                           ccl_buffer recv_buf,
@@ -1215,11 +1249,20 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                           const ccl_datatype& dtype,
                                           ccl::reduction op,
                                           ccl_comm* comm) {
-    ccl_coll_build_topo_allreduce_fill(sched, send_buf, recv_buf, count, dtype, op, comm);
+    if (ccl::global_data::env().allreduce_pipe_chunk_count == 0) {
+        LOG_DEBUG("allreduce topo (without pipelining) selected");
 
-    entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
+        ccl_coll_build_topo_allreduce_fill(sched, send_buf, recv_buf, count, dtype, op, comm);
 
-    return ccl::status::success;
+        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
+
+        return ccl::status::success;
+    }
+    else {
+        LOG_DEBUG("allreduce topo (with pipelining) selected");
+
+        return ccl_coll_build_pipe_allreduce(sched, send_buf, recv_buf, count, dtype, op, comm);
+    }
 }
 
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
