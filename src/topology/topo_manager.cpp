@@ -104,9 +104,13 @@ bool topo_manager::has_oversubscription() const {
     return is_oversubscription_detected;
 }
 
+size_t topo_manager::get_unique_device_uuids_count() const {
+    return unique_device_uuids_count;
+}
+
 bool topo_manager::oversubscription_detected(const ze_rank_info_vec_t& ze_rank_infos,
                                              const host_info_vec_t& host_infos) {
-    size_t unique_device_uuids_count = topo_manager::invalid_device_uuids_count;
+    size_t unique_dev_uuids_count = topo_manager::invalid_device_uuids_count;
     for (const auto& host_info : host_infos) {
         std::vector<ze_device_uuid_t> unique_device_uuids;
         for (auto rank : host_info.ranks) {
@@ -115,11 +119,14 @@ bool topo_manager::oversubscription_detected(const ze_rank_info_vec_t& ze_rank_i
                 unique_device_uuids.push_back(rank_info.device_uuid);
             }
         }
-        unique_device_uuids_count += unique_device_uuids.size();
+        unique_dev_uuids_count += unique_device_uuids.size();
     }
 
-    CCL_THROW_IF_NOT(unique_device_uuids_count != topo_manager::invalid_device_uuids_count,
-                     "invalid unique_device_uuids_count");
+    CCL_THROW_IF_NOT(unique_dev_uuids_count != topo_manager::invalid_device_uuids_count,
+                     "invalid unique_dev_uuids_count");
+
+    unique_device_uuids_count = unique_dev_uuids_count;
+
     if (unique_device_uuids_count < rank_info_vec.size()) {
         LOG_DEBUG("unique_device_uuids_count: ",
                   unique_device_uuids_count,

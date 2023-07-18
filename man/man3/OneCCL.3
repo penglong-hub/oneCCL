@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Tue Jun 27 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Thu Jul 13 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -117,6 +117,14 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "\fBCCL_PROCESS_LAUNCHER\fP"
 .br
 .RI "Set this environment variable to specify the job launcher to use\&. "
+.ti -1c
+.RI "\fBCCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK\fP"
+.br
+.RI "Set to enable oversubscription in topo fallback stage for all collectives\&. "
+.ti -1c
+.RI "\fBCCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW\fP"
+.br
+.RI "Set to enable oversubscription throw for all collectives\&. "
 .in -1c
 .SH "Detailed Description"
 .PP 
@@ -538,10 +546,26 @@ Set to specify memory affinity for oneCCL worker threads\&.
  A comma-separated list of NUMA node numbers for all local workers, one number per worker\&. The i-th local worker is pinned to the i-th NUMA node in the list\&. The number should not exceed the number of NUMA nodes available on the system\&.
 .PP
 By-default: 'not-specified' 
+.SS "CCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK"
+
+.PP
+Set to enable oversubscription in topo fallback stage for all collectives\&. This enviroment variable enables or disables the oversubscription fallback from topo algorithm to copy in/out
+.PP
+'<value>' : '0', '1'
+.PP
+By-default: '1' 
+.SS "CCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW"
+
+.PP
+Set to enable oversubscription throw for all collectives\&. This enviroment variable enables or disables the oversubscription throw check
+.PP
+'<value>' : '0', '1'
+.PP
+By-default: '1' 
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Tue Jun 27 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Thu Jul 13 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME

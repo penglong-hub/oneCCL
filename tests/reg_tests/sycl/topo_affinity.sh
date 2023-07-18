@@ -109,9 +109,12 @@ then
     # [ATS/GEN]: case 2: 1 node, 4 ranks
     run_case 4 4 "0 0 1 1" "0 1 0 1" "\"card:{0,1},{2,3};plane:{0,2},{1,3}\""
 
-    # [ATS/GEN]: case 3: 1 node, 8 ranks
-    run_case 8 8 "0 0 1 1 2 2 3 3" "0 1 0 1 0 1 0 1" \
-                 "\"card:{0,1},{2,3},{4,5},{6,7};plane:{0,2,4,6},{1,3,5,7}"\"
+    if [[ ${PLATFORM_HW_GPU} = "ats" ]]
+    then
+        # [ATS/GEN]: case 3: 1 node, 8 ranks
+        run_case 8 8 "0 0 1 1 2 2 3 3" "0 1 0 1 0 1 0 1" \
+                     "\"card:{0,1},{2,3},{4,5},{6,7};plane:{0,2,4,6},{1,3,5,7}"\"
+    fi
 
     if [[ ${PLATFORM_HW_GPU} = "gen" ]]
     then

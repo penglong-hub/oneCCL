@@ -10,7 +10,7 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
-proc_counts=(2 4 8)
+proc_counts=(2 4)
 
 for i in {0..2}
 do

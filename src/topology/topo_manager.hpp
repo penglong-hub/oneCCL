@@ -139,6 +139,7 @@ public:
 
     bool has_oversubscription() const;
     bool is_oversubscription_detected = false;
+    size_t get_unique_device_uuids_count() const;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     rank_info_vec_t get_filtered_rank_info_vec(int filter_host_idx) const;
 
@@ -217,6 +218,7 @@ private:
 
     bool is_p2p_access_enabled = false;
     port_health_status port_status = port_health_status::unknown;
+    size_t unique_device_uuids_count = topo_manager::invalid_device_uuids_count;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 };
 

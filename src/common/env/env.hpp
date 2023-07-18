@@ -224,7 +224,8 @@ public:
     int enable_ze_single_list;
     int disable_ze_family_check;
     int disable_ze_port_check;
-    int ze_disable_oversubscription_check;
+    int ze_enable_oversubscription_fallback;
+    int ze_enable_oversubscription_throw;
     int ze_serialize_mode;
     ccl::ze::copy_engine_mode ze_copy_engine;
     ccl::ze::h2d_copy_engine_mode ze_h2d_copy_engine;
