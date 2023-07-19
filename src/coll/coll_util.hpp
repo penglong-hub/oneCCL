@@ -34,10 +34,9 @@ void add_handle_exchange(ccl_sched* sched,
                          size_t event_idx = 0,
                          const ccl::utils::pt2pt_handle_exchange_info& info = {});
 
-void add_coll(ccl_sched* sched,
-              const ccl_coll_param& param,
-              const std::vector<ze_event_handle_t>& wait_events,
-              ze_event_handle_t& out_event);
+ze_event_handle_t add_coll(ccl_sched* sched,
+                           const ccl_coll_param& param,
+                           const std::vector<ze_event_handle_t>& wait_events);
 
 void add_scaleout(ccl_sched* sched,
                   const ccl_coll_param& in_coll_param,

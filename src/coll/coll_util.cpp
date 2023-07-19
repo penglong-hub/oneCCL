@@ -171,10 +171,9 @@ void add_handle_exchange(ccl_sched* sched,
     }
 }
 
-void add_coll(ccl_sched* sched,
-              const ccl_coll_param& param,
-              const std::vector<ze_event_handle_t>& wait_events,
-              ze_event_handle_t& out_event) {
+ze_event_handle_t add_coll(ccl_sched* sched,
+                           const ccl_coll_param& param,
+                           const std::vector<ze_event_handle_t>& wait_events) {
     if (sched->use_single_list) {
         ccl::add_wait_events(sched, wait_events);
     }
@@ -242,10 +241,8 @@ void add_coll(ccl_sched* sched,
     }
     sched->add_barrier();
 
-    if (out_event) {
-        auto signal_event = ccl::add_signal_event(sched);
-        out_event = signal_event;
-    }
+    auto out_event = ccl::add_signal_event(sched);
+    return out_event;
 }
 
 ze_event_handle_t add_copy_entry(ccl_buffer src,
@@ -353,7 +350,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
         out_coll_param.recv_buf = out_coll_param.send_buf;
     }
 
-    // transform array of buffers in contiguos buffer with offsets
+    // transform array of buffers in contiguous buffer with offsets
     if (ctype == ccl_coll_alltoallv) {
         auto send_out_event = add_copy_entry_with_offset(in_coll_param.send_scale_out_bufs,
                                                          out_coll_param.send_buf,
@@ -434,7 +431,7 @@ void add_scaleout(ccl_sched* sched,
         if (!enable_hmem) {
             LOG_DEBUG("topo/scale_out: use host_", ccl_coll_type_to_str(coll_param.ctype));
 
-            // mostly initialize contiguos send/recv buffers from array of input buffers
+            // mostly initialize contiguous send/recv buffers from array of input buffers
             out_event = fill_scaleout_coll_param(in_coll_param, coll_param, sched, wait_events);
             utils::clear_and_push_back(wait_events, out_event);
             sched->add_barrier();
@@ -446,7 +443,8 @@ void add_scaleout(ccl_sched* sched,
         // pass the scale-out selection param directly
         coll_param.is_scaleout = true;
         // do inplace collective
-        ccl::add_coll(sched, coll_param, wait_events, out_event);
+
+        out_event = ccl::add_coll(sched, coll_param, wait_events);
         utils::clear_and_push_back(wait_events, out_event);
     }
 
