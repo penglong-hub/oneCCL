@@ -28,6 +28,20 @@ void ze_cmd_barrier::ze_call() {
              ));
 }
 
+void ze_cmd_mem_range_barrier::ze_call() {
+    ZE_CALL(
+        zeCommandListAppendMemoryRangesBarrier,
+        (cmdlist, //ze_command_list_handle_t command_list_handle,
+         range_sizes.size(), //uint32_t numRanges,  [in] number of memory ranges
+         &(range_sizes
+               [0]), // const size_t* pRangerange_sizes, [in][range(0, numRanges)] array of range_sizes of memory range
+         &(ranges[0]), // const void** pRanges, [in][range(0, numRanges)] array of memory ranges
+         signal_event, //ze_event_handle_t signal_event,
+         wait_events.size(), //uint32_t numwait_events,
+         wait_events.data() //ze_event_handle_t *phwait_events)
+         ));
+}
+
 void ze_cmd_wait_on_events::ze_call() {
     ZE_CALL(zeCommandListAppendWaitOnEvents,
             (cmdlist, //ze_command_list_handle_t command_list_handle,
