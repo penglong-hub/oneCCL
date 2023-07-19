@@ -17,6 +17,7 @@
 #include <sstream>
 #include <vector>
 
+#include "common/utils/profile.hpp"
 #include "common/utils/spinlock.hpp"
 #include "internal_types.hpp"
 
