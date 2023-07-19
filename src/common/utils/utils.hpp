@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <iomanip>
 #include <malloc.h>
 #include <map>
 #include <mutex>
@@ -226,6 +227,13 @@ void clear_and_push_back(std::vector<T>& v, T elem) {
     // vector::clear() leaves the capacity() of the vector unchanged
     v.clear();
     v.push_back(elem);
+}
+
+template <typename T>
+std::string to_hex(T integer) {
+    std::stringstream ss;
+    ss << "0x" << std::hex << std::setw(sizeof(T) * 2) << std::setfill('0') << integer;
+    return ss.str();
 }
 
 } // namespace utils
