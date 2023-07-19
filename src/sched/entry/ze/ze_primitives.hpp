@@ -178,6 +178,8 @@ struct fabric_port_comparator {
     bool operator()(const zes_fabric_port_id_t& a, const zes_fabric_port_id_t& b) const;
 };
 
+std::string to_string(ze_event_scope_flag_t scope_flag);
+std::string to_string(ze_event_scope_flags_t scope_flags);
 std::string to_string(ze_result_t result);
 std::string to_string(const ze_group_size_t& group_size);
 std::string to_string(const ze_group_count_t& group_count);

@@ -413,6 +413,43 @@ bool fabric_port_comparator::operator()(const zes_fabric_port_id_t& a,
     }
 }
 
+std::string to_string(ze_event_scope_flag_t scope_flag) {
+    switch (scope_flag) {
+        case ZE_EVENT_SCOPE_FLAG_SUBDEVICE: return "ZE_EVENT_SCOPE_FLAG_SUBDEVICE";
+        case ZE_EVENT_SCOPE_FLAG_DEVICE: return "ZE_EVENT_SCOPE_FLAG_DEVICE";
+        case ZE_EVENT_SCOPE_FLAG_HOST: return "ZE_EVENT_SCOPE_FLAG_HOST";
+        default:
+            return "unknown ze_event_scope_flag_t value: " +
+                   std::to_string(static_cast<uint32_t>(scope_flag));
+    }
+}
+
+std::string to_string(ze_event_scope_flags_t _scope_flags) {
+    auto scope_flags = _scope_flags;
+    std::string out;
+    while (scope_flags) {
+        if (out.size())
+            out += "|";
+        if (scope_flags & ZE_EVENT_SCOPE_FLAG_SUBDEVICE) {
+            out += to_string(ZE_EVENT_SCOPE_FLAG_SUBDEVICE);
+            scope_flags &= ~ZE_EVENT_SCOPE_FLAG_SUBDEVICE;
+        }
+        else if (scope_flags & ZE_EVENT_SCOPE_FLAG_DEVICE) {
+            out += to_string(ZE_EVENT_SCOPE_FLAG_DEVICE);
+            scope_flags &= ~ZE_EVENT_SCOPE_FLAG_DEVICE;
+        }
+        else if (scope_flags & ZE_EVENT_SCOPE_FLAG_HOST) {
+            out += to_string(ZE_EVENT_SCOPE_FLAG_HOST);
+            scope_flags &= ~ZE_EVENT_SCOPE_FLAG_HOST;
+        }
+        else {
+            return "unknown ze_event_scope_flag_t value: " +
+                   std::to_string(static_cast<uint32_t>(_scope_flags));
+        }
+    }
+    return out;
+}
+
 std::string to_string(ze_result_t result) {
     switch (result) {
         case ZE_RESULT_SUCCESS: return "ZE_RESULT_SUCCESS";
