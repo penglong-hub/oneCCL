@@ -49,6 +49,8 @@ public:
     }
 };
 
+typedef uint32_t (*ze_commands_submit_function_t)(ccl_sched*);
+
 class ze_execute_cmdlists_on_start_entry : public sched_entry {
 public:
     static constexpr const char* class_name() noexcept {
@@ -59,12 +61,14 @@ public:
     }
 
     ze_execute_cmdlists_on_start_entry(ccl_sched* sched,
-                                       std::shared_ptr<sync_object> sync_obj = nullptr)
+                                       std::shared_ptr<sync_object> sync_obj = nullptr,
+                                       ze_commands_submit_function_t submit_fn = nullptr)
             : sched_entry(sched,
                           false /*is_barrier*/,
                           false /*is_urgent*/,
                           false /*is_nonblocking*/),
-              sync_obj(sync_obj) {}
+              sync_obj(sync_obj),
+              submit_fn(submit_fn) {}
 
     void start() override {
         status = ccl_sched_entry_status_started;
@@ -79,7 +83,13 @@ public:
             if (!commands_submitted_flag) {
                 // submit commands to command lists
                 LOG_DEBUG("submit commands to device");
-                cmd_counter = sched->ze_commands_submit();
+                if (submit_fn) {
+                    cmd_counter = submit_fn(sched);
+                }
+                else {
+                    cmd_counter = sched->ze_commands_submit();
+                }
+                commands_submitted_flag = true;
             }
 
             if (cmd_counter > 0) {
@@ -103,6 +113,7 @@ public:
 
 private:
     std::shared_ptr<sync_object> sync_obj;
+    ze_commands_submit_function_t submit_fn;
     uint32_t cmd_counter{};
     bool commands_submitted_flag{ false };
 };
