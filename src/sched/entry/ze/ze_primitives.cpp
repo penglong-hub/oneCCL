@@ -330,11 +330,11 @@ bool is_same_pci_addr(const zes_pci_address_t& addr1, const zes_pci_address_t& a
     if (!(addr1.domain == addr2.domain && addr1.bus == addr2.bus && addr1.device == addr2.device &&
           addr1.function == addr2.function)) {
         result = false;
-        LOG_DEBUG("pci addresses are not the same:"
-                  " addr1: ",
-                  ccl::ze::to_string(addr1),
-                  " addr2: ",
-                  ccl::ze::to_string(addr2));
+        //LOG_DEBUG("pci addresses are not the same:"
+        //          " addr1: ",
+        //          ccl::ze::to_string(addr1),
+        //          " addr2: ",
+        //          ccl::ze::to_string(addr2));
     }
     return result;
 }
