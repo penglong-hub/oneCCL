@@ -4,6 +4,7 @@
 
 #include "coll/algorithms/algorithm_utils.hpp"
 #include "common/log/log.hpp"
+#include "sched/entry/factory/entry_factory.hpp"
 
 const char* ccl_coll_type_to_str(ccl_coll_type type) {
     switch (type) {
@@ -71,3 +72,52 @@ void ccl_get_segment_sizes(size_t dtype_size,
         }
     }
 }
+
+#if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
+
+uint32_t submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
+    std::vector<subsched_entry*> subsched_chunks;
+    for (auto& entry : sched->entries) {
+        if (!strncmp(entry->name(), "ALLREDUCE_PIPE", strlen("ALLREDUCE_PIPE"))) {
+            subsched_chunks.push_back(static_cast<subsched_entry*>(entry.get()));
+        }
+    }
+
+    auto chunk_count = subsched_chunks.size();
+    LOG_DEBUG("chunk_count ", chunk_count);
+
+    std::vector<size_t> next_entry(chunk_count, 0);
+    bool done = false;
+    uint32_t command_count = 0;
+    int cmd_idx = 0;
+    while (!done) {
+        done = true;
+        for (size_t chunk_idx = 0; chunk_idx < chunk_count; ++chunk_idx) {
+            LOG_DEBUG("cmd_idx=",
+                      cmd_idx,
+                      ", chunk_idx=",
+                      chunk_idx,
+                      ", | ",
+                      subsched_chunks[chunk_idx]->name(),
+                      ", entries.size=",
+                      subsched_chunks[chunk_idx]->get_subsched()->entries.size(),
+                      ", next_entry=",
+                      next_entry[chunk_idx]);
+            if (next_entry[chunk_idx] <
+                subsched_chunks[chunk_idx]->get_subsched()->entries.size()) {
+                LOG_DEBUG("cmd_idx=", cmd_idx, ", chunk_idx=", chunk_idx, ", submitting commands");
+                command_count += subsched_chunks[chunk_idx]
+                                     ->get_subsched()
+                                     ->entries[next_entry[chunk_idx]++]
+                                     ->ze_commands_submit();
+                done = false;
+            }
+            LOG_DEBUG("cmd_idx=", cmd_idx, ", chunk_idx=", chunk_idx, ", done=", done);
+        }
+        ++cmd_idx;
+    }
+
+    return command_count;
+}
+
+#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
