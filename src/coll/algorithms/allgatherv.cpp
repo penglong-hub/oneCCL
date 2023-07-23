@@ -164,14 +164,12 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
     return ccl::status::success;
 }
 
-ccl::status ccl_coll_get_allgatherv_bufs_and_offsets(const ccl_coll_param& coll_param,
-                                                     std::vector<ccl_buffer>& recv_bufs,
-                                                     std::vector<size_t>& recv_offsets) {
+ccl::status ccl_coll_get_allgatherv_bufs(const ccl_coll_param& coll_param,
+                                         std::vector<ccl_buffer>& recv_bufs) {
     int comm_size = coll_param.comm->size();
     size_t dtype_size = coll_param.dtype.size();
 
     recv_bufs.resize(comm_size);
-    recv_offsets.resize(comm_size);
 
     if (coll_param.recv_bufs.size() > 1) {
         CCL_THROW_IF_NOT((int)coll_param.recv_bufs.size() == comm_size,
@@ -183,7 +181,6 @@ ccl::status ccl_coll_get_allgatherv_bufs_and_offsets(const ccl_coll_param& coll_
         for (int idx = 0; idx < comm_size; idx++) {
             recv_bufs[idx].set(coll_param.get_recv_buf(idx),
                                coll_param.get_recv_count(idx) * dtype_size);
-            recv_offsets[idx] = 0;
         }
     }
     else {
@@ -191,7 +188,6 @@ ccl::status ccl_coll_get_allgatherv_bufs_and_offsets(const ccl_coll_param& coll_
         for (int idx = 0; idx < comm_size; idx++) {
             size_t bytes = coll_param.get_recv_count(idx) * dtype_size;
             recv_bufs[idx].set(coll_param.get_recv_buf(), offset + bytes, offset);
-            recv_offsets[idx] = offset;
             offset += bytes;
         }
     }
@@ -216,8 +212,7 @@ ccl::status ccl_coll_build_flat_allgatherv(ccl_sched* main_sched,
     bool inplace = coll_param.is_inplace();
 
     std::vector<ccl_buffer> recv_bufs;
-    std::vector<size_t> recv_offsets;
-    ccl_coll_get_allgatherv_bufs_and_offsets(coll_param, recv_bufs, recv_offsets);
+    ccl_coll_get_allgatherv_bufs(coll_param, recv_bufs);
 
     auto send_seg = ccl_buffer(coll_param.get_send_buf(), coll_param.get_send_count() * dtype_size);
 
@@ -234,7 +229,8 @@ ccl::status ccl_coll_build_flat_allgatherv(ccl_sched* main_sched,
                                                   coll_param.recv_counts.end(),
                                                   ccl::utils::initial_count_value) *
                                   dtype_size;
-        send_seg = ccl_buffer(coll_param.get_send_buf(), total_recv_bytes, recv_offsets[comm_rank]);
+        send_seg = ccl_buffer(
+            coll_param.get_send_buf(), total_recv_bytes, recv_bufs[comm_rank].get_offset());
     }
 
     CCL_THROW_IF_NOT(static_cast<int>(sched_count) == comm_size || !main_sched,
@@ -289,8 +285,7 @@ ccl::status ccl_coll_build_multi_bcast_allgatherv(ccl_sched* main_sched,
     bool inplace = coll_param.is_inplace();
 
     std::vector<ccl_buffer> recv_bufs;
-    std::vector<size_t> recv_offsets;
-    ccl_coll_get_allgatherv_bufs_and_offsets(coll_param, recv_bufs, recv_offsets);
+    ccl_coll_get_allgatherv_bufs(coll_param, recv_bufs);
 
     if (!inplace) {
         std::vector<size_t> copy_counts(data_partition_count);
@@ -336,31 +331,14 @@ ccl::status ccl_coll_build_multi_bcast_allgatherv(ccl_sched* main_sched,
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 
-ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
-                                           std::vector<ccl_sched*>& scheds,
-                                           const ccl_coll_param& coll_param) {
-    LOG_DEBUG("build topo allgatherv");
-    CCL_THROW_IF_NOT(scheds.size() == 1);
-
-    ccl_comm* comm = coll_param.comm;
-    ccl_sched* sched = scheds.front();
-    const ccl_datatype& dtype = coll_param.dtype;
-    const bool is_inplace = coll_param.is_inplace();
-
-    std::vector<ccl_buffer> recv_bufs;
-    std::vector<size_t> recv_offsets;
-    const std::vector<size_t>& recv_counts = coll_param.recv_counts;
-    ccl_coll_get_allgatherv_bufs_and_offsets(coll_param, recv_bufs, recv_offsets);
-
-    const size_t send_count = recv_counts[comm->rank()];
-    ccl_buffer send_buf;
-    if (is_inplace) {
-        send_buf = recv_bufs[comm->rank()];
-    }
-    else {
-        send_buf = ccl_buffer(coll_param.get_send_buf(), send_count * dtype.size());
-    }
-
+ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
+                                                const ccl_buffer send_buf,
+                                                const size_t send_count,
+                                                const std::vector<ccl_buffer>& recv_bufs,
+                                                const std::vector<size_t>& recv_counts,
+                                                const ccl_datatype& dtype,
+                                                ccl_comm* comm,
+                                                bool is_inplace) {
     ccl_comm* pair_comm = comm->get_pair_comm().get();
     ccl_comm* even_comm = comm->get_even_comm().get();
     ccl_comm* node_comm = comm->get_node_comm().get();
@@ -749,6 +727,109 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
 
     ccl_comm* barrier_comm = (is_large_scale_algorithm) ? even_comm : pair_comm;
     ccl::add_comm_barrier(sched, barrier_comm, wait_events, out_event);
+
+    return ccl::status::success;
+}
+
+ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
+                                           std::vector<ccl_sched*>& scheds,
+                                           const ccl_coll_param& coll_param) {
+    size_t chunk_count = ccl::global_data::env().allgatherv_pipe_chunk_count;
+    bool enable_pipe = chunk_count > 0 && ccl::global_data::env().enable_ze_single_list;
+
+    CCL_THROW_IF_NOT(scheds.size() == 1);
+    ccl_sched* sched = scheds.front();
+
+    ccl_comm* comm = coll_param.comm;
+    const bool is_inplace = coll_param.is_inplace();
+    const ccl_datatype& dtype = coll_param.dtype;
+    size_t dtype_size = dtype.size();
+
+    std::vector<ccl_buffer> recv_bufs;
+    const std::vector<size_t>& recv_counts = coll_param.recv_counts;
+    ccl_coll_get_allgatherv_bufs(coll_param, recv_bufs);
+
+    const size_t send_count = recv_counts[comm->rank()];
+    ccl_buffer send_buf;
+    if (is_inplace) {
+        send_buf = recv_bufs[comm->rank()];
+    }
+    else {
+        send_buf = ccl_buffer(coll_param.get_send_buf(), send_count * dtype_size);
+    }
+
+    if (!enable_pipe) {
+        // Fall back to topo algorithm without pipelining
+        LOG_DEBUG("Pipelining code disabled");
+
+        LOG_DEBUG("build topo allgatherv");
+        ccl_coll_build_topo_allgatherv_fill(
+            sched, send_buf, send_count, recv_bufs, recv_counts, dtype, comm, is_inplace);
+
+        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
+
+        return ccl::status::success;
+    }
+
+    LOG_DEBUG("build pipe allgatherv");
+
+    const int comm_size = comm->size();
+
+    for (size_t chunk = 0; chunk < chunk_count; ++chunk) {
+        entry_factory::create<subsched_entry>(
+            sched,
+            chunk,
+            [comm,
+             comm_size,
+             is_inplace,
+             dtype,
+             dtype_size,
+             send_buf,
+             send_count,
+             recv_bufs,
+             recv_counts,
+             chunk,
+             chunk_count](ccl_sched* s) {
+                bool empty_total_size = true;
+                std::vector<ccl_buffer> chunked_recv_bufs(comm_size);
+                std::vector<size_t> chunked_recv_counts(comm_size, 0);
+                for (int idx = 0; idx < comm_size; idx++) {
+                    size_t main_chunk_count = recv_counts[idx] / chunk_count;
+                    size_t last_chunk_count = main_chunk_count + recv_counts[idx] % chunk_count;
+                    chunked_recv_counts[idx] =
+                        (chunk == (chunk_count - 1)) ? last_chunk_count : main_chunk_count;
+                    chunked_recv_bufs[idx] = recv_bufs[idx] + chunk * main_chunk_count * dtype_size;
+                    if (chunked_recv_counts[idx] > 0)
+                        empty_total_size = false;
+                }
+
+                const size_t main_chunked_send_count = send_count / chunk_count;
+                const size_t chunked_send_count = chunked_recv_counts[comm->rank()];
+                ccl_buffer chunked_send_buf;
+                if (!is_inplace) {
+                    chunked_send_buf = send_buf + chunk * main_chunked_send_count * dtype_size;
+                }
+                else {
+                    chunked_send_buf = chunked_recv_bufs[comm->rank()];
+                }
+
+                if (empty_total_size) {
+                    // TODO: ccl_coll_build_topo_allgatherv_fill should be able to handle 0-sized inputs!
+                    // TODO: Similarly for other collectives
+                    return ccl::status::success;
+                }
+                return ccl_coll_build_topo_allgatherv_fill(s,
+                                                           chunked_send_buf,
+                                                           chunked_send_count,
+                                                           chunked_recv_bufs,
+                                                           chunked_recv_counts,
+                                                           dtype,
+                                                           comm,
+                                                           is_inplace);
+            },
+            ("ALLGATHERV_PIPE" + std::to_string(chunk)).c_str());
+        sched->add_barrier();
+    }
 
     entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
 
