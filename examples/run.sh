@@ -103,6 +103,15 @@ check_dpcpp()
 
 check_environment()
 {
+    for platform in $unsupported_platforms;
+    do
+        if [[ "$DASHBOARD_PLATFORM_HW_DISCRETE_GPU" == $platform ]]
+        then
+            echo "Warning: oneCCL is not supported on $platform. Testing will not be run."
+            exit 0
+        fi
+    done
+
     if [[ -z "${I_MPI_ROOT}" ]]
     then
         which mpiexec.hydra >/dev/null 2>&1
