@@ -15,17 +15,17 @@ std::string to_string(copy_direction val);
 class ccl_comm;
 
 struct copy_attr {
-    int peer_rank;
-    size_t peer_buf_idx;
+    int peer_rank = ccl::utils::invalid_peer_rank;
+    size_t peer_buf_idx = 0;
     copy_direction direction;
-    bool pt2pt_op;
-    ccl_comm* map_comm;
-    size_t in_buf_offset;
-    size_t out_buf_offset;
-    bool use_nontemporal;
+    bool pt2pt_op = false;
+    ccl_comm* map_comm = nullptr;
+    size_t in_buf_offset = 0;
+    size_t out_buf_offset = 0;
+    bool use_nontemporal = false;
 
 #ifdef CCL_ENABLE_ZE
-    int hint_queue_index;
+    int hint_queue_index = 0;
 #endif // CCL_ENABLE_ZE
 
     copy_attr();
@@ -35,7 +35,13 @@ struct copy_attr {
               bool pt2pt_op = false,
               ccl_comm* map_comm = nullptr,
               size_t in_buf_offset = 0,
-              size_t out_buf_offset = 0);
+              size_t out_buf_offset = 0,
+              bool use_nontemporal = false
+#ifdef CCL_ENABLE_ZE
+              ,
+              int hint_queue_index = 0
+#endif // CCL_ENABLE_ZE
+    );
     copy_attr(copy_direction direction, size_t in_buf_offset = 0, size_t out_buf_offset = 0);
 };
 
@@ -161,14 +167,14 @@ struct sycl_copier {
     std::string get_dtype_name(const ccl_datatype& dt) const;
 
     copy_direction direction;
-    ccl_buffer in_buf;
-    ccl_buffer out_buf;
-    size_t count;
-    ccl_datatype dtype;
-    bool is_sycl_buf;
-    sycl::queue* q;
-    size_t in_buf_offset;
-    size_t out_buf_offset;
-    sycl::event e;
+    ccl_buffer in_buf{};
+    ccl_buffer out_buf{};
+    size_t count = 0;
+    ccl_datatype dtype{};
+    bool is_sycl_buf = false;
+    sycl::queue* q{ nullptr };
+    size_t in_buf_offset = 0;
+    size_t out_buf_offset = 0;
+    sycl::event e{};
 };
 #endif // CCL_ENABLE_SYCL
