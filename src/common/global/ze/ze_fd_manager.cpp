@@ -59,8 +59,12 @@ bool fd_manager::is_pidfd_supported() {
         fds.push_back(fd);
     };
 
+    mode_t prev_umask = umask(rwe_umask);
+
     int file_fd = mkstemp(filename);
     check_fd(file_fd);
+
+    umask(prev_umask);
 
     int pidfd = syscall(__NR_pidfd_open, pid, 0);
     check_fd(pidfd);

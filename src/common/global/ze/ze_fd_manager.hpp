@@ -83,6 +83,10 @@ public:
     static constexpr int invalid_physical_idx = -1;
     static constexpr int hexadecimal_base = 16;
     static constexpr int bdf_start_pos = 12;
+    // it temporarily sets the default permissions to
+    // read, write, and execute for the owner, and no
+    // permissions for group and others
+    static constexpr mode_t rwe_umask = 077;
 
     fd_manager();
     fd_manager(const fd_manager&) = delete;
