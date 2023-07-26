@@ -39,24 +39,11 @@ namespace itt {
 
 void set_thread_name(const std::string& name);
 
-enum class task_type : int {
-    sched_create = 1,
-    sched_new = 2,
-    sched_cached = 3,
-    coll_build = 4,
-    deps = 5,
-    collective_execution = 6,
-    barrier = 7,
-#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    gpu_submission = 10,
-    ze_handles_exchange = 11
-#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-};
+static constexpr __itt_event invalid_event = -1;
 
-void task_start(task_type type);
-void task_start(const char* name);
-void task_end(task_type type);
-void task_end(const char* name);
+__itt_event event_get(const char* name);
+void event_start(__itt_event event);
+void event_end(__itt_event event);
 
 } // namespace itt
 } // namespace profile

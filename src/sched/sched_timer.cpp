@@ -1,6 +1,7 @@
 #include <iomanip>
 #include <numeric>
 #include <sstream>
+#include <unordered_map>
 
 #include "common/global/global.hpp"
 #include "common/log/log.hpp"
@@ -52,153 +53,95 @@ std::string to_string(const sched_timer& timer) {
 namespace profile {
 namespace itt {
 
-std::map<const char*, __itt_string_handle*> entry_handles;
-// ITT profiling is bound to thread scope, so we have to monitor
-// tasks in the scope of a thread. Having one tasks stack
-// for the whole process would result in false positives.
-thread_local std::stack<__itt_string_handle*> started_tasks;
-
-static __itt_domain* get_domain() {
-    static __itt_domain* domain = __itt_domain_create("ccl");
-    return domain;
-}
-
-static __itt_string_handle* get_sched_create_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("sched::build");
-    return handle;
-}
-
-static __itt_string_handle* get_sched_new_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("sched::new");
-    return handle;
-}
-
-static __itt_string_handle* get_sched_cached_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("sched::cached");
-    return handle;
-}
-
-static __itt_string_handle* get_coll_entry_build_sched_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("coll::build");
-    return handle;
-}
-
-static __itt_string_handle* get_deps_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("deps");
-    return handle;
-}
-
-static __itt_string_handle* get_entry_handle(const char* name) {
-    __itt_string_handle* handle;
-
-    if (entry_handles.count(name) == 0) {
-        handle = __itt_string_handle_create(name);
-        entry_handles[name] = handle;
-    }
-    else {
-        handle = entry_handles[name];
-    }
-
-    return handle;
-}
-
-static __itt_string_handle* get_collective_execution_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("collective_execution");
-    return handle;
-}
-
-static __itt_string_handle* get_barrier_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("barrier");
-    return handle;
-}
-
-#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-
-static __itt_string_handle* get_gpu_submission_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("gpu_submission");
-    return handle;
-}
-
-static __itt_string_handle* get_ze_handles_exchange_handle() {
-    static __itt_string_handle* handle = __itt_string_handle_create("ze_handles_exchange");
-    return handle;
-}
-
-#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+static constexpr unsigned max_entry_name_length = 64;
+// Map of vectors of events that allows us to avoid multiple
+// expensive calls to `__itt_event_create`.
+thread_local std::unordered_map<const char*, std::vector<__itt_event>> event_cache;
+// Inflight events are events fetched from cache that were not returned yet.
+// This structure allows us to easily return finished event to cache vector
+// it belongs to.
+thread_local std::unordered_map<__itt_event, std::vector<__itt_event>*> inflight_event_cache;
+thread_local std::unordered_map<__itt_event, unsigned> inflight_event_ref_counts;
 
 void set_thread_name(const std::string& name) {
     __itt_thread_set_name(name.c_str());
 }
 
-static __itt_string_handle* get_handle_for_type(task_type type) {
-    switch (type) {
-        case task_type::sched_create: return get_sched_create_handle();
-        case task_type::sched_new: return get_sched_new_handle();
-        case task_type::sched_cached: return get_sched_cached_handle();
-        case task_type::coll_build: return get_coll_entry_build_sched_handle();
-        case task_type::deps: return get_deps_handle();
-        case task_type::collective_execution: return get_collective_execution_handle();
-        case task_type::barrier: return get_barrier_handle();
-#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-        case task_type::gpu_submission: return get_gpu_submission_handle();
-        case task_type::ze_handles_exchange: return get_ze_handles_exchange_handle();
-#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-        default: CCL_THROW("invalid task type: ", (int)type);
-    }
-}
-
-void task_start(const char* name) {
-    if (ccl::global_data::env().itt_level == 0)
-        return;
-
-    auto* handle = get_entry_handle(name);
-    started_tasks.push(handle);
-    __itt_task_begin(get_domain(), __itt_null, __itt_null, handle);
-}
-
-void task_start(task_type type) {
-    if (ccl::global_data::env().itt_level == 0)
-        return;
-
-    auto* handle = get_handle_for_type(type);
-    started_tasks.push(handle);
-    __itt_task_begin(get_domain(), __itt_null, __itt_null, handle);
-}
-
-void task_end(const char* name) {
-    if (ccl::global_data::env().itt_level == 0)
-        return;
-
-    auto* handle = get_entry_handle(name);
-
-    if (started_tasks.top() != handle) {
-        // We try to end a task we have not begun !!!
-        LOG_WARN(
-            "Profiling error encountered. Logs will provide misleading information. (Attempting to end handle: ",
-            name,
-            ")");
+__itt_event event_get(const char* name) {
+    if (ccl::global_data::env().itt_level == 0) {
+        return invalid_event;
     }
 
-    started_tasks.pop();
-    __itt_task_end(get_domain());
-}
+    __itt_event event;
 
-void task_end(task_type type) {
-    if (ccl::global_data::env().itt_level == 0)
-        return;
+    auto cache_entry = event_cache.find(name);
 
-    auto* handle = get_handle_for_type(type);
-
-    if (started_tasks.top() != handle) {
-        // We try to end a task we have not begun !!!
-        LOG_WARN(
-            "Profiling error encountered. Logs will provide misleading information. (Attempting to end handle: ",
-            (int)type,
-            ")");
+    if (cache_entry == event_cache.end()) {
+        // Initialize vector of __itt_events
+        event_cache[name];
+        cache_entry = event_cache.find(name);
     }
 
-    started_tasks.pop();
-    __itt_task_end(get_domain());
+    // Entry in event_cache is initialized, we
+    // can fetch vector with specific event type
+    auto cached_vector = &cache_entry->second;
+
+    if (!cached_vector->empty()) {
+        // There is cached __itt_event handle
+        // that can be used once again
+        event = cached_vector->back();
+        cached_vector->pop_back();
+    }
+    else {
+        // No cached events
+        char prefix_name[max_entry_name_length] = "oneCCL::";
+        strncat(prefix_name, name, max_entry_name_length - strlen(prefix_name));
+        event = __itt_event_create(prefix_name, strlen(prefix_name));
+    }
+
+    // Record cache vector to which the event should be
+    // returned on event_end
+    inflight_event_cache[event] = cached_vector;
+
+    auto event_ref_count = inflight_event_ref_counts.find(event);
+
+    if (event_ref_count == inflight_event_ref_counts.end()) {
+        // The event handle is not in use by any entry
+        inflight_event_ref_counts[event] = 1;
+    }
+    else {
+        event_ref_count->second++;
+    }
+
+    return event;
+}
+
+void event_start(__itt_event event) {
+    if (ccl::global_data::env().itt_level == 0) {
+        return;
+    }
+
+    __itt_event_start(event);
+}
+
+void event_end(__itt_event event) {
+    if (ccl::global_data::env().itt_level == 0) {
+        return;
+    }
+
+    __itt_event_end(event);
+    inflight_event_cache[event]->push_back(event);
+
+    auto event_ref_count = inflight_event_ref_counts.find(event);
+
+    event_ref_count->second--;
+    if (event_ref_count->second == 0) {
+        // No more references to the event are currently used
+        // which means that we can remove the event from
+        // 'inflight' cache.
+        inflight_event_cache.erase(event);
+        inflight_event_ref_counts.erase(event);
+    }
 }
 
 } // namespace itt

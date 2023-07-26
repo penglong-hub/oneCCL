@@ -1,4 +1,5 @@
 #include "sched/entry/coll/coll_entry.hpp"
+#include "sched/sched_timer.hpp"
 
 ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_param& param) {
     ccl::status res = ccl::status::success;
@@ -6,7 +7,8 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_param& para
     sched->hint_algo = param.hint_algo;
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_start(ccl::profile::itt::task_type::coll_build);
+    __itt_event build_sched_event = ccl::profile::itt::event_get("BUILD_SCHED");
+    ccl::profile::itt::event_start(build_sched_event);
 #endif // CCL_ENABLE_ITT
 
     switch (param.ctype) {
@@ -98,17 +100,13 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_param& para
     }
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end(ccl::profile::itt::task_type::coll_build);
+    ccl::profile::itt::event_end(build_sched_event);
 #endif // CCL_ENABLE_ITT
 
     return res;
 }
 
 void coll_entry::start() {
-#ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_start(ccl::profile::itt::task_type::collective_execution);
-#endif // CCL_ENABLE_ITT
-
     if (update_fields()) {
         LOG_DEBUG("updated fields in COLL entry: ", this);
         subsched.reset();
@@ -152,13 +150,4 @@ void coll_entry::start() {
               this,
               ", subsched: ",
               subsched.get());
-}
-
-void coll_entry::update() {
-    subsched_entry::update();
-    if (status == ccl_sched_entry_status_complete) {
-#ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_end(ccl::profile::itt::task_type::collective_execution);
-#endif // CCL_ENABLE_ITT
-    }
 }

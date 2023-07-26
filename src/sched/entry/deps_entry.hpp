@@ -21,9 +21,6 @@ public:
 
     void start() override {
         status = ccl_sched_entry_status_started;
-#ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_start(ccl::profile::itt::task_type::deps);
-#endif // CCL_ENABLE_ITT
     }
 
     void update() override {
@@ -40,9 +37,6 @@ public:
 
         if (all_completed) {
             status = ccl_sched_entry_status_complete;
-#ifdef CCL_ENABLE_ITT
-            ccl::profile::itt::task_end(ccl::profile::itt::task_type::deps);
-#endif // CCL_ENABLE_ITT
         }
     }
 
