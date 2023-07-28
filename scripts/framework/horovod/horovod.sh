@@ -101,19 +101,16 @@ ITEX_NAME=`basename $ITEX_LINK`
 if [ -z "$PT_LINK" ]
 then
     PT_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww24/ww24_py39/torch-2.0.0a0+git7ca13eb-cp39-cp39-linux_x86_64.whl"
-    #PT_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww21/intelpython39/torch-1.13.0a0+git922f52a-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_LINK" ]
 then
     IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww24/ww24_py39/intel_extension_for_pytorch-2.0.110+gitacb995b-cp39-cp39-linux_x86_64.whl"
-    # IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww21/intelpython39/intel_extension_for_pytorch-1.13.120+gitbdb4557-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$TV_LINK" ]
 then
     TV_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww24/ww24_py39/torchvision-0.15.2a0+fa99a53-cp39-cp39-linux_x86_64.whl"
-    #TV_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww11/intelpython39/torchvision-0.14.1a0+0504df5-cp39-cp39-linux_x86_64.whl"
 fi
 
 PT_NAME=`basename $PT_LINK`
