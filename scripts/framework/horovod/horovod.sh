@@ -93,23 +93,29 @@ WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl f
 
 if [ -z "$ITEX_LINK" ]
 then
-    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/PVC/ww39/intel_extension_for_tensorflow-1.0.0-cp39-cp39-linux_x86_64.whl"
+    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2023_weekly/ww23/39/intel_extension_for_tensorflow-1.3.0-cp39-cp39-linux_x86_64.whl"
 fi
 
 ITEX_NAME=`basename $ITEX_LINK`
 
 if [ -z "$PT_LINK" ]
 then
-    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww11/intelpython39/torch-1.13.0a0+git6c9b55e-cp39-cp39-linux_x86_64.whl"
+    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww24/ww24_py39/torch-2.0.0a0+git7ca13eb-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_LINK" ]
 then
-    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww11/intelpython39/intel_extension_for_pytorch-1.13.120+gite7a39e3-cp39-cp39-linux_x86_64.whl"
+    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww24/ww24_py39/intel_extension_for_pytorch-2.0.110+gitacb995b-cp39-cp39-linux_x86_64.whl"
+fi
+
+if [ -z "$TV_LINK" ]
+then
+    TV_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/weekly/PVC/2023/ww24/ww24_py39/torchvision-0.15.2a0+fa99a53-cp39-cp39-linux_x86_64.whl"
 fi
 
 PT_NAME=`basename $PT_LINK`
 IPEX_NAME=`basename $IPEX_LINK`
+TV_NAME=`basename $TV_LINK`
 
 DEFAULT_SCRIPT_WORK_DIR="${SCRIPT_DIR}/work_dir_${current_date}"
 DEFAULT_FULL_SCOPE="0"
@@ -146,6 +152,9 @@ DEFAULT_PT_PATH=""
 DEFAULT_DOWNLOAD_IPEX="0"
 DEFAULT_INSTALL_IPEX="0"
 DEFAULT_IPEX_PATH=""
+DEFAULT_DOWNLOAD_TV="0"
+DEFAULT_INSTALL_TV="0"
+DEFAULT_TV_PATH=""
 
 DEFAULT_DOWNLOAD_HVD="0"
 DEFAULT_INSTALL_HVD="0"
@@ -235,6 +244,12 @@ print_help() {
     echo_log "      Install IPEX"
     echo_log "  -ipex_path <path>"
     echo_log "      Install IPEX from path (*.whl)"
+    echo_log "  -download_tv <bool_flag>"
+    echo_log "      Download torchvision"
+    echo_log "  -install_tv <bool_flag>"
+    echo_log "      Install torchvision"
+    echo_log "  -tv_path <path>"
+    echo_log "      Install torchvision from path (*.whl)"
     echo_log "  -download_hvd <bool_flag>"
     echo_log "      Download Horovod"
     echo_log "  -install_hvd <bool_flag>"
@@ -317,6 +332,9 @@ parse_arguments() {
     DOWNLOAD_IPEX=${DEFAULT_DOWNLOAD_IPEX}
     INSTALL_IPEX=${DEFAULT_INSTALL_IPEX}
     IPEX_PATH=${DEFAULT_IPEX_PATH}
+    DOWNLOAD_TV=${DEFAULT_DOWNLOAD_TV}
+    INSTALL_TV=${DEFAULT_INSTALL_TV}
+    TV_PATH=${DEFAULT_TV_PATH}
 
     DOWNLOAD_HVD=${DEFAULT_DOWNLOAD_HVD}
     INSTALL_HVD=${DEFAULT_INSTALL_HVD}
@@ -450,6 +468,18 @@ parse_arguments() {
                 IPEX_PATH=${2}
                 shift
                 ;;
+            "-download_tv")
+                DOWNLOAD_TV=${2}
+                shift
+                ;;
+            "-install_tv")
+                INSTALL_TV=${2}
+                shift
+                ;;
+            "-tv_path")
+                TV_PATH=${2}
+                shift
+                ;;
             "-download_hvd")
                 DOWNLOAD_HVD=${2}
                 shift
@@ -561,6 +591,8 @@ parse_arguments() {
         INSTALL_PT="1"
         DOWNLOAD_IPEX="1"
         INSTALL_IPEX="1"
+        DOWNLOAD_TV="1"
+        INSTALL_TV="1"
 
         DOWNLOAD_MODEL_PT="1"
         RUN_MODEL_PT="1"
@@ -623,6 +655,8 @@ parse_arguments() {
         INSTALL_PT="1"
         DOWNLOAD_IPEX="1"
         INSTALL_IPEX="1"
+        DOWNLOAD_TV="1"
+        INSTALL_TV="1"
         CHECK_PT="1"
     fi
 
@@ -645,6 +679,8 @@ parse_arguments() {
         INSTALL_PT="1"
         DOWNLOAD_IPEX="1"
         INSTALL_IPEX="1"
+        DOWNLOAD_TV="1"
+        INSTALL_TV="1"
         DOWNLOAD_MODEL_PT="1"
     fi
 
@@ -693,6 +729,9 @@ parse_arguments() {
     echo_log "DOWNLOAD_IPEX      = ${DOWNLOAD_IPEX}"
     echo_log "INSTALL_IPEX       = ${INSTALL_IPEX}"
     echo_log "IPEX_PATH          = ${IPEX_PATH}"
+    echo_log "DOWNLOAD_TV        = ${DOWNLOAD_TV}"
+    echo_log "INSTALL_TV         = ${INSTALL_TV}"
+    echo_log "TV_PATH            = ${TV_PATH}"
 
     echo_log "DOWNLOAD_HVD       = ${DOWNLOAD_HVD}"
     echo_log "INSTALL_HVD        = ${INSTALL_HVD}"
@@ -733,12 +772,14 @@ hvd_test() {
                 proc_map_iterator
             CheckCommandExitCode $? "HVD allreduce test failed"
             echo_log "============================= ****************** =================================="
-            echo_log "============================= Horovod/TF bench =================================="\
-            mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_bench.py" \
-                app_args="--xpu gpu --framework tf" \
-                proc_map_iterator
-            CheckCommandExitCode $? "Basic Horovod/TF test failed"
-            echo_log "============================= ****************** =================================="
+            # temporary removed since no hvd_bench.py in ${HVD_SRC_DIR}/benchmark/hvd_bench.py any more
+            # it should be reverted once PR https://github.com/intel-innersource/frameworks.ai.horovod/pull/244 will be merged
+            # echo_log "============================= Horovod/TF bench =================================="\
+            # mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_bench.py" \
+            #     app_args="--xpu gpu --framework tf" \
+            #     proc_map_iterator
+            # CheckCommandExitCode $? "Basic Horovod/TF test failed"
+            # echo_log "============================= ****************** =================================="
         fi
     fi
 
@@ -764,12 +805,14 @@ hvd_test() {
                 proc_map_iterator
             CheckCommandExitCode $? "HVD allreduce test failed"
             echo_log "============================= ****************** =================================="
-            echo_log "============================= Horovod/PT bench =================================="
-            mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_bench.py" \
-                app_args="--xpu gpu --framework pt" \
-                proc_map_iterator
-            CheckCommandExitCode $? "Basic Horovod/PT test failed"
-            echo_log "============================= ****************** =================================="
+            # temporary removed since no hvd_bench.py in ${HVD_SRC_DIR}/benchmark/hvd_bench.py any more
+            # it should be reverted once PR https://github.com/intel-innersource/frameworks.ai.horovod/pull/244 will be merged
+            # echo_log "============================= Horovod/PT bench =================================="
+            # mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_bench.py" \
+            #     app_args="--xpu gpu --framework pt" \
+            #     proc_map_iterator
+            # CheckCommandExitCode $? "Basic Horovod/PT test failed"
+            # echo_log "============================= ****************** =================================="
         fi
     fi
 }
@@ -889,6 +932,12 @@ download_fw() {
         echo_log "\n=== download IPEX ===\n"
         wget_cached "${IPEX_LINK}" "$WHL_CACHE_DIR"
     fi
+
+    if [[ ${DOWNLOAD_TV} = "1" ]]
+    then
+        echo_log "\n=== download TV ===\n"
+        wget_cached "${TV_LINK}" "$WHL_CACHE_DIR"
+    fi
 }
 
 install_fw() {
@@ -900,7 +949,7 @@ install_fw() {
         echo_log "\n=== install TF ===\n"
 
         # Since agama-prq-17, a TF library newer than 2.8.0 has not been uploaded on the mlpc website
-        python -m pip install tensorflow==2.10.0
+        python -m pip install tensorflow==2.12.0
         CheckCommandExitCode $? "TF install failed"
     fi
 
@@ -924,9 +973,6 @@ install_fw() {
     then
         echo_log "\n=== install pybind11 ===\n"
         pip install pybind11
-
-        echo_log "\n=== install torchvision==0.11.1 ===\n"
-        pip install torchvision==0.11.1 --no-deps
 
         echo_log "\n=== install pillow ===\n"
         pip install --no-cache-dir -I pillow
@@ -959,6 +1005,19 @@ install_fw() {
         fi
         pip install ${install_name}
         CheckCommandExitCode $? "IPEX install failed"
+    fi
+
+    if [[ ${INSTALL_TV} = "1" ]]
+    then
+        echo_log "\n=== install TV ===\n"
+        if [[ -f ${TV_PATH} ]]
+        then
+            install_name=$(realpath ${TV_PATH})
+        else
+            install_name=$(realpath ${TV_NAME})
+        fi
+        pip install ${install_name}
+        CheckCommandExitCode $? "TV install failed"
     fi
 }
 
