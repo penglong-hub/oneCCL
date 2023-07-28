@@ -192,6 +192,17 @@ ze_event_handle_t add_coll(ccl_sched* sched,
                                                                     param.stream);
                 break;
             }
+            case ccl_coll_reduce_scatter: {
+                coll_param = ccl_coll_param::create_reduce_scatter_param(param.send_buf.get_src(),
+                                                                         param.recv_buf.get_src(),
+                                                                         param.count,
+                                                                         param.dtype.idx(),
+                                                                         param.reduction,
+                                                                         attr,
+                                                                         param.comm,
+                                                                         param.stream);
+                break;
+            }
             case ccl_coll_reduce: {
                 coll_param = ccl_coll_param::create_reduce_param(param.send_buf.get_src(),
                                                                  param.recv_buf.get_src(),
@@ -328,6 +339,9 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
                         dtype_size;
         LOG_DEBUG("alltoall(v)/allgatherv scale_out host buf size: ", host_buf_size);
     }
+    else if (ctype == ccl_coll_reduce_scatter) {
+        host_buf_size = out_coll_param.count * counts_size * dtype_size;
+    }
     else {
         host_buf_size = out_coll_param.count * dtype_size;
     }
@@ -393,6 +407,15 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
                                    sched,
                                    wait_events);
     }
+    else if (ctype == ccl_coll_reduce_scatter) {
+        out_event = add_copy_entry(in_coll_param.send_buf,
+                                   out_coll_param.send_buf,
+                                   out_coll_param.count * counts_size,
+                                   out_coll_param.dtype,
+                                   copy_attr(copy_direction::d2h),
+                                   sched,
+                                   wait_events);
+    }
     else {
         out_event = add_copy_entry(in_coll_param.send_buf,
                                    out_coll_param.send_buf,
@@ -422,8 +445,9 @@ void add_scaleout(ccl_sched* sched,
         (!is_single_node && (coll_param.count != 0 || coll_param.recv_counts.size() != 0));
     bool enable_hmem = (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
     bool do_h2d_copy =
-        ((coll_param.ctype == ccl_coll_allreduce || coll_param.ctype == ccl_coll_alltoallv ||
-          coll_param.ctype == ccl_coll_alltoall || coll_param.ctype == ccl_coll_allgatherv) &&
+        ((coll_param.ctype == ccl_coll_allreduce || coll_param.ctype == ccl_coll_reduce_scatter ||
+          coll_param.ctype == ccl_coll_alltoallv || coll_param.ctype == ccl_coll_alltoall ||
+          coll_param.ctype == ccl_coll_allgatherv) &&
          multi_node && !enable_hmem) ||
         (coll_param.ctype == ccl_coll_reduce && coll_param.comm->rank() == coll_param.root);
 
