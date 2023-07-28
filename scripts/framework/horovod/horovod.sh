@@ -775,12 +775,14 @@ hvd_test() {
                 proc_map_iterator
             CheckCommandExitCode $? "HVD allreduce test failed"
             echo_log "============================= ****************** =================================="
-            echo_log "============================= Horovod/TF bench =================================="\
-            mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_bench.py" \
-                app_args="--xpu gpu --framework tf" \
-                proc_map_iterator
-            CheckCommandExitCode $? "Basic Horovod/TF test failed"
-            echo_log "============================= ****************** =================================="
+            # temporary removed since no hvd_bench.py in ${HVD_SRC_DIR}/benchmark/hvd_bench.py any more
+            # it should be reverted once PR https://github.com/intel-innersource/frameworks.ai.horovod/pull/244 will be merged
+            # echo_log "============================= Horovod/TF bench =================================="\
+            # mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_bench.py" \
+            #     app_args="--xpu gpu --framework tf" \
+            #     proc_map_iterator
+            # CheckCommandExitCode $? "Basic Horovod/TF test failed"
+            # echo_log "============================= ****************** =================================="
         fi
     fi
 
@@ -806,12 +808,14 @@ hvd_test() {
                 proc_map_iterator
             CheckCommandExitCode $? "HVD allreduce test failed"
             echo_log "============================= ****************** =================================="
-            echo_log "============================= Horovod/PT bench =================================="
-            mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_bench.py" \
-                app_args="--xpu gpu --framework pt" \
-                proc_map_iterator
-            CheckCommandExitCode $? "Basic Horovod/PT test failed"
-            echo_log "============================= ****************** =================================="
+            # temporary removed since no hvd_bench.py in ${HVD_SRC_DIR}/benchmark/hvd_bench.py any more
+            # it should be reverted once PR https://github.com/intel-innersource/frameworks.ai.horovod/pull/244 will be merged
+            # echo_log "============================= Horovod/PT bench =================================="
+            # mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_bench.py" \
+            #     app_args="--xpu gpu --framework pt" \
+            #     proc_map_iterator
+            # CheckCommandExitCode $? "Basic Horovod/PT test failed"
+            # echo_log "============================= ****************** =================================="
         fi
     fi
 }
