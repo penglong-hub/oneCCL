@@ -20,7 +20,7 @@ source ${ROOT_DIR}/utils.sh
 
 check_ccl
 
-TRESHOLD="1.5"
+THRESHOLD="1.5"
 rc=0
 
 # '<path_to_lib> <reference release size> <reference debug size>'
@@ -44,7 +44,7 @@ for item in "${file_list[@]}" ; do
         NEW_SIZE=`wc -c ${CCL_ROOT}/${FILE} | awk '{print $1}'`
         # Error if new size > old size * 1.5
         if [[ "${NEW_SIZE}" -gt "$(( OLD_SIZE + OLD_SIZE / 2 ))" ]]; then
-            echo "ERROR: ${FILE}, OLD_SIZE = ${OLD_SIZE}, NEW_SIZE = ${NEW_SIZE}, TRESHOLD = ${TRESHOLD}"
+            echo "ERROR: ${FILE}, OLD_SIZE = ${OLD_SIZE}, NEW_SIZE = ${NEW_SIZE}, THRESHOLD = ${THRESHOLD}"
             rc=1
         fi
     fi
