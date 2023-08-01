@@ -212,7 +212,7 @@ int ccl_hwloc_wrapper::get_numa_node_by_cpu(int cpu) {
     for (auto& node : numa_nodes) {
         for (auto cpu_idx : node.cpus) {
             if (cpu_idx == cpu) {
-                return node.idx;
+                return node.os_idx;
             }
         }
     }
@@ -226,20 +226,38 @@ ccl_numa_node ccl_hwloc_wrapper::get_numa_node(int numa_node) {
         return {};
     }
 
+    for (auto node : numa_nodes) {
+        if (node.os_idx == numa_node) {
+            return node;
+        }
+    }
+
+    // is_valid_numa_node() iterates through the numa_nodes vector. To avoid
+    // iterating through the vector twice, we first check whether we find it
+    // (see loop above) before calling is_valid_numa_node().
     if (!is_valid_numa_node(numa_node)) {
         LOG_WARN("invalid NUMA node ", numa_node, ", NUMA node count ", get_numa_node_count());
         return {};
     }
 
-    return numa_nodes[numa_node];
+    // We should never reach this point.
+    CCL_THROW("invalid NUMA node ",
+              numa_node,
+              ". (But this should've been caught by is_valid_numa_node())");
 }
 
 bool ccl_hwloc_wrapper::is_valid_numa_node(int numa_node) {
-    if ((numa_node == CCL_UNDEFINED_NUMA_NODE) || (numa_node < 0) ||
-        (numa_node >= static_cast<int>(get_numa_node_count()))) {
+    if ((numa_node == CCL_UNDEFINED_NUMA_NODE) || (numa_node < 0)) {
         return false;
     }
-    return true;
+
+    for (auto node : numa_nodes) {
+        if (node.os_idx == numa_node) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 bool ccl_hwloc_wrapper::check_membind(int numa_node) {
