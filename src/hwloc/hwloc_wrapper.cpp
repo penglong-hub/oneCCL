@@ -2,20 +2,17 @@
 #include "hwloc/hwloc_wrapper.hpp"
 
 ccl_numa_node::ccl_numa_node()
-        : idx(CCL_UNDEFINED_NUMA_NODE),
-          os_idx(CCL_UNDEFINED_NUMA_NODE),
+        : os_idx(CCL_UNDEFINED_NUMA_NODE),
           mem_in_mb(0),
           core_count(0),
           membind_support(0) {}
 
-ccl_numa_node::ccl_numa_node(int idx,
-                             int os_idx,
+ccl_numa_node::ccl_numa_node(int os_idx,
                              size_t mem_in_mb,
                              int core_count,
                              const std::vector<int>& cpus,
                              int membind_support)
-        : idx(idx),
-          os_idx(os_idx),
+        : os_idx(os_idx),
           mem_in_mb(mem_in_mb),
           core_count(core_count),
           cpus(cpus),
@@ -25,7 +22,7 @@ std::string ccl_numa_node::to_string() {
     std::stringstream ss;
 
     ss << "{"
-       << "idx: " << idx << ", memory: " << mem_in_mb << " MB"
+       << "os_idx: " << os_idx << ", memory: " << mem_in_mb << " MB"
        << ", cores: " << core_count << ", cpus: " << cpus.size() << ", membind: " << membind_support
        << "}";
 
@@ -69,7 +66,6 @@ ccl_hwloc_wrapper::ccl_hwloc_wrapper()
         LOG_WARN("no support for memory binding of current thread");
     }
 
-    int idx = 0;
     hwloc_obj_t numa_node = nullptr;
     while ((numa_node = hwloc_get_next_obj_by_type(topology, HWLOC_OBJ_NUMANODE, numa_node)) !=
            nullptr) {
@@ -91,8 +87,7 @@ ccl_hwloc_wrapper::ccl_hwloc_wrapper()
             }
         }
         numa_nodes.push_back(
-            ccl_numa_node(idx, os_idx, mem_in_mb, core_count, cpus, check_membind(os_idx)));
-        ++idx;
+            ccl_numa_node(os_idx, mem_in_mb, core_count, cpus, check_membind(os_idx)));
     }
 }
 
