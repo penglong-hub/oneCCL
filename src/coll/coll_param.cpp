@@ -177,7 +177,11 @@ std::string ccl_coll_param::to_string() const {
 
 void* ccl_coll_param::get_send_buf(size_t idx, ccl_coll_param::buf_type type) const {
     auto& vec = (type == ccl_coll_param::buf_type::regular) ? send_bufs : send_dev_bufs;
-    CCL_THROW_IF_NOT(idx < vec.size(), "coll ", ctype, ", unexpected idx ", idx);
+    CCL_THROW_IF_NOT(idx < vec.size() || ctype == ccl_coll_last_value && idx == vec.size(),
+                     "coll ",
+                     ctype,
+                     ", unexpected idx ",
+                     idx);
     return vec[idx];
 }
 
@@ -202,7 +206,12 @@ void* ccl_coll_param::get_recv_buf_ptr(size_t idx, ccl_coll_param::buf_type type
 }
 
 size_t ccl_coll_param::get_send_count(size_t idx) const {
-    CCL_THROW_IF_NOT(idx < send_counts.size(), "coll ", ctype, ", unexpected idx ", idx);
+    CCL_THROW_IF_NOT(
+        idx < send_counts.size() || ctype == ccl_coll_last_value && idx == send_counts.size(),
+        "coll ",
+        ctype,
+        ", unexpected idx ",
+        idx);
     return send_counts[idx];
 }
 

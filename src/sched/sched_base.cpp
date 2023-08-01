@@ -387,6 +387,9 @@ void ccl_sched_base::get_pre_post_copy_counts(std::vector<size_t>& d2h_counts,
 
 void ccl_sched_base::alloc_buffers_for_pre_post_copy() {
 #ifdef CCL_ENABLE_SYCL
+    if (coll_param.ctype == ccl_coll_last_value) {
+        return;
+    }
 
     ccl_coll_param& param = coll_param;
 

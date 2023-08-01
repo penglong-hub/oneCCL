@@ -83,6 +83,23 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 
     ccl::global_data& data = ccl::global_data::get();
 
+    if (param.ctype != ccl_coll_barrier && param.comm->size() == 1 && param.is_inplace()) {
+        if (param.deps.size() > 0) {
+            param.deps.back().wait();
+        }
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+        if (ccl::utils::should_use_sycl_output_event(param.stream)) {
+            ccl_coll_param dummy_param{};
+            dummy_param.comm = param.comm;
+            auto dummy_sched = ccl_sched::create(dummy_param, {});
+            auto req = dummy_sched->get_request();
+            req->set_native_event(ccl::utils::submit_barrier(param.stream->get_native_stream()));
+            return req;
+        }
+#endif
+        return nullptr;
+    }
+
     /* 1. decide whether schedule should be postponed (this includes caching and starting) */
     bool postpone_schedule = false;
     if (ccl::global_data::env().enable_unordered_coll) {
