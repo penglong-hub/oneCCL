@@ -717,6 +717,17 @@ Control pt2pt read/write protocols.<br />
  By-default: &quot;1&quot; 
         
 
+## CCL_TOPO_SMC_TUNE
+
+
+tunable value for collectives to adjust copy engine indexes 
+        
+
+
+use 2,4,6 copy engine indexes for host with 6 ports for allreduce, reduce and allgatherv &quot;&lt;value&gt;&quot;: &quot;on&quot; - always use write mode with calculated indexes &quot;off&quot; - always disabled &quot;detected&quot; - determined by the logic in detection &quot;undetected&quot; - the default value, used before the logic in detection
+By-default: &quot;undetected&quot; 
+        
+
 
 Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed. 
     

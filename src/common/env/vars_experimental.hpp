@@ -122,8 +122,23 @@ constexpr const char* CCL_ZE_AUTO_TUNE_PORTS = "CCL_ZE_AUTO_TUNE_PORTS";
  * By-default: "1"
  */
 constexpr const char* CCL_ZE_PT2PT_READ = "CCL_ZE_PT2PT_READ";
-/** @} */
 
+/**
+ * @brief tunable value for collectives to adjust copy engine indexes
+ *
+ * @details use 2,4,6 copy engine indexes for host with 6 ports
+ * for allreduce, reduce and allgatherv
+ * "<value>":
+ * "on" - always use write mode with calculated indexes
+ * "off" - always disabled
+ * "detected" - determined by the logic in detection
+ * "undetected" - the default value, used before the logic in
+ * detection
+ *
+ * By-default: "undetected"
+ */
 constexpr const char* CCL_TOPO_SMC_TUNE = "CCL_TOPO_SMC_TUNE";
+/** @} */
+/** @} */
 
 #endif // CCL_ENABLE_SYCL
