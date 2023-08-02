@@ -53,21 +53,19 @@ using ccl_selection_table_t =
 template <typename algo_group_type>
 using ccl_selection_table_iter_t = typename ccl_selection_table_t<algo_group_type>::const_iterator;
 
-#define CCL_SELECTION_DECLARE_ALGO_SELECTOR_BASE() \
-    template <typename algo_group_type> \
-    struct ccl_algorithm_selector_base { \
-        ccl_selection_table_t<algo_group_type> main_table{}; \
-        ccl_selection_table_t<algo_group_type> fallback_table{}; \
-        ccl_selection_table_t<algo_group_type> scaleout_table{}; \
-        ccl_algorithm_selector_base(){}; \
-        void init(); \
-        void print() const; \
-        algo_group_type get(const ccl_selector_param& param) const; \
-        void insert(ccl_selection_table_t<algo_group_type>& table, \
-                    size_t left, \
-                    size_t right, \
-                    algo_group_type algo_id); \
-    };
+template <typename algo_group_type>
+struct ccl_algorithm_selector_base {
+    ccl_selection_table_t<algo_group_type> main_table;
+    ccl_selection_table_t<algo_group_type> fallback_table;
+    ccl_selection_table_t<algo_group_type> scaleout_table;
+    void init();
+    void print() const;
+    algo_group_type get(const ccl_selector_param& param) const;
+    static void insert(ccl_selection_table_t<algo_group_type>& table,
+                       size_t left,
+                       size_t right,
+                       algo_group_type algo_id);
+};
 
 #define CCL_SELECTION_DECLARE_ALGO_SELECTOR(coll_id, algo_group_type) \
     template <> \
@@ -75,8 +73,6 @@ using ccl_selection_table_iter_t = typename ccl_selection_table_t<algo_group_typ
         using type = algo_group_type; \
         ccl_algorithm_selector(); \
     };
-
-CCL_SELECTION_DECLARE_ALGO_SELECTOR_BASE();
 
 CCL_SELECTION_DECLARE_ALGO_SELECTOR(ccl_coll_allgatherv, ccl_coll_allgatherv_algo);
 CCL_SELECTION_DECLARE_ALGO_SELECTOR(ccl_coll_allreduce, ccl_coll_allreduce_algo);
