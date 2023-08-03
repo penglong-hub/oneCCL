@@ -1,4 +1,5 @@
 #pragma once
+#include "oneapi/ccl.hpp"
 #include "oneapi/ccl/types.hpp"
 #include "oneapi/ccl/types_policy.hpp"
 #include "common/event/impls/event_impl.hpp"
@@ -28,7 +29,7 @@ private:
     std::shared_ptr<sycl::event> native_event;
     std::shared_ptr<sycl::event> sync_event;
 #ifdef CCL_ENABLE_ZE
-    ze_context_handle_t ze_context;
+    ccl_stream* stream = nullptr;
 #endif // CCL_ENABLE_ZE
 #endif // CCL_ENABLE_SYCL
 };
