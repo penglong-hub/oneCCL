@@ -134,6 +134,13 @@ env_data::env_data()
               0), // pipelined monolithic kernel for xelink + mdfi transfer
           alltoallv_monolithic_kernel(1),
           alltoallv_monolithic_read_kernel(1),
+
+          // TODO: not used values yet, add log_info and setting them
+          // once they are needed
+          allgatherv_pipe_chunk_count(0),
+          allreduce_pipe_chunk_count(0),
+          reduce_scatter_pipe_chunk_count(0),
+          reduce_pipe_chunk_count(0),
 #endif // CCL_ENABLE_SYCL
 
           allreduce_nreduce_buffering(0),
