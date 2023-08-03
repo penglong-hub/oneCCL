@@ -230,6 +230,10 @@ ccl::status ccl_coll_build_topo_bcast(ccl_sched* sched,
                                       ccl_comm* comm) {
     LOG_DEBUG("build topo bcast");
 
+    if (count == 0) {
+        return ccl::status::success;
+    }
+
     ccl_comm* node_comm = comm->get_node_comm().get();
 
     const std::vector<ze_handle_exchange_entry::mem_desc_t> buffers{

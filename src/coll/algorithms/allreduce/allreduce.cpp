@@ -24,6 +24,13 @@ ccl::status ccl_coll_build_direct_allreduce(ccl_sched* sched,
                                             ccl_comm* comm) {
     LOG_DEBUG("build direct allreduce");
 
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
+    if (count == 0) {
+        return ccl::status::success;
+    }
+
     entry_factory::create<allreduce_entry>(sched, send_buf, recv_buf, count, dtype, op, comm);
     return ccl::status::success;
 }
@@ -45,6 +52,14 @@ ccl::status ccl_coll_build_rabenseifner_allreduce(ccl_sched* sched,
     size_t dtype_size = dtype.size();
 
     comm_size = comm->size();
+
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
+    if (count == 0) {
+        return ccl::status::success;
+    }
+
     rank = comm->rank();
     ccl_buffer tmp_buf = sched->alloc_buffer({ count * dtype_size, send_buf });
 
@@ -266,6 +281,14 @@ ccl::status ccl_coll_build_nreduce_allreduce(ccl_sched* sched,
     LOG_DEBUG("build nreduce allreduce");
 
     ccl::status status = ccl::status::success;
+
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
+    if (count == 0) {
+        return status;
+    }
+
     int comm_size = comm->size();
     int comm_rank = comm->rank();
     std::vector<size_t> elem_counts(comm_size);
@@ -407,6 +430,13 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
     int inplace = (send_buf == recv_buf) ? 1 : 0;
     LOG_DEBUG("build ring allreduce ", inplace ? "in-place" : "out-of-place");
 
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
+    if (count == 0) {
+        return ccl::status::success;
+    }
+
     CCL_THROW_IF_NOT(sched && send_buf && recv_buf,
                      "incorrect values, sched ",
                      sched,
@@ -416,7 +446,6 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
                      recv_buf);
 
     ccl::status status = ccl::status::success;
-
     ccl_coll_build_ring_reduce_scatter(sched, send_buf, recv_buf, count, dtype, op, comm);
 
     sched->add_barrier();
@@ -454,6 +483,13 @@ ccl::status ccl_coll_build_recursive_doubling_allreduce(ccl_sched* sched,
     LOG_DEBUG("build recursive_doubling allreduce");
 
     ccl::status status = ccl::status::success;
+
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
+    if (count == 0) {
+        return status;
+    }
 
     int pof2, rem, comm_size, rank;
     int newrank, mask, newdst, dst;
@@ -694,6 +730,13 @@ ccl::status ccl_coll_build_2d_allreduce(ccl_sched* sched,
                                         ccl_comm* comm) {
     ccl::status status = ccl::status::success;
 
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
+    if (count == 0) {
+        return status;
+    }
+
     size_t chunk_count = ccl::global_data::env().allreduce_2d_chunk_count;
 
     bool switch_dims = ccl::global_data::env().allreduce_2d_switch_dims;
@@ -738,6 +781,13 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                                                ccl::reduction op,
                                                ccl_comm* comm) {
     LOG_DEBUG("build topo allreduce");
+
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
+    if (count == 0) {
+        return ccl::status::success;
+    }
 
     ccl_comm* pair_comm = comm->get_pair_comm().get();
     ccl_comm* even_comm = comm->get_even_comm().get();

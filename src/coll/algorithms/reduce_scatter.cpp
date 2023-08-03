@@ -20,6 +20,9 @@ ccl::status ccl_coll_build_direct_reduce_scatter(ccl_sched* sched,
                                                  ccl_comm* comm) {
     LOG_DEBUG("build direct reduce_scatter");
 
+    if (recv_count == 0)
+        return ccl::status::success;
+
     entry_factory::create<reduce_scatter_entry>(
         sched, send_buf, recv_buf, recv_count, dtype, reduction, comm);
     return ccl::status::success;
@@ -32,6 +35,10 @@ ccl::status ccl_coll_build_ring_reduce_scatter_block(ccl_sched* sched,
                                                      const ccl_datatype& dtype,
                                                      ccl::reduction op,
                                                      ccl_comm* comm) {
+    if (recv_count == 0) {
+        return ccl::status::success;
+    }
+
     CCL_THROW_IF_NOT(sched && send_buf && recv_buf,
                      "incorrect values, sched ",
                      sched,
@@ -51,10 +58,6 @@ ccl::status ccl_coll_build_ring_reduce_scatter_block(ccl_sched* sched,
 
     comm_size = comm->size();
     rank = comm->rank();
-
-    if (recv_count == 0) {
-        return ccl::status::success;
-    }
 
     if (!inplace) {
         /* copy local data into recv_buf */
@@ -141,6 +144,10 @@ ccl::status ccl_coll_build_ring_reduce_scatter(ccl_sched* sched,
 
     size_t count = recv_count;
     size_t bytes = count * dtype_size;
+
+    if (comm_size == 0) {
+        return status;
+    }
 
     size_t chunk_count =
         (bytes >= ccl::global_data::env().rs_min_chunk_size &&
@@ -340,6 +347,9 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                                                ccl::reduction op,
                                                ccl_comm* comm) {
     LOG_DEBUG("build topo reduce_scatter, recv_count ", recv_count);
+    if (recv_count == 0) {
+        return ccl::status::success;
+    }
 
     ccl_comm* pair_comm = comm->get_pair_comm().get();
     ccl_comm* even_comm = comm->get_even_comm().get();

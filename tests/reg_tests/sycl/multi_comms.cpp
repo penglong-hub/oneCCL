@@ -77,7 +77,7 @@ inline void parse_args(int argc, char* argv[]) {
 }
 
 int main(int argc, char* argv[]) {
-    std::list<size_t> elem_counts = { 17, 1024, 262145 };
+    std::list<size_t> elem_counts = { 0, 17, 1024, 262145 };
 
     int mpi_size = 0;
     int mpi_rank = 0;
@@ -175,6 +175,9 @@ int main(int argc, char* argv[]) {
         for (auto elem_count : elem_counts) {
             cout << "check elem_count: " << elem_count << "\n";
 
+            /* allreduce and doesn't support zero-sized buffers so don't check this scenario*/
+            bool skip_allreduce = (elem_count == 0);
+
             /* create buffers */
             auto allgatherv_send_buf = sycl::malloc_device<int>(elem_count, q);
             auto allgatherv_recv_buf = sycl::malloc_device<int>(elem_count * comm_size, q);
@@ -256,19 +259,21 @@ int main(int argc, char* argv[]) {
             cout << "after allgatherv, comm_size: " << comm_size << "\n";
 
             /* invoke allreduce */
-            auto allreduce_attr = ccl::create_operation_attr<ccl::allreduce_attr>();
+            if (!skip_allreduce) {
+                auto allreduce_attr = ccl::create_operation_attr<ccl::allreduce_attr>();
 
-            cout << "before allreduce, comm_size: " << comm_size << "\n";
-            ccl::allreduce(allreduce_send_buf,
-                           allreduce_recv_buf,
-                           elem_count,
-                           ccl::reduction::sum,
-                           comms.back(),
-                           stream,
-                           allreduce_attr,
-                           deps)
-                .wait();
-            cout << "after allreduce, comm_size: " << comm_size << "\n";
+                cout << "before allreduce, comm_size: " << comm_size << "\n";
+                ccl::allreduce(allreduce_send_buf,
+                               allreduce_recv_buf,
+                               elem_count,
+                               ccl::reduction::sum,
+                               comms.back(),
+                               stream,
+                               allreduce_attr,
+                               deps)
+                    .wait();
+                cout << "after allreduce, comm_size: " << comm_size << "\n";
+            }
 
             /* invoke alltoallv */
             auto alltoallv_attr = ccl::create_operation_attr<ccl::alltoallv_attr>();
@@ -322,12 +327,14 @@ int main(int argc, char* argv[]) {
             cout << "after reduce_scatter, comm_size: " << comm_size << "\n";
 
             /* open result buffers and check their correctness on the device side */
-            buffer<int> allgatherv_check_buf(elem_count * comm_size);
-            buffer<int> allreduce_check_buf(elem_count);
-            buffer<int> alltoallv_check_buf(elem_count * comm_size);
-            buffer<int> bcast_check_buf(elem_count);
-            buffer<int> reduce_check_buf(elem_count);
-            buffer<int> reduce_scatter_check_buf(elem_count);
+            /* NOTE: sycl buffers can't be empty so for the elem_count == 0 case 
+                allocate single-element buffer */
+            buffer<int> allgatherv_check_buf((elem_count ? elem_count : 1) * comm_size);
+            buffer<int> allreduce_check_buf(elem_count ? elem_count : 1);
+            buffer<int> alltoallv_check_buf((elem_count ? elem_count : 1) * comm_size);
+            buffer<int> bcast_check_buf(elem_count ? elem_count : 1);
+            buffer<int> reduce_check_buf(elem_count ? elem_count : 1);
+            buffer<int> reduce_scatter_check_buf(elem_count ? elem_count : 1);
             q.submit([&](auto& h) {
                 accessor allreduce_check_buf_acc(allreduce_check_buf, h, write_only);
                 accessor bcast_check_buf_acc(bcast_check_buf, h, write_only);
@@ -335,11 +342,14 @@ int main(int argc, char* argv[]) {
                 accessor reduce_scatter_check_buf_acc(
                     reduce_scatter_check_buf, h, sycl::write_only);
                 h.parallel_for(elem_count, [=](auto id) {
-                    if (allreduce_recv_buf[id] != static_cast<int>(check_sum + comm_size * id)) {
-                        allreduce_check_buf_acc[id] = -1;
-                    }
-                    else {
-                        allreduce_check_buf_acc[id] = 0;
+                    if (!skip_allreduce) {
+                        if (allreduce_recv_buf[id] !=
+                            static_cast<int>(check_sum + comm_size * id)) {
+                            allreduce_check_buf_acc[id] = -1;
+                        }
+                        else {
+                            allreduce_check_buf_acc[id] = 0;
+                        }
                     }
 
                     if (bcast_buf[id] != static_cast<int>(id + 1)) {
@@ -415,7 +425,7 @@ int main(int argc, char* argv[]) {
                         break;
                     }
 
-                    if (allreduce_check_buf_acc[i] == -1) {
+                    if (!skip_allreduce && allreduce_check_buf_acc[i] == -1) {
                         cout << "FAILED allreduce at idx " << i << "\n";
                         fail_counter++;
                         break;

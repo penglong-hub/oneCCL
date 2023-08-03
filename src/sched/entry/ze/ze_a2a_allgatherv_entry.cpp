@@ -42,8 +42,10 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
     for (int i = 0; i < peer_count; ++i) {
         const int peer_rank = (comm_rank + i + 1) % comm->size();
         ccl_buffer buf{};
-        sched->get_memory().handle_manager.get(peer_rank, peer_buf_idx, buf, comm);
-        CCL_THROW_IF_NOT(buf.get_ptr(), "null IPC buffer is received");
+        if (!(is_monolithic_pipeline && recv_counts.at(peer_rank) == 0)) {
+            sched->get_memory().handle_manager.get(peer_rank, peer_buf_idx, buf, comm);
+            CCL_THROW_IF_NOT(buf.get_ptr(), "null IPC buffer is received");
+        }
         peer_recv_bufs[peer_rank] = buf;
 
         if (is_monolithic_pipeline && pipeline_comm != nullptr) {
@@ -60,8 +62,11 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
                 // when separate handles are not there, use the idx parameter for all peers.
                 const size_t pair_peer_buf_idx =
                     (is_separate_block_handles) ? 1 + peer_global_rank : peer_buf_idx;
-                sched->get_memory().handle_manager.get(
-                    pair_peer_rank, pair_peer_buf_idx, buf_pair, pipeline_comm);
+                // only get the buffer if it exists; otherwise, segfault occurs
+                if (recv_counts[pair_peer_rank] > 0) {
+                    sched->get_memory().handle_manager.get(
+                        pair_peer_rank, pair_peer_buf_idx, buf_pair, pipeline_comm);
+                }
                 pair_peer_recv_bufs[peer_rank] = buf_pair;
             }
             else {
@@ -82,7 +87,9 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
     CCL_THROW_IF_NOT(send_count == recv_counts[comm_rank],
                      "allgatherv send_count :",
                      send_count,
-                     " and recv_count :",
+                     " and recv_count of rank ",
+                     comm_rank,
+                     ":",
                      recv_counts[comm_rank],
                      " does not match");
 
@@ -99,6 +106,7 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
     if (dtype == ccl::datatype::int8) {
         is_monolithic = false;
     }
+
     // when monolithic pipelined kernel is used, two events
     // are needed for the unaligned and aligned kernels.
     // otherwise we use an event for copying from each peer.
@@ -108,7 +116,9 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
         copy_events_size = (int)ccl::utils::align_kernels::count;
     }
     // need additional memcpy for non inplace data
-    if (!is_inplace) {
+    if (!is_inplace && std::any_of(recv_counts.begin(), recv_counts.end(), [](auto& i) {
+            return i > 0;
+        })) {
         copy_events_size++;
     }
     copy_events.resize(copy_events_size);
@@ -220,28 +230,39 @@ void ze_a2a_allgatherv_op::select(ze_a2a_allgatherv_op& args, std::vector<ze_ker
         // output event(s): copy_events[0..peer_count-1]
         ze_a2a_allgatherv_op::write(args, kernels);
     }
-
     if (!args.is_inplace) {
         // args.wait_events must be updated to copy_events[0 .. copy_events.size()-1]
         args.wait_events.clear();
         args.wait_events.reserve(args.copy_events.size() - 1);
         std::copy(
             args.copy_events.begin(), args.copy_events.end() - 1, back_inserter(args.wait_events));
-
-        // copy send_buf to my buffer
-        void* dst = args.recv_bufs.at(args.comm->rank()).get_ptr();
-        if (args.is_monolithic_pipeline) {
-            const int my_global_rank = args.comm->get_global_rank(args.comm->rank());
-            dst = args.recv_bufs.at(my_global_rank).get_ptr();
+        if (args.copy_bytes.at(args.comm->rank()) > 0) {
+            // copy send_buf to my buffer
+            void* dst = args.recv_bufs.at(args.comm->rank()).get_ptr();
+            if (args.is_monolithic_pipeline) {
+                const int my_global_rank = args.comm->get_global_rank(args.comm->rank());
+                dst = args.recv_bufs.at(my_global_rank).get_ptr();
+            }
+            ZE_APPEND_CALL_TO_ENTRY(args.entry,
+                                    ze_cmd_memory_copy,
+                                    args.entry->get_copy_list(copy_direction::t2t),
+                                    dst,
+                                    args.send_buf.get_ptr(), // src
+                                    args.copy_bytes.at(args.comm->rank()),
+                                    args.copy_events.back(),
+                                    args.wait_events);
         }
-        ZE_APPEND_CALL_TO_ENTRY(args.entry,
-                                ze_cmd_memory_copy,
-                                args.entry->get_copy_list(copy_direction::t2t),
-                                dst,
-                                args.send_buf.get_ptr(), // src
-                                args.copy_bytes.at(args.comm->rank()),
-                                args.copy_events.back(),
-                                args.wait_events);
+        else {
+            // case:
+            //      copy of zero buffer, no ze_cmd_memory_copy occured
+            //      signalling copy_events[i] by hand is required for sync purposes
+            //      ze_cmd_memory_copy cannot be called:
+            //          src_buf might be null, which causes segfault
+            //      copy_event cannot be skipped - it is referenced later
+            auto list = args.entry->get_copy_list(copy_direction::t2t);
+            ZE_APPEND_CALL_TO_ENTRY(args.entry, ze_cmd_signal_event, list, args.copy_events.back());
+            ZE_APPEND_CALL_TO_ENTRY(args.entry, ze_cmd_wait_on_events, list, args.wait_events);
+        }
     }
 }
 
@@ -290,9 +311,12 @@ void ze_a2a_allgatherv_op::read_write(ze_a2a_allgatherv_op& args, std::vector<ze
 
         const size_t count = a.recv_counts[base_index_local];
 
-        const void* peer_even_buf = (a.peer_bufs[peer_rank] + offset).get_ptr();
+        const void* peer_even_buf =
+            a.peer_bufs[peer_rank] ? (a.peer_bufs[peer_rank] + offset).get_ptr() : nullptr;
         const void* local_buf = a.recv_bufs[base_index_local].get_ptr();
-        const void* peer_pair_buf = (a.pair_peer_bufs[peer_rank] + offset).get_ptr();
+        const void* peer_pair_buf = a.pair_peer_bufs[peer_rank]
+                                        ? (a.pair_peer_bufs[peer_rank] + offset).get_ptr()
+                                        : nullptr;
 
         // based on the starting address of local recv buffer,
         // create the unaligned and aligned kernels, based on the assumption
@@ -318,13 +342,25 @@ void ze_a2a_allgatherv_op::read_write(ze_a2a_allgatherv_op& args, std::vector<ze
         local_bufs[aligned_kernel_idx].push_back((char*)local_buf + offset_byte);
         peer_pair_bufs[aligned_kernel_idx].push_back((char*)peer_pair_buf + offset_byte);
     }
-
     for (int i = 0; i < kernel_count; i++) {
         int pipeline_comm_size = a.pipeline_comm->size();
 
-        ze_kernel_args_t kernel_args{
-            &pipeline_comm_size, peer_even_bufs[i], local_bufs[i], peer_pair_bufs[i], counts[i]
+        ze_kernel_args_t kernel_args{ &pipeline_comm_size };
+        auto try_push_arg = [&kernel_args](const std::vector<const void*>& buffers) {
+            for (auto& buffer : buffers) {
+                if (buffer) {
+                    kernel_args.push_back(&buffer);
+                }
+                else {
+                    kernel_args.push_back({});
+                }
+            }
         };
+
+        try_push_arg(peer_even_bufs[i]);
+        try_push_arg(local_bufs[i]);
+        try_push_arg(peer_pair_bufs[i]);
+        kernel_args.push_back(counts[i]);
 
         auto this_count = *std::max_element(counts[i].begin(), counts[i].end());
         ze_kernel kernel(module, monolithic_kernel_name, kernel_args, this_count, worker_idx);
@@ -356,14 +392,27 @@ void ze_a2a_allgatherv_op::read(ze_a2a_allgatherv_op& args) {
                       .get_ptr();
         }
 
-        ZE_APPEND_CALL_TO_ENTRY(args.entry,
-                                ze_cmd_memory_copy,
-                                a.entry->get_copy_list(copy_direction::c2c, i),
-                                a.recv_bufs[peer_rank].get_ptr(),
-                                src,
-                                a.copy_bytes.at(peer_rank),
-                                a.copy_events.at(i),
-                                a.wait_events);
+        if (a.copy_bytes.at(peer_rank)) {
+            ZE_APPEND_CALL_TO_ENTRY(args.entry,
+                                    ze_cmd_memory_copy,
+                                    a.entry->get_copy_list(copy_direction::c2c, i),
+                                    a.recv_bufs[peer_rank].get_ptr(),
+                                    src,
+                                    a.copy_bytes.at(peer_rank),
+                                    a.copy_events.at(i),
+                                    a.wait_events);
+        }
+        else {
+            // case:
+            //      copy of zero buffer, no ze_cmd_memory_copy occured
+            //      signalling copy_events[i] by hand is required for sync purposes
+            //      ze_cmd_memory_copy cannot be called:
+            //          src_buf might be null, which causes segfault
+            //      copy_event cannot be skipped - it is referenced later
+            auto list = a.entry->get_copy_list(copy_direction::c2c, i);
+            ZE_APPEND_CALL_TO_ENTRY(args.entry, ze_cmd_signal_event, list, a.copy_events.at(i));
+            ZE_APPEND_CALL_TO_ENTRY(args.entry, ze_cmd_wait_on_events, list, args.wait_events);
+        }
     }
 }
 
@@ -390,7 +439,7 @@ void ze_a2a_allgatherv_op::write(ze_a2a_allgatherv_op& args, std::vector<ze_kern
         if (a.is_monolithic) {
             peer_dst_bufs.push_back(dst_buf);
         }
-        else {
+        else if (a.copy_bytes.at(a.comm->rank()) > 0) {
             // request copy engine at even index, can be helpful in certain situation
             // TODO: if we on the same device, then use t2t direction
             auto list = a.entry->get_copy_list(copy_direction::c2c, (i + 1) * 2);
@@ -402,6 +451,17 @@ void ze_a2a_allgatherv_op::write(ze_a2a_allgatherv_op& args, std::vector<ze_kern
                                     a.copy_bytes.at(a.comm->rank()),
                                     a.copy_events.at(i),
                                     a.wait_events);
+        }
+        else {
+            // case:
+            //      copy of zero buffer, no ze_cmd_memory_copy occured
+            //      signalling copy_events[i] by hand is required for sync purposes
+            //      ze_cmd_memory_copy cannot be called:
+            //          src_buf might be null, which causes segfault
+            //      copy_event cannot be skipped - it is referenced later
+            auto list = a.entry->get_copy_list(copy_direction::c2c, (i + 1) * 2);
+            ZE_APPEND_CALL_TO_ENTRY(args.entry, ze_cmd_signal_event, list, a.copy_events.at(i));
+            ZE_APPEND_CALL_TO_ENTRY(args.entry, ze_cmd_wait_on_events, list, args.wait_events);
         }
     }
     if (a.is_monolithic) {
