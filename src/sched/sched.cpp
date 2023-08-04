@@ -301,7 +301,15 @@ ccl_sched::ccl_sched_ptr ccl_sched::create(const ccl_coll_param& param, const cc
     ccl_sched_key key;
     ccl_sched_ptr sched;
     bool is_created = false;
-    auto create_fn = [param]() -> ccl_sched_ptr {
+    // WARNING be cautious while modifying the lambda-related code !
+    // `param` is captured by reference
+    // lifetimes:
+    //      - the lambda's lifetime ends at the end of `ccl_sched::create`
+    //      - `param`'s lifetime exceeds the end of `ccl_sched::create`
+    // `param` outlives the lambda, so the code is ok (there should be no memory issues)
+    // C++ does not check lifetimes, this has to be assured by a programmer !
+    // optionally, the code might be refactored in the future to use shared_ptr
+    auto create_fn = [&param]() -> ccl_sched_ptr {
         return new ccl_sched({ ccl_sched_regular, param.comm->get_sched_id(false), param },
                              /* top-level sched */ true);
     };
