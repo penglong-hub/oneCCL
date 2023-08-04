@@ -28,7 +28,7 @@ ze_a2a_pipeline_read_write_entry::ze_a2a_pipeline_read_write_entry(
     const attr& attrs)
         : ze_base_entry(sched, wait_events, comm, 1 /* request additional events */),
           send_buf(send_buf),
-          tmp_bufs(tmp_bufs),
+          tmp_bufs(std::move(tmp_bufs)),
           tmp_buf_idx_start(tmp_buf_idx_start),
           count(count),
           dtype(dtype),
@@ -149,7 +149,7 @@ ze_a2a_pipeline_reduce_entry::ze_a2a_pipeline_reduce_entry(
     const std::vector<ze_event_handle_t>& wait_events)
         : ze_base_entry(sched, wait_events, comm, 1 /* request additional events */),
           recv_buf(recv_buf),
-          tmp_bufs(tmp_bufs),
+          tmp_bufs(std::move(tmp_bufs)),
           count(count),
           dtype(dtype),
           op(op) {}
