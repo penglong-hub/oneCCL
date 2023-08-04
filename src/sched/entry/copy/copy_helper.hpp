@@ -139,7 +139,7 @@ struct sycl_copier {
                         h, count, in_buf_offset);
                     auto dst_buf_acc = dst_buf.template get_access<sycl::access::mode::write>(
                         h, count, out_buf_offset);
-                    h.copy(src_buf_acc, dst_buf_acc);
+                    h.copy(std::move(src_buf_acc), std::move(dst_buf_acc));
                 });
             }
             else {
