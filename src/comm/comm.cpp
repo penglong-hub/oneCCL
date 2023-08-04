@@ -137,7 +137,7 @@ ccl_comm::ccl_comm(int comm_id,
                    std::shared_ptr<atl_base_comm> atl_comm,
                    bool share_resources,
                    bool is_sub_communicator) {
-    init(comm_id, atl_comm, share_resources, is_sub_communicator);
+    init(comm_id, std::move(atl_comm), share_resources, is_sub_communicator);
 }
 
 ccl_comm::ccl_comm(std::shared_ptr<atl_base_comm> atl_comm,
@@ -148,14 +148,14 @@ ccl_comm::ccl_comm(std::shared_ptr<atl_base_comm> atl_comm,
 ccl_comm::ccl_comm(device_t device, context_t context, std::shared_ptr<atl_base_comm> atl_comm)
         : device_ptr(std::make_shared<ccl::device>(device)),
           context_ptr(std::make_shared<ccl::context>(context)) {
-    init(atl_comm->create_comm_id(), atl_comm);
+    init(atl_comm->create_comm_id(), std::move(atl_comm));
 }
 
 ccl_comm::ccl_comm(int size, int rank, ccl::shared_ptr_class<ikvs_wrapper> kvs)
-        : ccl_comm(atl_comm_manager::create(size, { rank }, kvs)) {}
+        : ccl_comm(atl_comm_manager::create(size, { rank }, std::move(kvs))) {}
 
 ccl_comm::ccl_comm(int size, ccl::shared_ptr_class<ikvs_wrapper> kvs)
-        : ccl_comm(atl_comm_manager::create(size, { 0 }, kvs)) {}
+        : ccl_comm(atl_comm_manager::create(size, { 0 }, std::move(kvs))) {}
 
 ccl_comm::ccl_comm() : ccl_comm(atl_comm_manager::create()) {}
 

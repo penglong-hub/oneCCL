@@ -143,7 +143,7 @@ std::shared_ptr<sync_object>& ccl_sched::get_init_ze_hook_sync_obj() {
 }
 
 void ccl_sched::set_init_ze_hook_sync_obj(std::shared_ptr<sync_object> sync_obj) {
-    init_ze_hook_sync_obj = sync_obj;
+    init_ze_hook_sync_obj = std::move(sync_obj);
 }
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
