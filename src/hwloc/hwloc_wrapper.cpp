@@ -234,7 +234,7 @@ ccl_numa_node ccl_hwloc_wrapper::get_numa_node(int numa_node) {
     // We should never reach this point.
     CCL_THROW("invalid NUMA node ",
               numa_node,
-              ". (But this should've been caught by is_valid_numa_node())");
+              ". (But this should've been caught by is_valid_numa_node)");
 }
 
 bool ccl_hwloc_wrapper::is_valid_numa_node(int numa_node) {
