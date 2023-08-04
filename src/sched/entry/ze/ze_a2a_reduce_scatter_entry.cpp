@@ -379,7 +379,7 @@ ze_a2a_reduce_scatter_write_copy_entry::ze_a2a_reduce_scatter_write_copy_entry(
     const std::vector<ze_event_handle_t>& wait_events)
         : ze_base_entry(sched, wait_events, rs_args.comm, rs_args.comm->size() * event_group_count),
           rs_args(rs_args),
-          rs_bufs(rs_bufs),
+          rs_bufs(std::move(rs_bufs)),
           peer_count(comm->size() - 1) {}
 
 void ze_a2a_reduce_scatter_write_copy_entry::fill_list_copy(
@@ -500,7 +500,7 @@ ze_a2a_reduce_scatter_write_kernel_entry::ze_a2a_reduce_scatter_write_kernel_ent
     const std::vector<ze_event_handle_t>& wait_events)
         : ze_base_entry(sched, wait_events, rs_args.comm, rs_args.comm->size() * event_group_count),
           rs_args(rs_args),
-          rs_bufs(rs_bufs),
+          rs_bufs(std::move(rs_bufs)),
           peer_count(rs_args.comm->size() - 1) {}
 
 void ze_a2a_reduce_scatter_write_kernel_entry::kernel_init(size_t rank_buf_offset,
