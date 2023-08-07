@@ -145,9 +145,8 @@ void chunk_device_mem_cache::get(ze_context_handle_t context,
         // find a suitable memory chunk that has enough space.
         size_t block_size = bytes;
         for (auto& chunk : memory_chunks) {
-            size_t num_blocks = chunk.size / block_size;
-            if (chunk.block_size > block_size &&
-                !global_data::env().ze_device_skip_diff_block_sizes) {
+            size_t num_blocks = chunk.size / chunk.block_size;
+            if (chunk.block_size < block_size) {
                 LOG_DEBUG("skip chunks with different block size: chunk.block_size: ",
                           chunk.block_size,
                           ", block_size: ",
@@ -171,6 +170,11 @@ void chunk_device_mem_cache::get(ze_context_handle_t context,
         allocate_new_chunk(device_mem_alloc_desc, context, device, bytes, alignment);
         *pptr = memory_chunks.back().base_ptr;
         LOG_DEBUG("allocated new chunk: object: ", *pptr);
+
+        // check memory usage and evict the smallest chunk if necessary
+        if (get_total_cache_size() > global_data::env().ze_device_cache_upper_limit) {
+            evict_smallest_chunk(context);
+        }
     }
     else {
         ZE_CALL(zeMemAllocDevice,
@@ -196,19 +200,15 @@ void chunk_device_mem_cache::push(ze_context_handle_t context,
         // find the corresponding memory chunk and mark the block as free.
         for (auto& chunk : memory_chunks) {
             if (ptr >= chunk.base_ptr && ptr < static_cast<char*>(chunk.base_ptr) + chunk.size) {
-                if (chunk.block_size > bytes &&
-                    !global_data::env().ze_device_skip_diff_block_sizes) {
-                    // The chunk is now used with a different block size, mark the whole chunk as unused.
-                    std::fill(chunk.used_blocks.begin(), chunk.used_blocks.end(), false);
-                }
-                else {
-                    // The chunk is still used with the same block size, mark the specific block as unused.
-                    size_t offset = reinterpret_cast<uintptr_t>(ptr) -
-                                    reinterpret_cast<uintptr_t>(chunk.base_ptr);
-                    size_t block_index = offset / chunk.block_size;
-                    chunk.used_blocks[block_index] = false;
-                }
+                size_t offset =
+                    reinterpret_cast<uintptr_t>(ptr) - reinterpret_cast<uintptr_t>(chunk.base_ptr);
+                size_t block_index = offset / chunk.block_size;
+                chunk.used_blocks[block_index] = false;
                 LOG_DEBUG("pushed to cache: object: ", ptr);
+                // check memory usage and evict the smallest chunk if necessary.
+                if (get_total_cache_size() > global_data::env().ze_device_cache_upper_limit) {
+                    evict_smallest_chunk(context);
+                }
                 return;
             }
         }
@@ -217,6 +217,44 @@ void chunk_device_mem_cache::push(ze_context_handle_t context,
     // if the pointer does not belong to any existing chunk, free it directly.
     ZE_CALL(zeMemFree, (context, ptr));
     LOG_DEBUG("freed directly: object: ", ptr);
+}
+
+int chunk_device_mem_cache::get_total_cache_size() const {
+    long total_size = 0;
+    for (const auto& chunk : memory_chunks) {
+        total_size += chunk.size;
+    }
+    return total_size;
+}
+
+void chunk_device_mem_cache::evict_smallest_chunk(ze_context_handle_t context) {
+    if (memory_chunks.empty()) {
+        return;
+    }
+
+    auto smallest_chunk_iter = memory_chunks.begin();
+    size_t smallest_chunk_size = smallest_chunk_iter->size;
+
+    for (auto it = memory_chunks.begin() + 1; it != memory_chunks.end(); ++it) {
+        if (it->size < smallest_chunk_size && !is_chunk_used(*it)) {
+            smallest_chunk_iter = it;
+            smallest_chunk_size = it->size;
+        }
+    }
+
+    if (!is_chunk_used(*smallest_chunk_iter)) {
+        ZE_CALL(zeMemFree, (context, smallest_chunk_iter->base_ptr));
+        memory_chunks.erase(smallest_chunk_iter);
+    }
+}
+
+bool chunk_device_mem_cache::is_chunk_used(const memory_chunk& chunk) const {
+    for (bool used : chunk.used_blocks) {
+        if (used) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // allocate a new memory chunk

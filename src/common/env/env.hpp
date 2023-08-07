@@ -220,7 +220,7 @@ public:
     int enable_ze_barrier;
     int enable_ze_bidir_algo;
     int enable_ze_cache;
-    int ze_device_skip_diff_block_sizes;
+    long ze_device_cache_upper_limit;
     int ze_device_num_blocks_in_chunk;
     ccl::ze::device_cache_policy_mode ze_device_cache_policy;
     int enable_ze_cache_cmdlists;

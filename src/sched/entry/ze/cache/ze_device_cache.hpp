@@ -110,6 +110,9 @@ private:
                             size_t bytes,
                             size_t alignment);
 
+    void evict_smallest_chunk(ze_context_handle_t context);
+    int get_total_cache_size() const;
+    bool is_chunk_used(const memory_chunk& chunk) const;
     std::vector<memory_chunk> memory_chunks;
     std::mutex mutex;
 };
