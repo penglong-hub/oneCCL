@@ -118,9 +118,7 @@ int main(int argc, char* argv[]) {
             if (options.validate == VALIDATE_ALL_ITERS ||
                 (options.validate == VALIDATE_LAST_ITER &&
                  iter_idx == (options.warmup_iters + options.iters) - 1)) {
-                if (options.validate == VALIDATE_ALL_ITERS) {
-                    ccl::barrier(comms[0]);
-                }
+                ccl::barrier(comms[0]);
                 check_buffers(q, options, count, iter_idx, buf_recv);
             }
         }
