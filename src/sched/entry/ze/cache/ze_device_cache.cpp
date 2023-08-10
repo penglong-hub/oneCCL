@@ -268,7 +268,7 @@ void chunk_device_mem_cache::allocate_new_chunk(
     size_t block_size = bytes;
     size_t num_blocks_per_chunk =
         global_data::env()
-            .ze_device_num_blocks_in_chunk; // you can adjust this value based on your needs.
+            .ze_device_cache_num_blocks_in_chunk; // you can adjust this value based on your needs.
     size_t chunk_size = block_size * num_blocks_per_chunk;
 
     // allocate the memory chunk and create the memory_chunk structure.
