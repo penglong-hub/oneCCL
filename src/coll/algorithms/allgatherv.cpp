@@ -380,6 +380,7 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
     const bool is_multi_card = (even_comm_size > 1);
     const ccl::topo_manager& topo_manager = comm->get_topo_manager();
     bool is_single_node = topo_manager.is_single_node;
+    bool is_single_card = topo_manager.is_single_card;
 
     /* IPC exchange */
     std::vector<ze_handle_exchange_entry::mem_desc_t> in_buffers{
@@ -747,10 +748,6 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
         /* Large scale algorithm: step 1 & 2. intra-card copy */
         LOG_DEBUG("topo/scale_up/intra: copy to self from peers");
 
-        // Need to make sure other peers in pair_comm have entered the collective
-        ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
-        clear_and_push_back(wait_events, out_event);
-
         if (!is_lead_rank && !ccl::global_data::env().enable_ze_bidir_algo) {
             ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
             clear_and_push_back(wait_events, out_event);
@@ -777,8 +774,10 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
         add_sched_barrier_for_parallel_copies();
     }
 
-    ccl_comm* barrier_comm = (is_large_scale_algorithm) ? even_comm : pair_comm;
-    ccl::add_comm_barrier(sched, barrier_comm, wait_events, out_event);
+    if (!is_single_card) {
+        ccl_comm* barrier_comm = (is_large_scale_algorithm) ? even_comm : pair_comm;
+        ccl::add_comm_barrier(sched, barrier_comm, wait_events, out_event);
+    }
 
     return ccl::status::success;
 }
