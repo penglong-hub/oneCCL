@@ -74,7 +74,7 @@ void recv(std::shared_ptr<atl_base_comm> comm,
           void* buf,
           int count,
           int peer_rank,
-          int tag,
+          uint64_t tag,
           bool sync) {
     atl_req_t req{};
     comm->recv(0 /* ep_idx */, buf, count, peer_rank /*src rank*/, tag, req);
@@ -91,7 +91,7 @@ void send(std::shared_ptr<atl_base_comm> comm,
           void* buf,
           int count,
           int peer_rank,
-          int tag,
+          uint64_t tag,
           bool sync) {
     atl_req_t req{};
     comm->send(0 /* ep_idx */, buf, count, peer_rank /*dst rank*/, tag, req);
@@ -104,17 +104,12 @@ void send(std::shared_ptr<atl_base_comm> comm,
     }
 }
 
-int tag_callc(int comm_size, int comm_rank, int peer_rank, int koef) {
-    int tag = (comm_rank * comm_size + peer_rank) + koef;
-    return tag;
-}
-
-void send_ack_to_peer(std::shared_ptr<atl_base_comm> comm, int tag, int peer_rank) {
+void send_ack_to_peer(std::shared_ptr<atl_base_comm> comm, uint64_t tag, int peer_rank) {
     ccl::utils::send(comm, nullptr, 0, peer_rank, tag);
     LOG_DEBUG("send ack msg with tag: ", tag);
 }
 
-void recv_ack_from_peer(std::shared_ptr<atl_base_comm> comm, int tag, int peer_rank) {
+void recv_ack_from_peer(std::shared_ptr<atl_base_comm> comm, uint64_t tag, int peer_rank) {
     char ack[1];
     ccl::utils::recv(comm, ack, 0, peer_rank, tag);
     LOG_DEBUG("recv ack msg with tag: ", tag);

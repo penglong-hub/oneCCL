@@ -99,7 +99,7 @@ void ccl_comm::init(int comm_id,
     comm_rank = atl_comm->get_rank();
     comm_size = atl_comm->get_size();
 
-    next_sched_id_internal = ccl_comm::max_sched_count / 2;
+    next_sched_id_internal = atl_comm->tag_creator->get_max_sched_count() / 2;
     next_sched_id_external = 0;
 
     if (comm_rank >= comm_size || comm_size <= 0) {
@@ -318,14 +318,17 @@ bool ccl_comm::try_get_rank_from_global(int global_rank) const {
 }
 
 ccl_sched_id_t ccl_comm::get_sched_id(bool use_internal_space) {
+    std::shared_ptr<atl_base_comm> atl_comm = get_atl_comm();
+
     ccl_sched_id_t& next_sched_id =
         (use_internal_space) ? next_sched_id_internal : next_sched_id_external;
 
-    ccl_sched_id_t first_sched_id =
-        (use_internal_space) ? static_cast<ccl_sched_id_t>(0) : ccl_comm::max_sched_count / 2;
+    ccl_sched_id_t max_sched_count = atl_comm->tag_creator->get_max_sched_count();
 
-    ccl_sched_id_t max_sched_id =
-        (use_internal_space) ? ccl_comm::max_sched_count / 2 : ccl_comm::max_sched_count;
+    ccl_sched_id_t first_sched_id =
+        (use_internal_space) ? static_cast<ccl_sched_id_t>(0) : max_sched_count / 2;
+
+    ccl_sched_id_t max_sched_id = (use_internal_space) ? max_sched_count / 2 : max_sched_count;
 
     ccl_sched_id_t id = next_sched_id;
 
