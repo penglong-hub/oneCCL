@@ -113,6 +113,7 @@ public:
         if (is_master_sched) {
             ccl::global_data& data = ccl::global_data::get();
             bool update_sched_id = false;
+            CCL_THROW_IF_NOT(subsched, "master sched is null");
             subsched->start(data.executor.get(), true, update_sched_id);
         }
         else {
