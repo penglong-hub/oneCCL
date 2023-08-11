@@ -1,4 +1,5 @@
 #pragma once
+#include "oneapi/ccl.hpp"
 #include "oneapi/ccl/types.hpp"
 #include "oneapi/ccl/types_policy.hpp"
 #include "common/event/impls/event_impl.hpp"
@@ -26,6 +27,10 @@ private:
 #ifdef CCL_ENABLE_SYCL
     // the actual sycl::event returned to the user via ccl::event.get_native()
     std::shared_ptr<sycl::event> native_event;
+    std::shared_ptr<sycl::event> sync_event;
+#ifdef CCL_ENABLE_ZE
+    ccl_stream* stream = nullptr;
+#endif // CCL_ENABLE_ZE
 #endif // CCL_ENABLE_SYCL
 };
 
