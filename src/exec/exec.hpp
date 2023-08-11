@@ -95,6 +95,7 @@ inline void ccl_release_sched(ccl_sched* sched) {
     }
 }
 
+/// frees memory if and only if req is detached from its scheduler
 inline void ccl_release_request(ccl_request* req) {
     auto* sched = req->get_sched();
 
@@ -111,6 +112,7 @@ inline void ccl_release_request(ccl_request* req) {
     ccl_release_sched(sched);
 }
 
+// side effect: releases asynchronous, completed request
 template <class sched_type = ccl_sched>
 inline void ccl_wait_impl(ccl_executor* exec, ccl_request* request) {
     exec->wait(request);

@@ -23,7 +23,6 @@ public:
 private:
     ccl_request* req = nullptr;
     bool completed = false;
-    bool synchronous = false;
 
 #ifdef CCL_ENABLE_SYCL
     // the actual sycl::event returned to the user via ccl::event.get_native()

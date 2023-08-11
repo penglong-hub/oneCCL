@@ -146,6 +146,8 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     ccl_request* request = sched->start(data.executor.get());
     if (sched->coll_attr.synchronous) {
         request->synchronous = true;
+        // request->synchronous is true,
+        // so ccl_wait_impl should not release the `request`
         ccl_wait_impl<ccl_sched>(data.executor.get(), request);
     }
 #ifdef CCL_ENABLE_SYCL
