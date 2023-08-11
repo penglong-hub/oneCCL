@@ -16,6 +16,14 @@
 
 namespace ccl {
 
+enum class smc_tune_mode : int { undetected, detected, on, off };
+static std::map<smc_tune_mode, std::string> smc_tune_mode_names = {
+    std::make_pair(smc_tune_mode::undetected, "undetected"),
+    std::make_pair(smc_tune_mode::detected, "detected"),
+    std::make_pair(smc_tune_mode::on, "on"),
+    std::make_pair(smc_tune_mode::off, "off")
+};
+
 enum class topo_color_mode : int { fixed, ze, env };
 static std::map<topo_color_mode, std::string> topo_color_names = {
     std::make_pair(topo_color_mode::fixed, "fixed"),
@@ -101,7 +109,10 @@ public:
     // to determine the florence system, 12 number of ports
     // is used: LRZ has 3 pairs and there're 2 links between pairs,
     // so 3 * 2 * 2 = 12 ports
-    static constexpr uint32_t tune_port_count = 12;
+    static constexpr uint32_t lrz_tune_port_count = 12;
+    // to determine SMC system, 6 number of ports
+    // is used: SMC is one tile host: 3 * 2 * 1 = 6
+    static constexpr uint32_t smc_tune_port_count = 6;
 
     static constexpr int card_domain_idx = 0;
     static constexpr int plane_domain_idx = 1;

@@ -416,7 +416,13 @@ void ze_a2a_reduce_scatter_write_copy_entry::fill_list_copy(
         void* dst_write =
             static_cast<char*>(peer_recv_bufs[i].get_ptr()) + peer_block_offset * copy_bytes_peer;
         // request copy engine at even index, it can be helpful in certain situations
-        auto list = entry->get_copy_list(copy_direction::c2c, (i + 1) * 2);
+
+        auto copy_engine_idx = (i + 1) * 2;
+        if (ccl::global_data::env().smc_mode == smc_tune_mode::detected ||
+            ccl::global_data::env().smc_mode == smc_tune_mode::on) {
+            copy_engine_idx = i * 2;
+        }
+        auto list = entry->get_copy_list(copy_direction::c2c, copy_engine_idx);
 
         ZE_APPEND_CALL_TO_ENTRY(entry,
                                 ze_cmd_memory_copy,
