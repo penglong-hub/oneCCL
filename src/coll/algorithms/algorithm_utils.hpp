@@ -147,3 +147,9 @@ void ccl_get_segment_sizes(size_t dtype_size,
                            size_t elem_count,
                            size_t requested_seg_size,
                            std::vector<size_t>& seg_sizes);
+
+class ccl_sched;
+
+#if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
+uint32_t submit_ze_commands_in_subsched_entries(ccl_sched* sched);
+#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL

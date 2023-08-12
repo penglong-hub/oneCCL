@@ -23,6 +23,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         sched/entry/ze/ze_kernel.cpp
         sched/entry/ze/ze_event_signal_entry.cpp
         sched/entry/ze/ze_event_wait_entry.cpp
+        sched/entry/ze/ze_membarrier_entry.cpp
         sched/entry/ze/ze_onesided_reduce_entry.cpp
         sched/entry/ze/ze_primitives.cpp
         sched/entry/ze/ze_pt2pt_barrier_entry.cpp
@@ -123,6 +124,7 @@ set(CCL_SRC
     common/utils/exchange_utils.cpp
     common/utils/fd_info.cpp
     common/utils/memcpy.cpp
+    common/utils/profile.cpp
     common/utils/spinlock.cpp
     common/utils/utils.cpp
     common/utils/version.cpp

@@ -80,6 +80,7 @@ public:
                          size_t peer_buf_offset,
                          std::vector<ze_event_handle_t>& copy_events,
                          std::vector<ze_event_handle_t>& wait_events,
+                         ze_event_handle_t out_event,
                          bool is_monolithic,
                          bool is_monolithic_pipeline,
                          bool is_inplace = false,
@@ -108,6 +109,7 @@ public:
     // events
     std::vector<ze_event_handle_t>& copy_events;
     std::vector<ze_event_handle_t>& wait_events;
+    ze_event_handle_t out_event;
     // flags
     bool is_monolithic;
     bool is_monolithic_pipeline;
