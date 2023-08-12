@@ -638,6 +638,7 @@ ccl::status ccl_coll_build_recv(ccl_sched* sched,
 
     switch (algo) {
         case ccl_coll_recv_direct:
+        case ccl_coll_recv_offload:
             CCL_CALL(ccl_coll_build_direct_recv(sched, buf, count, dtype, peer_rank, comm));
             break;
 
@@ -680,6 +681,7 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
 
     switch (algo) {
         case ccl_coll_send_direct:
+        case ccl_coll_send_offload:
             CCL_CALL(ccl_coll_build_direct_send(sched, buf, count, dtype, peer_rank, comm));
             break;
 

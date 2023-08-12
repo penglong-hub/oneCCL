@@ -17,7 +17,7 @@ export CCL_ZE_AUTO_TUNE_PORTS=0
 __DISABLE_TESTCASE_1=1
 
 # common
-algos="direct topo"
+algos="direct topo offload"
 transports="mpi ofi"
 
 # case 1

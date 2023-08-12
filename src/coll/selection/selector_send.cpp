@@ -4,6 +4,7 @@ template <>
 std::map<ccl_coll_send_algo, std::string>
     ccl_algorithm_selector_helper<ccl_coll_send_algo>::algo_names = {
         std::make_pair(ccl_coll_send_direct, "direct"),
+        std::make_pair(ccl_coll_send_offload, "offload"),
 #ifdef CCL_ENABLE_SYCL
         std::make_pair(ccl_coll_send_topo, "topo")
 #endif // CCL_ENABLE_SYCL
@@ -15,7 +16,15 @@ ccl_algorithm_selector<ccl_coll_send>::ccl_algorithm_selector() {
 #else // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     insert(main_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_send_direct);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_send_offload);
+    if (ccl::global_data::env().atl_transport == ccl_atl_mpi) {
+        set_offload_pt2pt_mpi_env();
+    }
+#else // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_send_direct);
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     // send currently does not support scale-out selection, but the table
     // has to be defined, therefore duplicating main table

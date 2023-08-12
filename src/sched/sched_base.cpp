@@ -1,5 +1,6 @@
 #include <numeric>
 
+#include "atl/mpi/atl_mpi_ctx.hpp"
 #include "coll/algorithms/algorithm_utils.hpp"
 #include "coll/coll_param.hpp"
 #include "coll/selection/selection.hpp"
@@ -169,6 +170,26 @@ void ccl_sched_base::append_to_ze_entries_list(sched_entry* entry) {
         CCL_THROW("modifying ze_entries during list execution");
     }
     ze_entries.push_back(entry);
+}
+
+bool ccl_sched_base::check_pt2pt_pre_post_copy_support(const ccl_coll_param& param,
+                                                       bool enable_pt2pt_offload) {
+    if ((param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) &&
+        (param.stream || param.stream->is_sycl_device_stream())) {
+        bool enable_hmem =
+            (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
+        LOG_DEBUG("value of hmem is: ", enable_hmem);
+
+        if (enable_hmem) {
+            LOG_DEBUG("hmem is enabled, no need for pre/post copy");
+            return false;
+        }
+        else if (enable_pt2pt_offload) {
+            LOG_DEBUG("offload algo is selected for send-recv, no need for pre/post copy");
+            return false;
+        }
+    }
+    return true;
 }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
@@ -382,20 +403,13 @@ void ccl_sched_base::alloc_buffers_for_pre_post_copy() {
     selector_param.peer_rank = param.peer_rank;
     selector_param.recv_counts = param.recv_counts.data();
 
-    bool enable_hmem = (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
-    LOG_DEBUG("value of hmem is = ", enable_hmem);
-
     if (!param.stream || !param.stream->is_sycl_device_stream() ||
         ccl_is_device_side_algo(selector_param)) {
         return;
     }
 
-    if ((param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) &&
-        (param.stream || param.stream->is_sycl_device_stream())) {
-        if (enable_hmem) {
-            LOG_DEBUG("hmem is enabled, no need for pre/post copy");
-            return;
-        }
+    if (!check_pt2pt_pre_post_copy_support(param, ccl_is_offload_pt2pt_algo(selector_param))) {
+        return;
     }
 
     bool should_alloc_buffers = true;
