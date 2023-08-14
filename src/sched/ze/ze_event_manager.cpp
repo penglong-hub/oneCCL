@@ -3,7 +3,7 @@
 #include "common/global/global.hpp"
 #include "common/log/log.hpp"
 #include "common/utils/sycl_utils.hpp"
-#include "sched/entry/ze/ze_cache.hpp"
+#include "sched/entry/ze/cache/ze_cache.hpp"
 #include "sched/ze/ze_event_manager.hpp"
 
 using namespace ccl;

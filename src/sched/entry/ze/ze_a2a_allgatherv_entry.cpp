@@ -1,5 +1,5 @@
 #include "sched/entry/ze/ze_a2a_allgatherv_entry.hpp"
-#include "sched/entry/ze/ze_cache.hpp"
+#include "sched/entry/ze/cache/ze_cache.hpp"
 #include "sched/entry/ze/ze_primitives.hpp"
 
 #include <numeric>

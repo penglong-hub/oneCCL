@@ -4,7 +4,7 @@
 #include "common/stream/stream.hpp"
 #include "common/utils/buffer.hpp"
 #include "common/utils/utils.hpp"
-#include "sched/entry/ze/ze_cache.hpp"
+#include "sched/entry/ze/cache/ze_cache.hpp"
 #include "sched/entry/ze/ze_primitives.hpp"
 
 #include <unordered_map>
