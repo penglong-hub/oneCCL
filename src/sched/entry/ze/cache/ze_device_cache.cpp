@@ -145,7 +145,6 @@ void chunk_device_mem_cache::get(ze_context_handle_t context,
         // find a suitable memory chunk that has enough space.
         size_t block_size = bytes;
         for (auto& chunk : memory_chunks) {
-            size_t num_blocks = chunk.size / chunk.block_size;
             if (chunk.block_size < block_size) {
                 LOG_DEBUG("skip chunks with different block size: chunk.block_size: ",
                           chunk.block_size,
@@ -154,12 +153,12 @@ void chunk_device_mem_cache::get(ze_context_handle_t context,
                 continue;
             }
 
-            for (size_t block_idx = 0; block_idx < num_blocks; block_idx++) {
+            for (size_t block_idx = 0; block_idx < chunk.num_blocks; block_idx++) {
                 if (!chunk.used_blocks[block_idx]) {
                     // found a free block in the chunk, use it.
                     chunk.used_blocks[block_idx] = true;
                     *pptr = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(chunk.base_ptr) +
-                                                    block_idx * block_size);
+                                                    block_idx * chunk.block_size);
                     LOG_DEBUG("loaded from cache: object: ", *pptr);
                     return;
                 }
@@ -173,7 +172,12 @@ void chunk_device_mem_cache::get(ze_context_handle_t context,
 
         // check memory usage and evict the smallest chunk if necessary
         if (get_total_cache_size() > global_data::env().ze_device_cache_upper_limit) {
-            evict_smallest_chunk(context);
+            if (global_data::env().ze_device_cache_evict_smallest) {
+                evict_smallest_chunk(context);
+            }
+            else {
+                evict_largest_chunk(context);
+            }
         }
     }
     else {
@@ -199,7 +203,8 @@ void chunk_device_mem_cache::push(ze_context_handle_t context,
     if (global_data::env().enable_ze_cache) {
         // find the corresponding memory chunk and mark the block as free.
         for (auto& chunk : memory_chunks) {
-            if (ptr >= chunk.base_ptr && ptr < static_cast<char*>(chunk.base_ptr) + chunk.size) {
+            if (reinterpret_cast<uintptr_t>(ptr) - reinterpret_cast<uintptr_t>(chunk.base_ptr) <=
+                chunk.size) {
                 size_t offset =
                     reinterpret_cast<uintptr_t>(ptr) - reinterpret_cast<uintptr_t>(chunk.base_ptr);
                 size_t block_index = offset / chunk.block_size;
@@ -207,7 +212,12 @@ void chunk_device_mem_cache::push(ze_context_handle_t context,
                 LOG_DEBUG("pushed to cache: object: ", ptr);
                 // check memory usage and evict the smallest chunk if necessary.
                 if (get_total_cache_size() > global_data::env().ze_device_cache_upper_limit) {
-                    evict_smallest_chunk(context);
+                    if (global_data::env().ze_device_cache_evict_smallest) {
+                        evict_smallest_chunk(context);
+                    }
+                    else {
+                        evict_largest_chunk(context);
+                    }
                 }
                 return;
             }
@@ -227,34 +237,41 @@ int chunk_device_mem_cache::get_total_cache_size() const {
     return total_size;
 }
 
-void chunk_device_mem_cache::evict_smallest_chunk(ze_context_handle_t context) {
+template <typename ComparisonFunction>
+void chunk_device_mem_cache::evict_chunk(ze_context_handle_t context, ComparisonFunction compFunc) {
     if (memory_chunks.empty()) {
         return;
     }
 
-    auto smallest_chunk_iter = memory_chunks.begin();
-    size_t smallest_chunk_size = smallest_chunk_iter->size;
+    auto chunk_it =
+        std::max_element(memory_chunks.begin(),
+                         memory_chunks.end(),
+                         [this, &compFunc](const memory_chunk& a, const memory_chunk& b) {
+                             return compFunc(a, b) && !is_chunk_used(a);
+                         });
 
-    for (auto it = memory_chunks.begin() + 1; it != memory_chunks.end(); ++it) {
-        if (it->size < smallest_chunk_size && !is_chunk_used(*it)) {
-            smallest_chunk_iter = it;
-            smallest_chunk_size = it->size;
-        }
-    }
-
-    if (!is_chunk_used(*smallest_chunk_iter)) {
-        ZE_CALL(zeMemFree, (context, smallest_chunk_iter->base_ptr));
-        memory_chunks.erase(smallest_chunk_iter);
+    if (chunk_it != memory_chunks.end() && !is_chunk_used(*chunk_it)) {
+        ZE_CALL(zeMemFree, (context, chunk_it->base_ptr));
+        memory_chunks.erase(chunk_it);
     }
 }
 
+void chunk_device_mem_cache::evict_smallest_chunk(ze_context_handle_t context) {
+    evict_chunk(context, [](const memory_chunk& a, const memory_chunk& b) {
+        return a.size < b.size;
+    });
+}
+
+void chunk_device_mem_cache::evict_largest_chunk(ze_context_handle_t context) {
+    evict_chunk(context, [](const memory_chunk& a, const memory_chunk& b) {
+        return a.size > b.size;
+    });
+}
+
 bool chunk_device_mem_cache::is_chunk_used(const memory_chunk& chunk) const {
-    for (bool used : chunk.used_blocks) {
-        if (used) {
-            return true;
-        }
-    }
-    return false;
+    return std::any_of(chunk.used_blocks.begin(), chunk.used_blocks.end(), [](bool used) {
+        return used;
+    });
 }
 
 // allocate a new memory chunk

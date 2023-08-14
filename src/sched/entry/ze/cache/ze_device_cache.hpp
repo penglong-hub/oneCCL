@@ -95,12 +95,14 @@ private:
     struct memory_chunk {
         size_t size;
         size_t block_size;
+        size_t num_blocks;
         void* base_ptr;
         std::vector<bool> used_blocks;
 
         memory_chunk(size_t chunk_size, size_t block_size)
                 : size(chunk_size),
                   block_size(block_size),
+                  num_blocks(chunk_size / block_size),
                   used_blocks(chunk_size / block_size, false) {}
     };
 
@@ -110,7 +112,11 @@ private:
                             size_t bytes,
                             size_t alignment);
 
+    template <typename ComparisonFunction>
+    void evict_chunk(ze_context_handle_t context, ComparisonFunction compFunc);
     void evict_smallest_chunk(ze_context_handle_t context);
+    void evict_largest_chunk(ze_context_handle_t context);
+
     int get_total_cache_size() const;
     bool is_chunk_used(const memory_chunk& chunk) const;
     std::vector<memory_chunk> memory_chunks;
