@@ -12,7 +12,7 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
 proc_counts=(2 4)
 
-for i in {0..2}
+for i in {0..1}
 do
     ppn=$((${proc_counts[$i]}/2))
 
