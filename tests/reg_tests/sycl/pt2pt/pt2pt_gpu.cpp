@@ -216,6 +216,7 @@ int case_envs_2_ranks(const test_args& args) {
 
     sycl::buffer<int> check_buf(count);
     sycl::buffer<int> check_buf1(count);
+    std::vector<ccl::event> ccl_events;
 
     auto attr = create_attr(cache_type, count, to_string(0));
     auto attr1 = create_attr(cache_type, count, to_string(1));
@@ -243,6 +244,7 @@ int case_envs_2_ranks(const test_args& args) {
             if (wait_type) {
                 send_event.wait();
             }
+            ccl_events.emplace_back(std::move(send_event));
 
             if (serialize_type) {
                 auto recv_event = ccl::recv(
@@ -250,6 +252,7 @@ int case_envs_2_ranks(const test_args& args) {
                 if (wait_type) {
                     recv_event.wait();
                 }
+                ccl_events.emplace_back(std::move(recv_event));
             }
         }
         else if (rank == args.peers[1]) {
@@ -281,6 +284,7 @@ int case_envs_2_ranks(const test_args& args) {
             if (wait_type) {
                 recv_event.wait();
             }
+            ccl_events.emplace_back(std::move(recv_event));
 
             if (serialize_type) {
                 auto send_event = ccl::send(
@@ -288,6 +292,7 @@ int case_envs_2_ranks(const test_args& args) {
                 if (wait_type) {
                     send_event.wait();
                 }
+                ccl_events.emplace_back(std::move(send_event));
             }
         }
 
@@ -295,6 +300,9 @@ int case_envs_2_ranks(const test_args& args) {
             auto e = q.submit([&](auto& h) {
                 sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
                 sycl::accessor check_buf_acc1(check_buf1, h, sycl::write_only);
+                if (!queue_type && !wait_type) {
+                    h.depends_on(ccl_events.back().get_native());
+                }
                 h.parallel_for(count, [=](auto id) {
                     if (buf_send[id] != static_cast<int>(id + i)) {
                         check_buf_acc[id] = -1;
@@ -409,6 +417,7 @@ int case_envs_3_ranks(const test_args& args) {
 
     sycl::buffer<int> check_buf(count);
     sycl::buffer<int> check_buf2(count);
+    std::vector<ccl::event> ccl_events;
 
     auto attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
     std::string match_id{};
@@ -434,6 +443,7 @@ int case_envs_3_ranks(const test_args& args) {
             if (wait_type) {
                 send_event.wait();
             }
+            ccl_events.emplace_back(std::move(send_event));
         }
         // rank0 -> rank1(recv)  rank1(send) -> rank2
         else if (rank == args.peers[1]) {
@@ -454,6 +464,7 @@ int case_envs_3_ranks(const test_args& args) {
             if (wait_type) {
                 recv_event.wait();
             }
+            ccl_events.emplace_back(std::move(recv_event));
 
             // step 2: rank1(send) -> rank2
             /* init the buffer */
@@ -472,6 +483,7 @@ int case_envs_3_ranks(const test_args& args) {
             if (wait_type) {
                 send_event.wait();
             }
+            ccl_events.emplace_back(std::move(send_event));
         }
 
         // rank1 -> rank2 (recv)
@@ -492,12 +504,16 @@ int case_envs_3_ranks(const test_args& args) {
             if (wait_type) {
                 recv_event.wait();
             }
+            ccl_events.emplace_back(std::move(recv_event));
         }
 
         if (std::find(args.peers.begin(), args.peers.end(), rank) != args.peers.end()) {
             auto e = q.submit([&](auto& h) {
                 sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
                 sycl::accessor check_buf_acc2(check_buf2, h, sycl::write_only);
+                if (!args.queue_type && !wait_type) {
+                    h.depends_on(ccl_events.back().get_native());
+                }
                 h.parallel_for(count, [=](auto id) {
                     if (buf_recv[id] != static_cast<int>(id + i)) {
                         check_buf_acc[id] = -1;
@@ -632,6 +648,7 @@ int case_envs_8_ranks(const test_args& args) {
     sycl::buffer<int> check_buf(count);
     sycl::buffer<int> check_buf1(count);
     sycl::buffer<int> check_buf2(count);
+    std::vector<ccl::event> ccl_events;
 
     auto attr = create_attr(args.cache_type, count, to_string(0));
     auto attr1 = create_attr(args.cache_type, count, to_string(1));
@@ -658,6 +675,7 @@ int case_envs_8_ranks(const test_args& args) {
             if (wait_type) {
                 send_event.wait();
             }
+            ccl_events.emplace_back(std::move(send_event));
         }
         // rank1 -> rank3(recv)
         else if (rank == 3) {
@@ -677,6 +695,7 @@ int case_envs_8_ranks(const test_args& args) {
             if (wait_type) {
                 recv_event.wait();
             }
+            ccl_events.emplace_back(std::move(recv_event));
 
             /* init the buffer */
             e = q.submit([&](auto& h) {
@@ -694,6 +713,7 @@ int case_envs_8_ranks(const test_args& args) {
             if (wait_type) {
                 send_event.wait();
             }
+            ccl_events.emplace_back(std::move(send_event));
         }
         // rank3 -> rank5 (recv)
         else if (rank == 5) {
@@ -713,6 +733,7 @@ int case_envs_8_ranks(const test_args& args) {
             if (wait_type) {
                 recv_event.wait();
             }
+            ccl_events.emplace_back(std::move(recv_event));
 
             /* init the buffer */
             e = q.submit([&](auto& h) {
@@ -730,6 +751,7 @@ int case_envs_8_ranks(const test_args& args) {
             if (wait_type) {
                 send_event.wait();
             }
+            ccl_events.emplace_back(std::move(recv_event));
         }
         // rank15 -> rank7 (recv)
         else if (rank == 7) {
@@ -749,6 +771,7 @@ int case_envs_8_ranks(const test_args& args) {
             if (wait_type) {
                 recv_event.wait();
             }
+            ccl_events.emplace_back(std::move(recv_event));
         }
 
         if (rank == 1 || rank == 3 || rank == 5 || rank == 7) {
@@ -756,6 +779,9 @@ int case_envs_8_ranks(const test_args& args) {
                 sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
                 sycl::accessor check_buf_acc2(check_buf1, h, sycl::write_only);
                 sycl::accessor check_buf_acc3(check_buf2, h, sycl::write_only);
+                if (!args.queue_type && !wait_type) {
+                    h.depends_on(ccl_events.back().get_native());
+                }
                 h.parallel_for(count, [=](auto id) {
                     if (buf_recv[id] != static_cast<int>(id + i)) {
                         check_buf_acc[id] = -1;
@@ -798,6 +824,9 @@ int case_envs_8_ranks(const test_args& args) {
                 sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
                 sycl::accessor check_buf_acc1(check_buf1, h, sycl::write_only);
                 sycl::accessor check_buf_acc2(check_buf2, h, sycl::write_only);
+                if (!args.queue_type && !wait_type) {
+                    h.depends_on(ccl_events.back().get_native());
+                }
                 h.parallel_for(count, [=](auto id) {
                     check_buf_acc[id] = 0;
                     check_buf_acc1[id] = 0;
