@@ -506,3 +506,13 @@ void set_offload_pt2pt_mpi_env() {
         LOG_DEBUG("MPIR case: MPIR_CVAR_ENABLE_GPU is set in MPICH internally");
     }
 }
+
+bool use_pt2pt_offload_algo() {
+    bool res = true;
+    const char* env_value = std::getenv("PSM3_GPUDIRECT");
+    if ((env_value == nullptr || std::strcmp(env_value, "0") == 0) &&
+        ccl::global_data::env().atl_transport == ccl_atl_ofi) {
+        res = false;
+    }
+    return res;
+}

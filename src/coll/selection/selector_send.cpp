@@ -18,9 +18,14 @@ ccl_algorithm_selector<ccl_coll_send>::ccl_algorithm_selector() {
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_send_offload);
-    if (ccl::global_data::env().atl_transport == ccl_atl_mpi) {
-        set_offload_pt2pt_mpi_env();
+    if (!use_pt2pt_offload_algo()) {
+        insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_send_direct);
+    }
+    else {
+        insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_send_offload);
+        if (ccl::global_data::env().atl_transport == ccl_atl_mpi) {
+            set_offload_pt2pt_mpi_env();
+        }
     }
 #else // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     insert(fallback_table, 0, CCL_SELECTION_MAX_COLL_SIZE, ccl_coll_send_direct);
@@ -43,6 +48,9 @@ bool ccl_algorithm_selector_helper<ccl_coll_send_algo>::can_use(
     can_use = ccl_can_use_datatype(algo_param, param);
 
     if (algo == ccl_coll_send_topo && !ccl_can_use_topo_algo(param)) {
+        can_use = false;
+    }
+    else if (algo == ccl_coll_send_offload && !use_pt2pt_offload_algo()) {
         can_use = false;
     }
 
