@@ -79,12 +79,13 @@ void ze_handle_exchange_entry::start() {
 }
 
 uint32_t ze_handle_exchange_entry::get_remote_device_id(ccl::ze::device_info& info) {
-    auto idx = info.physical_idx;
+    int idx = info.physical_idx;
     if (!ccl::global_data::env().ze_drm_bdf_support ||
-        (int)idx == ccl::ze::fd_manager::invalid_physical_idx) {
-        idx = info.parent_idx;
+        idx == ccl::ze::fd_manager::invalid_physical_idx) {
+        idx = info.parent_idx; // unsigned -> signed conversion
     }
-    return idx;
+    CCL_THROW_IF_NOT(idx >= 0, "invalid device index conversion");
+    return static_cast<uint32_t>(idx);
 }
 
 void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_desc_t>& bufs) {
@@ -251,6 +252,30 @@ void ze_handle_exchange_entry::fill_remote_handle(const payload_t& payload,
               " }");
 }
 
+int ze_handle_exchange_entry::get_remote_physical_device_fd(const ssize_t remote_device_id) {
+    int ret = ccl::utils::invalid_device_id;
+    // empty buffers should contain remote_device_id == -1 and empty physical_devices
+    if (remote_device_id >= 0 && physical_devices.size() > 0) {
+        // buffers are not empty, continue filling the payload
+        auto& devices = ccl::global_data::get().ze_data->devices;
+        CCL_THROW_IF_NOT(static_cast<size_t>(remote_device_id) < devices.size(),
+                         "remote_device_id [",
+                         remote_device_id,
+                         "] out of range [0; ",
+                         devices.size(),
+                         ")");
+        auto remote_device = devices[remote_device_id];
+        uint32_t remote_physical_device_id = get_remote_device_id(remote_device);
+        CCL_THROW_IF_NOT(remote_physical_device_id < physical_devices.size(),
+                         "remote_physical_device_id [",
+                         remote_physical_device_id,
+                         "] is invalid, >= ",
+                         physical_devices.size());
+        ret = physical_devices[remote_physical_device_id].fd;
+    } // else: buffer is empty, physical device is invalid
+    return ret;
+}
+
 void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_desc_t>& bufs) {
     for (size_t buf_idx = 0; buf_idx < bufs.size(); buf_idx++) {
         std::vector<payload_t> payloads(comm_size);
@@ -268,12 +293,8 @@ void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_des
             }
 
             if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
-                auto remote_device_id = payloads[idx].remote_device_id;
-                auto device = ccl::global_data::get().ze_data->devices[remote_device_id];
-                // empty buffers do not have devices specified
-                payloads[idx].device_fd = (physical_devices.size() > 0)
-                                              ? physical_devices[get_remote_device_id(device)].fd
-                                              : -1;
+                payloads[idx].device_fd =
+                    get_remote_physical_device_fd(payloads[idx].remote_device_id);
             }
             else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
                 opened_pidfds.push_back(ccl::ze::fd_manager::pidfd_open(payloads[idx].remote_pid));
@@ -342,9 +363,8 @@ void ze_handle_exchange_entry::pt2pt_fd_mode_exchange(const std::vector<mem_desc
 
             for (size_t idx = 0; idx < payloads.size(); idx++) {
                 if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
-                    auto remote_device_id = payloads[idx].remote_device_id;
-                    auto device = ccl::global_data::get().ze_data->devices[remote_device_id];
-                    payloads[idx].device_fd = physical_devices[get_remote_device_id(device)].fd;
+                    payloads[idx].device_fd =
+                        get_remote_physical_device_fd(payloads[idx].remote_device_id);
                 }
                 else if (ccl::global_data::env().ze_ipc_exchange ==
                          ccl::ze::ipc_exchange_mode::pidfd) {
