@@ -205,18 +205,19 @@ __kernel void empty_kernel(int my_rank,
     __kernel void reduce_single_local_inplace_kernel_##DtypeName##_##OpName( \
         ulong count, \
         int peer_count, \
-        const __global Dtype* input_buffer, \
-        __global Dtype* inoutput_buffer) { \
+        const __global Dtype* input_buffer1, \
+        const __global Dtype* input_buffer2, \
+        __global Dtype* output_buffer) { \
         DEBUG_BLOCK(printf("in reduce_single_local_inplace_kernel\n")); \
         size_t work_group_size = get_global_size(0); \
         size_t thread_id = get_global_id(0); \
         for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
             const size_t idx = thread_id + i; \
-            Dtype ret = OpFunc(input_buffer[idx], inoutput_buffer[idx]); \
+            Dtype ret = OpFunc(input_buffer1[idx], input_buffer2[idx]); \
             for (int j = 1; j < peer_count; j++) { \
-                ret = OpFunc(inoutput_buffer[j * count + idx], ret); \
+                ret = OpFunc(input_buffer2[j * count + idx], ret); \
             } \
-            inoutput_buffer[idx] = ret; \
+            output_buffer[idx] = ret; \
         } \
     }
 
