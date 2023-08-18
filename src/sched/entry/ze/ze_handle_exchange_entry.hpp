@@ -131,5 +131,6 @@ private:
     void close_sockets();
 
     uint32_t get_remote_device_id(ccl::ze::device_info& info);
+    int get_remote_physical_device_fd(const ssize_t remote_device_id);
     int get_handle_idx(ccl_coll_type ctype, int rank_arg);
 };
