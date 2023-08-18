@@ -490,6 +490,7 @@ bool ccl_can_use_datatype(ccl_coll_algo algo, const ccl_selector_param& param) {
     return can_use;
 }
 
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 void set_offload_pt2pt_mpi_env() {
     auto lib_attr = atl_mpi_ctx::get_lib_attr();
     if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_IMPI && lib_attr.hmem == 1) {
@@ -506,6 +507,7 @@ void set_offload_pt2pt_mpi_env() {
         LOG_DEBUG("MPIR case: MPIR_CVAR_ENABLE_GPU is set in MPICH internally");
     }
 }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 bool use_pt2pt_offload_algo() {
     bool res = true;
