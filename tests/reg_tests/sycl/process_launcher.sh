@@ -46,6 +46,7 @@ test_options=""
 multi_comms_options="-c direct -o direct"
 bench_options="-b sycl -w 1 -i 4 -c all -l allreduce -y 131072"
 none_mode_envs="set unset"
+ccl_worker_count=2
 
 for binary in ${test_binaries}
 do
@@ -60,8 +61,8 @@ do
 
             cmd="CCL_ATL_TRANSPORT=mpi"
             cmd+=" CCL_LOG_LEVEL=info"
-            cmd+=" CCL_WORKER_COUNT=2"
-            cmd+=" CCL_WORKER_AFFINITY=1,2,3,4"
+            cmd+=" CCL_WORKER_COUNT=${ccl_worker_count}"
+            cmd+=" CCL_WORKER_AFFINITY=1-$((${proc_count}*${ccl_worker_count}))"
             if [ "$proc_launcher" == "none" ];
             then
                 if [[ "$binary" == "multi_comms" ]] && [[ "$none_mode_env" == "unset" ]]

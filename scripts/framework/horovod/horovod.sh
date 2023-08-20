@@ -50,9 +50,9 @@ set_run_env() {
     export CCL_LOG_LEVEL=INFO
     export CCL_ENABLE_SYCL_KERNELS=0
     export CCL_WORKER_COUNT=1
-    export CCL_WORKER_AFFINITY=8-11
     export CCL_ATL_TRANSPORT="${TRANSPORT}"
     export CCL_SYCL_OUTPUT_EVENT=1
+    export CCL_WORKER_AFFINITY=8,9,10,11 # allows proc_map_iterator to trim the CCL_WORKER_AFFINITY
     vars_file="${CCL_SRC_DIR}/build/_install/env/setvars.sh"
     if [[ -f ${vars_file} ]]
     then
