@@ -105,13 +105,13 @@ void send(std::shared_ptr<atl_base_comm> comm,
 }
 
 void send_ack_to_peer(std::shared_ptr<atl_base_comm> comm, uint64_t tag, int peer_rank) {
-    ccl::utils::send(comm, nullptr, 0, peer_rank, tag);
+    ccl::utils::send(std::move(comm), nullptr, 0, peer_rank, tag);
     LOG_DEBUG("send ack msg with tag: ", tag);
 }
 
 void recv_ack_from_peer(std::shared_ptr<atl_base_comm> comm, uint64_t tag, int peer_rank) {
     char ack[1];
-    ccl::utils::recv(comm, ack, 0, peer_rank, tag);
+    ccl::utils::recv(std::move(comm), ack, 0, peer_rank, tag);
     LOG_DEBUG("recv ack msg with tag: ", tag);
 }
 
