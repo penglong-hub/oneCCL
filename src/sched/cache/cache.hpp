@@ -30,7 +30,7 @@ public:
     ccl_sched_cache(const ccl_sched_cache& other) = delete;
     ccl_sched_cache& operator=(const ccl_sched_cache& other) = delete;
     template <class Lambda>
-    std::pair<ccl_sched*, bool> find_or_create(ccl_sched_key&& key, Lambda create_fn);
+    std::pair<ccl_sched*, bool> find_or_create(ccl_sched_key&& key, const Lambda& create_fn);
     void recache(const ccl_sched_key& old_key, ccl_sched_key&& new_key);
     void release(ccl_sched* sched);
     bool try_flush();
@@ -46,7 +46,9 @@ private:
 };
 
 template <class Lambda>
-std::pair<ccl_sched*, bool> ccl_sched_cache::find_or_create(ccl_sched_key&& key, Lambda create_fn) {
+/// create_fn lmbda is NOT copied internally or used after function exit
+std::pair<ccl_sched*, bool> ccl_sched_cache::find_or_create(ccl_sched_key&& key,
+                                                            const Lambda& create_fn) {
     ccl_sched* sched = nullptr;
 
     bool is_created = false;

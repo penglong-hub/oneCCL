@@ -31,7 +31,7 @@ public:
 
     subsched_entry(ccl_sched* sched,
                    ccl_op_id_t op_id,
-                   ccl_sched_create_param sched_param,
+                   const ccl_sched_create_param& sched_param,
                    const char* subsched_name)
             : sched_entry(sched),
               coll_param(sched->coll_param),

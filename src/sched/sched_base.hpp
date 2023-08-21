@@ -54,15 +54,15 @@ struct ccl_sched_create_param {
     ccl_sched_id_t id;
     ccl_coll_param coll_param;
 
-    ccl_sched_create_param(ccl_sched_type type, ccl_sched_id_t id, ccl_coll_param coll_param)
+    ccl_sched_create_param(ccl_sched_type type, ccl_sched_id_t id, const ccl_coll_param& coll_param)
             : type(type),
               id(id),
               coll_param(coll_param) {}
 
-    ccl_sched_create_param(ccl_sched_type type, ccl_coll_param coll_param)
+    ccl_sched_create_param(ccl_sched_type type, const ccl_coll_param& coll_param)
             : ccl_sched_create_param(type, 0, coll_param) {}
 
-    ccl_sched_create_param(ccl_sched_id_t id, ccl_coll_param coll_param)
+    ccl_sched_create_param(ccl_sched_id_t id, const ccl_coll_param& coll_param)
             : ccl_sched_create_param(ccl_sched_regular, id, coll_param) {}
 };
 

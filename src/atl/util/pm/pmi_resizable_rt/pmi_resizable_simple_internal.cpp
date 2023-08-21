@@ -23,7 +23,7 @@ pmi_resizable_simple_internal::pmi_resizable_simple_internal(int size,
                                                              const char* main_addr)
         : comm_size(size),
           ranks(ranks),
-          k(k),
+          k(std::move(k)),
           main_addr(main_addr),
           max_keylen(MAX_KVS_KEY_LENGTH),
           max_vallen(MAX_KVS_VAL_LENGTH),
