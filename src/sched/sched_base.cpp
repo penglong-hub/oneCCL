@@ -175,7 +175,7 @@ void ccl_sched_base::append_to_ze_entries_list(sched_entry* entry) {
 bool ccl_sched_base::check_pt2pt_pre_post_copy_support(const ccl_coll_param& param,
                                                        bool enable_pt2pt_offload) {
     if ((param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) &&
-        (param.stream || param.stream->is_sycl_device_stream())) {
+        (param.stream && param.stream->is_sycl_device_stream())) {
         bool enable_hmem =
             (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
         LOG_DEBUG("value of hmem is: ", enable_hmem);
