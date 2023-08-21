@@ -199,7 +199,7 @@ public:
 
     int get_rank_from_global(int global_rank) const;
     bool try_get_rank_from_global(int global_rank) const;
-    ccl_sched_id_t get_sched_id(bool use_internal_space);
+    ccl_sched_id_t get_sched_id(bool use_internal_space, bool is_pt2pt);
 
     device_ptr_t get_device() const override {
         return device_ptr;

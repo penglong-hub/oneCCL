@@ -116,6 +116,7 @@ struct ccl_coll_param {
     std::vector<ccl::event> deps{};
     bool is_scaleout{ false };
     bool is_validate{ true };
+    bool is_pt2pt{ false };
 
     ccl_coll_param(bool in_is_validate = true);
     ccl_coll_param(const ccl_coll_param& other);
