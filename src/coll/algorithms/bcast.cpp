@@ -244,6 +244,8 @@ ccl::status ccl_coll_build_topo_bcast(ccl_sched* sched,
     std::vector<ze_event_handle_t> wait_events;
     ze_event_handle_t out_event;
 
+    sched->try_enable_ze_single_list();
+
     ccl::add_handle_exchange(sched, node_comm, wait_events, out_event, buffers);
     clear_and_push_back(wait_events, out_event);
 
