@@ -145,5 +145,26 @@ for read_mode in ${read_modes}; do
     done
 done
 
+# case 4: allreduce + pt2pt + allgatherv
+for algo in ${algos}
+do
+    for transport in ${transports}
+    do
+        for cache_mode in ${cache_modes}
+        do
+            for queue_mode in ${queue_modes}
+            do
+                cmd="CCL_ATL_TRANSPORT=${transport}"
+                cmd+=" CCL_ALLREDUCE=ring CCL_ALLGATHERV=ring"
+                cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
+                cmd+=" mpiexec -l -n 4 ${PATH_TO_BINFILE} --test_case 4 --queue ${queue_mode}"
+                cmd+=" --cache ${cache_mode} --iter 4 > ${TEST_LOG} 2>&1"
+                run_cmd "${cmd}"
+                check_log ${TEST_LOG}
+            done
+        done
+    done
+done
+
 rm ${TEST_LOG}
 echo "Pass"
