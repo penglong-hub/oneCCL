@@ -124,7 +124,7 @@ constexpr const char* CCL_ZE_AUTO_TUNE_PORTS = "CCL_ZE_AUTO_TUNE_PORTS";
 constexpr const char* CCL_ZE_PT2PT_READ = "CCL_ZE_PT2PT_READ";
 
 /**
- * @brief tunable value for collectives to adjust copy engine indexes
+ * @brief Tunable value for collectives to adjust copy engine indexes
  *
  * @details use 2,4,6 copy engine indexes for host with 6 ports
  * for allreduce, reduce and allgatherv

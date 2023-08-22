@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Thu Aug 3 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Wed Aug 23 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -665,7 +665,7 @@ By-default: '1'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Thu Aug 3 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Wed Aug 23 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -704,9 +704,9 @@ ExpOneCCLvars \- Experimental OneCCL Environment Variables
 .br
 .RI "Enable switching of read and write protocols for pt2pt topo algorithm\&. "
 .ti -1c
-.RI "\fBCCL_TOPO_SMC_TUNE\fP"
+.RI "constexpr const char * \fBCCL_ZE_TYPE2_TUNE_PORTS\fP = 'CCL_ZE_TYPE2_TUNE_PORTS'"
 .br
-.RI "tunable value for collectives to adjust copy engine indexes "
+.RI "Tunable value for collectives to adjust copy engine indexes\&. "
 .in -1c
 .SH "Detailed Description"
 .PP 
@@ -731,12 +731,6 @@ Set to specify monolithic pipeline approach for reduce_scatter phase in allreduc
 '<value>' : '0', '1'
 .PP
 By-default: '1' 
-.SS "CCL_TOPO_SMC_TUNE"
-
-.PP
-tunable value for collectives to adjust copy engine indexes use 2,4,6 copy engine indexes for host with 6 ports for allreduce, reduce and allgatherv '<value>': 'on' - always use write mode with calculated indexes 'off' - always disabled 'detected' - determined by the logic in detection 'undetected' - the default value, used before the logic in detection
-.PP
-By-default: 'undetected' 
 .SS "CCL_ZE_AUTO_TUNE_PORTS"
 
 .PP
@@ -783,6 +777,12 @@ Enable switching of read and write protocols for pt2pt topo algorithm\&. Control
  '<value>' : '0', '1' 
 .br
  By-default: '1' 
+.SS "constexpr const char* CCL_ZE_TYPE2_TUNE_PORTS = 'CCL_ZE_TYPE2_TUNE_PORTS'\fC [constexpr]\fP"
+
+.PP
+Tunable value for collectives to adjust copy engine indexes\&. use 2,4,6 copy engine indexes for host with 6 ports for allreduce, reduce and allgatherv '<value>': 'on' - always use write mode with calculated indexes 'off' - always disabled 'detected' - determined by the logic in detection 'undetected' - the default value, used before the logic in detection
+.PP
+By-default: 'undetected' 
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
