@@ -239,7 +239,7 @@ env_data::env_data()
           ze_drm_bdf_support(0),
 #endif // ZE_PCI_PROPERTIES_EXT_NAME
           ze_pt2pt_read(1),
-          smc_mode(smc_tune_mode::undetected),
+          type2_mode(type2_tune_mode::undetected),
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX
@@ -535,7 +535,7 @@ void env_data::parse() {
     env_2_enum(CCL_ZE_IPC_EXCHANGE, ze::ipc_exchange_names, ze_ipc_exchange);
     env_2_type(CCL_ZE_DRM_BDF_SUPPORT, ze_drm_bdf_support);
     env_2_type(CCL_ZE_PT2PT_READ, ze_pt2pt_read);
-    env_2_enum(CCL_TOPO_SMC_TUNE, smc_tune_mode_names, smc_mode);
+    env_2_enum(CCL_ZE_TYPE2_TUNE_PORTS, type2_tune_mode_names, type2_mode);
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX
@@ -864,7 +864,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ZE_IPC_EXCHANGE, ": ", str_by_enum(ze::ipc_exchange_names, ze_ipc_exchange));
     LOG_INFO(CCL_ZE_DRM_BDF_SUPPORT, ": ", ze_drm_bdf_support);
     LOG_INFO(CCL_ZE_PT2PT_READ, ": ", ze_pt2pt_read);
-    LOG_INFO(CCL_TOPO_SMC_TUNE, ": ", str_by_enum(smc_tune_mode_names, smc_mode));
+    LOG_INFO(CCL_ZE_TYPE2_TUNE_PORTS, ": ", str_by_enum(type2_tune_mode_names, type2_mode));
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX

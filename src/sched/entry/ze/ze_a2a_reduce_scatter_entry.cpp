@@ -418,8 +418,8 @@ void ze_a2a_reduce_scatter_write_copy_entry::fill_list_copy(
         // request copy engine at even index, it can be helpful in certain situations
 
         auto copy_engine_idx = (i + 1) * 2;
-        if (ccl::global_data::env().smc_mode == smc_tune_mode::detected ||
-            ccl::global_data::env().smc_mode == smc_tune_mode::on) {
+        if (ccl::global_data::env().type2_mode == type2_tune_mode::detected ||
+            ccl::global_data::env().type2_mode == type2_tune_mode::on) {
             copy_engine_idx = i * 2;
         }
         auto list = entry->get_copy_list(copy_direction::c2c, copy_engine_idx);

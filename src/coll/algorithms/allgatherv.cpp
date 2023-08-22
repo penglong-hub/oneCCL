@@ -644,8 +644,8 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
             attr.map_comm = comm;
 
             auto copy_engine_idx = (peer_idx + 1) * 2;
-            if (ccl::global_data::env().smc_mode == ccl::smc_tune_mode::detected ||
-                ccl::global_data::env().smc_mode == ccl::smc_tune_mode::on) {
+            if (ccl::global_data::env().type2_mode == ccl::type2_tune_mode::detected ||
+                ccl::global_data::env().type2_mode == ccl::type2_tune_mode::on) {
                 copy_engine_idx = peer_idx * 2;
             }
 

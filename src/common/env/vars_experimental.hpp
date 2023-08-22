@@ -137,7 +137,7 @@ constexpr const char* CCL_ZE_PT2PT_READ = "CCL_ZE_PT2PT_READ";
  *
  * By-default: "undetected"
  */
-constexpr const char* CCL_TOPO_SMC_TUNE = "CCL_TOPO_SMC_TUNE";
+constexpr const char* CCL_ZE_TYPE2_TUNE_PORTS = "CCL_ZE_TYPE2_TUNE_PORTS";
 /** @} */
 /** @} */
 
