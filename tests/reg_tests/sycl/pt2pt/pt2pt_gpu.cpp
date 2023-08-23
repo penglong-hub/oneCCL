@@ -291,6 +291,8 @@ int case_envs_2_ranks(const test_args& args) {
             }
         }
 
+        ccl::barrier(comm);
+
         if (std::find(args.peers.begin(), args.peers.end(), rank) != args.peers.end()) {
             auto e = q.submit([&](auto& h) {
                 sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
