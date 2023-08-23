@@ -717,10 +717,10 @@ Control pt2pt read/write protocols.<br />
  By-default: &quot;1&quot; 
         
 
-## CCL_TOPO_SMC_TUNE
+## CCL_ZE_TYPE2_TUNE_PORTS
 
 
-tunable value for collectives to adjust copy engine indexes 
+Tunable value for collectives to adjust copy engine indexes. 
         
 
 

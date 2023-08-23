@@ -445,8 +445,8 @@ void ze_a2a_allgatherv_op::write(ze_a2a_allgatherv_op& args, std::vector<ze_kern
             // request copy engine at even index, can be helpful in certain situation
             // TODO: if we on the same device, then use t2t direction
             auto copy_engine_idx = (i + 1) * 2;
-            if (ccl::global_data::env().smc_mode == smc_tune_mode::detected ||
-                ccl::global_data::env().smc_mode == smc_tune_mode::on) {
+            if (ccl::global_data::env().type2_mode == type2_tune_mode::detected ||
+                ccl::global_data::env().type2_mode == type2_tune_mode::on) {
                 copy_engine_idx = i * 2;
             }
 
@@ -463,11 +463,11 @@ void ze_a2a_allgatherv_op::write(ze_a2a_allgatherv_op& args, std::vector<ze_kern
             }
             else {
                 // case:
-                //      copy of zero buffer, no ze_cmd_memory_copy occured
-                //      signalling copy_events[i] by hand is required for sync purposes
-                //      ze_cmd_memory_copy cannot be called:
-                //          src_buf might be null, which causes segfault
-                //      copy_event cannot be skipped - it is referenced later
+                // copy of zero buffer, no ze_cmd_memory_copy occured
+                // signalling copy_events[i] by hand is required for sync purposes
+                // ze_cmd_memory_copy cannot be called:
+                //    src_buf might be null, which causes segfault
+                // copy_event cannot be skipped - it is referenced later
                 ZE_APPEND_CALL_TO_ENTRY(
                     args.entry, ze_cmd_barrier, list, a.copy_events.at(i), a.wait_events);
             }
