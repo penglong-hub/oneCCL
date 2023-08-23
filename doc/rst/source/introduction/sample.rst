@@ -34,3 +34,5 @@ To run the sample, use the following command:
     mpiexec <parameters> ./sample
 
 where ``<parameters>`` represents optional mpiexec parameters such as node count, processes per node, hosts, and so on.
+
+.. note:: Explore the complete list of oneAPI code samples in the `oneAPI Samples Catalog <https://oneapi-src.github.io/oneAPI-samples/>`_. These samples were designed to help you develop, offload, and optimize multiarchitecture applications targeting CPUs, GPUs, and FPGAs.
