@@ -58,6 +58,7 @@ kvs_status_t pmi_resizable::PMIR_Update(void) {
     std::list<int> dead_up_idx{};
     std::list<shift_rank_t> list{};
 
+    // this code is a part of undocumented resizable_pmi functionality
     new_ranks_count = 0;
     killed_ranks_count = 0;
     if (finalized == 1) {
@@ -100,6 +101,7 @@ kvs_status_t pmi_resizable::PMIR_Update(void) {
                     //                    while (int_list_is_contained(killed_ranks, root_rank) == 1)
                     {
                         int old_root = root_rank;
+
                         KVS_CHECK_STATUS(h->get_new_root(&root_rank), "failed to new root rank");
 
                         if (my_rank == root_rank && old_root != root_rank)
@@ -191,6 +193,7 @@ kvs_status_t pmi_resizable::PMIR_Update(void) {
 
     h->get_shift(list);
     count_pods = count_pods - killed_ranks_count + new_ranks_count;
+
     KVS_CHECK_STATUS(h->update(list, dead_up_idx, root_rank), "failed to update root");
 
     root_rank = 0;
