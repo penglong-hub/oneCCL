@@ -1229,19 +1229,21 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     if (!is_single_card && pair_comm->size() > 1 && !use_allgatherv_pipeline) {
         LOG_DEBUG("topo/scale_up/intra: use ze_onesided_bcast");
         int peer_rank = (pair_comm->rank() + 1) % pair_comm->size();
-        auto entry = entry_factory::create<ze_copy_entry>(sched,
-                                                          recv_buf,
-                                                          ccl_buffer(),
-                                                          base_count,
-                                                          dtype,
-                                                          copy_attr(peer_rank,
-                                                                    recv_buf_idx,
-                                                                    copy_direction::t2t,
-                                                                    false, /*pt2pt_op*/
-                                                                    pair_comm,
-                                                                    pair_comm_offset,
-                                                                    pair_comm_offset),
-                                                          wait_events);
+
+        auto attrs = copy_attr(peer_rank,
+                               recv_buf_idx,
+                               copy_direction::t2t,
+                               false, /*pt2pt_op*/
+                               pair_comm,
+                               pair_comm_offset,
+                               pair_comm_offset);
+
+        if (ccl::global_data::env().allreduce_pipe_chunk_count > 1) {
+            attrs.force_queue_type = ccl::ze::queue_group_type::main;
+        }
+
+        auto entry = entry_factory::create<ze_copy_entry>(
+            sched, recv_buf, ccl_buffer(), base_count, dtype, attrs, wait_events);
         clear_and_push_back(wait_events, entry->entry_event);
         sched->add_barrier();
     }

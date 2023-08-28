@@ -417,13 +417,21 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
                                    wait_events);
     }
     else {
-        out_event = add_copy_entry(in_coll_param.send_buf,
-                                   out_coll_param.send_buf,
-                                   out_coll_param.count,
-                                   out_coll_param.dtype,
-                                   copy_attr(copy_direction::d2h),
-                                   sched,
-                                   wait_events);
+        out_event =
+            add_copy_entry(in_coll_param.send_buf,
+                           out_coll_param.send_buf,
+                           out_coll_param.count,
+                           out_coll_param.dtype,
+                           copy_attr(copy_direction::d2h
+#if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
+                                     ,
+                                     ccl::global_data::env().allreduce_pipe_chunk_count > 1
+                                         ? ccl::ze::queue_group_type::main
+                                         : ccl::ze::queue_group_type::unknown // force_queue_type
+#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+                                     ),
+                           sched,
+                           wait_events);
     }
     return out_event;
 }
