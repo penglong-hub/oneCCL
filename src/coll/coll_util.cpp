@@ -272,11 +272,13 @@ ze_event_handle_t add_copy_entry(ccl_buffer src,
 ze_event_handle_t add_copy_entry_with_offset(std::vector<ccl_buffer> bufs,
                                              ccl_buffer buf,
                                              const std::vector<size_t> counts,
-                                             const size_t counts_size,
+                                             ccl_comm* comm,
                                              const ccl_datatype dtype,
                                              const copy_attr& copy_attr,
                                              ccl_sched* sched,
-                                             const std::vector<ze_event_handle_t>& wait_events) {
+                                             const std::vector<ze_event_handle_t>& wait_events,
+                                             bool is_skip_own_rank = false) {
+    const size_t counts_size = comm->size();
     CCL_THROW_IF_NOT(bufs.size() == counts_size,
                      "buffers number is different from the number of counts");
     size_t offset = 0;
@@ -287,17 +289,19 @@ ze_event_handle_t add_copy_entry_with_offset(std::vector<ccl_buffer> bufs,
             continue;
         }
 
-        ccl_buffer src = bufs[idx];
-        ccl_buffer dst = buf + offset;
-        // reverse the function logic (src <=> dst)
-        if (copy_attr.direction == copy_direction::h2d) {
-            src = buf + offset;
-            dst = bufs[idx];
+        if (!is_skip_own_rank || idx != size_t(comm->rank())) {
+            ccl_buffer src = bufs[idx];
+            ccl_buffer dst = buf + offset;
+            // reverse the function logic (src <=> dst)
+            if (copy_attr.direction == copy_direction::h2d) {
+                src = buf + offset;
+                dst = bufs[idx];
+            }
+            auto out_event =
+                add_copy_entry(src, dst, counts[idx], dtype, copy_attr, sched, wait_events);
+            out_events.push_back(out_event);
         }
-        auto out_event =
-            add_copy_entry(src, dst, counts[idx], dtype, copy_attr, sched, wait_events);
         offset += counts[idx] * dtype.size();
-        out_events.push_back(out_event);
     }
     LOG_DEBUG("add_copy_entry_with_offset done");
 
@@ -369,7 +373,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
         auto send_out_event = add_copy_entry_with_offset(in_coll_param.send_scale_out_bufs,
                                                          out_coll_param.send_buf,
                                                          out_coll_param.send_counts,
-                                                         counts_size,
+                                                         out_coll_param.comm,
                                                          out_coll_param.dtype,
                                                          copy_attr(copy_direction::d2h),
                                                          sched,
@@ -377,7 +381,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
         out_event = add_copy_entry_with_offset(in_coll_param.recv_scale_out_bufs,
                                                out_coll_param.recv_buf,
                                                out_coll_param.recv_counts,
-                                               counts_size,
+                                               out_coll_param.comm,
                                                out_coll_param.dtype,
                                                copy_attr(copy_direction::d2h),
                                                sched,
@@ -387,7 +391,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
         out_event = add_copy_entry_with_offset(in_coll_param.send_scale_out_bufs,
                                                out_coll_param.send_buf,
                                                out_coll_param.send_counts,
-                                               counts_size,
+                                               out_coll_param.comm,
                                                out_coll_param.dtype,
                                                copy_attr(copy_direction::d2h),
                                                sched,
@@ -489,11 +493,12 @@ void add_scaleout(ccl_sched* sched,
         out_event = add_copy_entry_with_offset(in_coll_param.recv_scale_out_bufs,
                                                coll_param.recv_buf,
                                                coll_param.recv_counts,
-                                               coll_param.comm->size(),
+                                               coll_param.comm,
                                                coll_param.dtype,
                                                h2d_copy_attr,
                                                sched,
-                                               wait_events);
+                                               wait_events,
+                                               coll_param.ctype == ccl_coll_allgatherv);
     }
     else {
         out_event = add_copy_entry(src_copy_buf,
