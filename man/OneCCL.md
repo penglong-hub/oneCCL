@@ -427,6 +427,27 @@ Set to specify minimum number of bytes in chunk for reduce_scatter phase in ring
 By-default: &quot;65536&quot; 
         
 
+## CCL_REDUCE_SCATTER_TOPO_READ
+
+
+Set this environment variable to select read or write based device-to-device data copy during the reduce_scatter stage of Allreduce, Reduce, and Reduce-Scatter collectives using device (GPU) buffers. 
+        
+
+
+Syntax CCL_REDUCE_SCATTER_TOPO_READ=&quot;&lt;value&gt;&quot;
+Arguments
+&quot;&lt;value&gt;&quot; Description
+ - 1 Uses read based copy to transfer data across GPUs for the reduce_scatter stage of Allreduce, Reduce, and Reduce-Scatter collectives (default).
+
+ - 0 Uses write based copy to transfer data across GPUs for the reduce_scatter stage of Allreduce, Reduce, and Reduce-Scatter collectives.
+
+
+
+Description
+Set this environment variable to select read or write based device-to-device data copy during the reduce_scatter stage of Allreduce, Reduce, and Reduce-Scatter collectives using device (GPU) buffers.
+By-default: &quot;1&quot; 
+        
+
 ## CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL
 
 
