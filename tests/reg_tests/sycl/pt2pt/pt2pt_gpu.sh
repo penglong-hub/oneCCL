@@ -25,6 +25,7 @@ serialize_modes="0 1"
 queue_modes="0 1"
 wait_modes="0 1"
 read_modes="0 1"
+sync_barriers="0 1"
 
 # case with 4 ranks
 for algo in ${algos}
@@ -42,14 +43,18 @@ do
             do
                 for peer_pair in ${peer_pairs}
                 do
-                    cmd="CCL_ATL_TRANSPORT=mpi"
-                    cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
-                    cmd+=" mpiexec -l -n 4 -ppn 4"
-                    cmd+=" ${PATH_TO_BINFILE} --test_case 1 --queue ${queue_mode}"
-                    cmd+=" --cache ${cache_mode} --wait ${wait_mode} --peers ${peer_pair}"
-                    cmd+=" --iter 3 > ${TEST_LOG} 2>&1"
-                    run_cmd "${cmd}"
-                    check_log ${TEST_LOG}
+                    for sync_barrier in ${sync_barriers}
+                    do
+                        cmd="CCL_ATL_TRANSPORT=mpi"
+                        cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
+                        cmd+=" CCL_BARRIER_SYNC=${sync_barrier}"
+                        cmd+=" mpiexec -l -n 4 -ppn 4"
+                        cmd+=" ${PATH_TO_BINFILE} --test_case 1 --queue ${queue_mode}"
+                        cmd+=" --cache ${cache_mode} --wait ${wait_mode} --peers ${peer_pair}"
+                        cmd+=" --iter 3 > ${TEST_LOG} 2>&1"
+                        run_cmd "${cmd}"
+                        check_log ${TEST_LOG}
+                    done
                 done
             done
         done

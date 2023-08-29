@@ -22,6 +22,14 @@ function common_env() {
     export CCL_SYCL_OUTPUT_EVENT=1
     export CCL_ZE_CLOSE_IPC_WA=1
     export EnableDirectSubmission=1
+    export CCL_BARRIER_SYNC=1
+}
+
+function common_env_with_async_barrier() {
+    export CCL_SYCL_OUTPUT_EVENT=1
+    export CCL_ZE_CLOSE_IPC_WA=1
+    export EnableDirectSubmission=1
+    export CCL_BARRIER_SYNC=0
 }
 
 function run_cmd() {
@@ -81,8 +89,8 @@ function test_run() {
     iter_counts="200"
     proc_counts="2 4"
     imm_cmd_lists="0 1"
+    env_funcs="common_env common_env_with_async_barrier"
 
-    common_env
 
     rm -rf ${TEST_LOG}
 
@@ -102,7 +110,11 @@ function test_run() {
                         do
                             for imm_cmd_list in $imm_cmd_lists
                             do
-                                single_test_run $algo $allreduce_mode $skip_iter_count $cache_mode $iter_count $proc_count $imm_cmd_list
+                                for env_func in $env_funcs
+                                do
+                                    $env_func
+                                    single_test_run $algo $allreduce_mode $skip_iter_count $cache_mode $iter_count $proc_count $imm_cmd_list
+                                done
                             done
                         done
                     done
@@ -125,19 +137,22 @@ function run_cmd_no_log() {
 
 function perf_run() {
     echo "Running in perf mode"
-    common_env
+    env_funcs="common_env common_env_with_external_queue_enabled"
 
     # strip perf arg from the list and use it for the binary
     args=$(echo $@ | sed 's/perf//g')
 
-    run_cmd_no_log "mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} $args"
-    rc=$?
-    if [[ ${rc} -ne 0 ]]
-    then
-        echo "Fail"
-        exit 1
-    fi
-
+    for env_func in $env_funcs
+    do
+        $env_func
+        run_cmd_no_log "mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} $args"
+        rc=$?
+        if [[ ${rc} -ne 0 ]]
+        then
+            echo "Fail"
+            exit 1
+        fi
+    done
     echo "Pass"
 }
 

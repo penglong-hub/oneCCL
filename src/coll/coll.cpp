@@ -775,6 +775,12 @@ ccl_request* ccl_barrier_impl(ccl_comm* comm,
     ccl_coll_attr attr{};
     attr.synchronous = 1;
 
+#ifdef CCL_ENABLE_SYCL
+    if (!ccl::global_data::env().sync_barrier && ccl::is_queue_in_order(stream)) {
+        attr.synchronous = 0;
+    }
+#endif // CCL_ENABLE_SYCL
+
     auto req = ccl_coll_create(param, attr);
 
     LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req)
