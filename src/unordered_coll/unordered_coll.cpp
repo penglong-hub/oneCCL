@@ -146,9 +146,11 @@ void ccl_unordered_coll_manager::start_coordination(const std::string& match_id)
     coll_param.comm = coordination_comm.get();
 
     ccl_sched* null_sched = nullptr;
-    std::unique_ptr<ccl_sched> service_sched(new ccl_sched(
-        { ccl_sched_unordered_coll, coordination_comm->get_sched_id(true), coll_param },
-        null_sched));
+    std::unique_ptr<ccl_sched> service_sched(
+        new ccl_sched({ ccl_sched_unordered_coll,
+                        coordination_comm->get_sched_id(true, coll_param.is_pt2pt),
+                        coll_param },
+                      null_sched));
 
     if (ccl::global_data::env().priority_mode == ccl_priority_lifo) {
         service_sched->coll_attr.priority = ccl_sched_base::get_lifo_priority();

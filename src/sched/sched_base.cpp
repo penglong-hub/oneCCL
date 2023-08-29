@@ -510,7 +510,7 @@ void ccl_sched_base::alloc_buffers_for_pre_post_copy() {
 }
 
 void ccl_sched_base::update_id() {
-    sched_id = coll_param.comm->get_sched_id(sched_type != ccl_sched_regular);
+    sched_id = coll_param.comm->get_sched_id(sched_type != ccl_sched_regular, coll_param.is_pt2pt);
 }
 
 void ccl_sched_base::dump(std::ostream& out, const char* name) const {

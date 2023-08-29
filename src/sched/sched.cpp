@@ -199,8 +199,9 @@ ccl_request* ccl_sched::reset_request() {
 
 void ccl_sched::add_subsched(const ccl_coll_param& coll_param, bool update_sched_id) {
     ccl_sched_id_t param_sched_id =
-        update_sched_id ? coll_param.comm->get_sched_id(sched_type != ccl_sched_regular)
-                        : this->sched_id;
+        update_sched_id
+            ? coll_param.comm->get_sched_id(sched_type != ccl_sched_regular, coll_param.is_pt2pt)
+            : this->sched_id;
 
     ccl_sched_create_param param = { sched_type, param_sched_id, coll_param };
 
@@ -310,8 +311,9 @@ ccl_sched::ccl_sched_ptr ccl_sched::create(const ccl_coll_param& param, const cc
     // C++ does not check lifetimes, this has to be assured by a programmer !
     // optionally, the code might be refactored in the future to use shared_ptr
     auto create_fn = [&param]() -> ccl_sched_ptr {
-        return new ccl_sched({ ccl_sched_regular, param.comm->get_sched_id(false), param },
-                             /* top-level sched */ true);
+        return new ccl_sched(
+            { ccl_sched_regular, param.comm->get_sched_id(false, param.is_pt2pt), param },
+            /* top-level sched */ true);
     };
 
 #ifdef CCL_ENABLE_ITT

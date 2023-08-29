@@ -102,6 +102,7 @@ void ccl_coll_param::copy(const ccl_coll_param& other) {
     peer_rank = other.peer_rank;
     is_scaleout = other.is_scaleout;
     is_validate = other.is_validate;
+    is_pt2pt = other.is_pt2pt;
     copy_deps(other.deps);
 
     if (is_validate) {
@@ -119,6 +120,7 @@ ccl_coll_param::ccl_coll_param(bool in_is_validate) {
     comm = nullptr;
     is_scaleout = false;
     is_validate = in_is_validate;
+    is_pt2pt = false;
 }
 
 ccl_coll_param::ccl_coll_param(const ccl_coll_param& other) {
@@ -692,6 +694,7 @@ ccl_coll_param ccl_coll_param::create_recv_param(void* recv_buf,
     param.recv_bufs.push_back(recv_buf);
     param.recv_counts.push_back(recv_count);
     param.peer_rank = peer_rank;
+    param.is_pt2pt = true;
     param.set_common_fields(dtype, comm, stream, deps);
     param.validate();
 
@@ -714,6 +717,7 @@ ccl_coll_param ccl_coll_param::create_send_param(const void* send_buf,
     param.recv_bufs.push_back((void*)send_buf);
     param.recv_counts.push_back(send_count);
     param.peer_rank = peer_rank;
+    param.is_pt2pt = true;
     param.set_common_fields(dtype, comm, stream, deps);
     param.validate();
 
