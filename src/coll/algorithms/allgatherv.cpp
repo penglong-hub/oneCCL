@@ -552,8 +552,6 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
         add_sched_barrier_for_parallel_copies();
         ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
 
-        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
-
         return ccl::status::success;
     }
     else if (ccl::global_data::env().allgatherv_monolithic_pipeline_kernel &&
@@ -609,8 +607,6 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
         sched->add_barrier();
         // TODO: understand barrier logic and see whether a smaller communicator can be used
         ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
-
-        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
 
         return ccl::status::success;
     }
