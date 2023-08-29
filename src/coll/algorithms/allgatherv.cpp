@@ -582,6 +582,12 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
                                                                    wait_events);
 
             parallel_copy_events.push_back(entry_send->entry_event);
+
+            // performance is going lower when we add a lot of copies in parallel
+            // and making the copies into stages seem to improve performance
+            if (!is_pipeline_kernel && pair_comm->size() > 1) {
+                add_sched_barrier_for_parallel_copies();
+            }
         }
         add_sched_barrier_for_parallel_copies();
         ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
