@@ -1,7 +1,7 @@
 // Compile command:
-// icpx -fsycl -lmpi -lccl  mixed_allreduce.cpp -o mixed_allreduce
+// icpx -fsycl -lmpi -lccl allreduce_mixed_bufs.cpp -o allreduce_mixed_bufs
 // Run command:
-// mpirun -np num ./mixed_allreduce
+// mpirun -np num ./allreduce_mixed_bufs
 
 #include <iostream>
 #include <map>
@@ -13,18 +13,12 @@
 
 #include <sycl/sycl.hpp>
 #include "oneapi/ccl.hpp"
+#include "sycl_base.hpp"
 
 using namespace std;
 using namespace sycl;
 
-//using float16 = int;
-
-static inline void mpi_finalize();
-static inline std::vector<sycl::device> create_sycl_gpu_devices();
-static inline queue create_queue(const std::string& type, int rank);
-
 int main(int argc, char const* argv[]) {
-    /* code */
     if (argc != 2) {
         cout << "usage ./mixed_allreduce [device]\n";
         cout << "device could be 'cpu' or 'gpu'\n";
@@ -45,8 +39,11 @@ int main(int argc, char const* argv[]) {
 
     atexit(mpi_finalize);
 
-    auto gpu_devices = create_sycl_gpu_devices();
-    auto q = create_queue(device_name, rank);
+    auto gpu_devices = create_sycl_gpu_devices(false);
+    sycl::queue q;
+    if (!create_sycl_queue(device_name, rank, q)) {
+        return -1;
+    }
     auto sycl_ctx = q.get_context();
     auto sycl_dev = q.get_device();
 
@@ -142,57 +139,4 @@ int main(int argc, char const* argv[]) {
 
     cout << "PASSED\n";
     return 0;
-}
-
-static inline void mpi_finalize() {
-    int is_finalized = 0;
-    MPI_Finalized(&is_finalized);
-
-    if (!is_finalized)
-        MPI_Finalize();
-}
-
-// Each device has 2 sub device(2 tiles)
-static inline std::vector<sycl::device> create_sycl_gpu_devices() {
-    std::vector<sycl::device> result;
-    auto plaform_list = sycl::platform::get_platforms();
-    auto preferred_platform_name = "Intel(R) Level-Zero";
-
-    for (const auto& platform : plaform_list) {
-        auto platform_name = platform.get_info<sycl::info::platform::name>();
-        if (platform_name.compare(preferred_platform_name) != 0) {
-            continue;
-        }
-
-        auto device_list = platform.get_devices();
-
-        for (const auto& device : device_list) {
-            auto device_name = device.get_info<sycl::info::device::name>();
-
-            if (!device.is_gpu()) {
-                continue;
-            }
-
-            auto sub_devices =
-                device.create_sub_devices<info::partition_property::partition_by_affinity_domain>(
-                    info::partition_affinity_domain::next_partitionable);
-
-            result.insert(result.end(), sub_devices.begin(), sub_devices.end());
-        }
-    }
-
-    if (result.empty()) {
-        throw std::runtime_error("no GPU devices found");
-    }
-
-    return result;
-}
-
-static inline queue create_queue(const std::string& type, int rank) {
-    if (type == "cpu") {
-        return sycl::queue(device(sycl::cpu_selector_v));
-    }
-
-    auto devices = create_sycl_gpu_devices();
-    return sycl::queue(devices[rank]);
 }
