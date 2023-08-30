@@ -62,8 +62,16 @@ host_event_impl::~host_event_impl() {
         if (pool_it == pools.end()) {
             LOG_ERROR("pool must be initialized for the context");
         }
-
-        pool_it->second.put_event(ccl::utils::get_native_event(*sync_event));
+        else {
+            try {
+                pool_it->second.put_event(ccl::utils::get_native_event(*sync_event));
+            }
+            // runtime_error is __SYCL2020_DEPRECATED, catch generic exception
+            catch (sycl::exception& e) {
+                LOG_ERROR(
+                    "sycl event not recovered: ", e.what(), " potential resource/memory leak");
+            }
+        }
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 }

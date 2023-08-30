@@ -67,7 +67,7 @@ public:
                           false /*is_barrier*/,
                           false /*is_urgent*/,
                           false /*is_nonblocking*/),
-              sync_obj(sync_obj),
+              sync_obj(std::move(sync_obj)),
               submit_fn(submit_fn) {}
 
     void start() override {
