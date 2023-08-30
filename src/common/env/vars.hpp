@@ -271,11 +271,40 @@ constexpr const char* CCL_REDUCE = "CCL_REDUCE";
  * By-default: "direct"
  */
 constexpr const char* CCL_REDUCE_SCATTER = "CCL_REDUCE_SCATTER";
-/** @} */
 
+/**
+ * @brief Set recv algorithm
+ *
+ * @details
+ * RECV algorithms
+ *  - direct        Using prepost(d2h-h2d) copies to get host buffers to invoke mpi/ofi->recv()
+ *  - topo          Topo scale-up algorithm (available if sycl and l0 are enabled)
+ *  - offload       Using device buffers directly into mpi/ofi layer
+ *                  skipping prepost copies d2h h2d. By-default used for scale-out.
+ *                  Setting extra MPI env vars for getting better performance
+ *                  (available if sycl and l0 are enabled)
+ *
+ * By-default: "topo" if sycl and l0 are enabled,
+ *      otherwise offload for ofi/mpi transport
+ */
 constexpr const char* CCL_RECV = "CCL_RECV";
-
+/**
+ * @brief Set send algorithm
+ *
+ * @details
+ * SEND algorithms
+ *  - direct        Using prepost(d2h-h2d) copies to get host buffers to invoke mpi/ofi->send()
+ *  - topo          Topo scale-up algorithm (available if sycl and l0 are enabled)
+ *  - offload       Using device buffers directly into mpi/ofi layer
+ *                  skipping prepost copies d2h h2d. By-default used for scale-out.
+ *                  Setting extra MPI env vars for getting better performance
+ *                  (available if sycl and l0 are enabled)
+ *
+ * By-default: "topo" if sycl and l0 are enabled,
+ *      otherwise offload for ofi/mpi transport
+ */
 constexpr const char* CCL_SEND = "CCL_SEND";
+/** @} */
 
 constexpr const char* CCL_UNORDERED_COLL = "CCL_UNORDERED_COLL";
 /*

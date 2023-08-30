@@ -18,11 +18,11 @@ public:
     bool test() override;
     bool cancel() override;
     event::native_t& get_native() override;
+    host_event_impl& operator=(const host_event_impl&) = delete;
 
 private:
     ccl_request* req = nullptr;
     bool completed = false;
-    bool synchronous = false;
 
 #ifdef CCL_ENABLE_SYCL
     // the actual sycl::event returned to the user via ccl::event.get_native()

@@ -328,6 +328,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         part_coll_param.ctype = ccl_coll_partial;
         part_coll_param.stream = sched->coll_param.stream;
         part_coll_param.comm = comm;
+        part_coll_param.is_pt2pt = sched->coll_param.is_pt2pt;
         sched->add_subsched(part_coll_param, update_sched_id);
     }
 
@@ -617,6 +618,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                 param.peer_rank = coll_param.peer_rank;
                 param.comm = comm;
                 param.stream = coll_param.stream;
+                param.is_pt2pt = true;
                 ccl::add_coll_entry(part_scheds[idx].get(), param);
             }
             break;
@@ -634,6 +636,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                 param.peer_rank = coll_param.peer_rank;
                 param.comm = comm;
                 param.stream = coll_param.stream;
+                param.is_pt2pt = true;
                 ccl::add_coll_entry(part_scheds[idx].get(), param);
             }
             break;

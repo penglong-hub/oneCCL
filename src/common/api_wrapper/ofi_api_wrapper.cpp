@@ -6,21 +6,49 @@ namespace ccl {
 lib_info_t ofi_lib_info;
 ofi_lib_ops_t ofi_lib_ops;
 
+std::string get_ofi_lib_path() {
+    // lib_path specifies the name and full path to the OFI library -
+    // it should be an absolute and validated path pointing to the
+    // desired libfabric library
+
+    // the order of searching for libfabric is:
+    // * CCL_OFI_LIBRARY_PATH (ofi_lib_path env)
+    // * I_MPI_OFI_LIBRARY
+    // * I_MPI_ROOT/opt/mpi/libfabric/lib
+    // * LD_LIBRARY_PATH
+
+    auto ofi_lib_path = ccl::global_data::env().ofi_lib_path;
+    if (!ofi_lib_path.empty()) {
+        LOG_DEBUG("OFI lib path (CCL_OFI_LIBRARY_PATH): ", ofi_lib_path);
+    }
+    else {
+        char* mpi_ofi_path = getenv("I_MPI_OFI_LIBRARY");
+        if (mpi_ofi_path) {
+            ofi_lib_path = std::string(mpi_ofi_path);
+            LOG_DEBUG("OFI lib path (I_MPI_OFI_LIBRARY): ", ofi_lib_path);
+        }
+        else {
+            char* mpi_root = getenv("I_MPI_ROOT");
+            if (mpi_root) {
+                ofi_lib_path = std::string(mpi_root) + "/opt/mpi/libfabric/lib/libfabric.so";
+                LOG_DEBUG("OFI lib path (MPI_ROOT/mpi/libfabric): ", ofi_lib_path);
+            }
+            else {
+                ofi_lib_path = "libfabric.so";
+                LOG_DEBUG("OFI lib path (LD_LIBRARY_PATH): ", ofi_lib_path);
+            }
+        }
+    }
+
+    return ofi_lib_path;
+}
+
 bool ofi_api_init() {
     bool ret = true;
 
     ofi_lib_info.ops = &ofi_lib_ops;
     ofi_lib_info.fn_names = ofi_fn_names;
-
-    // lib_path specifies the name and full path to the OFI library
-    // it should be absolute and validated path
-    // pointing to desired libfabric library
-    ofi_lib_info.path = ccl::global_data::env().ofi_lib_path;
-
-    if (ofi_lib_info.path.empty()) {
-        ofi_lib_info.path = "libfabric.so.1";
-    }
-    LOG_DEBUG("OFI lib path: ", ofi_lib_info.path);
+    ofi_lib_info.path = get_ofi_lib_path();
 
     load_library(ofi_lib_info);
     if (!ofi_lib_info.handle)

@@ -57,6 +57,7 @@ TMP_MAKE_DIR=$(mktemp -d -t dpcpp-XXXXXXXXXX)
 PACKAGE_DIR="${WORKSPACE}/_package"
 # Files ready to be packaged as an engineering archive
 PACKAGE_ENG_DIR="${PACKAGE_DIR}/eng"
+EXAMPLES_DIR="${PACKAGE_ENG_DIR}/share/doc/ccl/examples"
 LOG_DIR="${WORKSPACE}/_log"
 INSTALL_DIR="${WORKSPACE}/_install"
 LOG_FILE="${LOG_DIR}/${BASENAME}_${DATE}_${TIME}.log"
@@ -223,10 +224,10 @@ check_dpcpp_path()
 {
     if [ -z "${SYCL_BUNDLE_ROOT}" ]
     then
-        SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/"
+        SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release"
         echo "WARNING: SYCL_BUNDLE_ROOT is not defined, will be used default: ${SYCL_BUNDLE_ROOT}"
     fi
-    source ${SYCL_BUNDLE_ROOT}/../env/vars.sh intel64
+    source ${SYCL_BUNDLE_ROOT}/env/vars.sh intel64
 }
 
 check_gcc_path()
@@ -242,20 +243,20 @@ check_icc_path()
 {
     if [ -z "${ICC_BUNDLE_ROOT}" ]
     then
-        ICC_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/"
+        ICC_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release"
         echo "WARNING: ICC_BUNDLE_ROOT is not defined, will be used default: ${ICC_BUNDLE_ROOT}"
     fi
-    source ${ICC_BUNDLE_ROOT}/bin/compilervars.sh intel64
+    source ${ICC_BUNDLE_ROOT}/env/vars.sh intel64
 }
 
 check_icx_path()
 {
     if [ -z "${ICX_BUNDLE_ROOT}" ]
     then
-        ICX_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/"
+        ICX_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release"
         echo "WARNING: ICX_BUNDLE_ROOT is not defined, will be used default: ${ICX_BUNDLE_ROOT}"
     fi
-    source ${ICX_BUNDLE_ROOT}/../env/vars.sh intel64
+    source ${ICX_BUNDLE_ROOT}/env/vars.sh intel64
 }
 
 define_compiler()
@@ -350,9 +351,9 @@ post_build()
     fi
 
     # libccl.so
-    cp ${COMPILER_DIR}/compiler/lib/intel64/libirc.a ./
-    cp ${COMPILER_DIR}/compiler/lib/intel64/libsvml.a ./
-    cp ${COMPILER_DIR}/compiler/lib/intel64/libimf.a ./
+    cp ${COMPILER_DIR}/lib/libirc.a ./
+    cp ${COMPILER_DIR}/lib/libsvml.a ./
+    cp ${COMPILER_DIR}/lib/libimf.a ./
     cp ${WORKSPACE}/build/_install/lib/libccl.a ./
 
     if [ "${ENABLE_CODECOV}" = "yes" ]
@@ -363,9 +364,7 @@ post_build()
 
     ar x libccl.a
     ar x libirc.a
-    ar x libsvml.a svml_i_div4_iface_la.o svml_d_feature_flag_.o \
-        svml_i_div4_core_e7la.o svml_i_div4_core_exla.o svml_i_div4_core_h9la.o \
-        svml_i_div4_core_y8la.o
+    ar x libsvml.a
     ar x libimf.a float16.o
 
     if [ ! -z "${LIBFABRIC_INSTALL_DIR}" ]
@@ -392,16 +391,23 @@ post_build()
     CheckCommandExitCode $? "post build failed"
     rm -rf *.o
 
-    mkdir -p ${WORKSPACE}/build/_install/lib/cpu_gpu_dpcpp
-    mkdir -p ${WORKSPACE}/build/_install/lib/cpu
-    mkdir -p ${WORKSPACE}/build/_install/include/cpu_gpu_dpcpp
-    mkdir -p ${WORKSPACE}/build/_install/include/cpu
-    mv ${WORKSPACE}/build/_install/include/oneapi ${WORKSPACE}/build/_install/include/cpu
-    mv ${TMP_DIR}/lib/lib* ${WORKSPACE}/build/_install/lib/cpu
-    mv ${WORKSPACE}/build/_install/lib/prov ${WORKSPACE}/build/_install/lib/cpu
-    mv ${WORKSPACE}/build_gpu/_install/lib/* ${WORKSPACE}/build/_install/lib/cpu_gpu_dpcpp
-    mv ${WORKSPACE}/build_gpu/_install/include/oneapi ${WORKSPACE}/build/_install/include/cpu_gpu_dpcpp
-    cp -r ${WORKSPACE}/examples ${WORKSPACE}/build/_install
+    mkdir -p ${WORKSPACE}/build/_install/include   
+    mv ${WORKSPACE}/build/_install/include/oneapi ${WORKSPACE}/build/_install/include
+
+    if [ "$MODE" = "swf_pre_drop" ]
+    then
+        mkdir -p ${WORKSPACE}/build/_install/lib
+        mv ${TMP_DIR}/lib/lib* ${WORKSPACE}/build/_install/lib
+        mv ${WORKSPACE}/build_gpu/_install/lib/* ${WORKSPACE}/build/_install/lib
+    else
+        mkdir -p ${WORKSPACE}/build/_install/lib/cpu_gpu_dpcpp
+        mkdir -p ${WORKSPACE}/build/_install/lib/cpu
+        mv ${TMP_DIR}/lib/lib* ${WORKSPACE}/build/_install/lib/cpu
+        mv ${WORKSPACE}/build/_install/lib/prov ${WORKSPACE}/build/_install/lib/cpu
+        mv ${WORKSPACE}/build_gpu/_install/lib/* ${WORKSPACE}/build/_install/lib/cpu_gpu_dpcpp
+    fi
+    
+    cp -r ${WORKSPACE}/examples ${WORKSPACE}/build/_install/share/doc/ccl/
     prepare_pkgconfig
 }
 
@@ -516,6 +522,20 @@ prepare_staging()
                     then
                         echo_log "ERROR: ${BOM_DIR}/${CUR_BOM_FILE} is unavailable"
                         exit 1
+                    fi
+
+                    # there are two separate sets of files to pack: one for oneapi V2 (swf_pre_drop mode) 
+                    # and second for eng builds (package mode)
+                    swf_pre_drop_skip_list=("l_modulefiles.txt" "l_lib_sdk.txt" "l_lib_runtime.txt")
+                    if [[ "$MODE" = "swf_pre_drop" ]] &&  [[ " ${swf_pre_drop_skip_list[*]} " =~ " ${CUR_BOM_FILE} " ]]
+                    then
+                        continue
+                    fi
+
+                    package_skip_list=("l_etc.txt" "l_lib_sdk_oneapi.txt" "l_lib_runtime_oneapi.txt")
+                    if [[ "$MODE" = "package" ]] &&  [[ " ${package_skip_list[*]} " =~ " ${CUR_BOM_FILE} " ]]
+                    then
+                        continue
                     fi
 
                     bad_word=""
@@ -745,6 +765,13 @@ prepare_pkgconfig()
             sed -i "s/@OTHER_FLAGS@//" ${PKGCONFIG_PATH}/ccl-${i}.pc
         fi
     done
+    
+    if  [ "${ENABLE_PRE_DROP}" = "true" ] || [ "${ENABLE_TEST_PRE_DROP}" == "yes" ]
+    then
+        cp ${WORKSPACE}/pkgconfig/oneapi/template.pc ${WORKSPACE}/pkgconfig/oneapi/ccl.pc
+        cp ${WORKSPACE}/pkgconfig/oneapi/cpu/template.pc ${WORKSPACE}/pkgconfig/oneapi/cpu/ccl.pc
+        sed -i "s/@OTHER_FLAGS@/-lsycl/" ${WORKSPACE}/pkgconfig/oneapi/ccl.pc
+    fi
 
     echo_log "run_prepare_pkgconfig()... DONE"
 }
@@ -764,6 +791,13 @@ make_package()
         rm -rf ${TMP_DIR}/${CCL_PACKAGE_NAME}/package
         sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${WORKSPACE}/scripts/install.sh
         sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${PACKAGE_ENG_DIR}/lib/pkgconfig/*.pc
+        
+        if  [ "${ENABLE_PRE_DROP}" = "true" ] || [ "${ENABLE_TEST_PRE_DROP}" == "yes" ]
+        then
+            sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${WORKSPACE}/pkgconfig/oneapi/ccl.pc
+            sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${WORKSPACE}/pkgconfig/oneapi/cpu/ccl.pc
+        fi
+
         cp ${WORKSPACE}/scripts/install.sh ${TMP_DIR}/${CCL_PACKAGE_NAME}
         cd ${TMP_DIR}/${CCL_PACKAGE_NAME} && zip -0 -r -m -P accept ${TMP_DIR}/${CCL_PACKAGE_NAME}/package.zip *
         cp ${WORKSPACE}/doc/cclEULA.txt ${TMP_DIR}/${CCL_PACKAGE_NAME}
@@ -867,6 +901,7 @@ parse_arguments()
     echo_log "ENABLE_PACK               = ${ENABLE_PACK}"
     echo_log "ENABLE_DEBUG_BUILD        = ${ENABLE_DEBUG_BUILD}"
     echo_log "ENABLE_PRE_DROP           = ${ENABLE_PRE_DROP}"
+    echo_log "ENABLE_TEST_PRE_DROP      = ${ENABLE_TEST_PRE_DROP}"
     echo_log "ENABLE_INSTALL            = ${ENABLE_INSTALL}"
     echo_log "MAKE_JOB_COUNT            = ${MAKE_JOB_COUNT}"
     echo_log "CMAKE_ADDITIONAL_OPTIONS  = ${CMAKE_ADDITIONAL_OPTIONS}"
@@ -883,10 +918,10 @@ preparing_files()
 {
     if [[ ${ENABLE_PREPARE_FILES} = "yes" ]]
     then
+        echo_log_separator        
+        echo_log "#\t\t\tPreparing files (public)..."
+        ${SCRIPT_DIR}/prepare_files.sh ccl_public
         echo_log_separator
-        echo_log "#\t\t\tPreparing files..."
-        echo_log_separator
-        ${SCRIPT_DIR}/prepare_files.sh ccl_oneapi
         CheckCommandExitCode $? "ERROR: preparing files failed"
         echo_log_separator
         echo_log "#\t\t\tPreparing files...DONE"
@@ -1035,17 +1070,17 @@ add_copyrights()
         ed `realpath ${CUR_FILE}` < ${COPYRIGHT_INTEL_C} >/dev/null 2>&1
     done
 
-    for CUR_FILE in `find ${PACKAGE_ENG_DIR}/examples/ \( -name "*.h" -or -name "*.hpp" -or -name "*.c" -or -name "*.cpp" \) -type f`
+    for CUR_FILE in `find ${EXAMPLES_DIR}/ \( -name "*.h" -or -name "*.hpp" -or -name "*.c" -or -name "*.cpp" \) -type f`
     do
         ed `realpath ${CUR_FILE}` < ${COPYRIGHT_INTEL_C} >/dev/null 2>&1
     done
 
-    for CUR_FILE in `find ${PACKAGE_ENG_DIR}/examples/ \( -name "*.sh" \) -type f`
+    for CUR_FILE in `find ${EXAMPLES_DIR}/ \( -name "*.sh" \) -type f`
     do
         ed `realpath ${CUR_FILE}` < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
     done
 
-    for CUR_FILE in `find ${PACKAGE_ENG_DIR}/examples/ \( -name "CMakeLists.txt" \) -type f`
+    for CUR_FILE in `find ${EXAMPLES_DIR}/ \( -name "CMakeLists.txt" \) -type f`
     do
         ed `realpath ${CUR_FILE}` < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
     done
@@ -1054,8 +1089,17 @@ add_copyrights()
     ed ${PACKAGE_ENG_DIR}/modulefiles/ccl < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
     ed ${PACKAGE_ENG_DIR}/lib/cmake/oneCCL/oneCCLConfig.cmake < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
     ed ${PACKAGE_ENG_DIR}/lib/cmake/oneCCL/oneCCLConfigVersion.cmake < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
+
     ed ${PACKAGE_ENG_DIR}/lib/pkgconfig/ccl-cpu.pc < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
     ed ${PACKAGE_ENG_DIR}/lib/pkgconfig/ccl-cpu_gpu_dpcpp.pc < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
+
+    if  [ "${ENABLE_PRE_DROP}" == "true" ] || [ "${ENABLE_TEST_PRE_DROP}" == "yes" ]
+    then
+        cp ${WORKSPACE}/ccl_oneapi/vars.sh.in  ${WORKSPACE}/ccl_oneapi/vars.sh
+        ed ${WORKSPACE}/ccl_oneapi/vars.sh < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
+        ed ${WORKSPACE}/pkgconfig/oneapi/ccl.pc < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
+        ed ${WORKSPACE}/pkgconfig/oneapi/cpu/ccl.pc < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
+    fi
 
     rm -rf ${TMP_COPYRIGHT_DIR}
     echo_log_separator
@@ -1073,6 +1117,10 @@ run_pre_drop()
         echo_log_separator
         echo_log "#\t\t\tPerforming pre-drop..."
         echo_log_separator
+        if [ "${ENABLE_PRE_DROP}" == "true" ]
+        then
+            ${SCRIPT_DIR}/prepare_files.sh ccl_oneapi
+        fi
         prepare_staging swf_pre_drop
         echo_log_separator
         echo_log "#\t\t\tPerforming pre-drop... DONE"

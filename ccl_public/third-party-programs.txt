@@ -652,7 +652,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   The following third party programs have their own third party programs. These 
   additional third party program files are as follows:
   1. Intel(R) Intel(R) MPI Library 
-  <install_dir>/mpi/licensing/third-party-programs.txt
+  <install_dir>/mpi/latest/share/doc/mpi/third-party-programs.txt
 
 -------------------------------------------------------------------------------
 

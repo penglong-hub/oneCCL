@@ -25,8 +25,8 @@ rc=0
 
 # '<path_to_lib> <reference release size> <reference debug size>'
 file_list=(
-    "/lib/cpu/libccl.so 7047392 60091792"
-    "/lib/cpu/libccl.a 16417716 212032324"
+    "/lib/cpu/lib/libccl.so 7047392 60091792"
+    "/lib/cpu/lib/libccl.a 16417716 212032324"
     "/lib/cpu_gpu_dpcpp/libccl.so 7802440 112966248"
     "/lib/cpu_gpu_dpcpp/libccl.a 19196186 450351872"
 )

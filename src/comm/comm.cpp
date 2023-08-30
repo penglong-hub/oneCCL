@@ -317,9 +317,8 @@ bool ccl_comm::try_get_rank_from_global(int global_rank) const {
     return ret;
 }
 
-ccl_sched_id_t ccl_comm::get_sched_id(bool use_internal_space) {
+ccl_sched_id_t ccl_comm::get_sched_id(bool use_internal_space, bool is_pt2pt) {
     std::shared_ptr<atl_base_comm> atl_comm = get_atl_comm();
-
     ccl_sched_id_t& next_sched_id =
         (use_internal_space) ? next_sched_id_internal : next_sched_id_external;
 
@@ -332,7 +331,13 @@ ccl_sched_id_t ccl_comm::get_sched_id(bool use_internal_space) {
 
     ccl_sched_id_t id = next_sched_id;
 
-    ++next_sched_id;
+    // is_pt2pt flag is required in the case
+    // to avoid when send-recv communication between ranks
+    // less comm_size, the ++next_sched_id op is skipped if
+    // is_pt2pt = true
+    if (!is_pt2pt) {
+        ++next_sched_id;
+    }
 
     if (next_sched_id == max_sched_id) {
         /* wrap the sched numbers around to the start */

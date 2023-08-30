@@ -591,11 +591,11 @@ atl_status_t atl_mpi_ctx::check_impi_env(const atl_attr_t& attr) {
     if (atoi(ep_count_env) != (int)(get_ep_count(attr)))
         return ATL_STATUS_FAILURE;
 
-    if (!getenv("I_MPI_ROOT")) {
+    if (!getenv("ONEAPI_ROOT") && !getenv("I_MPI_ROOT")) {
         atl_mpi_lib_type_t type = ATL_MPI_LIB_IMPI;
         LOG_ERROR("CCL/MPI uses ",
                   mpi_lib_infos[type].version_prefix_1,
-                  " but I_MPI_ROOT is not set. ",
+                  " but neither I_MPI_ROOT nor ONEAPI_ROOT is set. ",
                   "Please source ",
                   mpi_lib_infos[type].kind_value,
                   " version of ",

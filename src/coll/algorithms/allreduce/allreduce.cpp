@@ -1295,7 +1295,11 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
 
     bool is_dtype_non_divisible = main_chunk_size_bytes % dtype.size();
     bool is_msg_smaller_than_cache_line = buf_size_bytes <= main_chunk_size_bytes;
-    if (!is_pipe || is_dtype_non_divisible || is_msg_smaller_than_cache_line) {
+
+    bool is_multiworker =
+        ccl::global_data::env().ze_multi_workers && ccl::global_data::env().worker_count > 1;
+
+    if (!is_pipe || is_dtype_non_divisible || is_msg_smaller_than_cache_line || is_multiworker) {
         // Fall back to topo algorithm without pipelining
 
         if (!is_pipe) {
@@ -1316,6 +1320,10 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                      ") and main_chunk_size_bytes (",
                      main_chunk_size_bytes,
                      ")");
+        }
+        else if (is_multiworker) {
+            LOG_INFO(
+                "Running without pipelining because ze_multi_workers was requested with more than one worker");
         }
         else {
             CCL_THROW("Unexpected fallback to non-pipe code");

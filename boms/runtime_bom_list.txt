@@ -1,4 +1,6 @@
 l_lib_runtime.txt
+l_lib_runtime_oneapi.txt
 l_license_runtime.txt
 l_env.txt
+l_etc.txt
 l_modulefiles.txt

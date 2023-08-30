@@ -31,7 +31,6 @@ host_event_impl::host_event_impl(ccl_request* r) : req(r) {
         // in place and in this case we mark request as completed,
         // all calls to wait() or test() will do nothing
         completed = true;
-        synchronous = true;
     }
 }
 
@@ -63,8 +62,16 @@ host_event_impl::~host_event_impl() {
         if (pool_it == pools.end()) {
             LOG_ERROR("pool must be initialized for the context");
         }
-
-        pool_it->second.put_event(ccl::utils::get_native_event(*sync_event));
+        else {
+            try {
+                pool_it->second.put_event(ccl::utils::get_native_event(*sync_event));
+            }
+            // runtime_error is __SYCL2020_DEPRECATED, catch generic exception
+            catch (sycl::exception& e) {
+                LOG_ERROR(
+                    "sycl event not recovered: ", e.what(), " potential resource/memory leak");
+            }
+        }
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 }
@@ -72,7 +79,12 @@ host_event_impl::~host_event_impl() {
 void host_event_impl::wait() {
     if (!completed) {
         auto* exec = ccl::global_data::get().executor.get();
+        bool synchronous = req->synchronous;
+        // if the request is async,
+        // ccl_wait releases the request upon completion
         ccl_wait_impl(exec, req);
+        // if the request is synchronous,
+        // ccl_release_request has to be explicitly called
         if (synchronous && !exec->is_locked) {
             ccl_release_request(req);
         }

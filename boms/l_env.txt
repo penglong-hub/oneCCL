@@ -1,3 +1,3 @@
 DeliveryName	InstallName	FileCheckSum	FileOrigin	Owner	FileFeature	FileInstallCondition	InstalledFilePermission	Redistributable	InstalledFileOwner	SymbolicLink
-<deliverydir>/l_env/vars.sh	<installdir><l_ccl_install_path><l_ccl_platform>/env/vars.sh		external	Maria1 Petrova		1	755	redistributable	root	<installroot>/env/vars.sh
+<deliverydir>/l_env/vars.sh	<installdir><l_ccl_install_path><l_ccl_platform>/env/vars.sh		external	Maria1 Petrova		1	755	redistributable	root	<ccl_root>/ccl_oneapi/vars.sh.in
 #Intel Confidential

@@ -103,6 +103,7 @@ private:
                 : size(chunk_size),
                   block_size(block_size),
                   num_blocks(chunk_size / block_size),
+                  base_ptr(nullptr),
                   used_blocks(chunk_size / block_size, false) {}
     };
 

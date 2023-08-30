@@ -25,8 +25,8 @@ WORKSPACE=`cd ${SCRIPT_DIR}/../ && pwd -P`
 
 files=(
     "ccl ${WORKSPACE}/cmake"
-    "vars.sh.in ${WORKSPACE}/cmake"
     "third-party-programs.txt ${WORKSPACE}"
+    "vars.sh.in ${WORKSPACE}/cmake"
 )
 
 for item in "${files[@]}"

@@ -152,7 +152,7 @@ prepare_ccl()
     mkdir -p ${PACKAGE_DIR}/ccl/lib
     pushd ${PACKAGE_DIR}/ccl/lib
     cp -R ${CCL_ARTEFACTS}/l_ccl_release_*/lib/cpu* .
-    cp -R ${CCL_ARTEFACTS}/l_ccl_release_*/lib/kernels .
+    cp -R ${CCL_ARTEFACTS}/l_ccl_release_*/lib/ccl/kernels .
     cp ${CCL_ARTEFACTS}/build_gpu_release.tgz .
     mkdir ./build_gpu_release && tar xfz build_gpu_release.tgz -C ./build_gpu_release
     cp ./build_gpu_release/build_gpu/examples/benchmark/benchmark ${PACKAGE_DIR}

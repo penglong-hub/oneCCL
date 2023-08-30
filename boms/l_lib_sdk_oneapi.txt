@@ -1,0 +1,6 @@
+DeliveryName	InstallName	FileCheckSum	FileOrigin	Owner	FileFeature	FileInstallCondition	InstalledFilePermission	Redistributable	InstalledFileOwner	SymbolicLink
+<deliverydir>/l_lib_sdk_oneapi/libccl.a	<installdir><l_ccl_install_path><l_ccl_platform>/lib/libccl.a		external	Maria1 Petrova		1	755	redistributable	root	<installroot>/lib/libccl.a
+<deliverydir>/l_lib_sdk_oneapi/ccl/cpu/lib/libccl.a	<installdir><l_ccl_install_path><l_ccl_platform>/lib/ccl/cpu/lib/libccl.a		external	Maria1 Petrova		1	755	redistributable	root	<installroot>/lib/ccl/cpu/lib/libccl.a
+<deliverydir>/l_lib_sdk_oneapi/pkgconfig/ccl.pc	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_lib_pkgconfig>/ccl.pc		external	Maria1 Petrova		1	644	redistributable	root	<ccl_root>/pkgconfig/oneapi/ccl.pc
+<deliverydir>/l_lib_sdk_oneapi/pkgconfig/ccl/cpu/ccl.pc	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_lib_pkgconfig>/ccl/cpu/ccl.pc		external	Maria1 Petrova		1	644	redistributable	root	<ccl_root>/pkgconfig/oneapi/cpu/ccl.pc
+#Intel Confidential										

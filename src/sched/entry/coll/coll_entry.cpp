@@ -120,6 +120,7 @@ void coll_entry::start() {
         coll_param.ctype = sched->coll_param.ctype;
         coll_param.comm = sched->coll_param.comm;
         coll_param.stream = sched->coll_param.stream;
+        coll_param.is_pt2pt = sched->coll_param.is_pt2pt;
 
         LOG_DEBUG("building COLL entry: ",
                   this,
