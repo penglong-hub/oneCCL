@@ -1053,6 +1053,7 @@ int env_data::env_2_worker_affinity(int local_proc_idx, int local_proc_count) {
 
     size_t idx;
     char* env_to_parse = getenv(CCL_WORKER_AFFINITY);
+    long int temp_system_core_count;
     size_t system_core_count;
     size_t affinity_size = local_proc_count * worker_count;
 
@@ -1064,7 +1065,12 @@ int env_data::env_2_worker_affinity(int local_proc_idx, int local_proc_count) {
         }
         else {
             /* generate auto affinity as last N cores */
-            system_core_count = sysconf(_SC_NPROCESSORS_ONLN);
+            temp_system_core_count = sysconf(_SC_NPROCESSORS_ONLN);
+            // throw an error on sysconf failure (-1) or if core_count is invalid
+            CCL_THROW_IF_NOT(temp_system_core_count > 0,
+                             "system_core_count is incorrect: ",
+                             temp_system_core_count);
+            system_core_count = static_cast<size_t>(temp_system_core_count);
             for (idx = 0; idx < affinity_size; idx++) {
                 if (idx < system_core_count) {
                     worker_affinity[idx] = system_core_count - idx - 1;

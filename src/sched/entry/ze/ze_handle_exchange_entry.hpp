@@ -30,6 +30,7 @@ public:
                                       // only for pt2pt usage:
                                       ccl::utils::pt2pt_handle_exchange_info pt2pt_info);
     ~ze_handle_exchange_entry();
+    ze_handle_exchange_entry& operator=(const ze_handle_exchange_entry&) = delete;
 
     void start() override;
     void update() override;

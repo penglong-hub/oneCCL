@@ -31,7 +31,6 @@ host_event_impl::host_event_impl(ccl_request* r) : req(r) {
         // in place and in this case we mark request as completed,
         // all calls to wait() or test() will do nothing
         completed = true;
-        synchronous = true;
     }
 }
 
@@ -72,7 +71,12 @@ host_event_impl::~host_event_impl() {
 void host_event_impl::wait() {
     if (!completed) {
         auto* exec = ccl::global_data::get().executor.get();
+        bool synchronous = req->synchronous;
+        // if the request is async,
+        // ccl_wait releases the request upon completion
         ccl_wait_impl(exec, req);
+        // if the request is synchronous,
+        // ccl_release_request has to be explicitly called
         if (synchronous && !exec->is_locked) {
             ccl_release_request(req);
         }
