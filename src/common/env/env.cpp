@@ -454,11 +454,16 @@ void env_data::parse() {
     if (kernel_path.empty()) {
         std::string ccl_root;
         char* ccl_root_env_value = getenv("CCL_ROOT");
+        char* oneapi_root_env_value = getenv("ONEAPI_ROOT");
         if (ccl_root_env_value) {
             ccl_root = ccl_root_env_value;
         }
-        CCL_THROW_IF_NOT(!ccl_root.empty(), "incorrect comm kernels path, CCL_ROOT not found!");
-        kernel_path = ccl_root + "/lib/kernels/";
+        else if (oneapi_root_env_value) {
+            ccl_root = oneapi_root_env_value;
+        }
+        CCL_THROW_IF_NOT(!ccl_root.empty(),
+                         "incorrect comm kernels path, neither CCL_ROOT nor ONEAPI_ROOT found!");
+        kernel_path = ccl_root + "/lib/ccl/kernels/";
     }
 
     env_2_type(CCL_KERNEL_DEBUG, kernel_debug);

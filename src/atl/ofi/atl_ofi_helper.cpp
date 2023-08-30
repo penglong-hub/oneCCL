@@ -813,7 +813,7 @@ atl_status_t atl_ofi_set_env(const atl_attr_t& attr) {
        to workaround issue with undefined symbols
        in case of out-of-tree providers, like OFI/PSM3
     */
-    global_data.dlhandle = dlopen("libfabric.so", RTLD_GLOBAL | RTLD_NOW);
+    global_data.dlhandle = dlopen(ccl::get_ofi_lib_path().c_str(), RTLD_GLOBAL | RTLD_NOW);
     if (global_data.dlhandle == nullptr) {
         LOG_WARN("dlopen (libfabric.so): ", dlerror());
     }

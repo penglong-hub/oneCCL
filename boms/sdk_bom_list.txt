@@ -2,4 +2,6 @@ l_include_sdk.txt
 l_examples_sdk.txt
 l_tags.txt
 l_lib_sdk.txt
+l_lib_sdk_oneapi.txt
 l_cmake_configs.txt
+l_license_runtime.txt

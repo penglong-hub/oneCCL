@@ -125,9 +125,9 @@ function set_icx_compiler()
 {
     if [[ -z "${ICX_BUNDLE_ROOT}" ]]
     then
-        ICX_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/"
+        ICX_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release"
     fi
-    source ${ICX_BUNDLE_ROOT}/../env/vars.sh
+    source ${ICX_BUNDLE_ROOT}/env/vars.sh
     C_COMPILER="${ICX_BUNDLE_ROOT}/bin/icx"
     CXX_COMPILER="${ICX_BUNDLE_ROOT}/bin/icpx"
 }
@@ -136,7 +136,7 @@ function set_dpcpp_compiler()
 {
     if [[ -z "${SYCL_BUNDLE_ROOT}" ]]
     then
-        SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/"
+        SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release"
     fi
     if [[ ${node_label} = "ccl_test_aurora" ]]
     then
@@ -147,7 +147,7 @@ function set_dpcpp_compiler()
         module use ${SYCL_BUNDLE_ROOT}/modulefiles
         module load compiler/latest
     else
-        source ${SYCL_BUNDLE_ROOT}/../env/vars.sh
+        source ${SYCL_BUNDLE_ROOT}/env/vars.sh
     fi
     C_COMPILER="${SYCL_BUNDLE_ROOT}/bin/icx"
     CXX_COMPILER="${SYCL_BUNDLE_ROOT}/bin/icpx"
