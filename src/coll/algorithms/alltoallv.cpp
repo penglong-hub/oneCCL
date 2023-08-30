@@ -454,8 +454,7 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
             return;
         }
         copy_attr attr{};
-        attr.hint_queue_index = parallel_copy_events.size();
-        attr.direction = copy_direction::c2c;
+        attr.direction = copy_direction::d2d;
         auto entry = entry_factory::create<ze_copy_entry>(
             sched, send, recv, count, dtype, attr, wait_events);
         parallel_copy_events.push_back(entry->entry_event);
@@ -599,7 +598,12 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
                     attr.peer_rank = peer_rank;
                     attr.peer_buf_idx = start_buf_idx + offset;
                     attr.map_comm = comm;
-                    attr.hint_queue_index = parallel_copy_events.size();
+                    auto copy_engine_idx = card_idx * 2;
+                    if (ccl::global_data::env().type2_mode == ccl::type2_tune_mode::detected ||
+                        ccl::global_data::env().type2_mode == ccl::type2_tune_mode::on) {
+                        copy_engine_idx = parallel_copy_events.size() * 2;
+                    }
+                    attr.hint_queue_index = copy_engine_idx;
                     attr.direction = copy_direction::c2c;
 
                     if (!is_single_node) {
