@@ -256,6 +256,44 @@ Note: REDUCE_SCATTER algorithm does not support yet the CCL_REDUCE_SCATTER_SCALE
 By-default: &quot;direct&quot; 
         
 
+## CCL_RECV
+
+
+Set recv algorithm. 
+        
+
+
+RECV algorithms
+ - direct Using prepost(d2h-h2d) copies to get host buffers to invoke mpi/ofi-&gt;recv()
+
+ - topo Topo scale-up algorithm (available if sycl and l0 are enabled)
+
+ - offload Using device buffers directly into mpi/ofi layer skipping prepost copies d2h h2d. By-default used for scale-out. Setting extra MPI env vars for getting better performance (available if sycl and l0 are enabled)
+
+
+
+By-default: &quot;topo&quot; if sycl and l0 are enabled, otherwise offload for ofi/mpi transport 
+        
+
+## CCL_SEND
+
+
+Set send algorithm. 
+        
+
+
+SEND algorithms
+ - direct Using prepost(d2h-h2d) copies to get host buffers to invoke mpi/ofi-&gt;send()
+
+ - topo Topo scale-up algorithm (available if sycl and l0 are enabled)
+
+ - offload Using device buffers directly into mpi/ofi layer skipping prepost copies d2h h2d. By-default used for scale-out. Setting extra MPI env vars for getting better performance (available if sycl and l0 are enabled)
+
+
+
+By-default: &quot;topo&quot; if sycl and l0 are enabled, otherwise offload for ofi/mpi transport 
+        
+
 ## CCL_ALLGATHERV_SCALEOUT
 
 

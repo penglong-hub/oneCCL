@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Wed Aug 23 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Mon Aug 28 2023" "Version 2021.11" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -65,6 +65,14 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "\fBCCL_REDUCE_SCATTER\fP"
 .br
 .RI "Set reduce-scatter algorithm\&. "
+.ti -1c
+.RI "\fBCCL_RECV\fP"
+.br
+.RI "Set recv algorithm\&. "
+.ti -1c
+.RI "\fBCCL_SEND\fP"
+.br
+.RI "Set send algorithm\&. "
 .ti -1c
 .RI "\fBCCL_ALLGATHERV_SCALEOUT\fP"
 .br
@@ -494,6 +502,19 @@ Description
 Set this environment variable to specify the job launcher to use\&.
 .PP
 By-default: 'hydra' 
+.SS "CCL_RECV"
+
+.PP
+Set recv algorithm\&. RECV algorithms
+.IP "\(bu" 2
+direct Using prepost(d2h-h2d) copies to get host buffers to invoke mpi/ofi->recv()
+.IP "\(bu" 2
+topo Topo scale-up algorithm (available if sycl and l0 are enabled)
+.IP "\(bu" 2
+offload Using device buffers directly into mpi/ofi layer skipping prepost copies d2h h2d\&. By-default used for scale-out\&. Setting extra MPI env vars for getting better performance (available if sycl and l0 are enabled)
+.PP
+.PP
+By-default: 'topo' if sycl and l0 are enabled, otherwise offload for ofi/mpi transport 
 .SS "CCL_REDUCE"
 
 .PP
@@ -618,6 +639,19 @@ By-default: '1'
 Set to specify minimum number of bytes in chunk for reduce_scatter phase in ring allreduce\&. '<size>' - Minimum number of bytes in chunk for reduce_scatter phase in ring allreduce\&. Affects actual value of CCL_RS_CHUNK_COUNT\&.
 .PP
 By-default: '65536' 
+.SS "CCL_SEND"
+
+.PP
+Set send algorithm\&. SEND algorithms
+.IP "\(bu" 2
+direct Using prepost(d2h-h2d) copies to get host buffers to invoke mpi/ofi->send()
+.IP "\(bu" 2
+topo Topo scale-up algorithm (available if sycl and l0 are enabled)
+.IP "\(bu" 2
+offload Using device buffers directly into mpi/ofi layer skipping prepost copies d2h h2d\&. By-default used for scale-out\&. Setting extra MPI env vars for getting better performance (available if sycl and l0 are enabled)
+.PP
+.PP
+By-default: 'topo' if sycl and l0 are enabled, otherwise offload for ofi/mpi transport 
 .SS "CCL_WORKER_AFFINITY"
 
 .PP
@@ -665,7 +699,7 @@ By-default: '1'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Wed Aug 23 2023" "Version 2021.10" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Mon Aug 28 2023" "Version 2021.11" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
