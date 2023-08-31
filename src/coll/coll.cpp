@@ -44,6 +44,30 @@
 #include "unordered_coll/unordered_coll.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
 
+ccl_request* allgatherv_case(ccl_coll_param& param) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    std::vector<sycl::event> events{};
+    for (size_t idx = 0; idx < param.deps.size(); idx++) {
+        events.push_back(param.deps[idx].get_native());
+    }
+    sycl::event ev;
+#if ICPX_VERSION >= 140000
+    ev = param.stream->get_native_stream().ext_oneapi_submit_barrier(events);
+#elif ICPX_VERSION < 140000
+    ev = param.stream->get_native_stream().submit_barrier(events);
+#endif // ICPX_VERSION
+    if (ccl::utils::should_use_sycl_output_event(param.stream)) {
+        ccl_coll_param dummy_param{};
+        dummy_param.comm = param.comm;
+        auto dummy_sched = ccl_sched::create(dummy_param, {});
+        auto req = dummy_sched->get_request();
+        req->set_native_event(ev);
+        return req;
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    return nullptr;
+}
+
 /* param is not const because param.comm can be updated for unordered colls */
 static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& in_attr) {
     ccl_coll_attr& attr = const_cast<ccl_coll_attr&>(in_attr);
@@ -83,21 +107,8 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 
     ccl::global_data& data = ccl::global_data::get();
 
-    if (param.ctype != ccl_coll_barrier && param.comm->size() == 1 && param.is_inplace()) {
-        if (param.deps.size() > 0) {
-            param.deps.back().wait();
-        }
-#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-        if (ccl::utils::should_use_sycl_output_event(param.stream)) {
-            ccl_coll_param dummy_param{};
-            dummy_param.comm = param.comm;
-            auto dummy_sched = ccl_sched::create(dummy_param, {});
-            auto req = dummy_sched->get_request();
-            req->set_native_event(ccl::utils::submit_barrier(param.stream->get_native_stream()));
-            return req;
-        }
-#endif
-        return nullptr;
+    if (param.ctype == ccl_coll_allgatherv && param.comm->size() == 1 && param.is_inplace()) {
+        return allgatherv_case(param);
     }
 
     /* 1. decide whether schedule should be postponed (this includes caching and starting) */
