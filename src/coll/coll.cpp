@@ -148,7 +148,9 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         request->synchronous = true;
         // request->synchronous is true,
         // so ccl_wait_impl should not release the `request`
-        ccl_wait_impl<ccl_sched>(data.executor.get(), request);
+        auto wait_result = ccl_wait_impl<ccl_sched>(data.executor.get(), request);
+        CCL_THROW_IF_NOT(wait_result != ccl_wait_result_completed_released,
+                         "internal error, valid request was released");
     }
 #ifdef CCL_ENABLE_SYCL
     else if (ccl::utils::should_use_sycl_output_event(sched->coll_param.stream)) {

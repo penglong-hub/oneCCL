@@ -16,6 +16,12 @@ class ccl_worker;
 class ccl_service_worker;
 class ccl_sched;
 
+enum ccl_wait_result {
+    ccl_wait_result_completed_released,
+    ccl_wait_result_completed_not_released,
+    ccl_wait_result_not_completed,
+};
+
 class alignas(CACHELINE_SIZE) ccl_executor {
     friend class ccl_listener;
 
@@ -112,9 +118,9 @@ inline void ccl_release_request(ccl_request* req) {
     ccl_release_sched(sched);
 }
 
-// side effect: releases asynchronous, completed request
 template <class sched_type = ccl_sched>
-inline void ccl_wait_impl(ccl_executor* exec, ccl_request* request) {
+inline ccl_wait_result ccl_wait_impl(ccl_executor* exec, ccl_request* request) {
+    ccl_wait_result ret = ccl_wait_result_not_completed;
     exec->wait(request);
     if (!exec->is_locked) {
         LOG_DEBUG(
@@ -122,9 +128,15 @@ inline void ccl_wait_impl(ccl_executor* exec, ccl_request* request) {
             request,
             " completed, sched ",
             ccl_coll_type_to_str(static_cast<sched_type*>(request->get_sched())->coll_param.ctype));
-        if (!request->synchronous)
+        if (!request->synchronous) {
             ccl_release_request(request);
+            ret = ccl_wait_result_completed_released;
+        }
+        else {
+            ret = ccl_wait_result_completed_not_released;
+        }
     }
+    return ret;
 }
 
 template <class sched_type = ccl_sched>
