@@ -19,6 +19,7 @@ public:
     bool cancel() override;
     event::native_t& get_native() override;
     host_event_impl& operator=(const host_event_impl&) = delete;
+    host_event_impl(const host_event_impl&) = delete;
 
 private:
     ccl_request* req = nullptr;
