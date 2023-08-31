@@ -97,8 +97,8 @@ private:
     std::list<std::string> local_host_ipv6s;
     char local_host_ip[CCL_IP_LEN];
 
-    size_t main_port;
-    size_t local_port;
+    size_t main_port = 0;
+    size_t local_port = 0;
     size_t is_master = 0;
     std::mutex client_memory_mutex;
 
