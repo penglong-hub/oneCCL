@@ -33,10 +33,10 @@ static std::map<topo_color_mode, std::string> topo_color_names = {
 static constexpr int topo_uuid_len = 35;
 
 struct topo_rank_info {
-    int rank;
-    int host_idx;
-    int local_proc_idx;
-    char uuid[topo_uuid_len];
+    int rank{ ccl::utils::invalid_rank };
+    int host_idx{ ccl::utils::invalid_host_idx };
+    int local_proc_idx{ ccl::utils::invalid_rank };
+    char uuid[topo_uuid_len]{};
 
     topo_rank_info();
 };

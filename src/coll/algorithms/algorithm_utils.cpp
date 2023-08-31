@@ -7,6 +7,7 @@
 #include "sched/entry/factory/entry_factory.hpp"
 
 const char* ccl_coll_type_to_str(ccl_coll_type type) {
+    auto type_str = "undefined";
     switch (type) {
         case ccl_coll_allgatherv: return "allgatherv";
         case ccl_coll_allreduce: return "allreduce";
@@ -19,10 +20,10 @@ const char* ccl_coll_type_to_str(ccl_coll_type type) {
         case ccl_coll_reduce_scatter: return "reduce_scatter";
         case ccl_coll_send: return "send";
         case ccl_coll_partial: return "partial";
-        case ccl_coll_undefined: return "undefined";
-        default: return "unknown";
+        case ccl_coll_undefined: return type_str;
+        default: type_str = "unknown";
     }
-    return "unknown";
+    return type_str;
 }
 
 void ccl_get_segment_sizes(size_t dtype_size,
