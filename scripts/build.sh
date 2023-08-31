@@ -408,6 +408,9 @@ post_build()
     fi
     
     cp -r ${WORKSPACE}/examples ${WORKSPACE}/build/_install/share/doc/ccl/
+
+    # Overwrite vars.sh installed by cmake
+    cp ${WORKSPACE}/ccl_oneapi/vars.sh.in ${WORKSPACE}/build/_install/env/vars.sh
     prepare_pkgconfig
 }
 
@@ -1086,7 +1089,7 @@ add_copyrights()
     done
 
     ed ${PACKAGE_ENG_DIR}/env/vars.sh < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
-    ed ${PACKAGE_ENG_DIR}/modulefiles/ccl < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
+    ed ${PACKAGE_ENG_DIR}/etc/modulefiles/ccl/${CCL_VERSION_FORMAT} < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
     ed ${PACKAGE_ENG_DIR}/lib/cmake/oneCCL/oneCCLConfig.cmake < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
     ed ${PACKAGE_ENG_DIR}/lib/cmake/oneCCL/oneCCLConfigVersion.cmake < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
 
@@ -1095,8 +1098,6 @@ add_copyrights()
 
     if  [ "${ENABLE_PRE_DROP}" == "true" ] || [ "${ENABLE_TEST_PRE_DROP}" == "yes" ]
     then
-        cp ${WORKSPACE}/ccl_oneapi/vars.sh.in  ${WORKSPACE}/ccl_oneapi/vars.sh
-        ed ${WORKSPACE}/ccl_oneapi/vars.sh < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
         ed ${WORKSPACE}/pkgconfig/oneapi/ccl.pc < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
         ed ${WORKSPACE}/pkgconfig/oneapi/cpu/ccl.pc < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
     fi
