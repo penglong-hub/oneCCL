@@ -217,6 +217,8 @@ public:
     int enable_sycl_output_event;
     int use_hmem;
 
+    int sync_barrier;
+
     int enable_ze_barrier;
     int enable_ze_bidir_algo;
     int enable_ze_cache;

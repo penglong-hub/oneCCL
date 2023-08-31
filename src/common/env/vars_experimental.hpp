@@ -138,6 +138,20 @@ constexpr const char* CCL_ZE_PT2PT_READ = "CCL_ZE_PT2PT_READ";
  * By-default: "undetected"
  */
 constexpr const char* CCL_ZE_TYPE2_TUNE_PORTS = "CCL_ZE_TYPE2_TUNE_PORTS";
+
+/**
+ * @brief Switch ccl::barrier() host-sync / host-async options
+ *
+ * @details Historically ccl::barrier() was always synchronous.
+ * That does not match with oneCCL asynchronous concept. Same as other
+ * collectives, ccl::barrier() should be host-asynchronous if possible.
+ * As it would be too much to change in one moment, we start through
+ * experimental variable which introduces the option to make barrier
+ * host-asynchronous. Use CCL_BARRIER_SYNC=0 to achieve that.
+ *
+ * By-default: "1 (SYNC)"
+ */
+constexpr const char* CCL_BARRIER_SYNC = "CCL_BARRIER_SYNC";
 /** @} */
 /** @} */
 

@@ -766,6 +766,17 @@ use 2,4,6 copy engine indexes for host with 6 ports for allreduce, reduce and al
 By-default: &quot;undetected&quot; 
         
 
+## CCL_BARRIER_SYNC
+
+
+Switch ccl::barrier() host-sync / host-async options. 
+        
+
+
+Historically ccl::barrier() was always synchronous. That does not match with oneCCL asynchronous concept. Same as other collectives, ccl::barrier() should be host-asynchronous if possible. As it would be too much to change in one moment, we start through experimental variable which introduces the option to make barrier host-asynchronous. Use CCL_BARRIER_SYNC=0 to achieve that.
+By-default: &quot;1 (SYNC)&quot; 
+        
+
 
 Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed. 
     
