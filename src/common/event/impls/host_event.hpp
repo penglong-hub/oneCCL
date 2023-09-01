@@ -28,6 +28,7 @@ private:
     // the actual sycl::event returned to the user via ccl::event.get_native()
     std::shared_ptr<sycl::event> native_event;
     std::shared_ptr<sycl::event> sync_event;
+    ze_context_handle_t ze_context{};
 #ifdef CCL_ENABLE_ZE
     ccl_stream* stream = nullptr;
 #endif // CCL_ENABLE_ZE
