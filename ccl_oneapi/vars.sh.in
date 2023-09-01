@@ -172,18 +172,20 @@ if [ "$(basename "${WORK_DIR}")" = "env" ] ; then   # assume a 2023 layout
 
     CCL_ROOT="$(dirname "${WORK_DIR}")"
 
-    if [ "$ccl_bundled_mpi" = "yes" ] ; then
-        if [ -z ${I_MPI_ROOT:-} ] ; then
-            if [ -f "$CCL_ROOT/../../mpi/latest/env/vars.sh" ] ; then
-                source "$CCL_ROOT/../../mpi/latest/env/vars.sh"
+    if [ -z "${SETVARS_CALL:-}" ] ; then
+        if [ "$ccl_bundled_mpi" = "yes" ] ; then
+            if [ -z ${I_MPI_ROOT:-} ] ; then
+                if [ -f "$CCL_ROOT/../../mpi/latest/env/vars.sh" ] ; then
+                    source "$CCL_ROOT/../../mpi/latest/env/vars.sh"
+                else
+                    echo ":: WARNING: '--ccl-bundled-mpi' is set to '${ccl_bundled_mpi}'"
+                    echo ":: but the package does not provide Intel MPI distribution."
+                    echo ":: Please source an MPI implementation for oneCCL to work correctly."
+                fi
             else
-                echo ":: WARNING: '--ccl-bundled-mpi' is set to '${ccl_bundled_mpi}'"
-                echo ":: but the package does not provide Intel MPI distribution."
-                echo ":: Please source an MPI implementation for oneCCL to work correctly."
+                echo ":: WARNING: Found I_MPI_ROOT = $I_MPI_ROOT"
+                echo ":: Use bundled MPI for best compatibility."
             fi
-        else
-            echo ":: WARNING: Found I_MPI_ROOT = $I_MPI_ROOT"
-            echo ":: Use bundled MPI for best compatibility."
         fi
     fi
 
@@ -211,7 +213,6 @@ else                                                # must be a 2024 layout
 
     CCL_ROOT=${ONEAPI_ROOT}
     if [ -n "${ccl_configuration_path}" ] ; then
-        CCL_ROOT=${ONEAPI_ROOT}/lib/${ccl_configuration_path}
         CPATH=$(prepend_path "${ONEAPI_ROOT}/include" "${CPATH:-}"); export CPATH
         LIBRARY_PATH=$(prepend_path "${ONEAPI_ROOT}/lib/${ccl_configuration_path}" "${LIBRARY_PATH:-}"); export LIBRARY_PATH
         LD_LIBRARY_PATH=$(prepend_path "${ONEAPI_ROOT}/lib/${ccl_configuration_path}" "${LD_LIBRARY_PATH:-}"); export LD_LIBRARY_PATH
