@@ -128,6 +128,7 @@ private:
 
     bool sockets_closed = false;
     std::vector<int> opened_pidfds;
+    std::vector<int> opened_sockets_fds;
 
     void unlink_sockets();
     void close_sockets();

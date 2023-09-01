@@ -53,6 +53,10 @@ ze_handle_exchange_entry::~ze_handle_exchange_entry() {
     if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::sockets) {
         close_sockets();
         unlink_sockets();
+        for (int fd : opened_sockets_fds) {
+            close(fd);
+        }
+        opened_sockets_fds.clear();
     }
 
     if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
@@ -475,6 +479,8 @@ int ze_handle_exchange_entry::sockets_mode_exchange(const std::vector<mem_desc_t
                     ccl::utils::sendmsg_call(
                         right_peer_socket, recv_fd, &payload, sizeof(payload), rank);
                 }
+                opened_sockets_fds.push_back(recv_fd);
+
                 start_peer_idx++;
             }
             else if (poll_fds[0].revents & POLLERR) {
