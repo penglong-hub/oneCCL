@@ -183,8 +183,12 @@ if [ "$(basename "${WORK_DIR}")" = "env" ] ; then   # assume a 2023 layout
                     echo ":: Please source an MPI implementation for oneCCL to work correctly."
                 fi
             else
-                echo ":: WARNING: Found I_MPI_ROOT = $I_MPI_ROOT"
-                echo ":: Use bundled MPI for best compatibility."
+                bundled_mpi_root=$(realpath "$CCL_ROOT/../../mpi/latest/")
+                if [ ${I_MPI_ROOT} != ${bundled_mpi_root} ] ; then
+                    echo ":: WARNING: Found I_MPI_ROOT = ${I_MPI_ROOT}"
+                    echo ":: Use bundled MPI from ${bundled_mpi_root}"
+                    echo ":: for best compatibility."
+                fi
             fi
         fi
     fi
