@@ -35,24 +35,6 @@ void add_coll_entry(ccl_sched* sched, const ccl_coll_param& param) {
         selector_param.peer_rank = param.peer_rank;
         selector_param.is_scaleout = param.is_scaleout;
 
-#ifdef CCL_ENABLE_SYCL
-        if (ccl_is_device_side_algo(selector_param) &&
-            (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::none)) {
-            std::string available_ipc_modes{};
-            for (auto& ipc_exchange_name : ipc_exchange_names) {
-                if (ipc_exchange_name.second == "none") {
-                    continue;
-                }
-                available_ipc_modes += ipc_exchange_name.second + " ";
-            }
-
-            CCL_THROW("ERROR: CCL_ZE_IPC_EXCHANGE is set to none, ",
-                      "CCL_ZE_IPC_EXCHANGE must be set explicitly: ",
-                      available_ipc_modes,
-                      ". Hint: OneCCL build may not have support of drmfd");
-        }
-#endif // CCL_ENABLE_SYCL
-
         if (ccl_is_device_side_algo(selector_param)) {
             sched->strict_order = true;
         }

@@ -233,7 +233,7 @@ env_data::env_data()
 #ifdef CCL_ENABLE_DRM
           ze_ipc_exchange(ccl::ze::ipc_exchange_mode::drmfd),
 #else // CCL_ENABLE_DRM
-          ze_ipc_exchange(ccl::ze::ipc_exchange_mode::none),
+          ze_ipc_exchange(ccl::ze::ipc_exchange_mode::sockets),
 #endif // CCL_ENABLE_DRM
 #ifdef ZE_PCI_PROPERTIES_EXT_NAME
           ze_drm_bdf_support(1),
