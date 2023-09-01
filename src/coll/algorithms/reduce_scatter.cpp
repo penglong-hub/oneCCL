@@ -396,6 +396,55 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
     const bool use_tmp_buf = !is_single_node || !use_non_fallback_algo || !is_single_card ||
                              pair_comm_size > 1 || is_inplace;
 
+    bool is_rs_write = !ccl::global_data::env().reduce_scatter_topo_read &&
+                       !use_reduce_scatter_pipeline && use_non_fallback_algo &&
+                       dtype != ccl::datatype::int8;
+    LOG_DEBUG("topo/reduce_scatter is_rs_write:",
+              is_rs_write,
+              ccl::global_data::env().reduce_scatter_topo_read,
+              use_reduce_scatter_pipeline,
+              use_non_fallback_algo,
+              dtype != ccl::datatype::int8);
+    size_t base_count = count;
+    size_t pair_comm_offset = 0;
+    size_t pair_comm_offset_bytes = 0;
+
+    if (ccl::global_data::env().enable_ze_bidir_algo) {
+        base_count = count / pair_comm->size();
+        pair_comm_offset = base_count * pair_comm->rank();
+        pair_comm_offset_bytes = pair_comm_offset * dtype.size();
+
+        if (pair_comm->rank() == pair_comm->size() - 1)
+            base_count += count % pair_comm->size();
+    }
+
+    size_t main_block_count = base_count / even_comm_size;
+    size_t block_count = main_block_count;
+    if (even_comm->rank() == even_comm_size - 1) {
+        block_count += base_count % even_comm_size;
+    }
+
+    // setup tmp buffer for write copy mode
+    ccl_buffer tmp_write_buf;
+
+    if (is_rs_write) {
+        size_t tmp_buf_bytes = 0;
+        tmp_buf_bytes = dtype.size() * ((even_comm_size - 1) * block_count);
+        // workaround with dummy 1 byte to avoid allocation with 0 byte
+        if (tmp_buf_bytes == 0) {
+            tmp_buf_bytes = 1;
+        }
+        ccl::alloc_param alloc_param(
+            tmp_buf_bytes, ccl::buffer_type::ze, ccl::buffer_place::device);
+        tmp_write_buf = sched->alloc_buffer(alloc_param);
+        LOG_DEBUG("topo/reduce_scatter: allocate temp write buffer");
+    }
+
+    size_t tmp_write_buf_idx = -1;
+    if (is_rs_write) {
+        in_buffers.push_back({ tmp_write_buf.get_ptr(), ccl::ze::ipc_mem_type::memory });
+        tmp_write_buf_idx = in_buffers.size() - 1;
+    }
     std::vector<ccl_buffer> tmp_bufs;
     size_t tmp_buf_idx_start = -1;
     ccl_buffer tmp_buf;
@@ -500,11 +549,11 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
         if (even_comm_size == 1) {
             LOG_DEBUG("topo/scale_up/intra: use ze_onesided_reduce");
             const size_t pair_comm_count = recv_count * r2r_comm_size;
-            const size_t pair_comm_offset = pair_comm_count * pair_comm->rank();
+            const size_t pair_comm_local_offset = pair_comm_count * pair_comm->rank();
             // for single-node use send_buf and for multi-node use rearranged tmp_buf
-            const ccl_buffer pair_comm_send_buf = is_single_node
-                                                      ? send_buf + pair_comm_offset * dtype.size()
-                                                      : tmp_buf + pair_comm_offset * dtype.size();
+            const ccl_buffer pair_comm_send_buf =
+                is_single_node ? send_buf + pair_comm_local_offset * dtype.size()
+                               : tmp_buf + pair_comm_local_offset * dtype.size();
 
             // for inplace, write to tmp buffer instead of recv_buf since
             // the other rank is reading from send_buf which is same as recv_buf
@@ -519,7 +568,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                 pair_comm->rank(),
                 pair_comm,
                 wait_events,
-                pair_comm_offset);
+                pair_comm_local_offset);
             clear_and_push_back(wait_events, entry->entry_event);
 
             // for single-node inplace, copy output from tmp_buf to recv_buf
@@ -594,7 +643,6 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                 clear_and_push_back(wait_events, out_event);
             }
 
-            LOG_DEBUG("topo/scale_up/intra: use ze_a2a_reduce_scatter_entry");
             // perform xelink read and followed by reduce
             ccl_buffer src_send_buf = is_single_node ? send_buf : tmp_buf;
             size_t send_buf_idx = 0;
@@ -605,19 +653,49 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                 send_buf_idx = tmp_buf_idx_start;
             }
             std::vector<size_t> block_counts(even_comm_size, recv_count * r2r_comm_size);
-            out_tmp_buf = src_send_buf + even_comm->rank() * tmp_buf_size_per_rank;
-            auto entry = entry_factory::create<ze_a2a_reduce_scatter_entry>(
-                sched,
-                src_send_buf,
-                is_single_node ? recv_buf : out_tmp_buf,
-                block_counts.data(),
-                dtype,
-                op,
-                even_comm,
-                wait_events,
-                send_buf_idx,
-                0); // pair_comm_offset
-            clear_and_push_back(wait_events, entry->entry_event);
+
+            if (!is_rs_write) {
+                LOG_DEBUG("topo/scale_up/intra: use ze_a2a_reduce_scatter_entry");
+                out_tmp_buf = src_send_buf + even_comm->rank() * tmp_buf_size_per_rank;
+                auto entry = entry_factory::create<ze_a2a_reduce_scatter_entry>(
+                    sched,
+                    src_send_buf,
+                    is_single_node ? recv_buf : out_tmp_buf,
+                    block_counts.data(),
+                    dtype,
+                    op,
+                    even_comm,
+                    wait_events,
+                    send_buf_idx,
+                    0); // pair_comm_offset
+                clear_and_push_back(wait_events, entry->entry_event);
+            }
+            else {
+                // copy using write
+                LOG_DEBUG("topo/scale_up/inter: use ze_a2a_reduce_scatter_write_copy_entry");
+                reduce_scatter_args rs_args = { even_comm, block_counts, dtype, op };
+                reduce_scatter_bufs rs_bufs = { src_send_buf,
+                                                is_single_node ? recv_buf : out_tmp_buf,
+                                                tmp_write_buf,
+                                                tmp_write_buf_idx,
+                                                0 }; //pair_comm_offset
+
+                auto copy_entry = entry_factory::create<ze_a2a_reduce_scatter_write_copy_entry>(
+                    sched, rs_args, rs_bufs, wait_events);
+                clear_and_push_back(wait_events, copy_entry->entry_event);
+                ccl::add_comm_barrier(
+                    sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+                clear_and_push_back(wait_events, out_event);
+
+                LOG_DEBUG("topo/scale_up/inter: use ze_a2a_reduce_scatter_write_kernel_entry");
+                // local reduction
+                auto kernel_entry = entry_factory::create<ze_a2a_reduce_scatter_write_kernel_entry>(
+                    sched, rs_args, rs_bufs, wait_events);
+                clear_and_push_back(wait_events, kernel_entry->entry_event);
+                ccl::add_comm_barrier(
+                    sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+                clear_and_push_back(wait_events, out_event);
+            }
         }
 
         if (!is_single_node) {
@@ -645,20 +723,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
     // the following section is based on the allreduce topo implementation
     // it uses steps from allreduce topo to collect allreduce results on tmp buffer
 
-    size_t base_count = count;
-    size_t pair_comm_offset = 0;
-    size_t pair_comm_offset_bytes = 0;
-
-    if (ccl::global_data::env().enable_ze_bidir_algo) {
-        base_count = count / pair_comm->size();
-        pair_comm_offset = base_count * pair_comm->rank();
-        pair_comm_offset_bytes = pair_comm_offset * dtype.size();
-
-        if (pair_comm->rank() == pair_comm->size() - 1)
-            base_count += count % pair_comm->size();
-    }
-
-    else if (pair_comm->rank() != ccl::global_data::env().kernel_1s_lead) {
+    if (!ccl::global_data::env().enable_ze_bidir_algo &&
+        pair_comm->rank() != ccl::global_data::env().kernel_1s_lead) {
         ccl::add_comm_barrier(
             sched, pair_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
 
@@ -669,12 +735,6 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                          max_ipc_event_count);
         entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
         return ccl::status::success;
-    }
-
-    size_t main_block_count = base_count / even_comm_size;
-    size_t block_count = main_block_count;
-    if (even_comm->rank() == even_comm_size - 1) {
-        block_count += base_count % even_comm_size;
     }
     const ccl_buffer tmp_recv_buf = tmp_bufs.front();
     const size_t tmp_recv_buf_idx = tmp_buf_idx_start;
