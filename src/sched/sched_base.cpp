@@ -33,12 +33,13 @@ ccl_sched_base::ccl_sched_base(const ccl_sched_create_param& param)
 }
 
 std::string to_string(ccl_sched_add_mode mode) {
+    auto mode_str = "UNDEFINED";
     switch (mode) {
         case ccl_sched_add_front: return "FRONT";
         case ccl_sched_add_back: return "BACK";
-        default: return "DEFAULT";
+        default: mode_str = "DEFAULT";
     }
-    return "DEFAULT";
+    return mode_str;
 }
 
 ccl_sched_base::~ccl_sched_base() {

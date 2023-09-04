@@ -56,7 +56,7 @@ private:
     ze_command_queue_handle_t queue{};
     ze_command_queue_desc_t desc{};
     bool is_copy_queue{};
-    queue_group_type type;
+    queue_group_type type{};
 };
 
 using queue_info_t = typename std::shared_ptr<queue_info>;
