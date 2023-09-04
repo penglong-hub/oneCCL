@@ -20,6 +20,7 @@ host_event_impl::host_event_impl(ccl_request* r) : req(r) {
 #ifdef CCL_ENABLE_ZE
     if (sync_event) {
         stream = req->get_sched()->coll_param.stream;
+        ze_context = stream->get_ze_context();
     }
 #endif // CCL_ENABLE_ZE
 #endif // CCL_ENABLE_SYCL
@@ -58,7 +59,7 @@ host_event_impl::~host_event_impl() {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     if (sync_event) {
         auto& pools = ccl::global_data::get().ze_data->dynamic_event_pools;
-        auto pool_it = pools.find(stream->get_ze_context());
+        auto pool_it = pools.find(ze_context);
         if (pool_it == pools.end()) {
             LOG_ERROR("pool must be initialized for the context");
         }
