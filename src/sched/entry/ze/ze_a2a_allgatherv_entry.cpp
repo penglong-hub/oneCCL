@@ -20,7 +20,9 @@ ze_a2a_allgatherv_entry::ze_a2a_allgatherv_entry(ccl_sched* sched,
                                                  size_t peer_buf_offset,
                                                  bool is_monolithic_pipeline,
                                                  ccl_comm* pipeline_comm,
-                                                 bool is_separate_block_handles)
+                                                 bool is_separate_block_handles,
+                                                 bool is_scaleout,
+                                                 size_t scaleout_offset)
         : ze_base_entry(sched, wait_events, comm, comm->size() * event_group_count),
           send_buf(send_buf),
           send_count(send_count),
@@ -32,7 +34,9 @@ ze_a2a_allgatherv_entry::ze_a2a_allgatherv_entry(ccl_sched* sched,
           peer_count(comm->size() - 1),
           is_monolithic_pipeline(is_monolithic_pipeline),
           pipeline_comm(pipeline_comm),
-          is_separate_block_handles(is_separate_block_handles) {}
+          is_separate_block_handles(is_separate_block_handles),
+          is_scaleout(is_scaleout),
+          scaleout_offset(scaleout_offset) {}
 
 void ze_a2a_allgatherv_entry::init_ze_hook() {
     /* get peer recv buffers */
@@ -41,9 +45,20 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
 
     for (int i = 0; i < peer_count; ++i) {
         const int peer_rank = (comm_rank + i + 1) % comm->size();
+        int peer_global_rank = comm->get_global_rank(peer_rank);
+        if (is_scaleout) {
+            // recv_bufs.size() gives size of global communicator
+            peer_global_rank = (peer_global_rank + scaleout_offset) % recv_bufs.size();
+        }
+
         ccl_buffer buf{};
         if (!(is_monolithic_pipeline && recv_counts.at(peer_rank) == 0)) {
-            sched->get_memory().handle_manager.get(peer_rank, peer_buf_idx, buf, comm);
+            if (is_scaleout) {
+                sched->get_memory().handle_manager.get(peer_rank, 1 + peer_global_rank, buf, comm);
+            }
+            else {
+                sched->get_memory().handle_manager.get(peer_rank, peer_buf_idx, buf, comm);
+            }
             CCL_THROW_IF_NOT(buf.get_ptr(), "null IPC buffer is received");
         }
         peer_recv_bufs[peer_rank] = buf;
@@ -52,7 +67,6 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
             // get peer buffer handles with pair_comm peer when pair_comm size > 1
             if (pipeline_comm->size() > 1) {
                 ccl_buffer buf_pair{};
-                const int peer_global_rank = comm->get_global_rank(peer_rank);
                 // currently pipeline_comm is pair_comm and it can have a maximum of 2 ranks
                 CCL_THROW_IF_NOT(pipeline_comm->size() == 2,
                                  "algorithm only supports pipeline_comm of size 2");
@@ -76,7 +90,10 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
     }
 
     bool is_inplace{};
-    if (send_buf == recv_bufs.at(comm_rank)) {
+    // is_separate_block_handles is used from allgatherv
+    // topo which performs copy incase data is not inplace
+    // and therefore we do not need a copy here
+    if (is_separate_block_handles || send_buf == recv_bufs.at(comm_rank)) {
         is_inplace = true;
     }
     std::vector<size_t> rank_buf_offsets(comm_size);
@@ -84,7 +101,7 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
         rank_buf_offsets[i] = rank_buf_offsets[i - 1] + recv_counts[i - 1];
     }
 
-    CCL_THROW_IF_NOT(send_count == recv_counts[comm_rank],
+    CCL_THROW_IF_NOT(is_separate_block_handles || send_count == recv_counts[comm_rank],
                      "allgatherv send_count :",
                      send_count,
                      " and recv_count of rank ",
@@ -146,7 +163,9 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
                                      is_monolithic,
                                      is_monolithic_pipeline,
                                      is_inplace,
-                                     is_separate_block_handles);
+                                     is_separate_block_handles,
+                                     is_scaleout,
+                                     scaleout_offset);
     ze_a2a_allgatherv_op::select(init_params, kernels);
 }
 
@@ -185,7 +204,9 @@ ze_a2a_allgatherv_op::ze_a2a_allgatherv_op(ccl_sched* sched,
                                            bool is_monolithic,
                                            bool is_monolithic_pipeline,
                                            bool is_inplace,
-                                           bool is_separate_block_handles)
+                                           bool is_separate_block_handles,
+                                           bool is_scaleout,
+                                           size_t scaleout_offset)
         : sched(sched),
           entry(entry),
           comm(comm),
@@ -206,7 +227,9 @@ ze_a2a_allgatherv_op::ze_a2a_allgatherv_op(ccl_sched* sched,
           is_monolithic(is_monolithic),
           is_monolithic_pipeline(is_monolithic_pipeline),
           is_inplace(is_inplace),
-          is_separate_block_handles(is_separate_block_handles) {}
+          is_separate_block_handles(is_separate_block_handles),
+          is_scaleout(is_scaleout),
+          scaleout_offset(scaleout_offset) {}
 
 // main function to choose read/write operation for a2a_allgatherv
 void ze_a2a_allgatherv_op::select(ze_a2a_allgatherv_op& args, std::vector<ze_kernel>& kernels) {
@@ -300,6 +323,10 @@ void ze_a2a_allgatherv_op::read_write(ze_a2a_allgatherv_op& args, std::vector<ze
             // when using separate handles use the global rank
             // since user passes the count array with global index
             base_index_local = a.comm->get_global_rank(peer_rank);
+            if (a.is_scaleout) {
+                // recv_bufs.size() gives size of global communicator
+                base_index_local = (base_index_local + a.scaleout_offset) % a.recv_bufs.size();
+            }
         }
         else {
             // when using non-separate handles we fill the data

@@ -412,8 +412,35 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
         sched->add_barrier();
     };
 
-    if (!is_single_node) {
-        if (!is_inplace && recv_counts[comm->rank()] > 0) {
+    const bool is_pipeline_kernel =
+        ccl::global_data::env().allgatherv_monolithic_pipeline_kernel && even_comm->size() > 1;
+    if (!is_single_node || is_pipeline_kernel) {
+        if (!is_single_node) {
+            // pack data to be used for scaleout
+            std::vector<ccl_buffer> recv_bufs_r2r;
+            std::vector<size_t> recv_counts_r2r;
+            for (int i = 0; i < r2r_comm->size(); i++) {
+                const int global_rank = r2r_comm->get_global_rank(i);
+                recv_bufs_r2r.push_back(recv_bufs[global_rank]);
+                recv_counts_r2r.push_back(recv_counts[global_rank]);
+            }
+
+            ccl_coll_param coll_param_scaleout{ false };
+            coll_param_scaleout.ctype = ccl_coll_allgatherv;
+            coll_param_scaleout.send_buf = send_buf;
+            coll_param_scaleout.recv_scale_out_bufs = recv_bufs_r2r;
+            coll_param_scaleout.send_count = send_count;
+            coll_param_scaleout.recv_counts = recv_counts_r2r;
+            coll_param_scaleout.dtype = dtype;
+            coll_param_scaleout.comm = r2r_comm;
+
+            ccl::add_scaleout(sched, coll_param_scaleout, is_single_node, wait_events, out_event);
+            CCL_THROW_IF_NOT(out_event,
+                             "scaleout must be added to schedule, but it has not been added");
+        }
+
+        // local copy runs in parallel with scaleout
+        if (recv_counts[comm->rank()] && !is_inplace) {
             // copy data from my send_buf to my recv_buf
             copy_attr attr{};
             attr.direction = copy_direction::d2d;
@@ -428,36 +455,19 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
             parallel_copy_events.push_back(entry->entry_event);
         }
 
-        // pack data to be used for scaleout
-        std::vector<ccl_buffer> recv_bufs_r2r;
-        std::vector<size_t> recv_counts_r2r;
-        for (int i = 0; i < r2r_comm->size(); i++) {
-            const int global_rank = r2r_comm->get_global_rank(i);
-            recv_bufs_r2r.push_back(recv_bufs[global_rank]);
-            recv_counts_r2r.push_back(recv_counts[global_rank]);
+        // make sure scaleout of even comm ranks is finished
+        // so that we can start to read from them
+        if (!is_single_node) {
+            clear_and_push_back(wait_events, out_event);
+            ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
+            clear_and_push_back(wait_events, out_event);
         }
 
-        ccl_coll_param coll_param_scaleout{ false };
-        coll_param_scaleout.ctype = ccl_coll_allgatherv;
-        coll_param_scaleout.send_buf = send_buf;
-        coll_param_scaleout.recv_scale_out_bufs = recv_bufs_r2r;
-        coll_param_scaleout.send_count = send_count;
-        coll_param_scaleout.recv_counts = recv_counts_r2r;
-        coll_param_scaleout.dtype = dtype;
-        coll_param_scaleout.comm = r2r_comm;
-
-        ccl::add_scaleout(sched, coll_param_scaleout, is_single_node, wait_events, out_event);
-        CCL_THROW_IF_NOT(out_event,
-                         "scaleout must be added to schedule, but it has not been added");
-        clear_and_push_back(wait_events, out_event);
-
-        ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
-        clear_and_push_back(wait_events, out_event);
-
+        size_t hint_index = 0;
         auto recv_send_peers = [&](ccl_comm* recv_comm,
                                    ccl_comm* send_comm,
-                                   size_t scaleout_offset = 0,
-                                   bool is_inplace = false) {
+                                   bool is_scaleout = false,
+                                   size_t scaleout_offset = 0) {
             for (int peer_idx = 1; peer_idx < recv_comm->size(); peer_idx++) {
                 // copy data from all peers in even_comm
                 const int peer_rank = (recv_comm->rank() + peer_idx) % recv_comm->size();
@@ -470,13 +480,13 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
 
                 copy_attr attr{};
                 attr.peer_rank = peer_rank;
-                if (is_inplace)
+                if (is_scaleout)
                     attr.peer_buf_idx = recv_buf_idx_start + global_rank;
                 else
                     attr.peer_buf_idx = send_buf_idx;
                 attr.direction = copy_direction::c2c;
                 attr.map_comm = recv_comm;
-                attr.hint_queue_index = parallel_copy_events.size();
+                attr.hint_queue_index = hint_index++;
                 auto entry = entry_factory::create<ze_copy_entry>(sched,
                                                                   ccl_buffer(),
                                                                   recv_bufs[global_rank],
@@ -484,10 +494,10 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
                                                                   dtype,
                                                                   attr,
                                                                   wait_events);
-                parallel_copy_events.push_back(entry->entry_event);
 
                 // do not do mdfi copy if only one tile is used
                 if (send_comm->size() == 1) {
+                    parallel_copy_events.push_back(entry->entry_event);
                     continue;
                 }
 
@@ -511,35 +521,59 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
         };
 
         size_t node_offset = 0;
-        // in case of scaleout, data is already copied to recv_buf and we can use in_place
-        bool is_use_inplace = true;
-        // TODO: if we ever allow this branch of the algo to run in is_single_node mode, this is the condition required here: "is_inplace || !is_single_node"
 
-        for (int r2r_rank = 0; r2r_rank < r2r_comm->size(); r2r_rank++) {
+        for (int r2r_idx = 0; r2r_idx < r2r_comm->size(); r2r_idx++) {
+            const int r2r_rank = (r2r_comm->rank() + r2r_idx) % r2r_comm->size();
+
+            // in case of scaleout data from other ranks, it is
+            // already available in recv_buf and we can use in_place
+            // but own copy from send_buf to recv_buf is going on
+            const bool is_scaleout = r2r_rank != r2r_comm->rank();
+
             // copy data from even_comm peers (xelink) that they recieved during scaleout
             // and write the copied data to pair_comm peer (mdfi)
-            recv_send_peers(even_comm, pair_comm, node_offset, is_use_inplace);
+            if (is_pipeline_kernel) {
+                // pipelined kernel that copies from even_comm peers using xelink and to pair_comm peer using MDFI
+                auto entry = entry_factory::create<ze_a2a_allgatherv_entry>(
+                    sched,
+                    send_buf,
+                    send_count,
+                    recv_bufs,
+                    recv_counts,
+                    dtype,
+                    even_comm,
+                    wait_events,
+                    send_buf_idx,
+                    0 /* pair_comm_offset */,
+                    is_pipeline_kernel,
+                    pair_comm,
+                    true /* is_separate_block_handles */,
+                    is_scaleout,
+                    node_offset);
+                parallel_copy_events.push_back(entry->entry_event);
+            }
+            else {
+                recv_send_peers(even_comm, pair_comm, is_scaleout, node_offset);
+            }
             node_offset += node_comm->size();
 
-            // do not do mdfi copy if only one tile is used
-            if (pair_comm->size() == 1) {
-                continue;
-            }
-
-            // write the data recieved during scaleout to pair_comm peer (mdfi)
-            int send_rank = (pair_comm->rank() + 1) % pair_comm->size();
+            // write the data recieved during scaleout or own data to pair_comm peer (mdfi)
+            const int send_rank = (pair_comm->rank() + 1) % pair_comm->size();
             copy_attr attr_send{};
             attr_send.peer_rank = send_rank;
             const int global_rank = r2r_comm->get_global_rank(r2r_rank);
-            if (recv_counts[global_rank] == 0) {
+
+            // no mdfi copy if data count is zero or only one tile is used
+            if (recv_counts[global_rank] == 0 || pair_comm->size() == 1) {
                 continue;
             }
 
             attr_send.peer_buf_idx = recv_buf_idx_start + global_rank;
             attr_send.direction = copy_direction::t2t;
             attr_send.map_comm = pair_comm;
+            ccl_buffer in_buf = is_scaleout ? recv_bufs[global_rank] : send_buf;
             auto entry_send = entry_factory::create<ze_copy_entry>(sched,
-                                                                   recv_bufs[global_rank],
+                                                                   in_buf,
                                                                    ccl_buffer(),
                                                                    recv_counts[global_rank],
                                                                    dtype,
@@ -547,65 +581,15 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
                                                                    wait_events);
 
             parallel_copy_events.push_back(entry_send->entry_event);
+
+            // performance is going lower when we add a lot of copies in parallel
+            // and making the copies into stages seem to improve performance
+            if (!is_pipeline_kernel && pair_comm->size() > 1) {
+                add_sched_barrier_for_parallel_copies();
+            }
         }
         add_sched_barrier_for_parallel_copies();
         ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
-
-        return ccl::status::success;
-    }
-    else if (ccl::global_data::env().allgatherv_monolithic_pipeline_kernel &&
-             even_comm->size() > 1) {
-        // pipeline is not possible when there is no xelink neighbor in even_comm
-
-        // copy local data to pair_comm neighbor
-        if (pair_comm->size() > 1) {
-            // A pair_comm barrier avoids writing data to the peer before the peer starts the collective
-            ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
-            clear_and_push_back(wait_events, out_event);
-
-            if (recv_counts[comm->rank()] > 0) {
-                size_t peer_pair_rank = (pair_comm->rank() + 1) % pair_comm->size();
-                copy_attr attr{};
-                attr.peer_rank = peer_pair_rank;
-                attr.peer_buf_idx = recv_buf_idx_start + comm->rank();
-                attr.direction = copy_direction::t2t;
-                attr.map_comm = pair_comm;
-                // copy send buffer to the pair_comm tile recv buffer
-                auto entry_pair = entry_factory::create<ze_copy_entry>(sched,
-                                                                       send_buf,
-                                                                       ccl_buffer(),
-                                                                       recv_counts[comm->rank()],
-                                                                       dtype,
-                                                                       attr,
-                                                                       wait_events);
-                clear_and_push_back(wait_events, entry_pair->entry_event);
-            }
-        }
-
-        // Need to set an even_comm barrier to avoid accessing peer's buffers before they start the collective
-        // TODO: understand a2a_allgatherv_entry so we can maybe reduce even_comm to a smaller comm?
-        ccl::add_comm_barrier(sched, even_comm, wait_events, out_event);
-        clear_and_push_back(wait_events, out_event);
-
-        // pipelined kernel that copies from even_comm peers using xelink and to pair_comm peer using MDFI
-        auto entry =
-            entry_factory::create<ze_a2a_allgatherv_entry>(sched,
-                                                           send_buf,
-                                                           recv_counts[even_comm->rank()],
-                                                           recv_bufs,
-                                                           recv_counts,
-                                                           dtype,
-                                                           even_comm,
-                                                           wait_events,
-                                                           send_buf_idx,
-                                                           0 /* pair_comm_offset */,
-                                                           true /* is_monolithic_pipeline */,
-                                                           pair_comm);
-
-        clear_and_push_back(wait_events, entry->entry_event);
-        sched->add_barrier();
-        // TODO: understand barrier logic and see whether a smaller communicator can be used
-        ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
 
         return ccl::status::success;
     }
