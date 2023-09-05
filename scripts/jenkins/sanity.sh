@@ -754,7 +754,11 @@ function set_modulefile_environment()
         build_type="release"
     fi
 
-    module load ${ARTEFACT_DIR}/l_ccl_${build_type}*/modulefiles/ccl
+    # Modulefile name is current version of CCL
+    # in order not to hardcode the value we use find
+    # to fetch the path 
+    modulefile_path=$(find ${ARTEFACT_DIR}/l_ccl_${build_type}*/etc/modulefiles/ccl/*)
+    module load ${modulefile_path}
 
     log_status_fail=${PIPESTATUS[0]}
     if [ "$log_status_fail" -eq 0 ]
@@ -768,7 +772,8 @@ function set_modulefile_environment()
 
 function unset_modulefile_environment()
 {
-    module unload ${ARTEFACT_DIR}/l_ccl_${build_type}*/modulefiles/ccl
+    modulefile_path=$(find ${ARTEFACT_DIR}/l_ccl_${build_type}*/etc/modulefiles/ccl/*)}
+    module unload ${modulefile_path}
 
     log_status_fail=${PIPESTATUS[0]}
     if [ "$log_status_fail" -eq 0 ]

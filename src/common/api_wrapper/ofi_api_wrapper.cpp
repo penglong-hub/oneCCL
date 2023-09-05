@@ -1,3 +1,5 @@
+#include <sys/stat.h>
+
 #include "common/api_wrapper/api_wrapper.hpp"
 #include "common/api_wrapper/ofi_api_wrapper.hpp"
 
@@ -29,9 +31,13 @@ std::string get_ofi_lib_path() {
         }
         else {
             char* mpi_root = getenv("I_MPI_ROOT");
-            if (mpi_root) {
-                ofi_lib_path = std::string(mpi_root) + "/opt/mpi/libfabric/lib/libfabric.so";
-                LOG_DEBUG("OFI lib path (MPI_ROOT/mpi/libfabric): ", ofi_lib_path);
+            std::string mpi_root_ofi_lib_path =
+                mpi_root == NULL ? std::string() : std::string(mpi_root);
+            mpi_root_ofi_lib_path += "/opt/mpi/libfabric/lib/libfabric.so";
+            struct stat buffer {};
+            if (mpi_root && stat(mpi_root_ofi_lib_path.c_str(), &buffer) == 0) {
+                ofi_lib_path = std::move(mpi_root_ofi_lib_path);
+                LOG_DEBUG("OFI lib path (MPI_ROOT/opt/mpi/libfabric/lib/): ", ofi_lib_path);
             }
             else {
                 ofi_lib_path = "libfabric.so";
