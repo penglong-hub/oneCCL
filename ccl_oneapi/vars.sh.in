@@ -179,7 +179,7 @@ if [ "$(basename "${WORK_DIR}")" = "env" ] ; then   # assume a 2023 layout
                     source "$CCL_ROOT/../../mpi/latest/env/vars.sh"
                 else
                     echo ":: WARNING: '--ccl-bundled-mpi' is set to '${ccl_bundled_mpi}'"
-                    echo ":: but the package does not provide Intel MPI distribution."
+                    echo ":: but the package does not provide Intel® MPI Library distribution."
                     echo ":: Please source an MPI implementation for oneCCL to work correctly."
                 fi
             else
