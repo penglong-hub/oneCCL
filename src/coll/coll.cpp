@@ -36,13 +36,14 @@
 
 #include "common/global/global.hpp"
 
-#include "coll/algorithms/algorithms.hpp"
 #include "coll/algorithms/algorithm_utils.hpp"
+#include "coll/algorithms/algorithms.hpp"
 #include "coll/selection/selection.hpp"
 #include "exec/exec.hpp"
 #include "fusion/fusion.hpp"
-#include "unordered_coll/unordered_coll.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
+#include "sched/sched_timer.hpp"
+#include "unordered_coll/unordered_coll.hpp"
 
 ccl_request* allgatherv_case(ccl_coll_param& param) {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
@@ -73,7 +74,9 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     ccl_coll_attr& attr = const_cast<ccl_coll_attr&>(in_attr);
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_start(ccl_coll_type_to_str(param.ctype));
+    __itt_event coll_create_itt_event =
+        ccl::profile::itt::event_get(ccl_coll_type_to_str(param.ctype));
+    ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
 
 #ifdef CCL_ENABLE_SYCL
@@ -204,7 +207,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end(ccl_coll_type_to_str(param.ctype));
+    ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
 
     return request;

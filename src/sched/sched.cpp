@@ -317,7 +317,8 @@ ccl_sched::ccl_sched_ptr ccl_sched::create(const ccl_coll_param& param, const cc
     };
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_start(ccl::profile::itt::task_type::sched_create);
+    __itt_event sched_create_event = ccl::profile::itt::event_get("SCHED_CREATE");
+    ccl::profile::itt::event_start(sched_create_event);
 #endif // CCL_ENABLE_ITT
 
     if (attr.to_cache) {
@@ -347,7 +348,7 @@ ccl_sched::ccl_sched_ptr ccl_sched::create(const ccl_coll_param& param, const cc
     }
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end(ccl::profile::itt::task_type::sched_create);
+    ccl::profile::itt::event_end(sched_create_event);
 #endif // CCL_ENABLE_ITT
 
     return sched;

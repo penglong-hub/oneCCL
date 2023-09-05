@@ -47,6 +47,11 @@ void sched_entry::do_progress() {
             return;
         }
 
+#ifdef CCL_ENABLE_ITT
+        this->itt_event = ccl::profile::itt::event_get(this->name());
+        ccl::profile::itt::event_start(this->itt_event);
+#endif // CCL_ENABLE_ITT
+
         start();
         CCL_THROW_IF_NOT(status >= ccl_sched_entry_status_again,
                          "bad status ",
@@ -91,6 +96,10 @@ void sched_entry::do_progress() {
     }
 
     if (status == ccl_sched_entry_status_complete) {
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::event_end(this->itt_event);
+#endif // CCL_ENABLE_ITT
+
         if (use_total_timer) {
             total_timer.update();
         }

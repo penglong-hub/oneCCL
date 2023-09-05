@@ -59,9 +59,6 @@ void ze_base_entry::init() {
 
     if (!use_single_list) {
         /* create event pool */
-#ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_start(ccl::profile::itt::task_type::gpu_submission);
-#endif // CCL_ENABLE_ITT
         if (events.size() > 0) {
             event_pool_desc = default_event_pool_desc;
             event_pool_desc.count = events.size();
@@ -107,9 +104,7 @@ void ze_base_entry::init_entries() {
     auto &entries = sched->ze_entries;
     if (entries.front() == this) {
         LOG_DEBUG("init ", entries.size(), " entries");
-#ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_start(ccl::profile::itt::task_type::gpu_submission);
-#endif // CCL_ENABLE_ITT
+
         for (auto &entry : entries) {
             entry->init();
         }
@@ -152,15 +147,8 @@ void ze_base_entry::start() {
         if (use_single_list || (!use_single_list && sched->ze_entries.back() == this)) {
             sched->set_submitted_to_gpu(true);
         }
-#ifdef CCL_ENABLE_ITT
-        // TODO: Validate corectness of the task_end call
-        ccl::profile::itt::task_end(ccl::profile::itt::task_type::gpu_submission);
-#endif // CCL_ENABLE_ITT
     }
 
-#ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_start(this->name());
-#endif // CCL_ENABLE_ITT
     status = ccl_sched_entry_status_started;
 }
 
@@ -214,10 +202,6 @@ void ze_base_entry::update() {
         // will check again on the next iteration
         return;
     }
-
-#ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end(this->name());
-#endif // CCL_ENABLE_ITT
 }
 
 ze_command_list_handle_t ze_base_entry::get_comp_list(uint32_t index) const {

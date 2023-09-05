@@ -67,14 +67,8 @@ void ze_handle_exchange_entry::start() {
     start_buf_idx = start_peer_idx = 0;
     skip_first_send = false;
     status = ccl_sched_entry_status_started;
-#ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_start(ccl::profile::itt::task_type::ze_handles_exchange);
-#endif // CCL_ENABLE_ITT
     if (comm_size == 1) {
         status = ccl_sched_entry_status_complete;
-#ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_end(ccl::profile::itt::task_type::ze_handles_exchange);
-#endif // CCL_ENABLE_ITT
     }
 }
 
@@ -540,10 +534,6 @@ void ze_handle_exchange_entry::update() {
         CCL_THROW("unexpected ipc_exchange_mode");
     }
     status = ccl_sched_entry_status_complete;
-
-#ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::task_end(ccl::profile::itt::task_type::ze_handles_exchange);
-#endif // CCL_ENABLE_ITT
 
     LOG_DEBUG("completed: ", name());
 }
