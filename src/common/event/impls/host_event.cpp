@@ -80,13 +80,8 @@ host_event_impl::~host_event_impl() {
 void host_event_impl::wait() {
     if (!completed) {
         auto* exec = ccl::global_data::get().executor.get();
-        bool synchronous = req->synchronous;
-        // if the request is async,
-        // ccl_wait releases the request upon completion
-        ccl_wait_impl(exec, req);
-        // if the request is synchronous,
-        // ccl_release_request has to be explicitly called
-        if (synchronous && !exec->is_locked) {
+        auto wait_result = ccl_wait_impl(exec, req);
+        if (wait_result == ccl_wait_result_completed_not_released) {
             ccl_release_request(req);
         }
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
