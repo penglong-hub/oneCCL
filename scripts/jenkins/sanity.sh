@@ -772,7 +772,7 @@ function set_modulefile_environment()
 
 function unset_modulefile_environment()
 {
-    modulefile_path=$(find ${ARTEFACT_DIR}/l_ccl_${build_type}*/etc/modulefiles/ccl/*)}
+    modulefile_path=$(find ${ARTEFACT_DIR}/l_ccl_${build_type}*/etc/modulefiles/ccl/*)
     module unload ${modulefile_path}
 
     log_status_fail=${PIPESTATUS[0]}
