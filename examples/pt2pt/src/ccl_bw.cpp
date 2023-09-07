@@ -19,6 +19,7 @@ int main(int argc, char* argv[]) {
     auto rank = transport.get_rank();
     auto& comms = transport.get_comms();
     auto streams = transport.get_streams();
+    std::vector<ccl::event> ccl_events{};
 
     print_user_options("Bandwidth", options, comms[0]);
 
@@ -67,6 +68,7 @@ int main(int argc, char* argv[]) {
                     if (options.wait) {
                         send_event.wait();
                     }
+                    ccl_events.emplace_back(std::move(send_event));
                 }
 
                 auto recv_event = ccl::recv(buf_recv,
@@ -79,6 +81,7 @@ int main(int argc, char* argv[]) {
                 if (options.wait) {
                     recv_event.wait();
                 }
+                ccl_events.emplace_back(std::move(recv_event));
 
                 end_t = MPI_Wtime();
                 diff_t = end_t - start_t;
@@ -113,6 +116,7 @@ int main(int argc, char* argv[]) {
                     if (options.wait) {
                         recv_event.wait();
                     }
+                    ccl_events.emplace_back(std::move(recv_event));
                 }
 
                 // we can send 1 count here, this pair is for aligning
@@ -127,10 +131,12 @@ int main(int argc, char* argv[]) {
                 if (options.wait) {
                     send_event.wait();
                 }
+                ccl_events.emplace_back(std::move(send_event));
+
                 if (options.validate == VALIDATE_ALL_ITERS ||
                     (options.validate == VALIDATE_LAST_ITER &&
                      iter_idx == (options.warmup_iters + options.iters) - 1)) {
-                    check_buffers(q, options, count, iter_idx, buf_recv);
+                    check_buffers(q, options, count, iter_idx, buf_recv, ccl_events);
                 }
             }
         }
