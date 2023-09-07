@@ -67,6 +67,14 @@ constexpr ze_memory_allocation_properties_t default_alloc_props = {
     .pageSize = 0
 };
 
+constexpr ze_module_desc_t default_module_desc = { .stype = ZE_STRUCTURE_TYPE_MODULE_DESC,
+                                                   .pNext = nullptr,
+                                                   .format = ZE_MODULE_FORMAT_IL_SPIRV,
+                                                   .inputSize = 0,
+                                                   .pInputModule = nullptr,
+                                                   .pBuildFlags = nullptr,
+                                                   .pConstants = nullptr };
+
 constexpr ze_device_properties_t default_device_props = { .stype =
                                                               ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES,
                                                           .pNext = nullptr,

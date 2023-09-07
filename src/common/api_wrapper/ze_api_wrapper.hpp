@@ -74,6 +74,7 @@ typedef struct ze_lib_ops {
     decltype(zeModuleDestroy) *zeModuleDestroy;
     decltype(zeModuleBuildLogGetString) *zeModuleBuildLogGetString;
     decltype(zeModuleBuildLogDestroy) *zeModuleBuildLogDestroy;
+    decltype(zeModuleGetNativeBinary) *zeModuleGetNativeBinary;
     decltype(zeDeviceGetComputeProperties) *zeDeviceGetComputeProperties;
     decltype(zeDeviceGetMemoryAccessProperties) *zeDeviceGetMemoryAccessProperties;
     decltype(zeDeviceGetMemoryProperties) *zeDeviceGetMemoryProperties;
@@ -150,6 +151,7 @@ static std::vector<std::string> ze_fn_names = {
     "zeModuleDestroy",
     "zeModuleBuildLogGetString",
     "zeModuleBuildLogDestroy",
+    "zeModuleGetNativeBinary",
     "zeDeviceGetComputeProperties",
     "zeDeviceGetMemoryAccessProperties",
     "zeDeviceGetMemoryProperties",
@@ -229,6 +231,7 @@ extern ccl::ze_lib_ops_t ze_lib_ops;
 #define zeModuleDestroy                   ccl::ze_lib_ops.zeModuleDestroy
 #define zeModuleBuildLogGetString         ccl::ze_lib_ops.zeModuleBuildLogGetString
 #define zeModuleBuildLogDestroy           ccl::ze_lib_ops.zeModuleBuildLogDestroy
+#define zeModuleGetNativeBinary           ccl::ze_lib_ops.zeModuleGetNativeBinary
 #define zeDeviceGetComputeProperties      ccl::ze_lib_ops.zeDeviceGetComputeProperties
 #define zeDeviceGetMemoryAccessProperties ccl::ze_lib_ops.zeDeviceGetMemoryAccessProperties
 #define zeDeviceGetMemoryProperties       ccl::ze_lib_ops.zeDeviceGetMemoryProperties

@@ -175,6 +175,7 @@ env_data::env_data()
 #ifdef CCL_ENABLE_SYCL
           kernel_path(),
           kernel_debug(0),
+          kernel_module_cache(1),
 
           // 32 is more generic constant value
           // for gpus to avoid imbalance issue
@@ -469,6 +470,7 @@ void env_data::parse() {
     }
 
     env_2_type(CCL_KERNEL_DEBUG, kernel_debug);
+    env_2_type(CCL_KERNEL_MODULE_CACHE, kernel_module_cache);
     env_2_type(CCL_KERNEL_GROUP_SIZE, kernel_group_size);
     env_2_type(CCL_KERNEL_GROUP_COUNT, kernel_group_count);
     env_2_type(CCL_KERNEL_MEM_ALIGN, kernel_mem_align);
