@@ -294,7 +294,7 @@ int main() {
                 double val = recv_msg_timers[rank_idx * MSG_COUNT + idx];
                 sum += (val - avg) * (val - avg);
             }
-            msg_timers_stddev[idx] = sqrt(sum / size) / msg_timers_avg[idx] * 100;
+            msg_timers_stddev[idx] = std::sqrt(sum / size) / msg_timers_avg[idx] * 100;
             printf("size %10zu bytes, avg %10.2lf us, stddev %5.1lf %%\n",
                    msg_sizes[idx],
                    msg_timers_avg[idx],
@@ -316,7 +316,7 @@ int main() {
             double val = recv_iter_timers[rank_idx];
             sum += (val - avg) * (val - avg);
         }
-        iter_timer_stddev = sqrt(sum / size) / iter_timer_avg * 100;
+        iter_timer_stddev = std::sqrt(sum / size) / iter_timer_avg * 100;
     }
     ccl::barrier(comm);
 

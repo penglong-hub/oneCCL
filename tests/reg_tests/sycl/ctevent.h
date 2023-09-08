@@ -187,7 +187,7 @@ inline vector<double> get_stats(string name) {
         accum += (chrono::duration_cast<chrono::microseconds>(e.dur).count() - avg) *
                  (chrono::duration_cast<chrono::microseconds>(e.dur).count() - avg);
     });
-    double stddev = sqrt(accum / (vec.size() - 1));
+    double stddev = std::sqrt(accum / (vec.size() - 1));
 
     return { (double)chrono::duration_cast<chrono::microseconds>(min.dur).count(),
              double(chrono::duration_cast<chrono::microseconds>(max.dur).count()),
