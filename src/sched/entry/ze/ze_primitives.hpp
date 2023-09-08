@@ -62,12 +62,33 @@ constexpr ze_device_mem_alloc_desc_t default_device_mem_alloc_desc = {
 constexpr ze_memory_allocation_properties_t default_alloc_props = {
     .stype = ZE_STRUCTURE_TYPE_MEMORY_ALLOCATION_PROPERTIES,
     .pNext = nullptr,
-    .type = ZE_MEMORY_TYPE_UNKNOWN
+    .type = ZE_MEMORY_TYPE_UNKNOWN,
+    .id = 0,
+    .pageSize = 0
 };
 
 constexpr ze_device_properties_t default_device_props = { .stype =
                                                               ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES,
-                                                          .pNext = nullptr };
+                                                          .pNext = nullptr,
+                                                          .type = ZE_DEVICE_TYPE_GPU,
+                                                          .vendorId = 0,
+                                                          .deviceId = 0,
+                                                          .flags = 0,
+                                                          .subdeviceId = 0,
+                                                          .coreClockRate = 0,
+                                                          .maxMemAllocSize = 0,
+                                                          .maxHardwareContexts = 0,
+                                                          .maxCommandQueuePriority = 0,
+                                                          .numThreadsPerEU = 0,
+                                                          .physicalEUSimdWidth = 0,
+                                                          .numEUsPerSubslice = 0,
+                                                          .numSubslicesPerSlice = 0,
+                                                          .numSlices = 0,
+                                                          .timerResolution = 0,
+                                                          .timestampValidBits = 0,
+                                                          .kernelTimestampValidBits = 0,
+                                                          .uuid = {},
+                                                          .name = {} };
 
 constexpr ze_event_pool_desc_t default_event_pool_desc = { .stype =
                                                                ZE_STRUCTURE_TYPE_EVENT_POOL_DESC,
