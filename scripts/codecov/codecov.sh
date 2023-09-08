@@ -8,8 +8,8 @@ set_default_values() {
 
     # INFRA-2239
     # TODO: migrate to latest compiler version
-    export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/"
-    export LLVM_BIN_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/linux/bin-llvm"
+    export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release/compiler/latest"
+    export LLVM_BIN_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release/compiler/latest/bin/compiler"
     export IMPI_PATH="/home2/sys_ctlab/oneapi_prerelease//mpi_oneapi/last/"
     ENABLE_BUILD="no"
     ENABLE_TESTING="no"
@@ -87,7 +87,7 @@ check_dpcpp()
     if [ "${COMPILER_INSTALL_CHECK}" != "0" ]
     then
         echo "Warning: DPCPP compiler wasn't found, Will be used default: ${SYCL_BUNDLE_ROOT}"
-        source ${SYCL_BUNDLE_ROOT}/../env/vars.sh
+        source ${SYCL_BUNDLE_ROOT}/env/vars.sh
     fi
 }
 
