@@ -110,6 +110,11 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
             case 's':
                 if (is_valid_integer_option(optarg)) {
                     options.wait = atoll(optarg);
+                    if (options.wait == 0) {
+                        PRINT(
+                            "Warning: Non-blocking mode is not supported, fallback to blocking mode");
+                        options.wait = 1;
+                    }
                 }
                 else
                     errors++;
