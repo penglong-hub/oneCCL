@@ -265,7 +265,9 @@ void ze_a2a_allgatherv_op::select(ze_a2a_allgatherv_op& args, std::vector<ze_ker
         // copy send_buf to my buffer
         void* dst = args.recv_bufs.at(args.comm->rank()).get_ptr();
         if (args.is_monolithic_pipeline) {
-            // TODO: how is this going to work in all cases? what if comm is !world_comm? Then my_global_rank will point to an incorrect rank. Which, at the very least, can get us referencing "recv_bufs[much_larger_than_size]".
+            // TODO: how is this going to work in all cases? what if comm is !world_comm? 
+            // Then my_global_rank will point to an incorrect rank.
+            // Which, at the very least, can get us referencing "recv_bufs[much_larger_than_size]".
             const int my_global_rank = args.comm->get_global_rank(args.comm->rank());
             dst = args.recv_bufs.at(my_global_rank).get_ptr();
         }
