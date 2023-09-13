@@ -565,9 +565,10 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
 
     // allocate tmp buff for write
     ccl_buffer tmp_write_buf;
-    bool is_rs_write =
-        !ccl::global_data::env().reduce_scatter_topo_read && !use_read_write_pipeline &&
-        !ccl::global_data::env().reduce_scatter_monolithic_kernel && dtype != ccl::datatype::int8;
+    bool is_rs_write = !ccl::global_data::env().reduce_scatter_topo_read &&
+                       !use_read_write_pipeline &&
+                       !ccl::global_data::env().reduce_scatter_monolithic_kernel &&
+                       dtype != ccl::datatype::int8 && even_comm_size > 1;
 
     size_t base_count = count;
     size_t pair_comm_offset = 0;
