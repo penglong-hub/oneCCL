@@ -110,6 +110,11 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
             case 's':
                 if (is_valid_integer_option(optarg)) {
                     options.wait = atoll(optarg);
+                    if (options.wait == 0) {
+                        PRINT(
+                            "Warning: Non-blocking mode is not supported, fallback to blocking mode");
+                        options.wait = 1;
+                    }
                 }
                 else
                     errors++;
@@ -188,12 +193,16 @@ void check_buffers(sycl::queue q,
                    const user_options_t& options,
                    const int count,
                    const size_t iter_idx,
-                   Dtype buf_recv) {
+                   Dtype buf_recv,
+                   std::vector<ccl::event>& ccl_events) {
     bool failed = false;
     sycl::buffer<int> check_buf(count);
 
     auto e = q.submit([&](auto& h) {
         sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+        if (!options.queue && !options.wait) {
+            h.depends_on(ccl_events.back().get_native());
+        }
         h.parallel_for(count, [=](auto id) {
             if (buf_recv[id] != static_cast<int>(id + iter_idx)) {
                 check_buf_acc[id] = INVALID_VALUE;

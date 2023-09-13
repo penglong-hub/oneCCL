@@ -19,6 +19,7 @@ int main(int argc, char* argv[]) {
     auto rank = transport.get_rank();
     auto& comms = transport.get_comms();
     auto streams = transport.get_streams();
+    std::vector<ccl::event> ccl_events{};
 
     print_user_options("Latency", options, comms[0]);
 
@@ -73,6 +74,7 @@ int main(int argc, char* argv[]) {
                 if (options.wait) {
                     send_event.wait();
                 }
+                ccl_events.emplace_back(std::move(send_event));
 
                 auto recv_event = ccl::recv(buf_recv,
                                             count,
@@ -84,6 +86,7 @@ int main(int argc, char* argv[]) {
                 if (options.wait) {
                     recv_event.wait();
                 }
+                ccl_events.emplace_back(std::move(recv_event));
 
                 if (iter_idx >= options.warmup_iters) {
                     end_t = MPI_Wtime();
@@ -102,6 +105,7 @@ int main(int argc, char* argv[]) {
                 if (options.wait) {
                     recv_event.wait();
                 }
+                ccl_events.emplace_back(std::move(recv_event));
 
                 auto send_event = ccl::send(buf_send,
                                             count,
@@ -113,13 +117,14 @@ int main(int argc, char* argv[]) {
                 if (options.wait) {
                     send_event.wait();
                 }
+                ccl_events.emplace_back(std::move(send_event));
             }
 
             if (options.validate == VALIDATE_ALL_ITERS ||
                 (options.validate == VALIDATE_LAST_ITER &&
                  iter_idx == (options.warmup_iters + options.iters) - 1)) {
                 ccl::barrier(comms[0]);
-                check_buffers(q, options, count, iter_idx, buf_recv);
+                check_buffers(q, options, count, iter_idx, buf_recv, ccl_events);
             }
         }
 
