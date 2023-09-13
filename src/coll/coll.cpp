@@ -45,8 +45,8 @@
 #include "sched/sched_timer.hpp"
 #include "unordered_coll/unordered_coll.hpp"
 
-ccl_request* allgatherv_case(ccl_coll_param& param) {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+ccl_request* exec_single_rank_inplace_coll(const ccl_coll_param& param) {
     std::vector<sycl::event> events{};
     for (size_t idx = 0; idx < param.deps.size(); idx++) {
         events.push_back(param.deps[idx].get_native());
@@ -65,7 +65,43 @@ ccl_request* allgatherv_case(ccl_coll_param& param) {
         req->set_native_event(ev);
         return req;
     }
+    return nullptr;
+}
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+
+ccl_request* exec_single_rank_coll(const ccl_coll_param& param) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    if (param.is_inplace()) {
+        LOG_DEBUG("single rank: inplace case, coll: ", ccl_coll_type_to_str(param.ctype));
+        return exec_single_rank_inplace_coll(param);
+    }
+    else {
+        std::vector<sycl::event> events{};
+        if (!ccl::is_queue_in_order(param.stream)) {
+            for (size_t idx = 0; idx < param.deps.size(); idx++) {
+                events.push_back(param.deps[idx].get_native());
+            }
+        }
+
+        sycl::queue sycl_stream = param.stream->get_native_stream();
+        ccl_coll_param dummy_param{};
+        dummy_param.comm = param.comm;
+        auto dummy_sched = ccl_sched::create(dummy_param, {});
+        auto req = dummy_sched->get_request();
+
+        auto event = sycl_stream.memcpy(param.recv_bufs[0],
+                                        param.send_bufs[0],
+                                        param.send_counts[0] * param.dtype.size(),
+                                        events);
+        event.wait();
+        req->set_native_event(event);
+
+        LOG_DEBUG("single rank: out-of-place case, coll: ", ccl_coll_type_to_str(param.ctype));
+        return req;
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    CCL_THROW_IF_NOT(
+        "single rank case for: ", ccl_coll_type_to_str(param.ctype), "is not supported");
     return nullptr;
 }
 
@@ -106,8 +142,30 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 
     ccl::global_data& data = ccl::global_data::get();
 
-    if (param.ctype == ccl_coll_allgatherv && param.comm->size() == 1 && param.is_inplace()) {
-        return allgatherv_case(param);
+    ccl_selector_param selector_param{};
+    selector_param.ctype = param.ctype;
+    selector_param.count = param.count;
+    if (param.ctype == ccl_coll_allgatherv) {
+        selector_param.count = param.send_count;
+    }
+    selector_param.recv_counts =
+        const_cast<size_t*>(reinterpret_cast<const size_t*>(param.recv_counts.data()));
+    selector_param.dtype = param.dtype;
+    selector_param.comm = param.comm;
+    selector_param.stream = param.stream;
+    selector_param.buf = (param.send_buf) ? param.send_buf.get_ptr() : param.recv_buf.get_ptr();
+    selector_param.is_vector_buf = attr.is_vector_buf;
+#ifdef CCL_ENABLE_SYCL
+    selector_param.is_sycl_buf = attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+    selector_param.hint_algo = param.hint_algo;
+    selector_param.peer_rank = param.peer_rank;
+    selector_param.is_scaleout = param.is_scaleout;
+
+    if (!(param.ctype == ccl_coll_barrier || param.ctype == ccl_coll_send ||
+          param.ctype == ccl_coll_recv) &&
+        param.stream && param.comm->size() == 1 && ccl_is_device_side_algo(selector_param)) {
+        return exec_single_rank_coll(param);
     }
 
     /* 1. decide whether schedule should be postponed (this includes caching and starting) */
