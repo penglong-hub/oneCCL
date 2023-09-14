@@ -14,12 +14,17 @@ typedef struct user_options_t {
 
     std::vector<int> peers;
     uint32_t queue;
-    int min_elem_count;
-    int max_elem_count;
+    size_t min_elem_count;
+    size_t max_elem_count;
+    std::list<size_t> elem_counts;
     validate_values_t validate;
     uint32_t warmup_iters;
     uint32_t wait;
     int window_size;
+
+    bool min_elem_count_set;
+    bool max_elem_count_set;
+    bool elem_counts_set;
 
     user_options_t() {
         iters = DEFAULT_ITERS;
@@ -29,6 +34,7 @@ typedef struct user_options_t {
         wait = DEFAULT_WAIT;
         min_elem_count = DEFAULT_MIN_ELEM_COUNT;
         max_elem_count = DEFAULT_MAX_ELEM_COUNT;
+        fill_elem_counts(elem_counts, min_elem_count, max_elem_count);
         validate = DEFAULT_VALIDATE;
         // for bw benchmark
         window_size = DEFAULT_WINDOW_SIZE;
@@ -37,15 +43,63 @@ typedef struct user_options_t {
         // filling out with the default values
         peers.push_back(0);
         peers.push_back(1);
+
+        min_elem_count_set = false;
+        max_elem_count_set = false;
+        elem_counts_set = false;
     }
 } user_options_t;
+
+void adjust_elem_counts(user_options_t& options) {
+    if (options.max_elem_count < options.min_elem_count) {
+        options.max_elem_count = options.min_elem_count;
+    }
+
+    if (options.elem_counts_set) {
+        /* adjust min/max_elem_count or elem_counts */
+        if (options.min_elem_count_set) {
+            /* apply user-supplied count as limiter */
+            options.elem_counts.remove_if([&options](const size_t& count) {
+                return (count < options.min_elem_count);
+            });
+        }
+        else {
+            if (options.elem_counts.empty()) {
+                options.min_elem_count = DEFAULT_MIN_ELEM_COUNT;
+            }
+            else {
+                options.min_elem_count =
+                    *(std::min_element(options.elem_counts.begin(), options.elem_counts.end()));
+            }
+        }
+        if (options.max_elem_count_set) {
+            /* apply user-supplied count as limiter */
+            options.elem_counts.remove_if([&options](const size_t& count) {
+                return (count > options.max_elem_count);
+            });
+        }
+        else {
+            if (options.elem_counts.empty()) {
+                options.max_elem_count = options.min_elem_count;
+            }
+            else {
+                options.max_elem_count =
+                    *(std::max_element(options.elem_counts.begin(), options.elem_counts.end()));
+            }
+        }
+    }
+    else {
+        fill_elem_counts(options.elem_counts, options.min_elem_count, options.max_elem_count);
+    }
+}
 
 int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
     int ch;
     int errors = 0;
+    std::list<int> elem_counts_int;
 
     char short_options[1024] = { 0 };
-    const char* base_options = "i:w:c:q:s:f:t:v:m:h";
+    const char* base_options = "i:w:c:q:s:f:t:y:v:m:h";
     memcpy(short_options, base_options, strlen(base_options));
 
     struct option getopt_options[] = {
@@ -56,6 +110,7 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
         { "wait", required_argument, nullptr, 's' },
         { "min_elem_count", required_argument, nullptr, 'f' },
         { "max_elem_count", required_argument, nullptr, 't' },
+        { "elem_counts", required_argument, nullptr, 'y' },
         { "validate", required_argument, nullptr, 'v' },
         { "window", required_argument, nullptr, 'm' },
         { "help", no_argument, nullptr, 'h' },
@@ -96,6 +151,7 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
             case 'f':
                 if (is_valid_integer_option(optarg)) {
                     options.min_elem_count = atoll(optarg);
+                    options.min_elem_count_set = true;
                 }
                 else
                     errors++;
@@ -103,7 +159,19 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
             case 't':
                 if (is_valid_integer_option(optarg)) {
                     options.max_elem_count = atoll(optarg);
+                    options.max_elem_count_set = true;
                 }
+                else
+                    errors++;
+                break;
+            case 'y':
+                elem_counts_int = tokenize<int>(optarg, ',');
+                elem_counts_int.remove_if([](const size_t& count) {
+                    return !is_valid_integer_option(count);
+                });
+                options.elem_counts = tokenize<size_t>(optarg, ',');
+                if (elem_counts_int.size() == options.elem_counts.size())
+                    options.elem_counts_set = true;
                 else
                     errors++;
                 break;
@@ -147,6 +215,9 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
         }
         return -1;
     }
+
+    adjust_elem_counts(options);
+
     return 0;
 }
 
@@ -232,9 +303,10 @@ void print_help_usage(const char* app) {
           "\t[-s,--wait <enable synchronization on sycl and pt2pt level>]: %d\n"
           "\t[-f,--min_elem_count <minimum element count>]: %d\n"
           "\t[-t,--max_elem_count <maximum element count>]: %d\n"
+          "\t[-y,--elem_counts <list of element counts>]: [%d-%d]\n"
           "\t[-v,--validate <validate result correctness>]: %s\n"
           "\t[-h,--help]\n\n"
-          "example:\n\t--queue 1 --cache 0 --validate 1\n",
+          "example:\n\t--queue 1 --cache 0 --validate 1 --elem_counts 64,1024\n",
           app,
           DEFAULT_ITERS,
           DEFAULT_WARMUP_ITERS,
@@ -243,7 +315,28 @@ void print_help_usage(const char* app) {
           DEFAULT_WAIT,
           DEFAULT_MIN_ELEM_COUNT,
           DEFAULT_MAX_ELEM_COUNT,
+          // elem_counts requires 2 values, min and max
+          DEFAULT_MIN_ELEM_COUNT,
+          DEFAULT_MAX_ELEM_COUNT,
           validate_values_names[DEFAULT_VALIDATE].c_str());
+}
+
+template <class Dtype, class Iter>
+std::string get_values_str(Iter first,
+                           Iter last,
+                           const char* opening,
+                           const char* ending,
+                           const char* delim) {
+    std::stringstream ss;
+    ss.str("");
+    ss << opening;
+    std::copy(first, last, std::ostream_iterator<Dtype>(ss, delim));
+    if (*ss.str().rbegin() == ' ') {
+        ss.seekp(-1, std::ios_base::end);
+    }
+    ss << ending;
+
+    return ss.str();
 }
 
 void print_user_options(const std::string benchmark,
@@ -251,13 +344,18 @@ void print_user_options(const std::string benchmark,
                         const ccl::communicator& comm) {
     std::stringstream ss;
 
+    std::string elem_counts_str = get_values_str<size_t>(
+        options.elem_counts.begin(), options.elem_counts.end(), "[", "]", " ");
+
     std::string validate_values_str = find_str_val(validate_values_names, options.validate);
 
+    ss.str("");
     ss << "\noptions:"
        << "\n  iters:          " << options.iters << "\n  warmup_iters:   " << options.warmup_iters
        << "\n  cache:          " << options.cache << "\n  queue:          " << options.queue
        << "\n  wait:           " << options.wait << "\n  min_elem_count: " << options.min_elem_count
        << "\n  max_elem_count: " << options.max_elem_count
+       << "\n  elem_counts:    " << elem_counts_str
        << "\n  validate:       " << validate_values_str;
 
     if (benchmark == "Bandwidth") {

@@ -24,8 +24,7 @@ int main(int argc, char* argv[]) {
 
     size_t dtype_size = sizeof(ccl::datatype::int32);
 
-    for (int count = options.min_elem_count; count <= options.max_elem_count;
-         count = (count ? count * 2 : 1)) {
+    for (auto& count : options.elem_counts) {
         double start_t = 0.0, end_t = 0.0, diff_t = 0.0, total_latency_t = 0.0;
 
         // create buffers
