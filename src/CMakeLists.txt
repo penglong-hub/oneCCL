@@ -343,7 +343,7 @@ install(DIRECTORY ${PROJECT_SOURCE_DIR}/include/
 if ("${LIBFABRIC_DIR}" STREQUAL "")
     # internal libfabric is used, install it into package
     install(DIRECTORY ${DEPS_DIR}/ofi/lib/
-            DESTINATION ${CCL_INSTALL_LIB})
+            DESTINATION ${CMAKE_INSTALL_PREFIX}/opt/mpi/libfabric)
 endif()
 
 if (ENABLE_MPI)
@@ -353,8 +353,8 @@ if (ENABLE_MPI)
             DESTINATION ${CCL_INSTALL_INCLUDE})
     install(DIRECTORY ${DEPS_DIR}/mpi/lib/
            DESTINATION ${CCL_INSTALL_LIB})
-    install(DIRECTORY ${DEPS_DIR}/mpi/etc/
-            DESTINATION ${CCL_INSTALL_ETC})
+    install(DIRECTORY ${DEPS_DIR}/mpi/opt/mpi/etc/
+            DESTINATION ${CMAKE_INSTALL_PREFIX}/opt/mpi/etc/)
     install(DIRECTORY ${DEPS_DIR}/mpi/licensing/
             DESTINATION ${CCL_INSTALL_LICENSE}/mpi/)
 endif()
