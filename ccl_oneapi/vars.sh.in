@@ -143,6 +143,7 @@ else
 fi
 
 CCL_CONFIGURATION="${ccl_configuration}"; export CCL_CONFIGURATION
+CCL_CONFIGURATION_PATH="${ccl_configuration_path}"; export CCL_CONFIGURATION_PATH
 
 if [ -z "${ccl_bundled_mpi:-}" ]; then
     ccl_bundled_mpi="${DEFAULT_BUNDLED_MPI}"
