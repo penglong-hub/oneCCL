@@ -807,7 +807,8 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     bool use_reduce_scatter_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel &&
         even_comm->size() > 1 && pair_comm->size() > 1 && count >= (size_t)comm_size &&
-        is_multi_card && dtype != ccl::datatype::int8;
+        is_multi_card && dtype != ccl::datatype::int8 &&
+        ccl::global_data::env().enable_ze_bidir_algo;
 
     // allgatherv pipeline uses xelink read and mdfi write
     const bool use_allgatherv_pipeline =

@@ -561,7 +561,8 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
     bool use_tmp_buf = !is_single_card;
     bool use_read_write_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel &&
-        even_comm->size() > 1 && pair_comm->size() > 1 && (int)count >= comm_size;
+        even_comm->size() > 1 && pair_comm->size() > 1 && (int)count >= comm_size &&
+        ccl::global_data::env().enable_ze_bidir_algo;
 
     // allocate tmp buff for write
     ccl_buffer tmp_write_buf;
