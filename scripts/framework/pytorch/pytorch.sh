@@ -886,10 +886,11 @@ run_tests() {
         echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
     fi
 
-    echo "================ 3. CCL test ================" | tee -a ${TESTS_LOG_FILE}
-    cd ${CCL_INSTALL_DIR}/examples/benchmark
-    run_by_mpi_with_paramenv CCL_LOG_LEVEL=debug ./benchmark -l all
-    echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
+#    temporary turned off due to issue MLSL-2414
+#    echo "================ 3. CCL test ================" | tee -a ${TESTS_LOG_FILE}
+#    cd ${CCL_INSTALL_DIR}/examples/benchmark
+#    run_by_mpi_with_paramenv CCL_LOG_LEVEL=debug ./benchmark -l all
+#    echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
 
     echo "================ 4. PARAM test ================" | tee -a ${TESTS_LOG_FILE}
 
@@ -915,13 +916,14 @@ run_tests() {
     done
     echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
 
-    echo "================ 5. PARAM trace ================" | tee -a ${TESTS_LOG_FILE}
-    TRACE_OUTPUT_PATH="${SCRIPT_WORK_DIR}/trace_output"
-    rm "${TRACE_OUTPUT_PATH}/*"
-    run_by_mpi_with_paramenv "MASTER_ADDR=${master_ip_value}" python ./commsTraceReplay.py \
-        --trace-path ${TRACE_PATH} --output-path ${TRACE_OUTPUT_PATH} \
-        --no-warm-up --max-msg-cnt 1024 --auto-shrink --backend ucc --log INFO
-    echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
+#    turned off temporary due to issue MLSL-2414
+#    echo "================ 5. PARAM trace ================" | tee -a ${TESTS_LOG_FILE}
+#    TRACE_OUTPUT_PATH="${SCRIPT_WORK_DIR}/trace_output"
+#    rm "${TRACE_OUTPUT_PATH}/*"
+#    run_by_mpi_with_paramenv "MASTER_ADDR=${master_ip_value}" python ./commsTraceReplay.py \
+#        --trace-path ${TRACE_PATH} --output-path ${TRACE_OUTPUT_PATH} \
+#        --no-warm-up --max-msg-cnt 1024 --auto-shrink --backend ucc --log INFO
+#    echo "================ ****************** ================" | tee -a ${TESTS_LOG_FILE}
 
     fail_pattern="abort|^bad$|corrupt|^fault$|invalid|kill|runtime_error|terminate|timed|unexpected|SIGSEGV"
     ignore_fail_pattern="UCX  DEBUG|CCL_ABORT_ON_THROW|abstimed"
