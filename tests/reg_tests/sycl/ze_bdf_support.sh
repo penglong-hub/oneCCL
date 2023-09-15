@@ -44,3 +44,6 @@ do
         done
     done
 done
+
+rm ${TEST_LOG}
+echo "Pass"
