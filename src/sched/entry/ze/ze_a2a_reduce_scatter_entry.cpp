@@ -234,6 +234,11 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
         ZE_APPEND_CALL_TO_ENTRY(
             entry, ze_cmd_barrier, entry->get_comp_list(), barrier_event, copy_events);
 
+        // when output_buf == tmp_buf, then fill_list is invoked from allreduce_entry
+        // and in that case we cannot signal the entry since allreduce_entry has an
+        // allgatherv to finish after this reduce_scatter
+        const bool is_signal_entry = (output_buf != tmp_buf) && is_single_kernel;
+
         /* reduce stage */
         for (size_t i = 0; i < kernels.size(); ++i) {
             ZE_APPEND_CALL_TO_ENTRY(
@@ -241,7 +246,7 @@ void ze_a2a_reduce_scatter_entry::fill_list(const ze_base_entry* entry,
                 ze_cmd_launch_kernel,
                 entry->get_comp_list(),
                 std::move(kernels[i]),
-                kernel_events.at(i),
+                is_signal_entry ? entry->entry_event : kernel_events.at(i),
                 ze_events_t({ (i == 0) ? barrier_event : kernel_events.at(i - 1) }));
             // TODO: Can we parallelize by only waiting on barrier_event?
         }
@@ -354,14 +359,23 @@ void ze_a2a_reduce_scatter_entry::init_ze_hook() {
                        ze_base_entry::entry_event,
                        kernel_events);
     }
-    else {
-        CCL_THROW_IF_NOT(kernel_events.size() <= (int)ccl::utils::align_kernels::count,
+    else if (is_monolithic && peer_count <= (int)ccl::ze::max_peer_count) {
+        // in case of monolithic kernel, use a barrier to combine the
+        // events from unaligned and aligned kernels
+        CCL_THROW_IF_NOT(kernel_events.size() == (int)ccl::utils::align_kernels::count,
                          "unexpected kernel events size: ",
                          kernel_events.size());
         ZE_APPEND_CALL(ze_cmd_barrier,
                        ze_base_entry::get_copy_list(),
                        ze_base_entry::entry_event,
                        kernel_events);
+    }
+    else {
+        CCL_THROW_IF_NOT(kernel_events.size() == 1 && is_single_kernel,
+                         "single kernel event expected, size: ",
+                         kernel_events.size(),
+                         " single kernel mode expected, mode: ",
+                         is_single_kernel);
     }
 }
 
