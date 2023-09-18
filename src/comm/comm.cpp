@@ -148,7 +148,8 @@ ccl_comm::ccl_comm(std::shared_ptr<atl_base_comm> atl_comm,
 ccl_comm::ccl_comm(device_t device, context_t context, std::shared_ptr<atl_base_comm> atl_comm)
         : device_ptr(std::make_shared<ccl::device>(device)),
           context_ptr(std::make_shared<ccl::context>(context)) {
-    init(atl_comm->create_comm_id(), std::move(atl_comm));
+    int id = atl_comm->create_comm_id();
+    init(id, std::move(atl_comm));
 }
 
 ccl_comm::ccl_comm(int size, int rank, ccl::shared_ptr_class<ikvs_wrapper> kvs)
