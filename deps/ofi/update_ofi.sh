@@ -12,7 +12,7 @@ ARTEFACT_DIR="/p/pdsd/scratch/jenkins/artefacts_impi_2019"
 PSM2_ARTEFACT_DIR="${ARTEFACT_DIR}/psm2"
 
 ./autogen.sh
-install_path=`pwd`/_install
+install_path=/tmp/build/ofi/_install
 ./configure --prefix=$install_path \
     --enable-psm2=dl:${PSM2_ARTEFACT_DIR} \
     --enable-psm3=dl \
