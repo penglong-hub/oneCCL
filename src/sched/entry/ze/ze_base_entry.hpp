@@ -24,8 +24,10 @@ public:
     virtual void update() override;
 
     ze_command_list_handle_t get_comp_list(uint32_t index = 0) const;
-    ze_command_list_handle_t get_copy_list(copy_direction direction = copy_direction::d2d,
-                                           uint32_t index = 0) const;
+    ze_command_list_handle_t get_copy_list(
+        copy_direction direction = copy_direction::d2d,
+        uint32_t index = 0,
+        queue_group_type force_queue_type = queue_group_type::unknown) const;
 
     ze_event_handle_t entry_event{};
 
