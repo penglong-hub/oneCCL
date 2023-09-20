@@ -359,15 +359,17 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
             " is not supported for family1");
     }
 
-    RETURN_FALSE_IF(checkers::is_unknown_device_family(param),
-                    "topo algo is not supported for unknown device family");
+    if (checkers::is_unknown_device_family(param)) {
+        LOG_WARN("device_family is not recognized, applying topo algo");
 #ifndef CCL_BF16_GPU_TRUNCATE
-    RETURN_FALSE_IF(checkers::is_unknown_device_family(param) &&
-                        (param.dtype.idx() == ccl::datatype::bfloat16) &&
-                        (param.ctype == ccl_coll_allreduce || param.ctype == ccl_coll_reduce ||
-                         param.ctype == ccl_coll_reduce_scatter),
-                    "bfloat16 reduction is not supported for unknown device family");
+        if (param.dtype.idx() == ccl::datatype::bfloat16 &&
+            (param.ctype == ccl_coll_allreduce || param.ctype == ccl_coll_reduce ||
+             param.ctype == ccl_coll_reduce_scatter)) {
+            LOG_WARN(
+                "bfloat16 reduction may not be supported for unknown device family, applying topo algo");
+        }
 #endif // !CCL_BF16_GPU_TRUNCATE
+    }
 #endif // CCL_ENABLE_SYCL
 
     RETURN_FALSE_IF((((param.ctype == ccl_coll_allreduce) || (param.ctype == ccl_coll_bcast) ||
