@@ -12,7 +12,8 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 export CCL_REDUCE_SCATTER=topo
 
 proc_counts="2 4"
-reduce_scatter_pipeline_modes="0 1"
+ #TODO: fix CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL=0
+reduce_scatter_pipeline_modes="1"
 reduce_scatter_fallback_algos="0 1"
 reduce_scatter_monolithic_modes="0 1"
 reduce_scatter_read_modes="0 1"

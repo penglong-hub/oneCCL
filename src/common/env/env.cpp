@@ -126,12 +126,12 @@ env_data::env_data()
           // monolithic kernel for xelink transfer
           reduce_scatter_monolithic_kernel(0),
           // reduce_scatter pipelined monolithic kernel for xelink + mdfi transfer
-          reduce_scatter_monolithic_pipeline_kernel(0),
+          reduce_scatter_monolithic_pipeline_kernel(1),
           // reduce_scatter fallback implementation using allreduce
           reduce_scatter_fallback_algo(0),
           allgatherv_monolithic_kernel(0), // monolithic kernel for xelink transfer
           allgatherv_monolithic_pipeline_kernel(
-              0), // pipelined monolithic kernel for xelink + mdfi transfer
+              1), // pipelined monolithic kernel for xelink + mdfi transfer
           alltoallv_monolithic_kernel(1),
           alltoallv_monolithic_read_kernel(1),
 

@@ -380,7 +380,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
     // TODO: enable pipeline for scaleout
     const bool use_reduce_scatter_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel && pair_comm_size > 1 &&
-        dtype != ccl::datatype::int8 && is_single_node;
+        dtype != ccl::datatype::int8 && is_single_node &&
+        ccl::global_data::env().enable_ze_bidir_algo;
     LOG_DEBUG("topo/reduce_scatter pipeline ", use_reduce_scatter_pipeline);
 
     // optimized non-fallback algorithm is currently supported for bidirectional case
