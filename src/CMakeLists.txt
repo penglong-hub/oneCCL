@@ -343,7 +343,7 @@ install(DIRECTORY ${PROJECT_SOURCE_DIR}/include/
 if ("${LIBFABRIC_DIR}" STREQUAL "")
     # internal libfabric is used, install it into package
     install(DIRECTORY ${DEPS_DIR}/ofi/lib/
-            DESTINATION ${CMAKE_INSTALL_PREFIX}/opt/mpi/libfabric)
+            DESTINATION ${CMAKE_INSTALL_PREFIX}/opt/mpi/libfabric/lib)
 endif()
 
 if (ENABLE_MPI)
