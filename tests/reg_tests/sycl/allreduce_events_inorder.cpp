@@ -487,7 +487,8 @@ int main(int argc, char *argv[]) {
             (iter_count / static_cast<float>(size)) * (kernel_count - 1) * (size * (size + 1)) / 2;
 
         for (size_t n = 0; n < count; n++) {
-            if (fabs(weight_host_buf[n] - check_value) >= std::numeric_limits<float>::epsilon()) {
+            if (std::fabs(weight_host_buf[n] - check_value) >=
+                std::numeric_limits<float>::epsilon()) {
                 std::cout << "FAILED\n" << std::endl;
                 std::cout << "expected: " << weight_host_buf[n] << ", got: " << check_value
                           << std::endl;

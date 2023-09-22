@@ -205,7 +205,7 @@ run_binary()
             fi
             if [[ ! -z "${SYCL_BUNDLE_ROOT}" && "${ENABLE_CODECOV}" = "yes" ]];
             then
-                cmd="${cmd} -cv ${SYCL_BUNDLE_ROOT}/../env/vars.sh"
+                cmd="${cmd} -cv ${SYCL_BUNDLE_ROOT}/env/vars.sh"
             fi
             timeout_prefix="timeout -k $((cmd_timeout))s $((cmd_timeout))s"
             run_cmd ${host} "${cmd}" "${timeout_prefix}"
