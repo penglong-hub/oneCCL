@@ -1,21 +1,19 @@
 #!/bin/bash
-
 runtime_path=`pwd`
 
 git clone https://github.com/ofiwg/libfabric.git
 cd ./libfabric
 
 # latest libfabric release
-git checkout tags/v1.16.1
+git checkout tags/v1.18.1
 
 # path to psm2 library
 ARTEFACT_DIR="/p/pdsd/scratch/jenkins/artefacts_impi_2019"
 PSM2_ARTEFACT_DIR="${ARTEFACT_DIR}/psm2"
 
 ./autogen.sh
-install_path=`pwd`/_install
+install_path=/tmp/build/ofi/_install
 ./configure --prefix=$install_path \
-    --enable-atomics=no \
     --enable-psm2=dl:${PSM2_ARTEFACT_DIR} \
     --enable-psm3=dl \
     --enable-rxm=dl \
@@ -43,7 +41,7 @@ make -j all && make install
 
 cp -f $install_path/bin/fi_info $runtime_path/bin
 cp -rf $install_path/include/rdma $runtime_path/include
-cp -f -T $install_path/lib/libfabric.so.1.* $runtime_path/lib/libfabric.so.1
+for f in `ls $install_path/lib/libfabric.so*`; do echo $f; cp -f $f $runtime_path/lib/; done
 cp -f $install_path/lib/libfabric/libpsmx2-fi.so $runtime_path/lib/prov
 cp -f $install_path/lib/libfabric/libpsm3-fi.so $runtime_path/lib/prov
 cp -f $install_path/lib/libfabric/librxm-fi.so $runtime_path/lib/prov
