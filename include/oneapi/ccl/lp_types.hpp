@@ -3,6 +3,7 @@
 #include <sstream>
 #include <cstring>
 #include <string>
+#include <cstdint>
 
 namespace ccl {
 
