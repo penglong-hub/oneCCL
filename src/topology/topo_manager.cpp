@@ -816,8 +816,12 @@ fabric_ports_t topo_manager::get_fabric_ports() {
     std::vector<zes_fabric_port_handle_t> ports(port_count);
     ZE_CALL(zesDeviceEnumFabricPorts, ((zes_device_handle_t)ze_device, &port_count, ports.data()));
 
-    bool use_all_ports = (ccl::ze::get_device_family(ze_device) == ccl::device_family::family2 ||
-                          ccl::ze::get_device_family(ze_device) == ccl::device_family::family3);
+    bool use_all_ports = true;
+    if (ccl::ze::get_device_family(ze_device) == ccl::device_family::unknown) {
+        LOG_WARN("device_family is unknown, topology discovery could be incorrect,"
+                 " it might result in suboptimal performance");
+    }
+
     char* use_all_ports_env = getenv("CCL_TOPO_ALL_PORTS");
     if (use_all_ports_env) {
         use_all_ports = atoi(use_all_ports_env);
