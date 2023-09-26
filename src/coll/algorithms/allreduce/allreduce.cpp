@@ -1006,10 +1006,9 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                   pair_comm_offset);
         if (is_single_card) {
             // workaround for hardware issue that MDFI write from kernel
-            // with 8 bit and 16 bit data types are slow. Instead perform
+            // with 8 bit data type is slow. Instead perform
             // MDFI read + reduce in kernel and MDFI write using memcpy
-            if (dtype == ccl::datatype::int8 || dtype == ccl::datatype::float16 ||
-                dtype == ccl::datatype::bfloat16) {
+            if (dtype == ccl::datatype::int8) {
                 auto entry = entry_factory::create<ze_onesided_reduce_entry>(sched,
                                                                              pair_comm_send_buf,
                                                                              pair_comm_recv_buf,
