@@ -812,7 +812,8 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
 
     // allgatherv pipeline uses xelink read and mdfi write
     const bool use_allgatherv_pipeline =
-        ccl::global_data::env().allgatherv_monolithic_pipeline_kernel && count >= (size_t)comm_size;
+        ccl::global_data::env().allgatherv_monolithic_pipeline_kernel &&
+        count >= (size_t)comm_size && even_comm->size() > 1;
 
     size_t base_count = count;
     size_t pair_comm_offset = 0;
