@@ -28,10 +28,6 @@ excluded=".git
 
 count=0
 mkdir -p $dstdir
-cd ./../mlsl2
-
-#preparing files
-./scripts/preparing_files.sh ccl_public
 
 ls -al
 
