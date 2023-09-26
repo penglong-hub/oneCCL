@@ -1,4 +1,4 @@
-#!/bin/bash -x
+#!/bin/bash
 
 dstdir="_package"
 rm -rf $dstdir
