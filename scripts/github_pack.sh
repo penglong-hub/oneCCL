@@ -74,7 +74,7 @@ clear_tmp_copyright_dir()
 }
 
 
-dstdir="_package"
+dstdir="${SCRIPT_PATH}/../_package"
 rm -rf $dstdir
 rm -rf $dstdir.tgz
 
@@ -107,6 +107,8 @@ mkdir -p $dstdir
 
 ls -al
 
+pushd "${SCRIPT_PATH}/.."
+
 for srcfile in `find .`
 do
     for exfile in $excluded
@@ -127,6 +129,7 @@ do
     count=0
 done
 
+popd
 pushd $dstdir
 
 for CUR_FILE in `find .  -type f | grep -e "\.hpp$" -e "\.cpp$" -e "\.h$" -e "\.c$" | grep -v "googletest" | grep -v "deps"`
