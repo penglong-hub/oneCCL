@@ -348,11 +348,12 @@ endif()
 
 if (ENABLE_MPI)
     file(GLOB mpi_bins "${DEPS_DIR}/mpi/bin/*")
-    install(PROGRAMS ${mpi_bins} DESTINATION ${CCL_INSTALL_BIN})
+    install(PROGRAMS ${mpi_bins}
+            DESTINATION ${CMAKE_INSTALL_PREFIX}/opt/mpi/bin)
     install(DIRECTORY ${DEPS_DIR}/mpi/include/
-            DESTINATION ${CCL_INSTALL_INCLUDE})
+            DESTINATION ${CMAKE_INSTALL_PREFIX}/opt/mpi/include)
     install(DIRECTORY ${DEPS_DIR}/mpi/lib/
-           DESTINATION ${CCL_INSTALL_LIB})
+           DESTINATION ${CMAKE_INSTALL_PREFIX}/opt/mpi/lib)
     install(DIRECTORY ${DEPS_DIR}/mpi/opt/mpi/etc/
             DESTINATION ${CMAKE_INSTALL_PREFIX}/opt/mpi/etc/)
     install(DIRECTORY ${DEPS_DIR}/mpi/licensing/
