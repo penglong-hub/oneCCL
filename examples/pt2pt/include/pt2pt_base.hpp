@@ -274,7 +274,8 @@ void check_buffers(sycl::queue q,
         if (!options.queue && !options.wait) {
             h.depends_on(ccl_events.back().get_native());
         }
-        h.parallel_for(count, [=](auto id) {
+        // check_buf_acc moved, not used any more
+        h.parallel_for(count, [=, check_buf_acc = std::move(check_buf_acc)](auto id) {
             if (buf_recv[id] != static_cast<int>(id + iter_idx)) {
                 check_buf_acc[id] = INVALID_VALUE;
             }
