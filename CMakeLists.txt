@@ -111,8 +111,13 @@ set(CCL_INSTALL_KERNELS "${CMAKE_INSTALL_PREFIX}/lib/ccl/kernels")
 # setup dependency directories
 set(DEPS_DIR "${PROJECT_SOURCE_DIR}/deps")
 
-set(MPI_INCLUDE_DIR "${DEPS_DIR}/mpi/include/")
-set(MPI_LIB_DIR "${DEPS_DIR}/mpi/lib/")
+if ("${MPI_DIR}" STREQUAL "")
+    set(MPI_INCLUDE_DIR "${DEPS_DIR}/mpi/include/")
+    set(MPI_LIB_DIR "${DEPS_DIR}/mpi/lib/")
+else()
+    set(MPI_INCLUDE_DIR "${MPI_DIR}/include/")
+    set(MPI_LIB_DIR "${MPI_DIR}/lib/")
+endif()
 message(STATUS "MPI_INCLUDE_DIR: ${MPI_INCLUDE_DIR}")
 message(STATUS "MPI_LIB_DIR: ${MPI_LIB_DIR}")
 
