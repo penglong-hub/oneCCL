@@ -87,7 +87,7 @@ function test_run() {
     skip_iter_counts="0 10"
     cache_modes="0 1"
     iter_counts="200"
-    proc_counts="2 4"
+    proc_counts="1 2 4"
     imm_cmd_lists="0 1"
     env_funcs="common_env common_env_with_async_barrier"
 
