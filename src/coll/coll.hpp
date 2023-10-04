@@ -19,6 +19,7 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
                                       size_t send_count,
                                       ccl_buffer recv_buf,
                                       const size_t* recv_counts,
+                                      const std::vector<ccl_buffer>& recv_device_bufs,
                                       const ccl_datatype& dtype,
                                       ccl_comm* comm,
                                       bool is_scaleout);

@@ -29,6 +29,7 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
                                            size_t send_count,
                                            ccl_buffer recv_buf,
                                            const size_t* recv_counts,
+                                           const std::vector<ccl_buffer>& recv_device_bufs,
                                            const ccl_datatype& dtype,
                                            ccl_comm* comm);
 ccl::status ccl_coll_build_flat_allgatherv(ccl_sched* main_sched,

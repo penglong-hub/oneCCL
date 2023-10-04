@@ -274,6 +274,7 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
                                       size_t send_count,
                                       ccl_buffer recv_buf,
                                       const size_t* recv_counts,
+                                      const std::vector<ccl_buffer>& recv_device_bufs,
                                       const ccl_datatype& dtype,
                                       ccl_comm* comm,
                                       bool is_scaleout) {
@@ -327,8 +328,15 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
                 sched, send_buf, send_count, recv_buf, recv_counts, dtype, comm));
             break;
         case ccl_coll_allgatherv_ring:
-            CCL_CALL(ccl_coll_build_ring_allgatherv(
-                nullptr, part_scheds, send_buf, send_count, recv_buf, recv_counts, dtype, comm));
+            CCL_CALL(ccl_coll_build_ring_allgatherv(nullptr,
+                                                    part_scheds,
+                                                    send_buf,
+                                                    send_count,
+                                                    recv_buf,
+                                                    recv_counts,
+                                                    recv_device_bufs,
+                                                    dtype,
+                                                    comm));
             break;
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
         case ccl_coll_allgatherv_topo:

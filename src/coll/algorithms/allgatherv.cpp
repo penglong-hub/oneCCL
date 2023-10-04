@@ -80,6 +80,7 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
                                            size_t send_count,
                                            ccl_buffer recv_buf,
                                            const size_t* recv_counts,
+                                           const std::vector<ccl_buffer>& recv_device_bufs,
                                            const ccl_datatype& dtype,
                                            ccl_comm* comm) {
     LOG_DEBUG("build ring allgatherv, send_count ", send_count);
@@ -170,6 +171,33 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
             // in the next loop iteration, we are sending the received data-block forward
             // following the ring algorithm. Therefore, barrier is needed.
             scheds[s_idx]->add_barrier();
+
+            // in scale-out case it is possible to start copying the data to device
+            // right after the receive operation, overalpping with the next send operation.
+            if (recv_block_thread_counts[s_idx] && !recv_device_bufs.empty()) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+                // express dependency between the recv_entry and ze_copy_entry
+                auto signaled_event = ccl::add_signal_event(scheds[s_idx]);
+
+                // prepare buffers
+                ccl_buffer copy_src = rbuf + recv_sched_offset[s_idx];
+                ccl_buffer copy_dst = recv_device_bufs[recv_block_idx] + recv_sched_offset[s_idx];
+                size_t copy_counts = recv_block_thread_counts[s_idx];
+
+                // Submit parallel H2D copy with the next send operation
+                entry_factory::create<ze_copy_entry>(
+                    scheds[s_idx],
+                    copy_src,
+                    copy_dst,
+                    copy_counts,
+                    dtype,
+                    copy_attr(copy_direction::h2d),
+                    std::vector<ze_event_handle_t>{ signaled_event });
+#else
+                CCL_FATAL("H2D copy overlapping is not supported for disabled level-zero build");
+                return ccl::status::runtime_error;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+            }
         }
 
         block_idx = (comm_size + block_idx - 1) % comm_size; // move left
