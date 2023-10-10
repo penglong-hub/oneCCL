@@ -75,6 +75,19 @@ void ccl_get_segment_sizes(size_t dtype_size,
 }
 
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
+static bool is_reorderable_algo(const char* algo_name) {
+    const char* reordable_algo_prefixes[] = {
+        "ALLREDUCE_PIPE",
+        "ALLGATHERV_PIPE",
+    };
+    for (auto& reordable_algo_prefix : reordable_algo_prefixes) {
+        if (0 == strncmp(algo_name, reordable_algo_prefix, strlen(reordable_algo_prefix))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /*
  * Reorders commands to minimize wait time
  *
@@ -97,7 +110,7 @@ void ccl_get_segment_sizes(size_t dtype_size,
 uint32_t submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
     std::vector<subsched_entry*> subsched_chunks;
     for (auto& entry : sched->entries) {
-        if (!strncmp(entry->name(), "ALLREDUCE_PIPE", strlen("ALLREDUCE_PIPE"))) {
+        if (is_reorderable_algo(entry->name())) {
             subsched_chunks.push_back(static_cast<subsched_entry*>(entry.get()));
         }
     }
