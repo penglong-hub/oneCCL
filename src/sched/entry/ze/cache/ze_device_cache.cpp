@@ -203,8 +203,7 @@ void chunk_device_mem_cache::push(ze_context_handle_t context,
     if (global_data::env().enable_ze_cache) {
         // find the corresponding memory chunk and mark the block as free.
         for (auto& chunk : memory_chunks) {
-            if (reinterpret_cast<uintptr_t>(ptr) - reinterpret_cast<uintptr_t>(chunk.base_ptr) <=
-                chunk.size) {
+            if (ptr >= chunk.base_ptr && ptr < (static_cast<char*>(chunk.base_ptr) + chunk.size)) {
                 size_t offset =
                     reinterpret_cast<uintptr_t>(ptr) - reinterpret_cast<uintptr_t>(chunk.base_ptr);
                 size_t block_index = offset / chunk.block_size;
