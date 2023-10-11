@@ -422,6 +422,31 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
     return out_event;
 }
 
+// Some algorithms for particular collectives may support H2D copy and internal operations overlapping
+bool is_copy_overlap_enabled(ccl_sched* sched, const ccl_coll_param& coll_param, bool multi_node) {
+    if (coll_param.ctype == ccl_coll_allgatherv) {
+        ccl_selector_param selector_param;
+        selector_param.ctype = ccl_coll_allgatherv;
+        selector_param.recv_counts = coll_param.recv_counts.data();
+        selector_param.dtype = coll_param.dtype;
+        selector_param.comm = coll_param.comm;
+        selector_param.stream = coll_param.stream;
+        selector_param.buf = coll_param.send_buf.get_ptr();
+        selector_param.is_vector_buf = sched->coll_attr.is_vector_buf;
+#ifdef CCL_ENABLE_SYCL
+        selector_param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+        selector_param.hint_algo = sched->hint_algo;
+        selector_param.is_scaleout = coll_param.is_scaleout;
+
+        auto algo =
+            ccl::global_data::get().algorithm_selector->get<ccl_coll_allgatherv>(selector_param);
+        return (algo == ccl_coll_allgatherv_ring) && multi_node &&
+               !ccl::global_data::env().ze_multi_workers;
+    }
+    return false;
+}
+
 void add_scaleout(ccl_sched* sched,
                   const ccl_coll_param& in_coll_param,
                   const bool is_single_node,
@@ -466,7 +491,7 @@ void add_scaleout(ccl_sched* sched,
         utils::clear_and_push_back(wait_events, out_event);
     }
 
-    if (!do_h2d_copy)
+    if (is_copy_overlap_enabled(sched, coll_param, multi_node) || !do_h2d_copy)
         return;
 
     ccl_buffer src_copy_buf = coll_param.recv_buf;

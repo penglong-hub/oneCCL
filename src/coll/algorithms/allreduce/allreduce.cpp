@@ -465,6 +465,7 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
                                    recv_counts[comm->rank()],
                                    recv_buf,
                                    recv_counts.data(),
+                                   std::vector<ccl_buffer>{},
                                    dtype,
                                    comm);
 
@@ -625,8 +626,15 @@ static void ccl_allreduce_2d_add_allreduce_allgather(ccl_sched* sched,
     // TODO: skip direct algo since it may be started
     // with different order on different ranks
     sched->hint_algo.allgatherv = ccl_coll_allgatherv_ring;
-    ccl_coll_build_allgatherv(
-        sched, rbuf, ar_count, rbuf, ag_recv_counts.data(), dtype, first_dim_comm, false);
+    ccl_coll_build_allgatherv(sched,
+                              rbuf,
+                              ar_count,
+                              rbuf,
+                              ag_recv_counts.data(),
+                              std::vector<ccl_buffer>{},
+                              dtype,
+                              first_dim_comm,
+                              false);
     sched->hint_algo.allgatherv = ccl_coll_allgatherv_undefined;
 }
 

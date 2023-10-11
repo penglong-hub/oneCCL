@@ -543,6 +543,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                                                    coll_param.get_send_count(),
                                                    recv_buf,
                                                    coll_param.recv_counts.data(),
+                                                   std::vector<ccl_buffer>{},
                                                    dtype,
                                                    comm);
                 }

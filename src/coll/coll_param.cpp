@@ -90,6 +90,8 @@ void ccl_coll_param::copy(const ccl_coll_param& other) {
     recv_bufs = other.recv_bufs;
     send_dev_bufs = other.send_dev_bufs;
     recv_dev_bufs = other.recv_dev_bufs;
+    send_scale_out_bufs = other.send_scale_out_bufs;
+    recv_scale_out_bufs = other.recv_scale_out_bufs;
     send_counts = other.send_counts;
     recv_counts = other.recv_counts;
     send_count = other.send_count;
