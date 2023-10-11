@@ -79,6 +79,8 @@ static bool is_reorderable_algo(const char* algo_name) {
     const char* reordable_algo_prefixes[] = {
         "ALLREDUCE_PIPE",
         "ALLGATHERV_PIPE",
+        "REDUCE_PIPE",
+        "REDUCE_SCATTER_PIPE",
     };
     for (auto& reordable_algo_prefix : reordable_algo_prefixes) {
         if (0 == strncmp(algo_name, reordable_algo_prefix, strlen(reordable_algo_prefix))) {
@@ -107,11 +109,14 @@ static bool is_reorderable_algo(const char* algo_name) {
  *
  * Opportunity for micro-optimization and simplification: compare enum instead of strings
  */
-uint32_t submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
+uint32_t ccl_submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
     std::vector<subsched_entry*> subsched_chunks;
     for (auto& entry : sched->entries) {
         if (is_reorderable_algo(entry->name())) {
             subsched_chunks.push_back(static_cast<subsched_entry*>(entry.get()));
+        }
+        else {
+            LOG_DEBUG("entry: ", entry->name(), "is NOT reorderable algo")
         }
     }
 
@@ -152,6 +157,80 @@ uint32_t submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
     }
 
     return command_count;
+}
+
+bool ccl_is_pipe_possible(size_t count,
+                          size_t dtype_size,
+                          size_t& main_chunk_count,
+                          size_t& mem_align,
+                          size_t chunk_count) {
+    bool ret = true;
+    // Note about cache lines and pipelining: The same cache line must contain
+    // a single chunk only.
+    //
+    // If the same cache line contains two chunks (or more), and we parallelize
+    // the instructions required for both chunks, a conflict (race condition)
+    // may appear between the copy-out for the scaleout portion and the
+    // reduce_scatter phase.
+    //
+    // The easiest way to avoid that race condition is to require that each
+    // cache line contains a single entry. If that is not the case, we must not
+    // parallelize the instructions for different chunks.
+
+    bool is_pipe = chunk_count > 1 && ccl::global_data::env().enable_ze_single_list;
+
+    // TODO: why does oneCCL have CACHELINE_SIZE *and* CCL_KERNEL_MEM_ALIGN?
+    mem_align = ccl::global_data::env().kernel_mem_align;
+    size_t buf_size_bytes = count * dtype_size;
+
+    // First, determine if we need to fallback to non-pipelined algorightm.
+    // Such a fallback may happen in cases such as (1) the user requests it,
+    // (2) message fits into a cache line, or (3) the cache line size is not
+    // divisible by the data type size.
+
+    size_t number_of_cache_lines_per_chunk =
+        is_pipe ? std::max(mem_align, buf_size_bytes / chunk_count) / mem_align : 1;
+    size_t main_chunk_size_bytes = mem_align * number_of_cache_lines_per_chunk;
+    main_chunk_count = main_chunk_size_bytes / dtype_size;
+
+    bool is_dtype_divisible = ((main_chunk_size_bytes % dtype_size) == 0);
+    bool is_msg_bigger_than_cache_line = buf_size_bytes > main_chunk_size_bytes;
+
+    bool is_singleworker =
+        !ccl::global_data::env().ze_multi_workers || (ccl::global_data::env().worker_count <= 1);
+
+    if (!is_pipe) {
+        LOG_DEBUG("Pipelining code disabled");
+        ret = false;
+    }
+    else {
+        if (!is_dtype_divisible) {
+            LOG_INFO("Running without pipelining because datatype size (",
+                     dtype_size,
+                     ") is not divisible by cache line size (",
+                     mem_align,
+                     ")");
+            ret = false;
+        }
+        if (!is_msg_bigger_than_cache_line) {
+            LOG_INFO("Running without pipelining because message size (",
+                     buf_size_bytes,
+                     ") is smaller than a cache line (",
+                     mem_align,
+                     ") or than main_chunk_size_bytes (",
+                     main_chunk_size_bytes,
+                     ")");
+            ret = false;
+        }
+        if (!is_singleworker) {
+            LOG_INFO("Running without pipelining because ze_multi_workers was requested with ",
+                     ccl::global_data::env().worker_count,
+                     " workers, which is more than one worker ");
+            ret = false;
+        }
+    }
+
+    return ret;
 }
 
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL

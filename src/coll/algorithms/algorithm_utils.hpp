@@ -153,5 +153,10 @@ void ccl_get_segment_sizes(size_t dtype_size,
 class ccl_sched;
 
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
-uint32_t submit_ze_commands_in_subsched_entries(ccl_sched* sched);
+bool ccl_is_pipe_possible(size_t count,
+                          size_t dtype_size,
+                          size_t& main_chunk_count,
+                          size_t& mem_align,
+                          size_t chunk_count);
+uint32_t ccl_submit_ze_commands_in_subsched_entries(ccl_sched* sched);
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
