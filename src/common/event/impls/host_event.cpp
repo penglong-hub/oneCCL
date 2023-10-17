@@ -41,8 +41,7 @@ host_event_impl::~host_event_impl() {
     // event which always complete, this way LOG_ERROR is never called
     if (!completed
 #ifdef CCL_ENABLE_SYCL
-        && (ccl::global_data::env().enable_sycl_output_event &&
-            !utils::is_sycl_event_completed(get_native()))) {
+        && (native_event && !utils::is_sycl_event_completed(*native_event))) {
         LOG_WARN("not completed event is destroyed");
     }
 #else // CCL_ENABLE_SYCL

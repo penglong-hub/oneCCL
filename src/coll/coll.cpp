@@ -146,10 +146,6 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     // this is needed because OFI transport means we need ring barrier
     if (ccl::global_data::env().atl_transport == ccl_atl_ofi)
         attr.synchronous = 1;
-
-    auto enable_sycl_output_event_saved = ccl::global_data::env().enable_sycl_output_event;
-    ccl::enable_sycl_output_barrier_in_order_queue(param.stream);
-
 #endif // CCL_ENABLE_SYCL
 
     LOG_DEBUG("\n{\n",
@@ -222,8 +218,9 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     if (!postpone_schedule &&
         ccl::global_data::env().enable_fusion
 #ifdef CCL_ENABLE_SYCL
-        // TODO: enable fusion for async case with CCL_SYCL_OUTPUT_EVENT
-        && (attr.synchronous || !ccl::utils::should_use_sycl_output_event(param.stream))
+        // TODO: enable fusion for async case with sycl output event or in_order sycl queue
+        && (attr.synchronous ||
+            (!ccl::utils::should_use_sycl_output_event(param.stream) && !is_queue_in_order))
 #endif //CCL_ENABLE_SYCL
     ) {
         if (data.fusion_manager->add(sched)) {
@@ -261,7 +258,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                          "internal error, valid request was released");
     }
 #ifdef CCL_ENABLE_SYCL
-    if (ccl::utils::should_use_sycl_output_event(param.stream)) {
+    if (ccl::utils::should_use_sycl_output_event(param.stream) || is_queue_in_order) {
         LOG_DEBUG("waiting for sched ", sched, " to be submitted_to_gpu");
         while (!sched->is_submitted_to_gpu() && !request->is_completed()) {
             data.executor.get()->do_work();
@@ -281,8 +278,6 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                 ccl::utils::submit_barrier(param.stream->get_native_stream()));
         }
     }
-    ccl::global_data::env().enable_sycl_output_event = enable_sycl_output_event_saved;
-    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT is restored: ", enable_sycl_output_event_saved);
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_ITT

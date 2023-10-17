@@ -1,4 +1,5 @@
 #include "coll/coll_check.hpp"
+#include "coll/coll_util.hpp"
 #include "coll/selection/selection.hpp"
 #include "common/global/global.hpp"
 #include "common/log/log.hpp"
@@ -44,7 +45,8 @@ ccl_sched::ccl_sched(const ccl_sched_create_param& param, bool top_level_sched)
           req(new ccl_request(*this)),
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
           use_output_event(top_level_sched &&
-                           ccl::utils::should_use_sycl_output_event(coll_param.stream)),
+                           (ccl::utils::should_use_sycl_output_event(coll_param.stream) ||
+                            ccl::is_queue_in_order(coll_param.stream))),
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
           top_level_sched(top_level_sched),
           subsched_entry_parent_sched(nullptr),
