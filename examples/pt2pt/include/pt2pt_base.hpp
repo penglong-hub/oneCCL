@@ -9,6 +9,7 @@
 #include "types.hpp"
 
 typedef struct user_options_t {
+    backend_type_t backend;
     uint32_t cache;
     uint32_t iters;
 
@@ -27,6 +28,7 @@ typedef struct user_options_t {
     bool elem_counts_set;
 
     user_options_t() {
+        backend = DEFAULT_BACKEND;
         iters = DEFAULT_ITERS;
         warmup_iters = DEFAULT_WARMUP_ITERS;
         cache = DEFAULT_CACHE_OPS;
@@ -93,16 +95,32 @@ void adjust_elem_counts(user_options_t& options) {
     }
 }
 
+int set_backend(const std::string& option_value, backend_type_t& backend) {
+    std::string option_name = "backend";
+    std::set<std::string> supported_option_values{ backend_names[BACKEND_CPU] };
+
+#ifdef CCL_ENABLE_SYCL
+    supported_option_values.insert(backend_names[BACKEND_GPU]);
+#endif // CCL_ENABLE_SYCL
+
+    if (check_supported_options(option_name, option_value, supported_option_values))
+        return -1;
+
+    backend = (option_value == backend_names[BACKEND_GPU]) ? BACKEND_GPU : BACKEND_CPU;
+    return 0;
+}
+
 int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
     int ch;
     int errors = 0;
     std::list<int> elem_counts_int;
 
     char short_options[1024] = { 0 };
-    const char* base_options = "i:w:c:q:s:f:t:y:v:m:h";
+    const char* base_options = "b:i:w:c:q:s:f:t:y:v:m:h";
     memcpy(short_options, base_options, strlen(base_options));
 
     struct option getopt_options[] = {
+        { "backend", required_argument, nullptr, 'b' },
         { "iters", required_argument, nullptr, 'i' },
         { "warmup_iters", required_argument, nullptr, 'w' },
         { "cache", required_argument, nullptr, 'c' },
@@ -120,6 +138,12 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
 
     while ((ch = getopt_long(argc, argv, short_options, getopt_options, nullptr)) != -1) {
         switch (ch) {
+            case 'b':
+                if (set_backend(optarg, options.backend)) {
+                    PRINT("failed to parse 'backend' option");
+                    errors++;
+                }
+                break;
             case 'i':
                 if (is_valid_integer_option(optarg)) {
                     options.iters = atoll(optarg);
@@ -226,7 +250,9 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
     return 0;
 }
 
-auto create_attr(const bool is_cache, const int count, const std::string& match_id_suffix) {
+ccl::pt2pt_attr create_attr(const bool is_cache,
+                            const int count,
+                            const std::string& match_id_suffix) {
     auto attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
     if (is_cache) {
         std::string matchId = "_len_" + std::to_string(count) + match_id_suffix;
@@ -259,13 +285,36 @@ void print_timings(ccl::communicator& comm,
     std::cout << ss.str();
 }
 
-template <class Dtype>
-void check_buffers(sycl::queue q,
-                   const user_options_t& options,
-                   const int count,
-                   const size_t iter_idx,
-                   Dtype buf_recv,
-                   std::vector<ccl::event>& ccl_events) {
+void check_cpu_buffers(const int count, const size_t iter_idx, std::vector<int>& buf_recv) {
+    bool failed = false;
+    std::vector<int> check_buf(count);
+
+    for (auto id = 0; id < count; id++) {
+        if (buf_recv[id] != static_cast<int>(id + iter_idx)) {
+            check_buf[id] = INVALID_VALUE;
+        }
+    }
+
+    for (int j = 0; j < count; j++) {
+        if (check_buf[j] == INVALID_VALUE) {
+            failed = true;
+            break;
+        }
+    }
+
+    if (failed) {
+        std::cout << "FAILED: iter_idx: " << iter_idx << ", count: " << count << std::endl;
+        ASSERT(0, "unexpected value");
+    }
+}
+
+#ifdef CCL_ENABLE_SYCL
+void check_gpu_buffers(sycl::queue q,
+                       const user_options_t& options,
+                       const int count,
+                       const size_t iter_idx,
+                       int* buf_recv,
+                       std::vector<ccl::event>& ccl_events) {
     bool failed = false;
     sycl::buffer<int> check_buf(count);
 
@@ -301,11 +350,13 @@ void check_buffers(sycl::queue q,
         ASSERT(0, "unexpected value");
     }
 }
+#endif // CCL_ENABLE_SYCL
 
 void print_help_usage(const char* app) {
     PRINT("\nUSAGE:\n"
           "\t%s [OPTIONS]\n\n"
           "OPTIONS:\n"
+          "\t[-b,--backend <backend>]: %s\n"
           "\t[-i,--iters <iteration count>]: %d\n"
           "\t[-w,--warmup_iters <warm up iteration count>]: %d\n"
           "\t[-c,--cache <use persistent operations>]: %d\n"
@@ -316,8 +367,9 @@ void print_help_usage(const char* app) {
           "\t[-y,--elem_counts <list of element counts>]: [%d-%d]\n"
           "\t[-v,--validate <validate result correctness>]: %s\n"
           "\t[-h,--help]\n\n"
-          "example:\n\t--queue 1 --cache 0 --validate 1 --elem_counts 64,1024\n",
+          "example:\n\t--backend gpu --queue 1 --cache 0 --validate 1 --elem_counts 64,1024\n",
           app,
+          backend_names[DEFAULT_BACKEND].c_str(),
           DEFAULT_ITERS,
           DEFAULT_WARMUP_ITERS,
           DEFAULT_CACHE_OPS,
@@ -354,6 +406,8 @@ void print_user_options(const std::string benchmark,
                         const ccl::communicator& comm) {
     std::stringstream ss;
 
+    std::string backend_str = find_str_val(backend_names, options.backend);
+
     std::string elem_counts_str = get_values_str<size_t>(
         options.elem_counts.begin(), options.elem_counts.end(), "[", "]", " ");
 
@@ -361,9 +415,13 @@ void print_user_options(const std::string benchmark,
 
     ss.str("");
     ss << "\noptions:"
-       << "\n  iters:          " << options.iters << "\n  warmup_iters:   " << options.warmup_iters
-       << "\n  cache:          " << options.cache << "\n  queue:          " << options.queue
-       << "\n  wait:           " << options.wait << "\n  min_elem_count: " << options.min_elem_count
+       << "\n  backend:        " << backend_str << "\n  iters:          " << options.iters
+       << "\n  warmup_iters:   " << options.warmup_iters << "\n  cache:          " << options.cache;
+    if (options.backend == BACKEND_GPU) {
+        ss << "\n  queue:          " << options.queue << "\n  wait:           " << options.wait;
+    }
+
+    ss << "\n  min_elem_count: " << options.min_elem_count
        << "\n  max_elem_count: " << options.max_elem_count
        << "\n  elem_counts:    " << elem_counts_str
        << "\n  validate:       " << validate_values_str;
