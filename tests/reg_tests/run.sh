@@ -41,6 +41,12 @@ print_help() {
     echo ""
 }
 
+escape_xml() {
+    local in=$1
+
+    echo "$( sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g; s/'"'"'/\&#39;/g' <<< "$in" )"
+}
+
 print_header() {
     echo "#"
     echo "# ${1}"
@@ -325,7 +331,7 @@ EOT
                     cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp"
     <testcase name="$((tests_count-1)) - ${test}" time="${delta_t}">
         <failure type="TestFailed" message="$test has been failed:">
-$(cat ./${name}.log)
+$( escape_xml "$( cat ./${name}.log )" )
         </failure>
     </testcase>
 EOT
