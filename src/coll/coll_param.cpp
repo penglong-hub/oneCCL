@@ -438,7 +438,6 @@ void ccl_coll_param::validate() const {
     }
 }
 
-// Optional extra event(from submit_barrier call) to add to our deps list
 void ccl_coll_param::copy_deps(const std::vector<ccl::event>& d) {
 #ifdef CCL_ENABLE_SYCL
     deps.clear();

@@ -127,15 +127,18 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     bool is_queue_in_order = ccl::is_queue_in_order(param.stream);
     if (is_queue_in_order) {
         // TODO: it would be nice to pass here all the dependencies as parameters to submit_barrier
-        // and get a single event to use later. Note: submit_barrier with empty event vector doesn't
-        // do anything and just return an empty event as opposed to submit_barrier without paramers
-        // which submits a full queue barrier. And there is a bug which leads to a crash if
-        // empty sycl event is passed to the function.
+        // and get a single event to use later.
         try {
+            // Note: submit_barrier with empty event vector doesn't do anything and just return an
+            // empty event as opposed to submit_barrier without paramers which submits a full
+            // queue barrier. And there is a bug which leads to a crash if empty sycl event is
+            // passed to the function.
             auto sycl_event = ccl::utils::submit_barrier(param.stream->get_native_stream());
             param.deps.push_back(ccl::create_event(sycl_event));
         }
         catch (ccl::exception&) {
+            LOG_WARN("Failed to submit sycl barrier in front of CCL collectives."
+                     "This might lead to the incorrect results");
         }
     }
 
@@ -255,9 +258,15 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         auto wait_result = ccl_wait_impl<ccl_sched>(data.executor.get(), request);
         CCL_THROW_IF_NOT(wait_result != ccl_wait_result_completed_released,
                          "internal error, valid request was released");
+#ifdef CCL_ENABLE_SYCL
+        if (ccl::utils::should_use_sycl_output_event(param.stream) || is_queue_in_order) {
+            request->set_native_event(
+                ccl::utils::submit_barrier(param.stream->get_native_stream()));
+        }
+#endif // CCL_ENABLE_SYCL
     }
 #ifdef CCL_ENABLE_SYCL
-    if (ccl::utils::should_use_sycl_output_event(param.stream) || is_queue_in_order) {
+    else if (ccl::utils::should_use_sycl_output_event(param.stream) || is_queue_in_order) {
         LOG_DEBUG("waiting for sched ", sched, " to be submitted_to_gpu");
         while (!sched->is_submitted_to_gpu() && !request->is_completed()) {
             data.executor.get()->do_work();

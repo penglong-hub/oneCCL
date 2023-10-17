@@ -18,7 +18,7 @@ queue_modes="0 1"
 
 for queue_mode in ${queue_modes}
 do
-    cmd+=" mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE}"
+    cmd=" mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE}"
     cmd+=" --queue ${queue_mode} > ${TEST_LOG} 2>&1"
     run_cmd "${cmd}"
     check_log ${TEST_LOG}
