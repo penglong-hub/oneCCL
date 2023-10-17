@@ -553,7 +553,7 @@ size_t ccl_sched::entries_count() const {
 }
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-void ccl_sched::set_output_event(ccl_request* request) {
+void ccl_sched::create_sync_event(ccl_request* request) {
     if (!use_output_event) {
         return;
     }
@@ -580,9 +580,6 @@ void ccl_sched::set_output_event(ccl_request* request) {
 
     auto sync_event = ccl::utils::make_event(context, ev);
     request->set_sync_event(sync_event);
-    if (coll_attr.synchronous) {
-        request->set_native_event(ccl::utils::submit_barrier(q));
-    }
 
 #else // CCL_ENABLE_SYCL_INTEROP_EVENT
     CCL_THROW("interop event functionality is not available with current configuration, "

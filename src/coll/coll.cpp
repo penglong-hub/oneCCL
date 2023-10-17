@@ -116,6 +116,29 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 #endif // CCL_ENABLE_ITT
 
 #ifdef CCL_ENABLE_SYCL
+    /* 0. set dependencies for the collective */
+    // Submit a barrier if necessary to sync queue. The event from the barrier is added
+    // to other deps
+    // The main purpose of the barrier is to sync user's in-order queue with our out-of-order
+    // queue, so we don't execute anything before the user's tasks are completed.
+    // We don't really need anything like this for the case when user has out-of-order queue as
+    // there is no ordering requirement unless dependencies are explicitly provided and which we
+    // handle as well.
+    bool is_queue_in_order = ccl::is_queue_in_order(param.stream);
+    if (is_queue_in_order) {
+        // TODO: it would be nice to pass here all the dependencies as parameters to submit_barrier
+        // and get a single event to use later. Note: submit_barrier with empty event vector doesn't
+        // do anything and just return an empty event as opposed to submit_barrier without paramers
+        // which submits a full queue barrier. And there is a bug which leads to a crash if
+        // empty sycl event is passed to the function.
+        try {
+            auto sycl_event = ccl::utils::submit_barrier(param.stream->get_native_stream());
+            param.deps.push_back(ccl::create_event(sycl_event));
+        }
+        catch (ccl::exception&) {
+        }
+    }
+
     if (ccl::global_data::env().enable_op_sync)
         attr.synchronous = 1;
 
@@ -200,7 +223,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         ccl::global_data::env().enable_fusion
 #ifdef CCL_ENABLE_SYCL
         // TODO: enable fusion for async case with CCL_SYCL_OUTPUT_EVENT
-        && (attr.synchronous || !ccl::utils::should_use_sycl_output_event(sched->coll_param.stream))
+        && (attr.synchronous || !ccl::utils::should_use_sycl_output_event(param.stream))
 #endif //CCL_ENABLE_SYCL
     ) {
         if (data.fusion_manager->add(sched)) {
@@ -238,16 +261,16 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                          "internal error, valid request was released");
     }
 #ifdef CCL_ENABLE_SYCL
-    else if (ccl::utils::should_use_sycl_output_event(sched->coll_param.stream)) {
+    if (ccl::utils::should_use_sycl_output_event(param.stream)) {
         LOG_DEBUG("waiting for sched ", sched, " to be submitted_to_gpu");
         while (!sched->is_submitted_to_gpu() && !request->is_completed()) {
             data.executor.get()->do_work();
         }
         LOG_DEBUG("setting sycl_barrier on sched ", sched);
         if (!request->is_completed()) {
-            if (ccl::is_queue_in_order(param.stream)) {
+            if (is_queue_in_order) {
                 request->set_native_event(ccl::utils::submit_barrier(
-                    sched->coll_param.stream->get_native_stream(), request->get_sync_event()));
+                    param.stream->get_native_stream(), request->get_sync_event()));
             }
             else {
                 request->set_native_event(request->get_sync_event());
@@ -255,7 +278,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         }
         else {
             request->set_native_event(
-                ccl::utils::submit_barrier(sched->coll_param.stream->get_native_stream()));
+                ccl::utils::submit_barrier(param.stream->get_native_stream()));
         }
     }
     ccl::global_data::env().enable_sycl_output_event = enable_sycl_output_event_saved;
