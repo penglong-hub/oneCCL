@@ -24,7 +24,7 @@ host_event_impl::host_event_impl(ccl_request* r) : req(r) {
     }
 #endif // CCL_ENABLE_ZE
 #endif // CCL_ENABLE_SYCL
-    if (req->synchronous) {
+    if (req->get_sched()->coll_attr.synchronous) {
         if (!ccl::global_data::get().executor.get()->is_locked) {
             ccl_release_request(req);
         }

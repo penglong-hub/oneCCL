@@ -128,7 +128,7 @@ inline ccl_wait_result ccl_wait_impl(ccl_executor* exec, ccl_request* request) {
             request,
             " completed, sched ",
             ccl_coll_type_to_str(static_cast<sched_type*>(request->get_sched())->coll_param.ctype));
-        if (!request->synchronous) {
+        if (!request->get_sched()->coll_attr.synchronous) {
             ccl_release_request(request);
             ret = ccl_wait_result_completed_released;
         }
