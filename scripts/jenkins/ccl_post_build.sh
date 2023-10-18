@@ -13,6 +13,7 @@ JFCST_XE="jfcst-xe.jf.intel.com /home/sys_ctlab/jenkins/workspace/workspace/"
 JFCST_DEV="jfcst-dev.jf.intel.com /home/sys_oneccl/jenkins/workspace/workspace/"
 JFSDP_PVC="jfsdp-pvc.jf.intel.com /home/sys_oneccl/jenkins/workspace/workspace/"
 AURORA_PVC="a21-surrogate4.hpe.jf.intel.com /home/sys_ctlab/workspace/workspace/"
+ORPRE_LRZ="orpre-lrz.jf.intel.com /home/sys_oneccl/jenkins/workspace/workspace/"
 
 echo "DEBUG: ARTEFACT_DIR          = ${ARTEFACT_DIR}"
 echo "DEBUG: ENABLE_PRE_DROP_STAGE = ${ENABLE_PRE_DROP_STAGE}"
@@ -75,7 +76,7 @@ then
 else
     for build_type in "release" "debug"
     do
-        for cluster in "${JFCST_DEV}" "${JFSDP_PVC}"
+        for cluster in "${JFCST_DEV}" "${JFSDP_PVC}" "${ORPRE_LRZ}"
         do
             host=$(echo ${cluster} | awk '{print $1}')
             workspace=$(echo ${cluster} | awk '{print $2}')
