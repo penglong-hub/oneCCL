@@ -189,16 +189,26 @@ __kernel void empty_kernel(int my_rank,
     __kernel void allreduce_kernel_##DtypeName##_##OpName(int my_rank, \
                                                           int comm_size, \
                                                           ulong count, \
+                                                          int can_use_block, \
                                                           const __global Dtype* input_buffer, \
                                                           __global Dtype* output_buffer, \
                                                           const __global Dtype* peer_input_buffer, \
                                                           __global Dtype* peer_output_buffer) { \
         DEBUG_BLOCK(printf("rank: %d, comm size: %d, count: %zu\n", my_rank, comm_size, count)); \
         size_t work_group_size = get_global_size(0); \
-        size_t thread_id = get_global_id(0); \
-        for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
-            const size_t idx = thread_id + i; \
-            Dtype ret = OpFunc(input_buffer[idx], peer_input_buffer[idx]); \
+        size_t idx = get_global_id(0); \
+        const size_t subgroup_size = get_sub_group_size(); \
+        const size_t subgroup_idx = idx / subgroup_size * subgroup_size; \
+        const long rem_elem_count = count - subgroup_idx; \
+        Dtype ret = OpFunc(input_buffer[idx], peer_input_buffer[idx]); \
+        if (can_use_block == 1 && rem_elem_count > 0 && rem_elem_count >= subgroup_size && \
+            sizeof(Dtype) == 2) { \
+            intel_sub_group_block_write_us((__global ushort*)&output_buffer[subgroup_idx], \
+                                           CONVERT_##Dtype##_USHORT(ret)); \
+            intel_sub_group_block_write_us((__global ushort*)&peer_output_buffer[subgroup_idx], \
+                                           CONVERT_##Dtype##_USHORT(ret)); \
+        } \
+        else if (idx < count) { \
             output_buffer[idx] = ret; \
             peer_output_buffer[idx] = ret; \
         } \
