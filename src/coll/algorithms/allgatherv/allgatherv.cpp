@@ -800,7 +800,9 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
                                            std::vector<ccl_sched*>& scheds,
                                            const ccl_coll_param& coll_param) {
     size_t chunk_count = ccl::global_data::env().allgatherv_pipe_chunk_count;
-    bool is_pipe = chunk_count > 0 && ccl::global_data::env().enable_ze_single_list;
+    bool is_pipe = chunk_count > 1 && ccl::global_data::env().enable_ze_single_list;
+    bool is_multiworker =
+        ccl::global_data::env().ze_multi_workers && ccl::global_data::env().worker_count > 1;
 
     CCL_THROW_IF_NOT(
         scheds.size() == 1, "size of schedule list must be one, but is ", scheds.size());
@@ -812,20 +814,27 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
 
     std::vector<ccl_buffer> recv_bufs{};
     const std::vector<size_t>& recv_counts = coll_param.recv_counts;
+    const std::vector<size_t> main_chunk_counts(recv_counts.size());
     ccl_coll_get_allgatherv_bufs(coll_param, recv_bufs);
 
     const size_t send_count = recv_counts[comm->rank()];
     ccl_buffer send_buf;
+
     if (is_inplace) {
         send_buf = recv_bufs[comm->rank()];
     }
     else {
         send_buf = ccl_buffer(coll_param.get_send_buf(), send_count * dtype.size());
     }
-
-    if (!is_pipe) {
+    if (!is_pipe || is_multiworker) {
         // Fall back to topo algorithm without pipelining
-        LOG_DEBUG("build topo allgatherv - pipe allgatherv disabled");
+        if (!is_pipe) {
+            LOG_DEBUG("build topo allgatherv - pipe allgatherv disabled");
+        }
+        if (is_multiworker) {
+            LOG_INFO(
+                "Running without pipelining because ze_multi_workers was requested with more than one worker");
+        }
 
         ccl_coll_build_topo_allgatherv_fill(
             sched, send_buf, send_count, recv_bufs, recv_counts, dtype, comm, is_inplace);
@@ -837,45 +846,83 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
 
     LOG_DEBUG("build pipe allgatherv");
 
+    sched->try_enable_ze_single_list();
+
+    // recalculate size of chunks based on cache alignment
+    // e.g. we might need to have bigger chunks than actually calculated due to cache alignment
+    // chunk_count stays the same, but some chunks might be bigger and others might be zero-sized
+    auto sync_obj = std::make_shared<sync_object>(chunk_count);
+    // count that caused pipelining should be printed => use array of bools
+    std::vector<bool> is_parallelizable_chunks_idx(comm->size(), true);
+    bool is_parallelizable_chunks = true; // convenience variable
+    size_t mem_align = 0;
+    std::vector<size_t> chunked_recv_counts(comm->size(), 0);
+    std::vector<ccl_buffer> chunked_recv_bufs(comm->size());
     for (size_t chunk_idx = 0; chunk_idx < chunk_count; ++chunk_idx) {
+        size_t send_buffer_offset = 0;
+        bool is_empty_total_size = true;
+        for (int idx = 0; idx < comm->size(); idx++) {
+            size_t main_chunk_count = 0;
+            bool pipe_possible =
+                ccl_is_pipe_possible(recv_counts[idx],
+                                     dtype.size(),
+                                     main_chunk_count,
+                                     mem_align,
+                                     ccl::global_data::env().allgatherv_pipe_chunk_count);
+            if (!pipe_possible) {
+                // only a single buffer might have issues with alignemnt, but we need to pipeline
+                // either all or none; we split the chunks, but we don't parallelize them
+                is_parallelizable_chunks = false;
+                is_parallelizable_chunks_idx[idx] = false;
+            }
+            // more than two last chunks might have different size
+            size_t processed_up_to_now = main_chunk_count * chunk_idx;
+            if (idx == comm->rank()) {
+                // send_buffer is current recv_buffer
+                send_buffer_offset = processed_up_to_now;
+                // send_buffer_offset might be > recv_counts, but then - chunked_recv_counts == 0
+            }
+            size_t remaining_to_process = (recv_counts[idx] > processed_up_to_now)
+                                              ? recv_counts[idx] - processed_up_to_now
+                                              : 0;
+            bool is_last_chunk = chunk_idx == chunk_count - 1;
+            chunked_recv_counts[idx] = remaining_to_process < main_chunk_count || is_last_chunk
+                                           ? remaining_to_process
+                                           : main_chunk_count;
+            // chunked_recv_bufs[idx] might be invalid if chunked_recv_counts[idx] are 0
+            // zero sized buffer should be handled correctly without dereferencing the memory
+            chunked_recv_bufs[idx] = recv_bufs[idx] + chunk_idx * main_chunk_count * dtype.size();
+            if (chunked_recv_counts[idx] > 0) {
+                is_empty_total_size = false;
+            }
+        }
+
+        const size_t chunked_send_count = chunked_recv_counts[comm->rank()];
+        ccl_buffer chunked_send_buf{};
+        if (!is_inplace) {
+            // offset and pointer might be invalid only when sending zero-sized chunk
+            chunked_send_buf = send_buf + send_buffer_offset * dtype.size();
+        }
+        else {
+            chunked_send_buf = chunked_recv_bufs[comm->rank()];
+        }
         entry_factory::create<subsched_entry>(
             sched,
             chunk_idx,
-            [comm,
+            [sched,
+             comm,
              is_inplace,
              dtype,
-             send_buf,
-             send_count,
-             recv_bufs,
-             recv_counts,
+             chunked_send_buf,
+             chunked_send_count,
+             chunked_recv_bufs,
+             chunked_recv_counts,
+             is_empty_total_size,
              chunk_idx,
-             chunk_count](ccl_sched* s) {
-                bool is_empty_total_size = true;
-                std::vector<ccl_buffer> chunked_recv_bufs(comm->size());
-                std::vector<size_t> chunked_recv_counts(comm->size(), 0);
-
-                for (int idx = 0; idx < comm->size(); idx++) {
-                    size_t main_chunk_count = recv_counts[idx] / chunk_count;
-                    size_t last_chunk_count = main_chunk_count + recv_counts[idx] % chunk_count;
-                    chunked_recv_counts[idx] =
-                        (chunk_idx == (chunk_count - 1)) ? last_chunk_count : main_chunk_count;
-                    chunked_recv_bufs[idx] =
-                        recv_bufs[idx] + chunk_idx * main_chunk_count * dtype.size();
-                    if (chunked_recv_counts[idx] > 0) {
-                        is_empty_total_size = false;
-                    }
-                }
-
-                const size_t main_chunked_send_count = send_count / chunk_count;
-                const size_t chunked_send_count = chunked_recv_counts[comm->rank()];
-                ccl_buffer chunked_send_buf{};
-                if (!is_inplace) {
-                    chunked_send_buf =
-                        send_buf + chunk_idx * main_chunked_send_count * dtype.size();
-                }
-                else {
-                    chunked_send_buf = chunked_recv_bufs[comm->rank()];
-                }
+             sync_obj](ccl_sched* s) {
+                s->inherit_ze_managers_from(sched);
+                s->set_init_ze_hook_sync_obj(sync_obj);
+                s->set_ze_commands_bypass_flag(false);
 
                 if (is_empty_total_size) {
                     // TODO: ccl_coll_build_topo_allgatherv_fill should be able to handle 0-sized inputs!
@@ -895,10 +942,51 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
                                                            is_inplace);
             },
             ("ALLGATHERV_PIPE" + std::to_string(chunk_idx)).c_str());
-        sched->add_barrier();
+        if (chunk_idx > 0) {
+            // TODO this code was copy-pasted, needs to be updated
+            for (auto& rbuf : chunked_recv_bufs) {
+                auto ptr = reinterpret_cast<uintptr_t>(rbuf.get_ptr());
+                auto prev_chunk_last_cache_line = (ptr - 1) / mem_align;
+                auto this_chunk_first_cache_line = ptr / mem_align;
+
+                if (prev_chunk_last_cache_line == this_chunk_first_cache_line) {
+                    // WARNING: previous chunk has part of this chunk's first cache
+                    // line. Cannot use pipelining. However, since this is a
+                    // "local" decision (i.e., other ranks may decide differently),
+                    // we still need to apply chunking. However, we will run one
+                    // chunk at a time, without parallelizing them.
+                    // Another way to have implemented this would be to link the
+                    // last task of the prev chunk with the first of this chunk
+                    // with an event.
+                    is_parallelizable_chunks = false;
+                }
+            }
+        }
     }
 
-    entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
+    static bool is_chunk_mem_align_warning_printed{};
+    if (!is_parallelizable_chunks && !is_chunk_mem_align_warning_printed) {
+        is_chunk_mem_align_warning_printed = true;
+        LOG_WARN(
+            "[allgatherv pipelining]: For best performance, (i) chunk size should be a multiple of a cache line (",
+            mem_align,
+            " bytes), and (ii) buffers in all ranks should be aligned to ",
+            mem_align);
+    }
+    for (int idx = 0; idx < comm->size(); idx++) {
+        if (!is_parallelizable_chunks_idx[idx]) {
+            ccl::global_data::get()
+                .metrics_profiler->allgatherv_pipe_nonparallel_calls_per_count[recv_counts[idx]]++;
+        }
+        else {
+            ccl::global_data::get()
+                .metrics_profiler->allgatherv_pipe_parallel_calls_per_count[recv_counts[idx]]++;
+        }
+    }
+    entry_factory::create<ze_execute_cmdlists_on_start_entry>(
+        sched,
+        sync_obj,
+        is_parallelizable_chunks ? ccl_submit_ze_commands_in_subsched_entries : nullptr);
 
     return ccl::status::success;
 }
