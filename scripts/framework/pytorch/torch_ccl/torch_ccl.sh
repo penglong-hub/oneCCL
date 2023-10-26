@@ -21,8 +21,8 @@ ONECCL_BASE_DIR=$(realpath ${SCRIPTS_ROOT_DIR}/../)
 # up to date wheels are available here https://wiki.ith.intel.com/pages/viewpage.action?pageId=2700391422
 TORCH_CCL_BRANCH="public_master"
 TORCH_CCL_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.torch-ccl.git"
-TORCH_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww35/py39/torch-2.0.0a0+gitc6a572f-cp39-cp39-linux_x86_64.whl"
-IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww35/py39/intel_extension_for_pytorch-2.0.120+gitaba9864-cp39-cp39-linux_x86_64.whl"
+TORCH_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww41/py39/torch-2.1.0a0+git4400b48-cp39-cp39-linux_x86_64.whl"
+IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww41/py39/intel_extension_for_pytorch-2.1.110+git000217a-cp39-cp39-linux_x86_64.whl"
 
 WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl files
 
