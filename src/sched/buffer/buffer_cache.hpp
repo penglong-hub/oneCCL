@@ -19,14 +19,7 @@ class sycl_buffer_cache;
 
 class buffer_cache {
 public:
-    buffer_cache(size_t instance_count)
-            : reg_buffers(instance_count)
-#ifdef CCL_ENABLE_SYCL
-              ,
-              sycl_buffers(instance_count)
-#endif // CCL_ENABLE_SYCL
-    {
-    }
+    buffer_cache(size_t instance_count);
     buffer_cache(const buffer_cache&) = delete;
     buffer_cache& operator=(const buffer_cache&) = delete;
     ~buffer_cache();
