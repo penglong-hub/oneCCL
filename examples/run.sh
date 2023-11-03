@@ -89,6 +89,20 @@ check_test()
     fi
 }
 
+set_ccl_cpu_env()
+{
+    #oneAPI setvars.sh case
+    if [ -f ${CCL_ROOT}/env/vars.sh ]; then
+        source ${CCL_ROOT}/env/vars.sh --ccl-configuration=cpu
+    #oneAPI oneapi-vars.sh case
+    elif [ -f ${CCL_ROOT}/../ccl/latest/env/vars.sh ]; then
+        source ${CCL_ROOT}/../ccl/latest/env/vars.sh --ccl-configuration=cpu
+    else
+        echo "ERROR: vars.sh wasn't found, please set oneCCL environment"
+        exit 1
+    fi
+}
+
 check_dpcpp()
 {
     which dpcpp
@@ -96,7 +110,7 @@ check_dpcpp()
     if [ "$COMPILER_INSTALL_CHECK" != "0" ]
     then
         echo "Warning: dpcpp compiler wasn't found, ccl-configuration=cpu will be sourced"
-        source ${CCL_ROOT}/env/vars.sh --ccl-configuration=cpu
+        set_ccl_cpu_env
         MODE="cpu"
     fi
 }
@@ -719,7 +733,7 @@ check_mode()
         then
             echo "WARNING: DASHBOARD_INSTALL_TOOLS_INSTALLED variable doesn't contain 'dpcpp' or the DASHBOARD_GPU_DEVICE_PRESENT variable is missing"
             echo "WARNING: Using cpu configuration of the library"
-            source ${CCL_ROOT}/env/vars.sh --ccl-configuration=cpu
+            set_ccl_cpu_env
             MODE="cpu"
         else
             MODE="gpu"
