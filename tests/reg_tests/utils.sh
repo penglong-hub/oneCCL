@@ -233,12 +233,10 @@ create_ze_affinity_env() {
     device_list=$1
 
     result_env=""
-    counter=0
 
     for device in ${device_list}
     do
-        result_env+="env ZE_AFFINITY_MASK=${device}:${counter};"
-        counter=$((counter + 1))
+        result_env+="env ZE_AFFINITY_MASK=${device};"
     done
 
     echo "I_MPI_GTOOL=\"$result_env"\"

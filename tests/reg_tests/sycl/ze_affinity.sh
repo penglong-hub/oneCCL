@@ -15,9 +15,9 @@ export FI_PROVIDER="$(get_default_prov)"
 transports="mpi ofi"
 proc_counts="2"
 
-regular_affinity_masks="0.0 0.0,0.1 0.0,1.0"
-narrow_affinity_mask_1="0.0 0.1"
-narrow_affinity_mask_2="0.0 1.0"
+regular_affinity_masks="0 1 2 3"
+narrow_affinity_mask_1="0 1"
+narrow_affinity_mask_2="0 2"
 
 bench_options="-w 1 -i 8 -c all -l all -b sycl -y 1024 $(get_default_bench_dtype)"
 
