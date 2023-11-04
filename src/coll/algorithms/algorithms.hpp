@@ -257,6 +257,13 @@ ccl::status ccl_coll_build_ring_reduce_scatter_block(ccl_sched* sched,
                                                      ccl::reduction reduction,
                                                      ccl_comm* comm);
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
+                                                    ccl_buffer send_buf,
+                                                    ccl_buffer recv_buf,
+                                                    size_t send_count,
+                                                    const ccl_datatype& dtype,
+                                                    ccl::reduction reduction,
+                                                    ccl_comm* comm);
 ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                                                ccl_buffer send_buf,
                                                ccl_buffer recv_buf,
