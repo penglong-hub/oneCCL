@@ -226,6 +226,9 @@ public:
     long ze_device_cache_upper_limit;
     int ze_device_cache_num_blocks_in_chunk;
     ccl::ze::device_cache_policy_mode ze_device_cache_policy;
+    int ze_device_mem_disable_clear;
+    long ze_device_mem_alloc_size;
+    size_t ze_device_mem_enable;
     int enable_ze_cache_cmdlists;
     int enable_ze_cache_cmdqueues;
     int enable_ze_cache_event_pools;
