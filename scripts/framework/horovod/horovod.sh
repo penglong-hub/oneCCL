@@ -947,7 +947,7 @@ install_fw() {
         echo_log "\n=== install TF ===\n"
 
         # Since agama-prq-17, a TF library newer than 2.8.0 has not been uploaded on the mlpc website
-        python -m pip install tensorflow==2.12.0
+        python -m pip install tensorflow==2.14.0
         CheckCommandExitCode $? "TF install failed"
     fi
 
