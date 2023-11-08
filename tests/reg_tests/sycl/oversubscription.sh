@@ -11,13 +11,9 @@ source ${ROOT_DIR}/utils.sh
 # topo_manager detects oversubscription case on jfsdp host,
 # where 2 devices are only. And run copy in/out algos
 export CCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW=0
-# After changes in L0 (details MLSL-2610) we have to use
-# COMPOSITE here, since with a FLAT mode (default)
-# oversubscription logic doesn't work
-export ZE_FLAT_DEVICE_HIERARCHY=COMPOSITE
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
-proc_counts="8"
+proc_counts="10"
 transports="ofi mpi"
 
 bench_options="-b sycl -w 1 -i 4 -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"
