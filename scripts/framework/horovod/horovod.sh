@@ -93,19 +93,19 @@ WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl f
 
 if [ -z "$ITEX_LINK" ]
 then
-    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2023_weekly/ww23/39/intel_extension_for_tensorflow-1.3.0-cp39-cp39-linux_x86_64.whl"
+    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2023_weekly/ww41/39/intel_extension_for_tensorflow-2.14.0.0-cp39-cp39-linux_x86_64.whl"
 fi
 
 ITEX_NAME=`basename $ITEX_LINK`
 
 if [ -z "$PT_LINK" ]
 then
-    PT_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww35/py39/torch-2.0.0a0+gitc6a572f-cp39-cp39-linux_x86_64.whl"
+    PT_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww41/py39/torch-2.1.0a0+git4400b48-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_LINK" ]
 then
-    IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww35/py39/intel_extension_for_pytorch-2.0.120+gitaba9864-cp39-cp39-linux_x86_64.whl"
+    IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww41/py39/intel_extension_for_pytorch-2.1.110+git000217a-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$TV_LINK" ]
@@ -772,14 +772,12 @@ hvd_test() {
                 proc_map_iterator
             CheckCommandExitCode $? "HVD allreduce test failed"
             echo_log "============================= ****************** =================================="
-            # temporary removed since no hvd_bench.py in ${HVD_SRC_DIR}/benchmark/hvd_bench.py any more
-            # it should be reverted once PR https://github.com/intel-innersource/frameworks.ai.horovod/pull/244 will be merged
-            # echo_log "============================= Horovod/TF bench =================================="\
-            # mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_bench.py" \
-            #     app_args="--xpu gpu --framework tf" \
-            #     proc_map_iterator
-            # CheckCommandExitCode $? "Basic Horovod/TF test failed"
-            # echo_log "============================= ****************** =================================="
+            echo_log "============================= Horovod/TF bench =================================="\
+            mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/xpu_test/hvd_bench.py" \
+                app_args="--xpu gpu --framework tf" \
+                proc_map_iterator
+            CheckCommandExitCode $? "Basic Horovod/TF test failed"
+            echo_log "============================= ****************** =================================="
         fi
     fi
 
@@ -949,7 +947,7 @@ install_fw() {
         echo_log "\n=== install TF ===\n"
 
         # Since agama-prq-17, a TF library newer than 2.8.0 has not been uploaded on the mlpc website
-        python -m pip install tensorflow==2.12.0
+        python -m pip install tensorflow==2.14.0
         CheckCommandExitCode $? "TF install failed"
     fi
 
