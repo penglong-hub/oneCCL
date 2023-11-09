@@ -535,14 +535,6 @@ bool is_queue_in_order(const ccl_stream* s) {
     return s != nullptr && s->is_sycl_device_stream() && s->get_native_stream().is_in_order();
 }
 
-void enable_sycl_output_barrier_in_order_queue(const ccl_stream* s) {
-    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT: ", ccl::global_data::env().enable_sycl_output_event);
-    if (is_queue_in_order(s)) {
-        ccl::global_data::env().enable_sycl_output_event = 1;
-    }
-    LOG_DEBUG("CCL_SYCL_OUTPUT_EVENT is set to 1");
-}
-
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
 
 } // namespace ccl
