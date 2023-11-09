@@ -275,36 +275,44 @@ int ze_handle_exchange_entry::get_remote_physical_device_fd(const ssize_t remote
 }
 
 void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_desc_t>& bufs) {
+    std::vector<payload_t> all_payloads(comm_size * bufs.size());
+    std::vector<payload_t> local_payloads(bufs.size());
+
     for (size_t buf_idx = 0; buf_idx < bufs.size(); buf_idx++) {
-        std::vector<payload_t> payloads(comm_size);
         payload_t payload{};
         fill_payload(payload, bufs, buf_idx);
+        local_payloads[buf_idx] = payload;
+    }
 
-        if (!(ccl::utils::allgather(
-                comm->get_atl_comm(), &payload, payloads.data(), sizeof(payload_t)))) {
-            CCL_THROW("allgather exchange is failed");
+    if (!(ccl::utils::allgather(comm->get_atl_comm(),
+                                local_payloads.data(),
+                                all_payloads.data(),
+                                sizeof(payload_t) * bufs.size()))) {
+        CCL_THROW("allgather exchange is failed");
+    }
+
+    for (int rank_idx = 0; rank_idx < comm_size; rank_idx++) {
+        if (comm->rank() == rank_idx) {
+            continue;
         }
-
-        for (size_t idx = 0; idx < payloads.size(); idx++) {
-            if (comm->rank() == (int)idx) {
-                continue;
-            }
-
+        for (size_t buf_idx = 0; buf_idx < bufs.size(); buf_idx++) {
+            int payload_idx = rank_idx * bufs.size() + buf_idx;
             if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
-                payloads[idx].device_fd =
-                    get_remote_physical_device_fd(payloads[idx].remote_device_id);
+                all_payloads[payload_idx].device_fd =
+                    get_remote_physical_device_fd(all_payloads[payload_idx].remote_device_id);
             }
             else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
-                opened_pidfds.push_back(ccl::ze::fd_manager::pidfd_open(payloads[idx].remote_pid));
-                payloads[idx].pidfd_fd = opened_pidfds.back();
+                opened_pidfds.push_back(
+                    ccl::ze::fd_manager::pidfd_open(all_payloads[payload_idx].remote_pid));
+                all_payloads[payload_idx].pidfd_fd = opened_pidfds.back();
             }
             else {
                 CCL_THROW("unexpected ipc_exchange_mode");
             }
             fill_remote_handle(
-                payloads[idx],
-                {}, // ipc_handle is empty, it's initialized immeadiately before calling zeMemOpenIpcHandle
-                idx,
+                all_payloads[payload_idx],
+                {}, // ipc_handle is empty, it's initialized immediately before calling zeMemOpenIpcHandle
+                rank_idx,
                 buf_idx);
         }
     }
