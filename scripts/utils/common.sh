@@ -161,23 +161,6 @@ function set_impi_environment()
         return
     fi
 
-    if [[ -z "${I_MPI_HYDRA_HOST_FILE}" ]]
-    then
-        if [[ -f ${CURRENT_WORK_DIR}/tests/cfgs/clusters/${HOSTNAME}/mpi.hosts ]]
-        then
-            export I_MPI_HYDRA_HOST_FILE=${CURRENT_WORK_DIR}/tests/cfgs/clusters/${HOSTNAME}/mpi.hosts
-        elif [[ "${node_label}" == "ccl_test_ats" ]] || [[ "${node_label}" == "ccl_test_cpu" && "${site}" == "an" ]]
-        then
-            hostfile="${CURRENT_WORK_DIR}/hostfile_${SLURM_JOBID}"
-            srun hostname > ${hostfile}
-            export I_MPI_HYDRA_HOST_FILE="${hostfile}"
-            export HYDRA_HOST_FILE="${hostfile}"
-        else
-            echo "WARNING: hostfile (${CURRENT_WORK_DIR}/tests/cfgs/clusters/${HOSTNAME}/mpi.hosts) isn't available"
-            echo "WARNING: I_MPI_HYDRA_HOST_FILE isn't set"
-        fi
-    fi
-
     if [[ -z "${IMPI_PATH}" ]]
     then
         echo "WARNING: IMPI_PATH isn't set"
