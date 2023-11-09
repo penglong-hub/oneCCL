@@ -11,8 +11,10 @@ source ${ROOT_DIR}/utils.sh
 # topo_manager detects oversubscription case on jfsdp host,
 # where 2 devices are only. And run copy in/out algos
 export CCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW=0
-make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
+make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
+# need to use proc_count > device count
+# in CI we have lrz - 8 devices and sdp - 4 devices
 proc_counts="10"
 transports="ofi mpi"
 
