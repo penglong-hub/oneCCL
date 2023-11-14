@@ -13,8 +13,9 @@ source ${ROOT_DIR}/utils.sh
 export CCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW=0
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
-
-proc_counts="8"
+# need to use proc_count > device count
+# in CI we have lrz - 8 devices and sdp - 4 devices
+proc_counts="10"
 transports="ofi mpi"
 
 bench_options="-b sycl -w 1 -i 4 -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"

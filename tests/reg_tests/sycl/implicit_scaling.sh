@@ -30,7 +30,7 @@ do
                     cmd="CCL_ATL_TRANSPORT=${transport}"
                     if [ "${ze_affinity_mask_mode}" == "1" ]
                     then
-                        cmd+=" ZE_AFFINITY_MASK=0.0,1.0"
+                        cmd+=" ZE_AFFINITY_MASK=0,2"
                     fi
                     cmd+=" CCL_LOG_LEVEL=info"
                     cmd+=" NEOReadDebugKeys=1 EnableSetPair=1"

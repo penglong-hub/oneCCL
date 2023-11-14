@@ -17,8 +17,8 @@ export CCL_LOG_LEVEL=info
 export CCL_ZE_DISABLE_FAMILY_CHECK=1
 
 export ZE_ENABLE_PCI_ID_DEVICE_ORDER=1
-export ZE_AFFINITY_MASK=0.0
-#,0.1,1.0,1.1,2.0,2.1,3.0,3.1,4.0,4.1,5.0,5.1
+export ZE_AFFINITY_MASK=0
+#,1,2,3,4,5
 
 export FI_PROVIDER="$(get_default_prov)"
 

@@ -131,7 +131,7 @@ then
 elif [[ ${PLATFORM_HW_GPU} = "pvc_aurora" ]]
 then
     # [PVC] case 1: 1 node, 6 ranks, 0-th tiles only
-    affinity_env="ZE_AFFINITY_MASK=0.0,1.0,2.0,3.0,4.0,5.0"
+    affinity_env="ZE_AFFINITY_MASK=0,2,4,6,8,10"
     run_case 6 6 "0 1 2 3 4 5" "0 0 0 0 0 0" \
                  "\"card:{0},{1},{2},{3},{4},{5};plane:{0,1,2,3,4,5}\"" "${affinity_env}"
 
