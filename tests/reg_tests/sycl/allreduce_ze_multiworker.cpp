@@ -23,8 +23,8 @@ int main(int argc, char* argv[]) {
 
     int iter = 5;
 
-    float send_buf[count];
-    float recv_buf[count];
+    vector<float> send_buf(count);
+    vector<float> recv_buf(count);
 
     const size_t buf_size = sizeof(float) * count;
 
@@ -80,8 +80,8 @@ int main(int argc, char* argv[]) {
         }
 
         // copy our buffer to device memory
-        q.memcpy(send_buf_fp32_device, send_buf, buf_size).wait();
-        q.memcpy(recv_buf_fp32_device, recv_buf, buf_size).wait();
+        q.memcpy(send_buf_fp32_device, send_buf.data(), buf_size).wait();
+        q.memcpy(recv_buf_fp32_device, recv_buf.data(), buf_size).wait();
 
         ccl::allreduce(send_buf_fp32_device,
                        recv_buf_fp32_device,
@@ -92,7 +92,7 @@ int main(int argc, char* argv[]) {
                        stream,
                        attr)
             .wait();
-        q.memcpy(recv_buf, recv_buf_fp32_device, buf_size).wait();
+        q.memcpy(recv_buf.data(), recv_buf_fp32_device, buf_size).wait();
 
         if (rank == 0) {
             for (size_t idx = 0; idx < count; idx++) {
