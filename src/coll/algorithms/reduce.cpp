@@ -651,10 +651,8 @@ ccl::status ccl_coll_build_topo_reduce_fill(ccl_sched* sched,
         ipc_event_pool = sched->get_memory().ipc_event_pool_manager.create(max_ipc_event_count);
         in_buffers.push_back({ static_cast<void*>(ipc_event_pool), ccl::ze::ipc_mem_type::pool });
     }
-    // TODO: remove this if() condition. We want to always use a single list
-    if (is_rs_write) {
-        sched->try_enable_ze_single_list();
-    }
+
+    sched->try_enable_ze_single_list();
 
     ccl::add_handle_exchange(sched,
                              node_comm,
