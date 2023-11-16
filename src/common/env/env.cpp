@@ -185,6 +185,7 @@ env_data::env_data()
           topo_color(topo_color_mode::fixed),
 #endif // CCL_ENABLE_SYCL
           enable_p2p_access(CCL_ENV_INT_NOT_SPECIFIED),
+          enable_fabric_vertex_connection_check(1),
 
 #ifdef CCL_ENABLE_MPI
           mpi_lib_path(),
@@ -484,6 +485,7 @@ void env_data::parse() {
     env_2_type(CCL_TOPO_ALGO, enable_topo_algo);
     env_2_topo(CCL_TOPO_COLOR, topo_color_names, topo_color);
     env_2_type(CCL_TOPO_P2P_ACCESS, enable_p2p_access);
+    env_2_type(CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK, enable_fabric_vertex_connection_check);
 
 #ifdef CCL_ENABLE_MPI
     env_2_type(CCL_MPI_LIBRARY_PATH, mpi_lib_path);

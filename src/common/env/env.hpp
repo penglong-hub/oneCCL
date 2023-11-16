@@ -210,6 +210,7 @@ public:
     int enable_topo_algo;
     topo_color_mode topo_color;
     int enable_p2p_access;
+    int enable_fabric_vertex_connection_check;
 
 #ifdef CCL_ENABLE_MPI
     std::string mpi_lib_path;
