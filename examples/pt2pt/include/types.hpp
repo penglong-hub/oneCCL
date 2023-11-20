@@ -9,7 +9,16 @@ std::map<validate_values_t, std::string> validate_values_names = {
     std::make_pair(VALIDATE_ALL_ITERS, "all")
 };
 
+typedef enum { BACKEND_CPU, BACKEND_GPU } backend_type_t;
+std::map<backend_type_t, std::string> backend_names = { std::make_pair(BACKEND_CPU, "cpu"),
+                                                        std::make_pair(BACKEND_GPU, "gpu") };
+
 // defines
+#ifdef CCL_ENABLE_SYCL
+#define DEFAULT_BACKEND BACKEND_GPU
+#else // CCL_ENABLE_SYCL
+#define DEFAULT_BACKEND BACKEND_CPU
+#endif // CCL_ENABLE_SYCL
 #define COL_WIDTH     (18)
 #define COL_PRECISION (2)
 

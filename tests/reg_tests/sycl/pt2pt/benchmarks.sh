@@ -26,7 +26,7 @@ do
 			    cmd="CCL_ATL_TRANSPORT=${transport}"
 			    cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
 			    cmd+=" mpiexec -l -n 2 "
-			    cmd+=" ${SCRIPT_DIR}/ccl_latency -t 2097152 -w 5 -i 5 -v all"
+			    cmd+=" ${SCRIPT_DIR}/ccl_latency -b gpu -t 2097152 -w 5 -i 5 -v all"
 			    cmd+=" -c ${cache_mode} -q ${queue_mode} > ${TEST_LOG} 2>&1"
 			    run_cmd "${cmd}"
 			    check_log ${TEST_LOG}
@@ -51,7 +51,7 @@ do
 				    cmd="CCL_ATL_TRANSPORT=${transport}"
 				    cmd+=" CCL_SEND=${algo} CCL_RECV=${algo}"
 				    cmd+=" mpiexec -l -n 2 "
-				    cmd+=" ${SCRIPT_DIR}/ccl_bw -t 2097152 -w 5 -i 5 -v all"
+				    cmd+=" ${SCRIPT_DIR}/ccl_bw -b gpu -t 2097152 -w 5 -i 5 -v all"
 				    cmd+=" -c ${cache_mode} -q ${queue_mode} -m ${window_size}"
 				    cmd+=" > ${TEST_LOG} 2>&1"
 				    run_cmd "${cmd}"

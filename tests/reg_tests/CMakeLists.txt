@@ -69,6 +69,7 @@ if (${CMAKE_PROJECT_NAME} STREQUAL ${PROJECT_NAME})
 endif()
 
 add_subdirectory(cpu)
+add_subdirectory(cpu/pt2pt)
 
 message(STATUS "COMPUTE_BACKEND: ${COMPUTE_BACKEND}")
 if ("${COMPUTE_BACKEND}" STREQUAL "dpcpp")

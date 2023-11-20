@@ -284,7 +284,7 @@ run_tests() {
 
         if [[ ${MODE} = "cpu" ]]
         then
-            test_dirs="${test_dirs} cpu"
+            test_dirs="${test_dirs} cpu cpu/pt2pt"
         fi
 
         if [[ ${MODE} = "gpu" ]]
