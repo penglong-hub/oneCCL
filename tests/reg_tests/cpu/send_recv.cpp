@@ -10,7 +10,7 @@ int main() {
     int iters = 5;
     size_t count = 1024 * 1024;
     float received = -1;
-    float buf[count];
+    std::vector<float> buf(count);
 
     MPI_Init(NULL, NULL);
     MPI_Comm_size(MPI_COMM_WORLD, &size);
@@ -50,10 +50,10 @@ int main() {
 
     for (int i = 0; i < iters; i++) {
         if (rank == 0) {
-            ccl::send(buf, count, ccl::datatype::float32, 1, comm, attr).wait();
+            ccl::send(buf.data(), count, ccl::datatype::float32, 1, comm, attr).wait();
         }
         else if (rank == 1) {
-            ccl::recv(buf, count, ccl::datatype::float32, 0, comm, attr).wait();
+            ccl::recv(buf.data(), count, ccl::datatype::float32, 0, comm, attr).wait();
         }
     }
 
