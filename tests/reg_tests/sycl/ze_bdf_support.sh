@@ -35,6 +35,8 @@ do
             if [ ${drm_bdf_support_mode} == "1" ];
             then
                 cmd+=" ReturnSubDevicesAsApiDevices=1 NEOReadDebugKeys=1"
+            else
+                cmd+=" ZE_FLAT_DEVICE_HIERARCHY=COMPOSITE"
             fi
             cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
             cmd+=" ${bench_options} -l ${colls}"
