@@ -9,9 +9,23 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
+alloc_sizes="0 2 214783648" #214783648/2Gb - default value
 colls="allreduce reduce reduce_scatter"
 bench_options="-b sycl -w 2 -i 15 -j off -c all"
 bench_options+=" -y 544323,7,8,16,335544,17,64,22222222,133,133,1077,16384,65539,131072,133073,1,2"
+
+# device manager
+for alloc_size in ${alloc_sizes}
+do
+    for coll in ${colls}
+    do
+        cmd="CCL_ZE_DEVICE_MEM_ALLOC_SIZE=${alloc_size}"
+        cmd+=" mpiexec -l -n 4 -ppn 4 ${SCRIPT_DIR}/benchmark ${bench_options} -l ${coll} -e in_order"
+        cmd+=" > ${TEST_LOG} 2>&1"
+        run_cmd "${cmd}"
+        check_log ${TEST_LOG}
+    done
+done
 
 #plain
 for coll in ${colls}
