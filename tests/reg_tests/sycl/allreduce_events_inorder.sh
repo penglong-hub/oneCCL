@@ -46,6 +46,7 @@ function single_test_run() {
     iter_count=$5
     proc_count=$6
     imm_cmd_list=$7
+    queue_type=$8
 
     cmd_args=""
     env_cmd=""
@@ -70,6 +71,8 @@ function single_test_run() {
     # run with smaller size than default one to speedup execution"
     cmd_args+=" -c 1000"
 
+    cmd_args+=" -q $queue_type"
+
     run_cmd "$env_cmd mpiexec -n $proc_count -ppn $proc_count ${SCRIPT_DIR}/${BINFILE} $cmd_args"
     rc=$?
 
@@ -90,6 +93,7 @@ function test_run() {
     proc_counts="1 2 4"
     imm_cmd_lists="0 1"
     env_funcs="common_env common_env_with_async_barrier"
+    queue_types="0 1"
 
 
     rm -rf ${TEST_LOG}
@@ -112,8 +116,11 @@ function test_run() {
                             do
                                 for env_func in $env_funcs
                                 do
-                                    $env_func
-                                    single_test_run $algo $allreduce_mode $skip_iter_count $cache_mode $iter_count $proc_count $imm_cmd_list
+                                    for queue_type in $queue_types
+                                    do
+                                        $env_func
+                                        single_test_run $algo $allreduce_mode $skip_iter_count $cache_mode $iter_count $proc_count $imm_cmd_list $queue_type
+                                    done
                                 done
                             done
                         done

@@ -19,6 +19,7 @@ struct run_args {
     size_t skip_iter_count = 0;
     bool verbose_output = false;
     bool disable_allreduce = false;
+    int queue_type = 1;
 
     void print() {
         std::stringstream ss;
@@ -36,6 +37,7 @@ struct run_args {
         ss << "skip_iter_count: " << skip_iter_count << "\n";
         ss << "verbose: " << verbose_output << "\n";
         ss << "disable_allreduce: " << disable_allreduce << "\n";
+        ss << "queue_type: " << queue_type << "\n";
 
         std::cout << ss.str() << std::endl;
     }
@@ -144,11 +146,12 @@ void append_kernel_times(std::vector<std::tuple<size_t, size_t, size_t>> &kernel
 bool process_args(int argc, char *argv[], run_args &test_args) {
     char c;
 
-    const char *short_ops = "b:c:i:k:ps:vdh";
+    const char *short_ops = "b:c:i:k:q:ps:vdh";
     struct option ops[] = { { "buffer", required_argument, nullptr, 'b' },
                             { "count", required_argument, nullptr, 'c' },
                             { "iter_count", required_argument, nullptr, 'i' },
                             { "kernel_count", required_argument, nullptr, 'k' },
+                            { "queue_type", required_argument, nullptr, 'q' },
                             { "cache", no_argument, nullptr, 'p' },
                             { "skip_iter_count", required_argument, nullptr, 's' },
                             { "verbose", no_argument, nullptr, 'v' },
@@ -182,6 +185,7 @@ bool process_args(int argc, char *argv[], run_args &test_args) {
             case 's': test_args.skip_iter_count = atoi(optarg); break;
             case 'v': test_args.verbose_output = true; break;
             case 'd': test_args.disable_allreduce = true; break;
+            case 'q': test_args.queue_type = atoi(optarg); break;
             case 'h':
             default: return false;
         }
@@ -249,8 +253,13 @@ int main(int argc, char *argv[]) {
 
     atexit(mpi_finalize);
 
-    sycl::property_list props{ sycl::property::queue::in_order{},
-                               sycl::property::queue::enable_profiling{} };
+    sycl::property_list props;
+    if (args.queue_type) {
+        props = { sycl::property::queue::in_order{}, sycl::property::queue::enable_profiling{} };
+    }
+    else {
+        props = { sycl::property::queue::enable_profiling{} };
+    }
 
     sycl::queue q;
     if (!create_sycl_queue("gpu", rank, q, props))
@@ -342,26 +351,44 @@ int main(int argc, char *argv[]) {
         }
     };
 
-    auto run_allreduce = [&](int iter_idx, int kernel_idx) {
+    auto run_allreduce = [&](int iter_idx, int kernel_idx, std::vector<sycl::event> deps) {
         if (!args.disable_allreduce) {
             float *weight_buf = ptrs[kernel_idx].first;
             float *weight_allreduce_buf = ptrs[kernel_idx].second;
             size_t buf_count = (mode == exec_mode::single_allreduce) ? count * kernel_count : count;
             size_t num = iter_idx * kernel_count + kernel_idx;
 
+            std::vector<ccl::event> ccl_deps;
+            if (!args.queue_type) {
+                for (auto e : deps) {
+                    ccl_deps.push_back(ccl::create_event(e));
+                }
+            }
+
             auto coll_start = std::chrono::high_resolution_clock::now();
-            auto ccl_event = ccl::allreduce(weight_buf,
-                                            weight_allreduce_buf,
-                                            buf_count,
-                                            ccl::reduction::sum,
-                                            comm,
-                                            stream,
-                                            attrs[kernel_idx]);
+
+            ccl::event ccl_event;
+            if (args.queue_type) {
+                ccl_event = ccl::allreduce(weight_buf,
+                                           weight_allreduce_buf,
+                                           buf_count,
+                                           ccl::reduction::sum,
+                                           comm,
+                                           stream,
+                                           attrs[kernel_idx]);
+            }
+            else {
+                ccl_event = ccl::allreduce(weight_buf,
+                                           weight_allreduce_buf,
+                                           buf_count,
+                                           ccl::reduction::sum,
+                                           comm,
+                                           stream,
+                                           attrs[kernel_idx],
+                                           ccl_deps);
+            }
 
             auto coll_end = std::chrono::high_resolution_clock::now();
-            // we don't really need the associated sycl event, but just
-            // call get_native() to eunsure that it doesn't break anything
-            (void)ccl_event.get_native();
             // we have to store the output event so it won't be destroyed
             // too early, although we don't have to do anything with it
             // as the test uses in-order queue and ccl already syncs it with
@@ -373,11 +400,14 @@ int main(int argc, char *argv[]) {
         }
     };
 
-    auto run_upd_kernel = [&](int iter_idx, int kernel_idx) {
+    auto run_upd_kernel = [&](int iter_idx, int kernel_idx, sycl::event dep_event) {
         float *weight_buf = ptrs[kernel_idx].first;
         float *weight_allreduce_buf = ptrs[kernel_idx].second;
 
         return q.submit([&](auto &h) {
+            if (!args.queue_type) {
+                h.depends_on(dep_event);
+            }
             h.parallel_for(count, [=](auto id) {
                 // update weight in each iteration
                 weight_buf[id] = weight_allreduce_buf[id] / size;
@@ -391,10 +421,11 @@ int main(int argc, char *argv[]) {
             auto submit_event = run_op_kernel(iter_idx, kernel_idx);
 
             // step 2: Call CCL AllReduce API
-            run_allreduce(iter_idx, kernel_idx);
+            run_allreduce(iter_idx, kernel_idx, { submit_event });
 
             // step 3: Weight update
-            auto update_event = run_upd_kernel(iter_idx, kernel_idx);
+            auto update_event =
+                run_upd_kernel(iter_idx, kernel_idx, ccl_events.back().get_native());
 
             kernel_events.push_back({ submit_event, update_event });
         }
@@ -409,11 +440,12 @@ int main(int argc, char *argv[]) {
         }
 
         // step 2: Call CCL AllReduce API
-        run_allreduce(iter_idx, 0);
+        run_allreduce(iter_idx, 0, submit_events);
 
         for (size_t kernel_idx = 0; kernel_idx < kernel_count; kernel_idx++) {
             // step 3: Weight update
-            update_events.push_back(run_upd_kernel(iter_idx, kernel_idx));
+            update_events.push_back(
+                run_upd_kernel(iter_idx, kernel_idx, ccl_events.back().get_native()));
         }
 
         for (size_t kernel_idx = 0; kernel_idx < kernel_count; ++kernel_idx) {
