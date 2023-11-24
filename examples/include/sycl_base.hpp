@@ -206,9 +206,11 @@ inline std::vector<sycl::device> create_sycl_gpu_devices(bool select_root_device
                           part_props.end(),
                           info::partition_property::partition_by_affinity_domain) ==
                 part_props.end()) {
-                ss_warn << prefix << "device [" << device_name
-                        << "] does not support partition by affinity domain"
-                        << ", use root device\n";
+                // ZE_FLAT_DEVICE_HIERARCHY=FLAT is by default now, meaning that
+                // tile is a root device, the warning is extra in this case
+                // ss_warn << prefix << "device [" << device_name
+                //         << "] does not support partition by affinity domain"
+                //         << ", use root device\n";
                 result.push_back(device);
                 continue;
             }
