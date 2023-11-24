@@ -58,13 +58,6 @@ ze_handle_exchange_entry::~ze_handle_exchange_entry() {
         }
         opened_sockets_fds.clear();
     }
-
-    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
-        for (auto& fd : opened_pidfds) {
-            close(fd);
-        }
-        opened_pidfds.clear();
-    }
 }
 
 void ze_handle_exchange_entry::start() {
@@ -239,7 +232,6 @@ void ze_handle_exchange_entry::fill_remote_handle(const payload_t& payload,
     handles[idx][buf_idx].remote_context_id = payload.remote_context_id;
     handles[idx][buf_idx].remote_pid = payload.remote_pid;
     handles[idx][buf_idx].remote_device_id = payload.remote_device_id;
-    handles[idx][buf_idx].pidfd_fd = payload.pidfd_fd;
     handles[idx][buf_idx].device_fd = payload.device_fd;
     LOG_DEBUG("get IPC handle: { peer: ",
               idx,
@@ -301,14 +293,7 @@ void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_des
                 all_payloads[payload_idx].device_fd =
                     get_remote_physical_device_fd(all_payloads[payload_idx].remote_device_id);
             }
-            else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
-                opened_pidfds.push_back(
-                    ccl::ze::fd_manager::pidfd_open(all_payloads[payload_idx].remote_pid));
-                all_payloads[payload_idx].pidfd_fd = opened_pidfds.back();
-            }
-            else {
-                CCL_THROW("unexpected ipc_exchange_mode");
-            }
+
             fill_remote_handle(
                 all_payloads[payload_idx],
                 {}, // ipc_handle is empty, it's initialized immediately before calling zeMemOpenIpcHandle
@@ -372,15 +357,7 @@ void ze_handle_exchange_entry::pt2pt_fd_mode_exchange(const std::vector<mem_desc
                     payloads[idx].device_fd =
                         get_remote_physical_device_fd(payloads[idx].remote_device_id);
                 }
-                else if (ccl::global_data::env().ze_ipc_exchange ==
-                         ccl::ze::ipc_exchange_mode::pidfd) {
-                    opened_pidfds.push_back(
-                        ccl::ze::fd_manager::pidfd_open(payloads[idx].remote_pid));
-                    payloads[idx].pidfd_fd = opened_pidfds.back();
-                }
-                else {
-                    CCL_THROW("unexpected ipc_exchange_mode for pt2pt");
-                }
+
                 fill_remote_handle(
                     payloads[idx],
                     {}, // ipc_handle is empty, it's initialized immeadiately before calling zeMemOpenIpcHandle
