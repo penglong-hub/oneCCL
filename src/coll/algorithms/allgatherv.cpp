@@ -96,6 +96,10 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
     int comm_size = comm->size();
     const size_t sched_count = scheds.size();
     const size_t dtype_size = dtype.size();
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    // Note: HMEM case does not require copy to device stage
+    bool enable_hmem = (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     size_t* offsets = static_cast<size_t*>(CCL_MALLOC(comm_size * sizeof(size_t), "offsets"));
     offsets[0] = 0;
@@ -172,10 +176,10 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
             // following the ring algorithm. Therefore, barrier is needed.
             scheds[s_idx]->add_barrier();
 
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
             // in scale-out case it is possible to start copying the data to device
             // right after the receive operation, overalpping with the next send operation.
-            if (recv_block_thread_counts[s_idx] && !recv_device_bufs.empty()) {
-#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+            if (recv_block_thread_counts[s_idx] && !enable_hmem && !recv_device_bufs.empty()) {
                 // express dependency between the recv_entry and ze_copy_entry
                 auto signaled_event = ccl::add_signal_event(scheds[s_idx]);
 
@@ -193,11 +197,8 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
                     dtype,
                     copy_attr(copy_direction::h2d),
                     std::vector<ze_event_handle_t>{ signaled_event });
-#else
-                CCL_FATAL("H2D copy overlapping is not supported for disabled level-zero build");
-                return ccl::status::runtime_error;
-#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
             }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
         }
 
         block_idx = (comm_size + block_idx - 1) % comm_size; // move left
