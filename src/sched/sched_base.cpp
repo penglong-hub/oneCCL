@@ -251,6 +251,8 @@ void ccl_sched_base::clear_memory() {
         memory.handle_manager.clear();
         memory.ipc_event_pool_manager.clear();
 
+        ccl::global_data::get().ze_data->dev_memory_manager->clear();
+
         // Since list_manager is a shared_ptr, call clear only for the last
         //  reference (when use_count() is 1).
         // In all other cases, it is correct to simply skip calling clear since
