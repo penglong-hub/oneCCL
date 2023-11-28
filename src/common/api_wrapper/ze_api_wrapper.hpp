@@ -86,6 +86,7 @@ typedef struct ze_lib_ops {
 #ifdef ZE_PCI_PROPERTIES_EXT_NAME
     decltype(zeDevicePciGetPropertiesExt) *zeDevicePciGetPropertiesExt;
 #endif // ZE_PCI_PROPERTIES_EXT_NAME
+    decltype(zeDriverGetExtensionFunctionAddress) *zeDriverGetExtensionFunctionAddress;
 } ze_lib_ops_t;
 
 static std::vector<std::string> ze_fn_names = {
@@ -162,6 +163,7 @@ static std::vector<std::string> ze_fn_names = {
 #ifdef ZE_PCI_PROPERTIES_EXT_NAME
     "zeDevicePciGetPropertiesExt",
 #endif // ZE_PCI_PROPERTIES_EXT_NAME
+    "zeDriverGetExtensionFunctionAddress",
 };
 
 extern ccl::ze_lib_ops_t ze_lib_ops;
@@ -241,6 +243,7 @@ extern ccl::ze_lib_ops_t ze_lib_ops;
 #ifdef ZE_PCI_PROPERTIES_EXT_NAME
 #define zeDevicePciGetPropertiesExt ccl::ze_lib_ops.zeDevicePciGetPropertiesExt
 #endif // ZE_PCI_PROPERTIES_EXT_NAME
+#define zeDriverGetExtensionFunctionAddress ccl::ze_lib_ops.zeDriverGetExtensionFunctionAddress
 bool ze_api_init();
 void ze_api_fini();
 
