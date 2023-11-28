@@ -381,6 +381,7 @@ ccl::status ccl_coll_build_allreduce(ccl_sched* sched,
                                      ccl_buffer send_buf,
                                      ccl_buffer recv_buf,
                                      size_t count,
+                                     const std::vector<ccl_buffer>& recv_device_bufs,
                                      const ccl_datatype& dtype,
                                      ccl::reduction reduction,
                                      ccl_comm* comm,
@@ -418,7 +419,7 @@ ccl::status ccl_coll_build_allreduce(ccl_sched* sched,
             break;
         case ccl_coll_allreduce_ring:
             CCL_CALL(ccl_coll_build_ring_allreduce(
-                sched, send_buf, recv_buf, count, dtype, reduction, comm));
+                sched, send_buf, recv_buf, count, recv_device_bufs, dtype, reduction, comm));
             break;
         case ccl_coll_allreduce_ring_rma:
             CCL_CALL(ccl_coll_build_ring_rma_allreduce(

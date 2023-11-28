@@ -424,6 +424,7 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
                                           ccl_buffer send_buf,
                                           ccl_buffer recv_buf,
                                           size_t count,
+                                          const std::vector<ccl_buffer>& recv_device_bufs,
                                           const ccl_datatype& dtype,
                                           ccl::reduction op,
                                           ccl_comm* comm) {
@@ -450,12 +451,56 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
 
     sched->add_barrier();
 
+    // Prepare recv_counts for allgatherv phase
     int comm_size = comm->size();
     size_t main_block_count = count / comm_size;
     size_t last_block_count = main_block_count + count % comm_size;
     std::vector<size_t> recv_counts(comm_size, main_block_count);
     if (count % comm_size) {
         recv_counts[comm_size - 1] = last_block_count;
+    }
+
+    // Due to the allreduce and allgatherv API differences, we have to
+    // prepare device buffers for copy overlapping.
+    // Transform single buffer to the array of buffers with offsets.
+    std::vector<ccl_buffer> recv_device_allgatherv_bufs;
+    if (!recv_device_bufs.empty()) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+        std::vector<size_t> recv_offset(comm_size, 0);
+        for (int rank_idx = 1; rank_idx < comm_size; rank_idx++) {
+            recv_offset[rank_idx] =
+                recv_offset[rank_idx - 1] + recv_counts[rank_idx - 1] * dtype.size();
+        }
+        // recv_device_bufs array acts only as a storage for the allreduce receive device buffer
+        ccl_buffer recv_device_buf = recv_device_bufs.front();
+        for (int b_idx = 0; b_idx < comm_size; b_idx++) {
+            recv_device_allgatherv_bufs.emplace_back(recv_device_buf + recv_offset[b_idx]);
+        }
+
+        // Express dependency between the reduce_scatter and ze_copy_entry
+        auto signaled_event = ccl::add_signal_event(sched);
+
+        size_t rank = comm->rank();
+        size_t copy_counts = recv_counts[rank];
+
+        // This case can happend if previously "count < comm_size"
+        if (copy_counts) {
+            ccl_buffer copy_src = recv_buf + recv_offset[rank];
+            ccl_buffer copy_dst = recv_device_allgatherv_bufs[rank];
+
+            // Submit in-place parallel H2D copy with the next allgatherv operation (in-place init)
+            entry_factory::create<ze_copy_entry>(sched,
+                                                 copy_src,
+                                                 copy_dst,
+                                                 copy_counts,
+                                                 dtype,
+                                                 copy_attr(copy_direction::h2d),
+                                                 std::vector<ze_event_handle_t>{ signaled_event });
+        }
+#else // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+        CCL_FATAL("H2D copy overlapping is not supported for disabled level-zero build");
+        return ccl::status::runtime_error;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     }
 
     std::vector<ccl_sched*> part_scheds = { sched };
@@ -465,7 +510,7 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
                                    recv_counts[comm->rank()],
                                    recv_buf,
                                    recv_counts.data(),
-                                   std::vector<ccl_buffer>{},
+                                   recv_device_allgatherv_bufs,
                                    dtype,
                                    comm);
 
@@ -1163,6 +1208,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     coll_param.ctype = ccl_coll_allreduce;
     coll_param.send_buf = even_comm_recv_buf;
     coll_param.recv_buf = even_comm_recv_buf;
+    coll_param.recv_scale_out_bufs = std::vector<ccl_buffer>{ even_comm_recv_buf };
     coll_param.count = block_count;
     coll_param.dtype = dtype;
     coll_param.reduction = op;
