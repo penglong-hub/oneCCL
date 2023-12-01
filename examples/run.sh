@@ -5,7 +5,7 @@ exec | tee ./main_output.txt
 
 BASENAME=`basename $0 .sh`
 
-unsupported_platforms="dg2 ats-m ats-m1 ats-m3"
+unsupported_platforms="dg2 ats-m ats-m1 ats-m3 gen12"
 
 # we need to use only appropriate ifaces, with this env variable we can exclude docker iface
 export CCL_MNIC_NAME="eno,enp,eth,hfi,mlx,autoselect,^unknown"
@@ -105,7 +105,7 @@ check_environment()
 {
     for platform in $unsupported_platforms;
     do
-        if [[ "$DASHBOARD_PLATFORM_HW_DISCRETE_GPU" == $platform ]]
+        if [[ "$DASHBOARD_PLATFORM_HW_DISCRETE_GPU" == $platform  || "$DASHBOARD_PLATFORM_HW_INTEGRATED_GPU" == $platform ]]
         then
             echo "Warning: oneCCL is not supported on $platform. Testing will not be run."
             exit 0
