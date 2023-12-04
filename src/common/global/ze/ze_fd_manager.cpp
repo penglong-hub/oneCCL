@@ -40,7 +40,7 @@ fd_manager::~fd_manager() {
     all_socks.clear();
     all_pids.clear();
     for (auto fd : device_fds) {
-        close(fd);
+        ccl::utils::close_fd(fd);
     }
     device_fds.clear();
     device_bdfs.clear();
@@ -73,7 +73,7 @@ bool fd_manager::is_pidfd_supported() {
     check_fd(dupfd);
 
     for (auto &fd : fds) {
-        close(fd);
+        ccl::utils::close_fd(fd);
     }
     unlink(filename);
     return result;
@@ -130,7 +130,7 @@ void *fd_manager::create_shared_memory() {
     LOG_DEBUG("shm_filename: ", shm_filename, ", mem: ", mem, ", fd: ", fd);
     barrier(mem);
 
-    close(fd);
+    ccl::utils::close_fd(fd);
     unlink(shm_filename.c_str());
     return mem;
 }
@@ -478,7 +478,7 @@ std::vector<int> fd_manager::setup_device_fds(int local_count,
     else {
         // receive the fds from local process 0
         for (auto fd : device_fds) {
-            close(fd);
+            ccl::utils::close_fd(fd);
         }
         fds.resize(device_fds.size());
         for (auto &fd : fds) {
@@ -631,7 +631,7 @@ void fd_manager::exchange_device_fds() {
             ccl::utils::invalid_err_code) {
             CCL_THROW("setsockopt failed: sock: ", all_socks[0], ", errno: ", strerror(errno));
         }
-        close(sock);
+        ccl::utils::close_fd(sock);
     }
 
     LOG_DEBUG("connection is set up");
@@ -668,7 +668,7 @@ void fd_manager::close_sockets(int local_count, int proc_idx) {
         if (all_pids[proc_idx] != ccl::utils::invalid_pid && proc_idx != i) {
             sock_name = "/tmp/ccl-ipc-fd-sock-" + std::to_string(all_pids[proc_idx]) + ":" +
                         std::to_string(proc_idx) + "-" + std::to_string(i);
-            sock_err = unlink(sock_name.c_str());
+            unlink(sock_name.c_str());
         }
     }
 }

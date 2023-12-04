@@ -53,7 +53,7 @@ ze_ipc_mem_handle_t ipc_handle_desc::mem_to_ipc_handle() const {
         int opened_fd = ccl::ze::fd_manager::pidfd_open(remote_pid);
         fd = ccl::ze::fd_manager::mem_handle_to_fd(opened_fd, mem_handle);
         if (!global_data::env().enable_ze_cache) {
-            close(opened_fd);
+            ccl::utils::close_fd(opened_fd);
         }
         LOG_DEBUG("remote_pid: ", remote_pid, ", gotten fd from mem_handle_to_fd: ", fd);
     }

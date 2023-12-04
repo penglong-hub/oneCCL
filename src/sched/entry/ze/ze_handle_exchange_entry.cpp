@@ -54,7 +54,7 @@ ze_handle_exchange_entry::~ze_handle_exchange_entry() {
         close_sockets();
         unlink_sockets();
         for (int fd : opened_sockets_fds) {
-            close(fd);
+            ccl::utils::close_fd(fd);
         }
         opened_sockets_fds.clear();
     }
@@ -659,9 +659,9 @@ void ze_handle_exchange_entry::close_sockets() {
     // the socket during entry's destruction, to make sure we don't have any
     // open sockets left.
     if (!sockets_closed) {
-        close(left_peer_connect_socket);
-        close(left_peer_socket);
-        close(right_peer_socket);
+        ccl::utils::close_fd(left_peer_connect_socket);
+        ccl::utils::close_fd(left_peer_socket);
+        ccl::utils::close_fd(right_peer_socket);
         sockets_closed = true;
     }
 }
