@@ -505,7 +505,7 @@ void add_scaleout(ccl_sched* sched,
         utils::clear_and_push_back(wait_events, out_event);
     }
 
-    if (is_copy_overlap_enabled(sched, coll_param, multi_node) || !do_h2d_copy)
+    if ((is_copy_overlap_enabled(sched, coll_param, multi_node) && !enable_hmem) || !do_h2d_copy)
         return;
 
     ccl_buffer src_copy_buf = coll_param.recv_buf;

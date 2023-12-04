@@ -464,8 +464,10 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
     // prepare device buffers for copy overlapping.
     // Transform single buffer to the array of buffers with offsets.
     std::vector<ccl_buffer> recv_device_allgatherv_bufs;
-    if (!recv_device_bufs.empty()) {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    // Note: HMEM case does not require copy to device stage
+    bool enable_hmem = (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
+    if (!enable_hmem && !recv_device_bufs.empty()) {
         std::vector<size_t> recv_offset(comm_size, 0);
         for (int rank_idx = 1; rank_idx < comm_size; rank_idx++) {
             recv_offset[rank_idx] =
@@ -497,11 +499,8 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
                                                  copy_attr(copy_direction::h2d),
                                                  std::vector<ze_event_handle_t>{ signaled_event });
         }
-#else // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-        CCL_FATAL("H2D copy overlapping is not supported for disabled level-zero build");
-        return ccl::status::runtime_error;
-#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     std::vector<ccl_sched*> part_scheds = { sched };
     ccl_coll_build_ring_allgatherv(nullptr,
