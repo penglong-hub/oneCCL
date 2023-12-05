@@ -581,7 +581,7 @@ void ccl_sched::create_sync_event(ccl_request* request) {
     LOG_DEBUG("convert L0 event: ", ev, " into a SYCL event and submit a barrier");
 
     auto sync_event = ccl::utils::make_event(context, ev);
-    request->set_sync_event(sync_event);
+    request->set_sync_event(std::move(sync_event));
 
 #else // CCL_ENABLE_SYCL_INTEROP_EVENT
     CCL_THROW("interop event functionality is not available with current configuration, "
