@@ -20,6 +20,7 @@ struct run_args {
     bool verbose_output = false;
     bool disable_allreduce = false;
     int queue_type = 1;
+    string data_type = "fp32";
 
     void print() {
         std::stringstream ss;
@@ -38,6 +39,7 @@ struct run_args {
         ss << "verbose: " << verbose_output << "\n";
         ss << "disable_allreduce: " << disable_allreduce << "\n";
         ss << "queue_type: " << queue_type << "\n";
+        ss << "data_type: " << data_type << "\n";
 
         std::cout << ss.str() << std::endl;
     }
@@ -60,6 +62,8 @@ void print_times(size_t rank,
 
     // sum of additional time introduced by allreduce calls
     std::vector<size_t> allreduce_times;
+    // sum of allreduce call host time
+    std::vector<size_t> allreduce_api_call_times;
 
     // number of iterations to warm up which we don't print
     size_t warm_up_iters = std::min(iter_count, std::max(iter_count / 10, 5ul)) - 1;
@@ -84,6 +88,7 @@ void print_times(size_t rank,
                << convert_output(allreduce_time) << " us " << std::endl;
             ss << "CCL Allreduce API call: "
                << convert_output(allreduce_api_times[i * kernel_count + j]) << " us " << std::endl;
+            allreduce_api_call_times.push_back(allreduce_api_times[i * kernel_count + j]);
         }
 
         if (args.verbose_output)
@@ -93,6 +98,29 @@ void print_times(size_t rank,
     if (allreduce_times.size() < 2)
         return;
 
+    // allreduce  api call host time
+    size_t total_allreduce_api_call_time =
+        std::accumulate(allreduce_api_call_times.begin(), allreduce_api_call_times.end(), 0);
+
+    std::cout << "CCL Allreduce Host API time: \n";
+    std::cout << "Avg: " << convert_output(total_allreduce_api_call_time / allreduce_api_call_times.size()) << " us "
+              << std::endl;
+    std::sort(allreduce_api_call_times.begin(), allreduce_api_call_times.end());
+
+    std::cout << "Min: " << convert_output(allreduce_api_call_times[0]) << " us " << std::endl;
+    std::cout << "Max: " << convert_output(allreduce_api_call_times[allreduce_api_call_times.size() - 1]) << " us "
+              << std::endl;
+    std::cout << "Median: " << convert_output(allreduce_api_call_times[allreduce_api_call_times.size() / 2]) << " us "
+              << std::endl;
+
+    // calculate avg ignoring top 10%
+    auto host_part_end = allreduce_api_call_times.end() - (allreduce_api_call_times.size() / 10);
+    size_t host_part_size = host_part_end - allreduce_api_call_times.begin();
+    size_t total_allreduce__api_call_part_times = std::accumulate(allreduce_api_call_times.begin(), host_part_end, 0);
+    std::cout << "Avg(90%): " << convert_output(total_allreduce__api_call_part_times / host_part_size) << " us "
+              << std::endl;
+
+    // allreduce e2e time
     size_t total_allreduce_time =
         std::accumulate(allreduce_times.begin(), allreduce_times.end(), 0);
 
@@ -146,7 +174,7 @@ void append_kernel_times(std::vector<std::tuple<size_t, size_t, size_t>> &kernel
 bool process_args(int argc, char *argv[], run_args &test_args) {
     char c;
 
-    const char *short_ops = "b:c:i:k:q:ps:vdh";
+    const char *short_ops = "b:c:i:k:q:ps:vd:t:h";
     struct option ops[] = { { "buffer", required_argument, nullptr, 'b' },
                             { "count", required_argument, nullptr, 'c' },
                             { "iter_count", required_argument, nullptr, 'i' },
@@ -156,6 +184,7 @@ bool process_args(int argc, char *argv[], run_args &test_args) {
                             { "skip_iter_count", required_argument, nullptr, 's' },
                             { "verbose", no_argument, nullptr, 'v' },
                             { "disable_allreduce", no_argument, nullptr, 'd' },
+                            { "data_type", no_argument, nullptr, 't' },
                             { "help", no_argument, nullptr, 'h' },
                             { nullptr, 0, nullptr, 0 } };
 
@@ -186,6 +215,7 @@ bool process_args(int argc, char *argv[], run_args &test_args) {
             case 'v': test_args.verbose_output = true; break;
             case 'd': test_args.disable_allreduce = true; break;
             case 'q': test_args.queue_type = atoi(optarg); break;
+            case 't': test_args.data_type = static_cast<std::string>(optarg); break;
             case 'h':
             default: return false;
         }
@@ -222,19 +252,14 @@ void print_help() {
        << ")\n";
     ss << "\t[-v,--verbose](default: " << convert_val(args.verbose_output) << ")\n";
     ss << "\t[-d,--disable_allreduce](default: " << convert_val(args.disable_allreduce) << ")\n";
+    ss << "\t[-td,--data_type](default: " << args.data_type << ")\n";
     ss << "\t[-h,--help] - print help message\n";
 
     std::cout << ss.str() << std::endl;
 }
 
-int main(int argc, char *argv[]) {
-    if (!process_args(argc, argv, args)) {
-        print_help();
-        return 1;
-    }
-
-    args.print();
-
+template <typename T>
+int execute(ccl::datatype ccl_data_type, size_t data_type_size) {
     exec_mode mode = args.mode;
     size_t count = args.count;
 
@@ -243,8 +268,7 @@ int main(int argc, char *argv[]) {
 
     size_t iter_count = args.iter_count;
     size_t kernel_count = args.kernel_count;
-
-    size_t byte_count = count * 4;
+    size_t byte_count = count * data_type_size;
 
     ccl::init();
     MPI_Init(NULL, NULL);
@@ -265,7 +289,7 @@ int main(int argc, char *argv[]) {
     if (!create_sycl_queue("gpu", rank, q, props))
         return -1;
 
-    buf_allocator<float> allocator(q);
+    buf_allocator<T> allocator(q);
 
     /* create kvs */
     ccl::shared_ptr_class<ccl::kvs> kvs;
@@ -290,23 +314,23 @@ int main(int argc, char *argv[]) {
 
     // store allocated mem ptrs to free them later
     // for single buffer, only 1 allocation is needed
-    std::vector<std::pair<float *, float *>> ptrs(kernel_count);
+    std::vector<std::pair<T *, T *>> ptrs(kernel_count);
     // allocate all the buffers
     if (mode == exec_mode::multi_allreduce) {
         for (size_t i = 0; i < kernel_count; i++) {
-            float *weight_buf = allocator.allocate(byte_count, usm::alloc::device);
-            float *weight_allreduce_buf = allocator.allocate(byte_count, usm::alloc::device);
+            T *weight_buf = allocator.allocate(byte_count, usm::alloc::device);
+            T *weight_allreduce_buf = allocator.allocate(byte_count, usm::alloc::device);
             ptrs[i] = { weight_buf, weight_allreduce_buf };
         }
     }
     else {
-        float *weight_buf = allocator.allocate(byte_count * kernel_count, usm::alloc::device);
-        float *weight_allreduce_buf =
+        T *weight_buf = allocator.allocate(byte_count * kernel_count, usm::alloc::device);
+        T *weight_allreduce_buf =
             allocator.allocate(byte_count * kernel_count, usm::alloc::device);
         // in case of single buffer set all ptrs with the same buffers for consistency
         for (size_t i = 0; i < kernel_count; ++i) {
-            ptrs[i] = { weight_buf + byte_count / sizeof(float) * i,
-                        weight_allreduce_buf + byte_count / sizeof(float) * i };
+            ptrs[i] = { weight_buf + byte_count / sizeof(T) * i,
+                        weight_allreduce_buf + byte_count / sizeof(T) * i };
         }
     }
 
@@ -331,7 +355,7 @@ int main(int argc, char *argv[]) {
     }
 
     auto run_op_kernel = [&](int iter_idx, int kernel_idx) {
-        float *weight_buf = ptrs[kernel_idx].first;
+        T *weight_buf = ptrs[kernel_idx].first;
 
         if (iter_idx == 0) {
             return q.submit([&](auto &h) {
@@ -353,8 +377,8 @@ int main(int argc, char *argv[]) {
 
     auto run_allreduce = [&](int iter_idx, int kernel_idx, std::vector<sycl::event> deps) {
         if (!args.disable_allreduce) {
-            float *weight_buf = ptrs[kernel_idx].first;
-            float *weight_allreduce_buf = ptrs[kernel_idx].second;
+            T *weight_buf = ptrs[kernel_idx].first;
+            T *weight_allreduce_buf = ptrs[kernel_idx].second;
             size_t buf_count = (mode == exec_mode::single_allreduce) ? count * kernel_count : count;
             size_t num = iter_idx * kernel_count + kernel_idx;
 
@@ -372,6 +396,7 @@ int main(int argc, char *argv[]) {
                 ccl_event = ccl::allreduce(weight_buf,
                                            weight_allreduce_buf,
                                            buf_count,
+                                           ccl_data_type,
                                            ccl::reduction::sum,
                                            comm,
                                            stream,
@@ -381,6 +406,7 @@ int main(int argc, char *argv[]) {
                 ccl_event = ccl::allreduce(weight_buf,
                                            weight_allreduce_buf,
                                            buf_count,
+                                           ccl_data_type,
                                            ccl::reduction::sum,
                                            comm,
                                            stream,
@@ -401,8 +427,8 @@ int main(int argc, char *argv[]) {
     };
 
     auto run_upd_kernel = [&](int iter_idx, int kernel_idx, sycl::event dep_event) {
-        float *weight_buf = ptrs[kernel_idx].first;
-        float *weight_allreduce_buf = ptrs[kernel_idx].second;
+        T *weight_buf = ptrs[kernel_idx].first;
+        T *weight_allreduce_buf = ptrs[kernel_idx].second;
 
         return q.submit([&](auto &h) {
             if (!args.queue_type) {
@@ -479,7 +505,7 @@ int main(int argc, char *argv[]) {
     }
 
     // when using CCL AllReduce, check weight accuracy after several iterations
-    if (!args.disable_allreduce) {
+    if (!args.disable_allreduce && data_type_size == 4) {
         auto weight_host_buf = allocator.allocate(byte_count, usm::alloc::host);
         q.memcpy(weight_host_buf, ptrs[kernel_count - 1].first, byte_count);
         q.wait();
@@ -549,4 +575,25 @@ int main(int argc, char *argv[]) {
     }
 
     return 0;
+}
+
+
+int main(int argc, char *argv[]) {
+    if (!process_args(argc, argv, args)) {
+        print_help();
+        return 1;
+    }
+
+    args.print();
+
+    if (args.data_type == "fp16") {
+        return execute<sycl::half>(ccl::datatype::float16, 2);
+    } else if (args.data_type == "bf16") {
+        return execute<sycl::ext::oneapi::bfloat16>(ccl::datatype::bfloat16, 2);
+    } else if (args.data_type == "fp32") {
+        return execute<float>(ccl::datatype::float32, 4);
+    } else {
+        printf("Unsupported data_type %s ", args.data_type.c_str());
+        return -1;
+    }
 }
