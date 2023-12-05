@@ -128,7 +128,6 @@ void regular_buffer_cache::push(size_t bytes, void* ptr) {
         LOG_DEBUG("inserted to buffer cache: bytes: ", bytes, ", ptr: ", ptr);
         return;
     }
-    CCL_FREE(ptr);
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     if (zexDriverReleaseImportedPointer) {
         ze_result_t res = zexDriverReleaseImportedPointer(ze_driver_handle, ptr);
@@ -138,6 +137,7 @@ void regular_buffer_cache::push(size_t bytes, void* ptr) {
         }
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    CCL_FREE(ptr);
 }
 
 #ifdef CCL_ENABLE_SYCL
