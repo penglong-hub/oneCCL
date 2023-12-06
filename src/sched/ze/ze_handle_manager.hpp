@@ -35,7 +35,6 @@ struct ipc_handle_desc {
     ssize_t remote_context_id{ ccl::utils::invalid_context_id };
     uint64_t remote_mem_alloc_id{};
     ssize_t remote_device_id{ ccl::utils::invalid_device_id };
-    int pidfd_fd{ ccl::utils::invalid_fd };
     int device_fd{ ccl::utils::invalid_fd };
 
     bool is_cached = false;

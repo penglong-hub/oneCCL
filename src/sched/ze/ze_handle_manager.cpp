@@ -49,9 +49,13 @@ ze_ipc_mem_handle_t ipc_handle_desc::mem_to_ipc_handle() const {
         LOG_DEBUG("device_fd: ", device_fd, " gotten fd from mem_handle_to_fd: ", fd);
     }
     else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
-        CCL_THROW_IF_NOT(pidfd_fd != ccl::utils::invalid_fd, "pidfd_fd is invalid value");
-        fd = ccl::ze::fd_manager::mem_handle_to_fd(pidfd_fd, mem_handle);
-        LOG_DEBUG("pidfd_fd: ", pidfd_fd, ", gotten fd from mem_handle_to_fd: ", fd);
+        CCL_THROW_IF_NOT(remote_pid != ccl::utils::invalid_pid, "remote_pid is invalid value");
+        int opened_fd = ccl::ze::fd_manager::pidfd_open(remote_pid);
+        fd = ccl::ze::fd_manager::mem_handle_to_fd(opened_fd, mem_handle);
+        if (!global_data::env().enable_ze_cache) {
+            ccl::utils::close_fd(opened_fd);
+        }
+        LOG_DEBUG("remote_pid: ", remote_pid, ", gotten fd from mem_handle_to_fd: ", fd);
     }
     else {
         CCL_THROW("unexpected ipc_exchange_mode");
@@ -293,8 +297,11 @@ void ipc_handle_manager::open_handle(ipc_handle_desc& info, void** ptr) {
         info.is_cached = true;
     }
     else {
-        ZE_CALL(zeMemOpenIpcHandle,
-                (context, device, info.mem_to_ipc_handle(), 0 /* cache allocation */, ptr));
+        auto handle = info.mem_to_ipc_handle();
+        ZE_CALL(zeMemOpenIpcHandle, (context, device, handle, 0 /* cache allocation */, ptr));
+        if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
+            close_handle_fd(handle);
+        }
     }
 }
 

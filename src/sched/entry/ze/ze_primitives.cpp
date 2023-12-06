@@ -258,7 +258,7 @@ int get_fd_from_handle(const ze_ipc_mem_handle_t& handle) {
 
 void close_handle_fd(const ze_ipc_mem_handle_t& handle) {
     int fd = get_fd_from_handle(handle);
-    close(fd);
+    ccl::utils::close_fd(fd);
 }
 
 ze_ipc_mem_handle_t get_handle_from_fd(int fd) {
