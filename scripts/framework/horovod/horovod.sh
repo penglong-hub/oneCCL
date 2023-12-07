@@ -48,6 +48,7 @@ set_run_env() {
 
     # CCL
     export CCL_LOG_LEVEL=INFO
+    export CCL_SKIP_SCHEDULER=0
     export CCL_WORKER_COUNT=1
     export CCL_WORKER_AFFINITY=8-11
     export CCL_ATL_TRANSPORT="${TRANSPORT}"

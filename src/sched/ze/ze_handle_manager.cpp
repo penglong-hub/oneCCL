@@ -68,6 +68,10 @@ ze_ipc_mem_handle_t ipc_handle_desc::mem_to_ipc_handle() const {
 
 // ipc_handle_manager
 ipc_handle_manager::~ipc_handle_manager() {
+    //LOG_INFO("ipc_handle_manager_get_ipc_handle_count ", ipc_handle_manager_get_ipc_handle_count);
+    //LOG_INFO("ipc_handle_manager_open_ipc_handle_count ", ipc_handle_manager_open_ipc_handle_count);
+    ipc_handle_manager_get_ipc_handle_count = 0;
+    ipc_handle_manager_open_ipc_handle_count = 0;
     clear();
 }
 
@@ -278,6 +282,7 @@ void ipc_handle_manager::get_handle(void* ptr, ze_ipc_mem_handle_t* ipc_handle) 
     }
     else {
         ZE_CALL(zeMemGetIpcHandle, (context, ptr, ipc_handle));
+        ipc_handle_manager_get_ipc_handle_count++;
     }
 }
 

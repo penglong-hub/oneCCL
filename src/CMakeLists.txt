@@ -8,6 +8,8 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         ccl_cpp_utils.cpp
 
         sched/entry/ze/allreduce/ze_a2a_allreduce_entry.cpp
+        sched/entry/ze/allreduce/ze_a2a_allreduce_monolithic_entry.cpp
+        sched/entry/ze/allreduce/ze_ro_allreduce_monolithic_entry.cpp
         sched/entry/ze/allreduce/ze_onesided_allreduce_entry.cpp
         sched/entry/ze/ze_a2a_allgatherv_entry.cpp
         sched/entry/ze/ze_a2a_reduce_scatter_entry.cpp
@@ -39,6 +41,37 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         sched/ze/ze_handle_manager.cpp
         sched/ze/ze_ipc_event_pool_manager.cpp
         sched/ze/ze_list_manager.cpp
+
+        coll/algorithms/allgatherv/sycl/allgatherv_sycl.cpp
+        coll/algorithms/allgatherv/sycl/allgatherv_small_sycl.cpp
+        coll/algorithms/allgatherv/sycl/allgatherv_medium_sycl.cpp
+        coll/algorithms/allgatherv/sycl/allgatherv_large_sycl.cpp
+
+        coll/algorithms/allreduce/sycl/allreduce_small_sycl.cpp
+        coll/algorithms/allreduce/sycl/allreduce_medium_sycl.cpp
+        coll/algorithms/allreduce/sycl/allreduce_medium_sycl_fp16.cpp
+        coll/algorithms/allreduce/sycl/allreduce_medium_sycl_bf16.cpp
+        coll/algorithms/allreduce/sycl/allreduce_medium_sycl_fp32.cpp
+        coll/algorithms/allreduce/sycl/allreduce_medium_sycl_int32.cpp
+        coll/algorithms/allreduce/sycl/allreduce_large_sycl.cpp
+        coll/algorithms/allreduce/sycl/allreduce_large_sycl_fp16.cpp
+        coll/algorithms/allreduce/sycl/allreduce_large_sycl_bf16.cpp
+        coll/algorithms/allreduce/sycl/allreduce_large_sycl_fp32.cpp
+        coll/algorithms/allreduce/sycl/allreduce_large_sycl_int32.cpp
+        coll/algorithms/allreduce/sycl/allreduce_sycl.cpp
+
+        coll/algorithms/barrier/barrier_sycl_impl.cpp
+
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_small_sycl.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_medium_sycl.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_fp16.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_bf16.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_fp32.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_int32.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.cpp
+
+        coll/algorithms/utils/ze_ipc.cpp
         )
 endif(CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
 
@@ -79,18 +112,18 @@ set(CCL_SRC
     coll/attr/ccl_reduce_scatter_op_attr.cpp
     coll/coll_param.cpp
     coll/coll_util.cpp
-    coll/algorithms/allgatherv.cpp
+    coll/algorithms/allgatherv/allgatherv.cpp
     coll/algorithms/allreduce/allreduce.cpp
     coll/algorithms/allreduce/allreduce_rma.cpp
     coll/algorithms/algorithm_utils.cpp
     coll/algorithms/alltoall.cpp
     coll/algorithms/alltoallv.cpp
-    coll/algorithms/barrier.cpp
+    coll/algorithms/barrier/barrier.cpp
     coll/algorithms/bcast.cpp
     coll/algorithms/double_tree_ops.cpp
     coll/algorithms/recv.cpp
     coll/algorithms/reduce.cpp
-    coll/algorithms/reduce_scatter.cpp
+    coll/algorithms/reduce_scatter/reduce_scatter.cpp
     coll/algorithms/send.cpp
     coll/coll.cpp
     coll/coll_check.cpp
@@ -230,6 +263,8 @@ if (USE_SECURITY_FLAGS)
     endif()
 endif()
 
+#set(SRC_SHARED_LINKER_FLAGS "${SRC_SHARED_LINKER_FLAGS} -Xsycl-target-backend=spir64_gen \"-device pvc -options \\\"-vc-codegen\\\" -internal_options -ze-intel-has-buffer-offset-arg -internal_options -cl-intel-greater-than-4GB-buffer-required\"")
+
 if (ENABLE_LINKER_RUNPATH)
     set(SRC_SHARED_LINKER_FLAGS "${SRC_SHARED_LINKER_FLAGS} -Wl,--enable-new-dtags -Wl,-rpath='$ORIGIN'")
 endif()
@@ -285,8 +320,8 @@ endif()
 
 link_directories(${SRC_LINK_DIRS})
 
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${SRC_C_FLAGS} -pthread")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${SRC_CXX_FLAGS} -pthread")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${SRC_C_FLAGS} -pthread -mavx512f")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${SRC_CXX_FLAGS} -pthread -mavx512f")
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} ${SRC_SHARED_LINKER_FLAGS}")
 
 # special library that holds objects only

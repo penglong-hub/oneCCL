@@ -20,6 +20,7 @@ bool allgatherv(std::shared_ptr<atl_base_comm> comm,
                 void* recv_buf,
                 const std::vector<int>& recv_bytes,
                 bool sync = true);
+bool barrier(std::shared_ptr<atl_base_comm> comm, bool sync = true);
 
 void check(std::shared_ptr<atl_base_comm> comm, atl_req_t& req);
 

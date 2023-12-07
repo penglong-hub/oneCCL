@@ -23,7 +23,8 @@ int main(int argc, char *argv[]) {
     atexit(mpi_finalize);
 
     queue q;
-    if (!create_sycl_queue(argc, argv, rank, q)) {
+    sycl::property_list props{ sycl::property::queue::in_order{} };
+    if (!create_sycl_queue(argc, argv, rank, q, props)) {
         return -1;
     }
 

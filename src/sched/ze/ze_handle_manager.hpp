@@ -23,6 +23,7 @@ std::string to_string(ipc_mem_type type);
 struct ipc_get_handle_desc {
     void* ptr{ nullptr };
     uint64_t mem_id{};
+    uint64_t size{};
 };
 
 struct ipc_handle_desc {
@@ -107,6 +108,9 @@ private:
     std::list<mem_handle_cache::value_t> cached_handles;
 
     void check_rank(int rank, const ccl_comm* check_comm, bool pt2pt_op);
+
+    size_t ipc_handle_manager_get_ipc_handle_count = 0;
+    size_t ipc_handle_manager_open_ipc_handle_count = 0;
 };
 
 } // namespace ze

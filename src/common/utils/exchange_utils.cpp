@@ -52,6 +52,20 @@ bool allgatherv(std::shared_ptr<atl_base_comm> comm,
     return ret;
 }
 
+bool barrier(std::shared_ptr<atl_base_comm> comm, bool sync) {
+    atl_req_t req{};
+    bool ret = true;
+
+    comm->barrier(0, req);
+    if (sync) {
+        comm->wait(0 /* ep_idx */, req);
+    }
+    else {
+        CCL_THROW("unexpected sync parameter");
+    }
+    return ret;
+}
+
 void check(std::shared_ptr<atl_base_comm> comm, atl_req_t& req) {
     atl_status_t atl_status = comm->check(0, req);
 

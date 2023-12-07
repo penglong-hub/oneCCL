@@ -12,6 +12,7 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Allgather) *MPI_Allgather_ptr;
     decltype(MPI_Allgatherv) *MPI_Allgatherv_ptr;
     decltype(MPI_Allreduce) *MPI_Allreduce_ptr;
+    decltype(MPI_Reduce_scatter) *MPI_Reduce_scatter_ptr;
     decltype(MPI_Alltoall) *MPI_Alltoall_ptr;
     decltype(MPI_Alltoallv) *MPI_Alltoallv_ptr;
     decltype(MPI_Barrier) *MPI_Barrier_ptr;
@@ -67,6 +68,7 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Allgather",
     "MPI_Allgatherv",
     "MPI_Allreduce",
+    "MPI_Reduce_scatter",
     "MPI_Alltoall",
     "MPI_Alltoallv",
     "MPI_Barrier",
@@ -123,6 +125,7 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 #define MPI_Allgather             ccl::mpi_lib_ops.MPI_Allgather_ptr
 #define MPI_Allgatherv            ccl::mpi_lib_ops.MPI_Allgatherv_ptr
 #define MPI_Allreduce             ccl::mpi_lib_ops.MPI_Allreduce_ptr
+#define MPI_Reduce_scatter        ccl::mpi_lib_ops.MPI_Reduce_scatter_ptr
 #define MPI_Alltoall              ccl::mpi_lib_ops.MPI_Alltoall_ptr
 #define MPI_Alltoallv             ccl::mpi_lib_ops.MPI_Alltoallv_ptr
 #define MPI_Barrier               ccl::mpi_lib_ops.MPI_Barrier_ptr

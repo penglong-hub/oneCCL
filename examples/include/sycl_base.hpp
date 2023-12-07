@@ -423,8 +423,12 @@ inline bool create_sycl_queue(const std::string& type,
     }
 }
 
-inline bool create_sycl_queue(int argc, char* argv[], int rank, queue& q) {
-    return create_sycl_queue(((argc >= 2) ? argv[1] : "unknown"), rank, q, {});
+inline bool create_sycl_queue(int argc,
+                              char* argv[],
+                              int rank,
+                              queue& q,
+                              const sycl::property_list& queue_props = {}) {
+    return create_sycl_queue(((argc >= 2) ? argv[1] : "unknown"), rank, q, queue_props);
 }
 
 inline bool handle_exception(queue& q) {

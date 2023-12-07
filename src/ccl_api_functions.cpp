@@ -10,6 +10,14 @@
 
 #include "ccl_api_functions_generators.hpp"
 #include "common/global/global.hpp"
+#include "common/api_wrapper/mpi_api_wrapper.hpp"
+
+#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+#include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
+#include "coll/algorithms/allreduce/sycl/allreduce_sycl.hpp"
+#include "coll/algorithms/barrier/barrier_sycl.hpp"
+#include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.hpp"
+#endif // CCL_ENABLE_ZE || CCL_ENABLE_SYCL
 
 namespace ccl {
 
@@ -132,9 +140,50 @@ event allgatherv(const void* send_buf,
                  const stream& op_stream,
                  const allgatherv_attr& attr,
                  const vector_class<event>& deps) {
+#if !(defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL))
     impl_dispatch disp;
     return disp(comm)->allgatherv(
         send_buf, send_count, recv_buf, recv_counts, dtype, disp(op_stream), attr, deps);
+#else
+    impl_dispatch disp;
+    std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
+    ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
+    bool is_single_node = false;
+    bool is_oversubscription = true;
+    if (ccl::global_data::env().backend == backend_mode::native) {
+        const ccl::topo_manager& topo_manager = global_comm->get_topo_manager();
+        is_single_node = topo_manager.is_single_node;
+        is_oversubscription = topo_manager.has_oversubscription();
+    }
+
+    sycl::queue q = op_stream.get_native();
+
+    if (ccl::global_data::env().skip_scheduler && q.is_in_order() && is_single_node &&
+        !is_oversubscription &&
+        (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
+         dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32)) {
+        bool done = false;
+        ccl::event e = allgather_sycl(q,
+                                      send_buf,
+                                      send_count,
+                                      recv_buf,
+                                      recv_counts,
+                                      dtype,
+                                      comm,
+                                      op_stream,
+                                      attr,
+                                      deps,
+                                      done);
+        if (done) {
+            return e;
+        }
+    }
+
+    LOG_DEBUG(
+        "invoking allgatherv with ccl scheduler send_count: ", send_count, ", datatype: ", dtype);
+    return disp(comm)->allgatherv(
+        send_buf, send_count, recv_buf, recv_counts, dtype, disp(op_stream), attr, deps);
+#endif
 }
 
 event allgatherv(const void* send_buf,
@@ -285,6 +334,77 @@ event allgatherv(const BufferObjectType& send_buf,
         send_buf, send_count, recv_bufs, recv_counts, disp(default_stream), attr, deps);
 }
 
+#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+sycl::queue q_worker;
+ze_event_handle_t memcpy_event;
+ze_event_handle_t mpi_event;
+std::vector<sycl::event> allreduce_event;
+
+/*
+//#define TYPE sycl::half
+#define TYPE sycl::_V1::ext::oneapi::bfloat16
+*/
+
+inline uint16_t ccl_convert_fp32_to_bf16_scalar(float val) {
+    uint16_t int_val = 0;
+    //memcpy(&int_val, reinterpret_cast<uint8_t*>(&val) + 2, sizeof(int_val));
+    uint8_t* int_val_ptr = reinterpret_cast<uint8_t*>(&val) + 2;
+    int_val = *(uint16_t*)int_val_ptr;
+    return int_val;
+}
+
+inline float ccl_convert_bf16_to_fp32_scalar(uint16_t val) {
+    float ret = 0;
+    uint32_t temp = static_cast<uint32_t>(val) << 16;
+    //memcpy(&ret, &temp, sizeof(temp));
+    ((uint32_t*)(&ret))[0] = temp;
+    return ret;
+}
+
+ze_event_handle_t create_event(sycl::queue q) {
+    sycl::context ctx = q.get_context();
+    ze_context_handle_t context = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(ctx);
+    ze_event_pool_handle_t event_pool;
+
+    //TODO: what options should be used for event pool
+    //create event pool
+    ze_event_pool_desc_t pool_desc = { .stype = ZE_STRUCTURE_TYPE_EVENT_POOL_DESC,
+                                       .pNext = nullptr,
+                                       .flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE |
+                                                ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP,
+                                       .count = 1 };
+    zeEventPoolCreate(context, &pool_desc, 0, nullptr, &event_pool);
+
+    //TODO: what options should be used for event
+    //create an output event for the kernel so that host can synchronize for completion
+    ze_event_handle_t event;
+    ze_event_desc_t event_desc = { .stype = ZE_STRUCTURE_TYPE_EVENT_DESC,
+                                   .pNext = nullptr,
+                                   .index = 0,
+                                   .signal = ZE_EVENT_SCOPE_FLAG_DEVICE,
+                                   .wait = ZE_EVENT_SCOPE_FLAG_DEVICE };
+    zeEventCreate(event_pool, &event_desc, &event);
+    return event;
+}
+
+void invoke_mpi_barrier() {
+    //sycl_memcpy_event.wait();
+    zeEventHostSynchronize(memcpy_event, UINT64_MAX);
+
+#ifdef CCL_ENABLE_ITT
+    __itt_event coll_create_itt_event = ccl::profile::itt::event_get("MPI_BARRIER");
+    ccl::profile::itt::event_start(coll_create_itt_event);
+#endif
+    //TODO: get MPI communicator from comm
+    MPI_Barrier(MPI_COMM_WORLD);
+#ifdef CCL_ENABLE_ITT
+    ccl::profile::itt::event_end(coll_create_itt_event);
+#endif
+
+    zeEventHostSignal(mpi_event);
+}
+#endif
+
 /* allreduce */
 event allreduce(const void* send_buf,
                 void* recv_buf,
@@ -295,9 +415,43 @@ event allreduce(const void* send_buf,
                 const stream& op_stream,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
+#if !(defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL))
     impl_dispatch disp;
     return disp(comm)->allreduce(
         send_buf, recv_buf, count, dtype, reduction, disp(op_stream), attr, deps);
+#else
+    LOG_DEBUG("invoking allreduce 1");
+
+    impl_dispatch disp;
+    std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
+    ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
+    bool is_single_node = false;
+    bool is_oversubscription = true;
+    if (ccl::global_data::env().backend == backend_mode::native) {
+        const ccl::topo_manager& topo_manager = global_comm->get_topo_manager();
+        is_single_node = topo_manager.is_single_node;
+        is_oversubscription = topo_manager.has_oversubscription();
+    }
+
+    sycl::queue q = op_stream.get_native();
+
+    if (ccl::global_data::env().skip_scheduler && is_single_node && !is_oversubscription &&
+        q.is_in_order() && reduction == ccl::reduction::sum &&
+        (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
+         dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32)) {
+        bool done = false;
+        ccl::event e = allreduce_sycl(
+            q, send_buf, recv_buf, count, dtype, reduction, comm, op_stream, attr, deps, done);
+        if (done) {
+            return e;
+        }
+    }
+
+    LOG_DEBUG("invoking allreduce with ccl scheduler count:", count, ", datatype: ", dtype);
+    return disp(comm)->allreduce(
+        send_buf, recv_buf, count, dtype, reduction, disp(op_stream), attr, deps);
+#endif
+    assert(false);
 }
 
 event allreduce(const void* send_buf,
@@ -308,6 +462,7 @@ event allreduce(const void* send_buf,
                 const communicator& comm,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
+    LOG_DEBUG("invoking allreduce 2");
     impl_dispatch disp;
     return disp(comm)->allreduce(
         send_buf, recv_buf, count, dtype, reduction, disp(default_stream), attr, deps);
@@ -322,6 +477,7 @@ event allreduce(const BufferType* send_buf,
                 const stream& op_stream,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
+    LOG_DEBUG("invoking allreduce 3");
     impl_dispatch disp;
     return disp(comm)->allreduce(send_buf, recv_buf, count, reduction, disp(op_stream), attr, deps);
 }
@@ -334,6 +490,7 @@ event allreduce(const BufferType* send_buf,
                 const communicator& comm,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
+    LOG_DEBUG("invoking allreduce 4");
     impl_dispatch disp;
     return disp(comm)->allreduce(
         send_buf, recv_buf, count, reduction, disp(default_stream), attr, deps);
@@ -348,6 +505,7 @@ event allreduce(const BufferObjectType& send_buf,
                 const stream& op_stream,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
+    LOG_DEBUG("invoking allreduce 5");
     impl_dispatch disp;
     return disp(comm)->allreduce(send_buf, recv_buf, count, reduction, disp(op_stream), attr, deps);
 }
@@ -360,6 +518,7 @@ event allreduce(const BufferObjectType& send_buf,
                 const communicator& comm,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
+    LOG_DEBUG("invoking allreduce 6");
     impl_dispatch disp;
     return disp(comm)->allreduce(
         send_buf, recv_buf, count, reduction, disp(default_stream), attr, deps);
@@ -661,8 +820,90 @@ event barrier(const communicator& comm,
               const stream& op_stream,
               const barrier_attr& attr,
               const vector_class<event>& deps) {
+#if !(defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL))
     impl_dispatch disp;
     return disp(comm)->barrier(disp(op_stream), attr, deps);
+#else
+    static int barrier_count = 0;
+    impl_dispatch disp;
+    std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
+    ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
+    bool is_single_node = false;
+    bool is_oversubscription = true;
+    if (ccl::global_data::env().backend == backend_mode::native) {
+        const ccl::topo_manager& topo_manager = global_comm->get_topo_manager();
+        is_single_node = topo_manager.is_single_node;
+        is_oversubscription = topo_manager.has_oversubscription();
+    }
+
+    sycl::queue q = op_stream.get_native();
+    if (true || !ccl::global_data::env().skip_scheduler || !is_single_node || is_oversubscription ||
+        !q.is_in_order()) {
+        return disp(comm)->barrier(disp(op_stream), attr, deps);
+    }
+    else {
+        if (1) {
+            uint32_t world = comm.size();
+            int rank = comm.rank();
+#ifdef CCL_ENABLE_ITT
+            __itt_event ccl_barrier_event = ccl::profile::itt::event_get("CCL_SYCL_BARRIER");
+            ccl::profile::itt::event_start(ccl_barrier_event);
+#endif
+            if (barrier_count == 0) {
+                LOG_INFO("invoking sycl barrier for the first time");
+                init_barrier(q, global_comm, rank, world);
+                barrier_count++;
+            }
+            LOG_DEBUG("invoking sycl barrier ");
+            ccl::event e = run_barrier(q);
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::event_end(ccl_barrier_event);
+#endif
+            return e;
+        }
+        assert(deps.empty());
+#ifdef CCL_ENABLE_ITT
+        __itt_event ccl_barrier_event = ccl::profile::itt::event_get("CCL_BARRIER");
+        ccl::profile::itt::event_start(ccl_barrier_event);
+#endif
+
+        if (false) {
+            auto e = q.submit([=](sycl::handler& h) {
+                h.host_task([=]() {
+#ifdef CCL_ENABLE_ITT
+                    __itt_event mpi_barrier_event = ccl::profile::itt::event_get("MPI_BARRIER");
+                    ccl::profile::itt::event_start(mpi_barrier_event);
+#endif
+                    //TODO: get MPI communicator from comm
+                    MPI_Barrier(MPI_COMM_WORLD);
+#ifdef CCL_ENABLE_ITT
+                    ccl::profile::itt::event_end(mpi_barrier_event);
+#endif
+                });
+            });
+
+            if (ccl::global_data::env().enable_op_sync) {
+                e.wait();
+            }
+        }
+        else {
+            q.wait();
+#ifdef CCL_ENABLE_ITT
+            __itt_event mpi_barrier_event = ccl::profile::itt::event_get("MPI_BARRIER");
+            ccl::profile::itt::event_start(mpi_barrier_event);
+#endif
+            //TODO: get MPI communicator from comm
+            MPI_Barrier(MPI_COMM_WORLD);
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::event_end(mpi_barrier_event);
+#endif
+        }
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::event_end(ccl_barrier_event);
+#endif
+        return event();
+    }
+#endif
 }
 
 event barrier(const communicator& comm, const barrier_attr& attr, const vector_class<event>& deps) {
@@ -842,9 +1083,44 @@ event reduce_scatter(const void* send_buf,
                      const stream& op_stream,
                      const reduce_scatter_attr& attr,
                      const vector_class<event>& deps) {
+#if !(defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL))
     impl_dispatch disp;
     return disp(comm)->reduce_scatter(
         send_buf, recv_buf, recv_count, dtype, reduction, disp(op_stream), attr, deps);
+#else
+    impl_dispatch disp;
+    std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
+    ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
+    bool is_single_node = false;
+    bool is_oversubscription = true;
+    if (ccl::global_data::env().backend == backend_mode::native) {
+        const ccl::topo_manager& topo_manager = global_comm->get_topo_manager();
+        is_single_node = topo_manager.is_single_node;
+        is_oversubscription = topo_manager.has_oversubscription();
+    }
+
+    sycl::queue q = op_stream.get_native();
+
+    if (ccl::global_data::env().skip_scheduler && is_single_node && q.is_in_order() &&
+        !is_oversubscription &&
+        (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
+         dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32) &&
+        reduction == ccl::reduction::sum) {
+        ccl::event e;
+        bool done = false;
+        e = reduce_scatter_sycl(
+            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, done);
+        if (done) {
+            return e;
+        }
+    }
+
+    LOG_DEBUG(
+        "invoking reduce_scatter with ccl scheduler recv_count:", recv_count, ",datatype: ", dtype);
+    return disp(comm)->reduce_scatter(
+        send_buf, recv_buf, recv_count, dtype, reduction, disp(op_stream), attr, deps);
+
+#endif
 }
 
 event reduce_scatter(const void* send_buf,

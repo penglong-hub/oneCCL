@@ -743,9 +743,9 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
 
     if (options.inplace) {
         //TODO: "allgatherv"
-        std::initializer_list<std::string> supported_colls = { "allreduce",
-                                                               "alltoall",
-                                                               "alltoallv" };
+        std::initializer_list<std::string> supported_colls = {
+            "allreduce", "alltoall", "alltoallv", "allgatherv", "reduce_scatter"
+        };
         for (auto name : options.coll_names) {
             if (!is_inplace_supported(name, supported_colls)) {
                 PRINT("inplace is not supported for %s yet", name.c_str());

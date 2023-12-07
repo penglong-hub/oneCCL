@@ -1,3 +1,4 @@
+#include <sys/mman.h>
 #include "common/global/global.hpp"
 #include "sched/entry/ze/cache/ze_cache.hpp"
 
@@ -303,6 +304,8 @@ mem_handle_cache::mem_handle_cache() {
 }
 
 mem_handle_cache::~mem_handle_cache() {
+    LOG_INFO("mem_handle_cache_open_ipc_handle_count ", mem_handle_cache_open_ipc_handle_count);
+    mem_handle_cache_open_ipc_handle_count = 0;
     if (!cache.empty()) {
         LOG_WARN("mem handle cache is not empty, size: ", cache.size());
         clear();
@@ -395,6 +398,7 @@ void mem_handle_cache::push(ze_device_handle_t device,
     ze_ipc_mem_handle_t handle = info.mem_to_ipc_handle();
 
     ZE_CALL(zeMemOpenIpcHandle, (remote_context, device, handle, {}, &ptr));
+    mem_handle_cache_open_ipc_handle_count++;
     *out_value = std::make_shared<const handle_desc>(remote_context, handle, ptr);
     cache_list.push_front(std::make_pair(key, *out_value));
     cache.insert(std::make_pair(key, cache_list.begin()));
@@ -442,21 +446,25 @@ void ipc_handle_cache::clear() {
     LOG_DEBUG("clear ipc_handle_cache: size: ", cache.size());
     std::lock_guard<std::mutex> lock(mutex);
     for (auto& key_value : cache) {
-        close_handle_fd(key_value.second);
+        auto value = key_value.second;
+        close_handle_fd(std::get<0>(value));
     }
     cache.clear();
 }
 
 ipc_handle_cache::~ipc_handle_cache() {
+    LOG_INFO("ipc_handle_cache_get_ipc_handle_count ", ipc_handle_cache_get_ipc_handle_count);
+    ipc_handle_cache_get_ipc_handle_count = 0;
     if (!cache.empty()) {
         LOG_WARN("ipc_handle_cache is not empty, size: ", cache.size());
         clear();
     }
 }
+
 void ipc_handle_cache::get(ze_context_handle_t context,
                            ze_device_handle_t device,
                            const ipc_get_handle_desc& ipc_desc,
-                           value_t* out_value) {
+                           ze_ipc_mem_handle_t* out_value) {
     CCL_THROW_IF_NOT(context);
     CCL_THROW_IF_NOT(device);
     CCL_THROW_IF_NOT(ipc_desc.ptr);
@@ -467,8 +475,39 @@ void ipc_handle_cache::get(ze_context_handle_t context,
 
     auto key_value = cache.find(key);
     if (key_value != cache.end()) {
-        value_t& value = key_value->second;
+        ze_ipc_mem_handle_t& value = std::get<0>(key_value->second);
         *out_value = value;
+    }
+    else {
+        LOG_DEBUG("ipc_handle is not found in the cache");
+        push(context, std::move(key), ipc_desc, out_value);
+    }
+}
+
+void ipc_handle_cache::get(ze_context_handle_t context,
+                           ze_device_handle_t device,
+                           const ipc_get_handle_desc& ipc_desc,
+                           void** out_value) {
+    CCL_THROW_IF_NOT(context);
+    CCL_THROW_IF_NOT(device);
+    CCL_THROW_IF_NOT(ipc_desc.ptr);
+
+    std::lock_guard<std::mutex> lock(mutex);
+
+    key_t key(ipc_desc.ptr, ipc_desc.mem_id);
+
+    auto key_value = cache.find(key);
+    if (key_value != cache.end()) {
+        void* mmap_ptr = std::get<1>(key_value->second);
+        if (!mmap_ptr) {
+            ze_ipc_mem_handle_t ipc_handle;
+            ZE_CALL(zeMemGetIpcHandle, (context, ipc_desc.ptr, &ipc_handle));
+            ipc_handle_cache_get_ipc_handle_count++;
+            int fd = get_fd_from_handle(ipc_handle);
+            mmap_ptr = mmap(0, ipc_desc.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+            std::get<1>(key_value->second) = mmap_ptr;
+        }
+        *out_value = mmap_ptr;
     }
     else {
         LOG_DEBUG("ipc_handle is not found in the cache");
@@ -479,9 +518,22 @@ void ipc_handle_cache::get(ze_context_handle_t context,
 void ipc_handle_cache::push(ze_context_handle_t context,
                             key_t&& key,
                             const ipc_get_handle_desc& ipc_desc,
-                            value_t* out_value) {
+                            ze_ipc_mem_handle_t* out_value) {
     ZE_CALL(zeMemGetIpcHandle, (context, ipc_desc.ptr, out_value));
-    cache.insert({ std::move(key), *out_value });
+    ipc_handle_cache_get_ipc_handle_count++;
+    cache.insert({ std::move(key), std::make_tuple(*out_value, (void*)NULL) });
+}
+
+void ipc_handle_cache::push(ze_context_handle_t context,
+                            key_t&& key,
+                            const ipc_get_handle_desc& ipc_desc,
+                            void** out_value) {
+    ze_ipc_mem_handle_t ipc_handle;
+    ZE_CALL(zeMemGetIpcHandle, (context, ipc_desc.ptr, &ipc_handle));
+    ipc_handle_cache_get_ipc_handle_count++;
+    int fd = get_fd_from_handle(ipc_handle);
+    *out_value = mmap(0, ipc_desc.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    cache.insert({ std::move(key), std::make_tuple(ipc_handle, *out_value) });
 }
 
 // cache

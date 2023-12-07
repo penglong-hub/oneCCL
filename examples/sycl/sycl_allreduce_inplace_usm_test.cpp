@@ -18,7 +18,8 @@ int main(int argc, char *argv[]) {
     atexit(mpi_finalize);
 
     queue q;
-    if (!create_sycl_queue(argc, argv, rank, q)) {
+    sycl::property_list props{ sycl::property::queue::in_order{} };
+    if (!create_sycl_queue(argc, argv, rank, q, props)) {
         return -1;
     }
 
@@ -70,7 +71,9 @@ int main(int argc, char *argv[]) {
 
     /* invoke allreduce */
     auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
-    ccl::allreduce(buf, buf, count, ccl::reduction::sum, comm, stream, attr, deps).wait();
+    ccl::allreduce(
+        buf, buf, count, ccl::datatype::int32, ccl::reduction::sum, comm, stream, attr, deps)
+        .wait();
 
     /* open buf and check its correctness on the device side */
     buffer<int> check_buf(count);

@@ -214,6 +214,163 @@ __kernel void empty_kernel(int my_rank,
         } \
     }
 
+#define DEFINE_ALLREDUCE_MONOLITHIC_1_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void allreduce_monolithic_kernel_1_##DtypeName##_##OpName( \
+        int my_rank, \
+        int comm_size, \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* output_buffer, \
+        const __global Dtype* peer_input_buffer1, \
+        __global Dtype* peer_output_buffer1) { \
+        DEBUG_BLOCK(printf("rank: %d, comm size: %d, count: %zu\n", my_rank, comm_size, count)); \
+        size_t work_group_size = get_global_size(0); \
+        size_t thread_id = get_global_id(0); \
+        for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
+            const size_t idx = thread_id + i; \
+            Dtype red = OpFunc(input_buffer[idx], peer_input_buffer1[idx]); \
+            peer_output_buffer1[idx] = red; \
+            output_buffer[idx] = red; \
+        } \
+    }
+
+#define DEFINE_ALLREDUCE_MONOLITHIC_7_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void allreduce_monolithic_kernel_7_##DtypeName##_##OpName( \
+        int my_rank, \
+        int comm_size, \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* output_buffer, \
+        const __global Dtype* peer_input_buffer1, \
+        const __global Dtype* peer_input_buffer2, \
+        const __global Dtype* peer_input_buffer3, \
+        const __global Dtype* peer_input_buffer4, \
+        const __global Dtype* peer_input_buffer5, \
+        const __global Dtype* peer_input_buffer6, \
+        const __global Dtype* peer_input_buffer7, \
+        __global Dtype* peer_output_buffer1, \
+        __global Dtype* peer_output_buffer2, \
+        __global Dtype* peer_output_buffer3, \
+        __global Dtype* peer_output_buffer4, \
+        __global Dtype* peer_output_buffer5, \
+        __global Dtype* peer_output_buffer6, \
+        __global Dtype* peer_output_buffer7) { \
+        DEBUG_BLOCK(printf("rank: %d, comm size: %d, count: %zu\n", my_rank, comm_size, count)); \
+        size_t work_group_size = get_global_size(0); \
+        size_t thread_id = get_global_id(0); \
+        for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
+            const size_t idx = thread_id + i; \
+            Dtype red = OpFunc(input_buffer[idx], peer_input_buffer1[idx]); \
+            red = OpFunc(red, peer_input_buffer2[idx]); \
+            red = OpFunc(red, peer_input_buffer3[idx]); \
+            red = OpFunc(red, peer_input_buffer4[idx]); \
+            red = OpFunc(red, peer_input_buffer5[idx]); \
+            red = OpFunc(red, peer_input_buffer6[idx]); \
+            red = OpFunc(red, peer_input_buffer7[idx]); \
+            peer_output_buffer1[idx] = red; \
+            peer_output_buffer2[idx] = red; \
+            peer_output_buffer3[idx] = red; \
+            peer_output_buffer4[idx] = red; \
+            peer_output_buffer5[idx] = red; \
+            peer_output_buffer6[idx] = red; \
+            peer_output_buffer7[idx] = red; \
+            output_buffer[idx] = red; \
+        } \
+    }
+
+#define DEFINE_ALLREDUCE_MONOLITHIC_RO_1_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void allreduce_monolithic_ro_kernel_1_##DtypeName##_##OpName( \
+        int my_rank, \
+        int comm_size, \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* output_buffer, \
+        const __global Dtype* peer_input_buffer1) { \
+        DEBUG_BLOCK(printf("rank: %d, comm size: %d, count: %zu\n", my_rank, comm_size, count)); \
+        size_t work_group_size = get_global_size(0); \
+        size_t thread_id = get_global_id(0); \
+        for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
+            const size_t idx = thread_id + i; \
+            output_buffer[idx] = OpFunc(input_buffer[idx], peer_input_buffer1[idx]); \
+        } \
+    }
+
+#define DEFINE_ALLREDUCE_MONOLITHIC_RO_7_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void allreduce_monolithic_ro_kernel_7_##DtypeName##_##OpName( \
+        int my_rank, \
+        int comm_size, \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* output_buffer, \
+        const __global Dtype* peer_input_buffer1, \
+        const __global Dtype* peer_input_buffer2, \
+        const __global Dtype* peer_input_buffer3, \
+        const __global Dtype* peer_input_buffer4, \
+        const __global Dtype* peer_input_buffer5, \
+        const __global Dtype* peer_input_buffer6, \
+        const __global Dtype* peer_input_buffer7) { \
+        DEBUG_BLOCK(printf("rank: %d, comm size: %d, count: %zu\n", my_rank, comm_size, count)); \
+        size_t work_group_size = get_global_size(0); \
+        size_t thread_id = get_global_id(0); \
+        for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
+            const size_t idx = thread_id + i; \
+            Dtype red = OpFunc(input_buffer[idx], peer_input_buffer1[idx]); \
+            red = OpFunc(red, peer_input_buffer2[idx]); \
+            red = OpFunc(red, peer_input_buffer3[idx]); \
+            red = OpFunc(red, peer_input_buffer4[idx]); \
+            red = OpFunc(red, peer_input_buffer5[idx]); \
+            red = OpFunc(red, peer_input_buffer6[idx]); \
+            red = OpFunc(red, peer_input_buffer7[idx]); \
+            output_buffer[idx] = red; \
+        } \
+    }
+
+#define DEFINE_ALLREDUCE_MONOLITHIC_RO_15_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
+    __kernel void allreduce_monolithic_ro_kernel_15_##DtypeName##_##OpName( \
+        int my_rank, \
+        int comm_size, \
+        ulong count, \
+        const __global Dtype* input_buffer, \
+        __global Dtype* output_buffer, \
+        const __global Dtype* peer_input_buffer1, \
+        const __global Dtype* peer_input_buffer2, \
+        const __global Dtype* peer_input_buffer3, \
+        const __global Dtype* peer_input_buffer4, \
+        const __global Dtype* peer_input_buffer5, \
+        const __global Dtype* peer_input_buffer6, \
+        const __global Dtype* peer_input_buffer7, \
+        const __global Dtype* peer_input_buffer8, \
+        const __global Dtype* peer_input_buffer9, \
+        const __global Dtype* peer_input_buffer10, \
+        const __global Dtype* peer_input_buffer11, \
+        const __global Dtype* peer_input_buffer12, \
+        const __global Dtype* peer_input_buffer13, \
+        const __global Dtype* peer_input_buffer14, \
+        const __global Dtype* peer_input_buffer15) { \
+        DEBUG_BLOCK(printf("rank: %d, comm size: %d, count: %zu\n", my_rank, comm_size, count)); \
+        size_t work_group_size = get_global_size(0); \
+        size_t thread_id = get_global_id(0); \
+        for (size_t i = 0; thread_id + i < count; i += work_group_size) { \
+            const size_t idx = thread_id + i; \
+            Dtype red = OpFunc(input_buffer[idx], peer_input_buffer1[idx]); \
+            red = OpFunc(red, peer_input_buffer2[idx]); \
+            red = OpFunc(red, peer_input_buffer3[idx]); \
+            red = OpFunc(red, peer_input_buffer4[idx]); \
+            red = OpFunc(red, peer_input_buffer5[idx]); \
+            red = OpFunc(red, peer_input_buffer6[idx]); \
+            red = OpFunc(red, peer_input_buffer7[idx]); \
+            red = OpFunc(red, peer_input_buffer8[idx]); \
+            red = OpFunc(red, peer_input_buffer9[idx]); \
+            red = OpFunc(red, peer_input_buffer10[idx]); \
+            red = OpFunc(red, peer_input_buffer11[idx]); \
+            red = OpFunc(red, peer_input_buffer12[idx]); \
+            red = OpFunc(red, peer_input_buffer13[idx]); \
+            red = OpFunc(red, peer_input_buffer14[idx]); \
+            red = OpFunc(red, peer_input_buffer15[idx]); \
+            output_buffer[idx] = red; \
+        } \
+    }
+
 #define DEFINE_REDUCE_LOCAL_OUTOFPLACE_KERNEL(DtypeName, Dtype, OpName, OpFunc) \
     __kernel void reduce_local_outofplace_kernel_##DtypeName##_##OpName( \
         int my_rank, \
@@ -751,3 +908,9 @@ DEFINE_KERNELS_WITH_LP_OP(WRITE_MONOLITHIC_4, custom)
 DEFINE_KERNELS_WITH_LP_OP(WRITE_MONOLITHIC_5, custom)
 DEFINE_KERNELS_WITH_LP_OP(WRITE_MONOLITHIC_6, custom)
 DEFINE_KERNELS_WITH_LP_OP(WRITE_MONOLITHIC_7, custom)
+
+DEFINE_ALL_KERNELS(ALLREDUCE_MONOLITHIC_1)
+DEFINE_ALL_KERNELS(ALLREDUCE_MONOLITHIC_7)
+DEFINE_ALL_KERNELS(ALLREDUCE_MONOLITHIC_RO_1)
+DEFINE_ALL_KERNELS(ALLREDUCE_MONOLITHIC_RO_7)
+DEFINE_ALL_KERNELS(ALLREDUCE_MONOLITHIC_RO_15)

@@ -18,7 +18,8 @@ int main(int argc, char *argv[]) {
     atexit(mpi_finalize);
 
     queue q;
-    if (!create_sycl_queue(argc, argv, rank, q)) {
+    sycl::property_list props{ sycl::property::queue::in_order{} };
+    if (!create_sycl_queue(argc, argv, rank, q, props)) {
         return -1;
     }
 
@@ -79,7 +80,15 @@ int main(int argc, char *argv[]) {
 
     /* invoke reduce_scatter */
     auto attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
-    ccl::reduce_scatter(send_buf, recv_buf, count, ccl::reduction::sum, comm, stream, attr, deps)
+    ccl::reduce_scatter(send_buf,
+                        recv_buf,
+                        count,
+                        ccl::datatype::int32,
+                        ccl::reduction::sum,
+                        comm,
+                        stream,
+                        attr,
+                        deps)
         .wait();
 
     /* open recv_buf and check its correctness on the device side */

@@ -138,6 +138,15 @@ void regular_buffer_cache::push(size_t bytes, void* ptr) {
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     CCL_FREE(ptr);
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    if (zexDriverReleaseImportedPointer) {
+        ze_result_t res = zexDriverReleaseImportedPointer(ze_driver_handle, ptr);
+        if (res != ZE_RESULT_SUCCESS) {
+            LOG_INFO("zexDriverReleaseImportPointer can not release the pointer with error: ",
+                     std::to_string(res));
+        }
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 }
 
 #ifdef CCL_ENABLE_SYCL

@@ -34,7 +34,7 @@ MODELS_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.gpu-models.
 
 DEFAULT_IMAGENET="${HOME}/datasets/imagenet"
 
-ONECCL_BRANCH="master"
+ONECCL_BRANCH="inference-dev"
 ONECCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl.git"
 
 CONDA_LINK="https://repo.anaconda.com/miniconda/Miniconda3-py39_4.11.0-Linux-x86_64.sh"
@@ -80,6 +80,7 @@ set_run_env() {
 
     # CCL
     export CCL_LOG_LEVEL=INFO
+    export CCL_SKIP_SCHEDULER=0
     export CCL_SYCL_OUTPUT_EVENT=1
     export CCL_ATL_TRANSPORT="${TRANSPORT}"
     export CCL_ZE_IPC_EXCHANGE=sockets

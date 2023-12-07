@@ -190,13 +190,16 @@ private:
               value_t* out_value);
     void make_clean(size_t limit);
     bool fd_is_valid(int fd);
+
+    size_t mem_handle_cache_open_ipc_handle_count = 0;
 };
 
 struct ipc_get_handle_desc;
 
 class ipc_handle_cache {
 public:
-    using value_t = ze_ipc_mem_handle_t;
+    //using value_t = ze_ipc_mem_handle_t;
+    using value_t = typename std::tuple<ze_ipc_mem_handle_t, void*>;
 
     ipc_handle_cache() = default;
     ~ipc_handle_cache();
@@ -206,7 +209,11 @@ public:
     void get(ze_context_handle_t context,
              ze_device_handle_t device,
              const ipc_get_handle_desc& ipc_info,
-             value_t* out_value);
+             ze_ipc_mem_handle_t* out_value);
+    void get(ze_context_handle_t context,
+             ze_device_handle_t device,
+             const ipc_get_handle_desc& ipc_info,
+             void** out_value);
 
 private:
     using key_t = typename std::tuple<void*, uint64_t>;
@@ -216,7 +223,12 @@ private:
     void push(ze_context_handle_t context,
               key_t&& key,
               const ipc_get_handle_desc& ipc_info,
-              value_t* out_value);
+              ze_ipc_mem_handle_t* out_value);
+    void push(ze_context_handle_t context,
+              key_t&& key,
+              const ipc_get_handle_desc& ipc_info,
+              void** mmap_ptr);
+    size_t ipc_handle_cache_get_ipc_handle_count = 0;
 };
 
 class cache {
@@ -282,7 +294,14 @@ public:
     void get(ze_context_handle_t context,
              ze_device_handle_t device,
              const ipc_get_handle_desc& ipc_info,
-             ipc_handle_cache::value_t* out_value) {
+             ze_ipc_mem_handle_t* out_value) {
+        ipc_handles.get(context, device, ipc_info, out_value);
+    }
+
+    void get(ze_context_handle_t context,
+             ze_device_handle_t device,
+             const ipc_get_handle_desc& ipc_info,
+             void** out_value) {
         ipc_handles.get(context, device, ipc_info, out_value);
     }
 
