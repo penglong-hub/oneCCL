@@ -13,7 +13,6 @@
 #endif //#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 
 #include "comm/comm.hpp"
-#include "coll/algorithms/utils/ze_ipc.hpp"
 #include "coll/coll_util.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
 #include "ccl_api_functions_generators.hpp"
@@ -272,258 +271,73 @@ protected:
                                void **recv_buffers,
                                void **mmap_buffers = NULL,
                                bool use_standalone = false) {
-        if (use_standalone) {
-            int use_drmfd =
-                (ccl::global_data::env().sycl_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd);
-
-            if (use_drmfd) {
-                fd_init(comm, rank, world);
-            }
-
-            // Step 1: Get base address of the pointer
-            sycl::context ctx = queue.get_context();
-            auto l0_ctx = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(ctx);
-
-            void *base_addr;
-            size_t base_size;
-            ZE_CALL(zeMemGetAddressRange, (l0_ctx, send_ptr, &base_addr, &base_size));
-
-            // Step 2: Get IPC mem handle from base address
-            alignas(64) exchange_contents send_buf;
-            alignas(64) exchange_contents recv_buf[world];
-
-            // fill in the exchange info
-            ZE_CALL(zeMemGetIpcHandle, (l0_ctx, base_addr, &send_buf.ipc_handle));
-            send_buf.offset = (char *)send_ptr - (char *)base_addr;
-            send_buf.pid = getpid();
-            send_buf.size = base_size;
-
-            if (use_drmfd) {
-                int handle;
-                fd_to_handle(0, send_buf.fd, &handle);
-                send_buf.fd = handle;
-            }
-
-            // Step 3: Exchange the handles and offsets
-            memset(recv_buf, 0, sizeof(recv_buf));
-            // Overkill if we don't really needs all peer's handles
-#if 0
-        MPI_Allgather(
-            &send_buf, sizeof(send_buf), MPI_BYTE, recv_buf, sizeof(send_buf), MPI_BYTE, MPI_COMM_WORLD);
-#else
-            if (!(ccl::utils::allgather(
-                    comm->get_atl_comm(), &send_buf, recv_buf, sizeof(send_buf)))) {
-                CCL_THROW("allgather in exchange_peer_ipc_mem is failed");
-            }
-#endif
-
-            for (int i = 0; i < world; i++) {
-                // Step 4: Prepare pid file descriptor of next process
-                auto *peer = recv_buf + i;
-                if (use_drmfd) {
-                    int fd;
-                    handle_to_fd(0, peer->fd, &fd);
-                    peer->fd = fd;
-                }
-                else {
-                    auto pid_fd = syscall(__NR_pidfd_open, peer->pid, 0);
-                    sysCheck(pid_fd);
-                    //
-                    // Step 5: Duplicate GEM object handle to local process
-                    // and overwrite original file descriptor number
-                    //
-                    peer->fd = syscall(__NR_pidfd_getfd, pid_fd, peer->fd, 0);
-                    sysCheck(peer->fd);
-                }
-
-                // Step 6: Open IPC handle of remote peer
-                auto l0_device =
-                    sycl::get_native<sycl::backend::ext_oneapi_level_zero>(queue.get_device());
-                void *peer_base;
-
-                ZE_CALL(zeMemOpenIpcHandle,
-                        (l0_ctx,
-                         l0_device,
-                         peer->ipc_handle,
-                         ZE_IPC_MEMORY_FLAG_BIAS_CACHED,
-                         &peer_base));
-                send_buffers[i] = (char *)peer_base + peer->offset;
-                if (mmap_buffers) {
-                    void *mptr;
-                    mmapFunction(1, &peer->fd, peer->size, &mptr);
-                    mmap_buffers[i] = (char *)mptr + peer->offset;
-                }
-                if (sync_buffer)
-                    sync_buffer[i] = (char *)peer_base + peer->offset + data_size_per_buffer;
-                if (offsets)
-                    offsets[i] = peer->offset;
-                if (ipc_handle)
-                    ipc_handle[i] = send_buf.ipc_handle;
-            }
-
-            if (recv_ptr) {
-                if (send_ptr != recv_ptr) {
-                    void *buf_ptr;
-                    size_t buf_size;
-                    ZE_CALL(zeMemGetAddressRange, (l0_ctx, recv_ptr, &buf_ptr, &buf_size));
-
-                    // Step 2: Get IPC mem handle from base address
-                    alignas(64) exchange_contents send_buffer;
-                    alignas(64) exchange_contents recv_buffer[world];
-
-                    // fill in the exchange info
-                    ZE_CALL(zeMemGetIpcHandle, (l0_ctx, buf_ptr, &send_buffer.ipc_handle));
-                    send_buffer.offset = (char *)recv_ptr - (char *)buf_ptr;
-                    send_buffer.pid = getpid();
-
-                    if (use_drmfd) {
-                        int handle;
-                        fd_to_handle(0, send_buffer.fd, &handle);
-                        send_buffer.fd = handle;
-                    }
-
-                    // Step 3: Exchange the handles and offsets
-                    memset(recv_buffer, 0, sizeof(recv_buffer));
-                    // Overkill if we don't really needs all peer's handles
-#if 0
-                MPI_Allgather(
-                    &send_buffer, sizeof(send_buffer), MPI_BYTE, recv_buffer, sizeof(send_buffer), MPI_BYTE, MPI_COMM_WORLD);
-#else
-                    if (!(ccl::utils::allgather(comm->get_atl_comm(),
-                                                &send_buffer,
-                                                recv_buffer,
-                                                sizeof(send_buffer)))) {
-                        CCL_THROW("allgather in exchange_peer_ipc_mem is failed");
-                    }
-#endif
-
-                    for (int i = 0; i < world; i++) {
-                        // Step 4: Prepare pid file descriptor of next process
-                        auto *peer = recv_buffer + i;
-                        if (use_drmfd) {
-                            int fd;
-                            handle_to_fd(0, peer->fd, &fd);
-                            peer->fd = fd;
-                        }
-                        else {
-                            auto pid_fd = syscall(__NR_pidfd_open, peer->pid, 0);
-                            sysCheck(pid_fd);
-                            //
-                            // Step 5: Duplicate GEM object handle to local process
-                            // and overwrite original file descriptor number
-                            //
-                            peer->fd = syscall(__NR_pidfd_getfd, pid_fd, peer->fd, 0);
-                            sysCheck(peer->fd);
-                        }
-
-                        // Step 6: Open IPC handle of remote peer
-                        auto l0_device = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(
-                            queue.get_device());
-                        void *peer_base;
-
-                        ZE_CALL(zeMemOpenIpcHandle,
-                                (l0_ctx,
-                                 l0_device,
-                                 peer->ipc_handle,
-                                 ZE_IPC_MEMORY_FLAG_BIAS_CACHED,
-                                 &peer_base));
-                        recv_buffers[i] = (char *)peer_base + peer->offset;
-                    }
-                }
-                else {
-                    for (int i = 0; i < world; i++) {
-                        recv_buffers[i] = send_buffers[i];
-                    }
-                }
-            }
-        }
-        else { // use infrastructure
-            /* 10us to create a sched
+        // use infrastructure
+        /* 10us to create a sched
         * 6-14us to create exchange_entry
         * 80-128us  to call update
         * 10us to fill buffers
         * 20-30us to free */
-            //cpu_timer<1> ctimer;
 
-            //ctimer.start(0);
-            ccl_comm *node_comm = comm->get_node_comm().get();
-            std::vector<ze_handle_exchange_entry::mem_desc_t> in_buffers;
+        ccl_comm *node_comm = comm->get_node_comm().get();
+        std::vector<ze_handle_exchange_entry::mem_desc_t> in_buffers;
 
-            in_buffers = {
-                { send_ptr, ccl::ze::ipc_mem_type::memory },
-            };
-            if (recv_ptr && send_ptr != recv_ptr) {
-                in_buffers.push_back({ recv_ptr, ccl::ze::ipc_mem_type::memory });
-            }
-
-            if (!sched) {
-                ccl_coll_param param{};
-                param.comm = comm;
-                param.stream = stream;
-                ccl_coll_attr attr{};
-                sched = ccl_sched::create(param, attr);
-            }
-
-            ccl::utils::pt2pt_handle_exchange_info info = {};
-            int skip_rank = ccl_comm::invalid_rank;
-            //ctimer.stop(0);
-            //printf("HERE 1 %f\n", ctimer.get_us(0));
-            //ctimer.start(0);
-            ze_handle_exchange_entry *exchange_entry =
-                new ze_handle_exchange_entry(sched, node_comm, in_buffers, skip_rank, info);
-            //ctimer.stop(0);
-            //printf("HERE 2 %f\n", ctimer.get_us(0));
-            //ctimer.start(0);
-            exchange_entry->update(); //    128us
-            //ctimer.stop(0);
-            //printf("HERE 3 %f\n", ctimer.get_us(0));
-
-            //ctimer.start(0);
-            size_t send_buf_idx = 0;
-            std::vector<ccl_buffer> peer_send_bufs(world - 1);
-            for (int i = 0; i < world - 1; i++) {
-                int peer_rank = (rank + i + 1) % world;
-                sched->get_memory().handle_manager.get(
-                    peer_rank, send_buf_idx, peer_send_bufs[i], node_comm);
-                send_buffers[peer_rank] = peer_send_bufs[i].get_ptr();
-                CCL_THROW_IF_NOT(send_buffers[peer_rank], "null IPC buffer is received");
-            }
-            send_buffers[rank] = send_ptr;
-            if (sync_buffer) {
-                for (int i = 0; i < world; i++) {
-                    sync_buffer[i] = (char *)send_buffers[i] + data_size_per_buffer;
-                }
-            }
-            if (recv_ptr) {
-                if (send_ptr != recv_ptr) {
-                    size_t recv_buf_idx = 1;
-                    std::vector<ccl_buffer> peer_recv_bufs(world - 1);
-                    for (int i = 0; i < world - 1; i++) {
-                        int peer_rank = (rank + i + 1) % world;
-                        sched->get_memory().handle_manager.get(
-                            peer_rank, recv_buf_idx, peer_recv_bufs[i], node_comm);
-                        recv_buffers[peer_rank] = peer_recv_bufs[i].get_ptr();
-                        CCL_THROW_IF_NOT(recv_buffers[peer_rank], "null IPC buffer is received");
-                    }
-                    recv_buffers[rank] = recv_ptr;
-                }
-                else {
-                    for (int i = 0; i < world; i++) {
-                        recv_buffers[i] = send_buffers[i];
-                    }
-                }
-            }
-            //ctimer.stop(0);
-            //printf("HERE 4 %f\n", ctimer.get_us(0));
-
-            //ctimer.start(0);
-            delete exchange_entry;
-            // free sched
-            //delete sched;
-            sched->clear_memory();
-            //ctimer.stop(0);
-            //printf("HERE 5 %f\n", ctimer.get_us(0));
+        in_buffers = {
+            { send_ptr, ccl::ze::ipc_mem_type::memory },
+        };
+        if (recv_ptr && send_ptr != recv_ptr) {
+            in_buffers.push_back({ recv_ptr, ccl::ze::ipc_mem_type::memory });
         }
+
+        if (!sched) {
+            ccl_coll_param param{};
+            param.comm = comm;
+            param.stream = stream;
+            ccl_coll_attr attr{};
+            sched = ccl_sched::create(param, attr);
+        }
+
+        ccl::utils::pt2pt_handle_exchange_info info = {};
+        int skip_rank = ccl_comm::invalid_rank;
+        ze_handle_exchange_entry *exchange_entry =
+            new ze_handle_exchange_entry(sched, node_comm, in_buffers, skip_rank, info);
+        exchange_entry->update(); //    128us
+
+        size_t send_buf_idx = 0;
+        std::vector<ccl_buffer> peer_send_bufs(world - 1);
+        for (int i = 0; i < world - 1; i++) {
+            int peer_rank = (rank + i + 1) % world;
+            sched->get_memory().handle_manager.get(
+                peer_rank, send_buf_idx, peer_send_bufs[i], node_comm);
+            send_buffers[peer_rank] = peer_send_bufs[i].get_ptr();
+            CCL_THROW_IF_NOT(send_buffers[peer_rank], "null IPC buffer is received");
+        }
+        send_buffers[rank] = send_ptr;
+        if (sync_buffer) {
+            for (int i = 0; i < world; i++) {
+                sync_buffer[i] = (char *)send_buffers[i] + data_size_per_buffer;
+            }
+        }
+        if (recv_ptr) {
+            if (send_ptr != recv_ptr) {
+                size_t recv_buf_idx = 1;
+                std::vector<ccl_buffer> peer_recv_bufs(world - 1);
+                for (int i = 0; i < world - 1; i++) {
+                    int peer_rank = (rank + i + 1) % world;
+                    sched->get_memory().handle_manager.get(
+                        peer_rank, recv_buf_idx, peer_recv_bufs[i], node_comm);
+                    recv_buffers[peer_rank] = peer_recv_bufs[i].get_ptr();
+                    CCL_THROW_IF_NOT(recv_buffers[peer_rank], "null IPC buffer is received");
+                }
+                recv_buffers[rank] = recv_ptr;
+            }
+            else {
+                for (int i = 0; i < world; i++) {
+                    recv_buffers[i] = send_buffers[i];
+                }
+            }
+        }
+        delete exchange_entry;
+        sched->clear_memory();
     }
 
     bool initialized;
