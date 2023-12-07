@@ -8,8 +8,6 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         ccl_cpp_utils.cpp
 
         sched/entry/ze/allreduce/ze_a2a_allreduce_entry.cpp
-        sched/entry/ze/allreduce/ze_a2a_allreduce_monolithic_entry.cpp
-        sched/entry/ze/allreduce/ze_ro_allreduce_monolithic_entry.cpp
         sched/entry/ze/allreduce/ze_onesided_allreduce_entry.cpp
         sched/entry/ze/ze_a2a_allgatherv_entry.cpp
         sched/entry/ze/ze_a2a_reduce_scatter_entry.cpp
@@ -44,8 +42,6 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
 
         coll/algorithms/allgatherv/sycl/allgatherv_sycl.cpp
         coll/algorithms/allgatherv/sycl/allgatherv_small_sycl.cpp
-        coll/algorithms/allgatherv/sycl/allgatherv_medium_sycl.cpp
-        coll/algorithms/allgatherv/sycl/allgatherv_large_sycl.cpp
 
         coll/algorithms/allreduce/sycl/allreduce_small_sycl.cpp
         coll/algorithms/allreduce/sycl/allreduce_medium_sycl.cpp
@@ -60,15 +56,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/allreduce/sycl/allreduce_large_sycl_int32.cpp
         coll/algorithms/allreduce/sycl/allreduce_sycl.cpp
 
-        coll/algorithms/barrier/barrier_sycl_impl.cpp
-
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_small_sycl.cpp
-        coll/algorithms/reduce_scatter/sycl/reduce_scatter_medium_sycl.cpp
-        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl.cpp
-        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_fp16.cpp
-        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_bf16.cpp
-        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_fp32.cpp
-        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_int32.cpp
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.cpp
 
         coll/algorithms/utils/ze_ipc.cpp
@@ -262,8 +250,6 @@ if (USE_SECURITY_FLAGS)
         endif()
     endif()
 endif()
-
-#set(SRC_SHARED_LINKER_FLAGS "${SRC_SHARED_LINKER_FLAGS} -Xsycl-target-backend=spir64_gen \"-device pvc -options \\\"-vc-codegen\\\" -internal_options -ze-intel-has-buffer-offset-arg -internal_options -cl-intel-greater-than-4GB-buffer-required\"")
 
 if (ENABLE_LINKER_RUNPATH)
     set(SRC_SHARED_LINKER_FLAGS "${SRC_SHARED_LINKER_FLAGS} -Wl,--enable-new-dtags -Wl,-rpath='$ORIGIN'")

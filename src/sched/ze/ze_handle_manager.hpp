@@ -108,9 +108,6 @@ private:
     std::list<mem_handle_cache::value_t> cached_handles;
 
     void check_rank(int rank, const ccl_comm* check_comm, bool pt2pt_op);
-
-    size_t ipc_handle_manager_get_ipc_handle_count = 0;
-    size_t ipc_handle_manager_open_ipc_handle_count = 0;
 };
 
 } // namespace ze

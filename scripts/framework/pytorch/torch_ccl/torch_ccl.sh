@@ -34,7 +34,7 @@ MODELS_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.gpu-models.
 
 DEFAULT_IMAGENET="${HOME}/datasets/imagenet"
 
-ONECCL_BRANCH="inference-dev"
+ONECCL_BRANCH="master"
 ONECCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl.git"
 
 CONDA_LINK="https://repo.anaconda.com/miniconda/Miniconda3-py39_4.11.0-Linux-x86_64.sh"

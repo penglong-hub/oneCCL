@@ -826,155 +826,6 @@ ccl::status ccl_coll_build_2d_allreduce(ccl_sched* sched,
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 
-ccl_buffer monolithic_temp_buf;
-ze_event_pool_handle_t allreduce_ipc_event_pool{};
-
-ccl::status ccl_coll_build_topo_ro_kernel_allreduce_fill(ccl_sched* sched,
-                                                         ccl_buffer send_buf,
-                                                         ccl_buffer recv_buf,
-                                                         size_t count,
-                                                         const ccl_datatype& dtype,
-                                                         ccl::reduction op,
-                                                         ccl_comm* comm) {
-    LOG_DEBUG("build topo allreduce");
-
-    //    ccl_comm* pair_comm = comm->get_pair_comm().get();
-    ccl_comm* node_comm = comm->get_node_comm().get();
-
-    int comm_size = comm->size();
-    int node_comm_size = node_comm->size();
-
-    std::vector<ze_handle_exchange_entry::mem_desc_t> in_buffers;
-
-    size_t ipc_event_count{};
-
-    // This algorithm uses ze_events to link different ze commands (from within an
-    // entry or between different entries). It also uses these ze_events to link with
-    // host-side tasks (such as barriers, scaleout, etc.).
-    //
-    // We have implemented this algorithm (at least from the perspective of this file,
-    // without digging deeper into the contents of 'ze_entries') by linking tasks in a
-    // very linear way. For example, in practice, we mostly create task graphs (DAG)
-    // that look very linear (taskA -> taskB -> taskC), without forks.
-    //
-    // We are using wait_events to keep track of which events the next task needs to
-    // wait on. In most cases, we use clear_and_push_back as an easy way to say "all
-    // events in wait_events will have been signaled if the new event is signaled,
-    // therefore we only need to wait on the latter."
-    std::vector<ze_event_handle_t> wait_events{};
-    ze_event_handle_t out_event{};
-
-    sched->try_enable_ze_single_list();
-
-    bool need_ipc_exchange = false;
-
-    if (send_buf == recv_buf) { // IN PLACE
-        if (monolithic_temp_buf.get_ptr() == NULL) {
-#if 1
-            ccl::alloc_param alloc_param(ccl::global_data::env().allreduce_auto_tune_size,
-                                         ccl::buffer_type::ze,
-                                         ccl::buffer_place::device);
-            monolithic_temp_buf = sched->alloc_buffer(alloc_param);
-#else
-            monolithic_temp_buf =
-                sched->alloc_buffer({ ccl::global_data::env().allreduce_auto_tune_size, send_buf });
-#endif
-            need_ipc_exchange = true;
-        }
-        in_buffers = {
-            { monolithic_temp_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 0
-        };
-    }
-    else {
-        in_buffers = {
-            { send_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 0
-        };
-    }
-
-    size_t max_ipc_event_count{ 65536 };
-
-    if (need_ipc_exchange || send_buf != recv_buf) {
-        //if (ccl::global_data::env().enable_ze_barrier) {
-        if (0) {
-#if 1
-            allreduce_ipc_event_pool =
-                sched->get_memory().ipc_event_pool_manager.create(max_ipc_event_count);
-#else
-            ze_event_pool_desc_t event_pool_desc = default_event_pool_desc;
-            event_pool_desc.count = max_ipc_event_count;
-            event_pool_desc.flags = ZE_EVENT_POOL_FLAG_IPC | ZE_EVENT_POOL_FLAG_HOST_VISIBLE;
-            zeEventPoolCreate(ze_context, &event_pool_desc, 0, NULL, &allreduce_ipc_event_pool);
-#endif
-
-            /*    IPC events
-            ccl::global_data::get().remote_event_pool_ptrs[comm->rank()] = allreduce_ipc_event_pool;
-            in_buffers.push_back({ static_cast<void*>(allreduce_ipc_event_pool), ccl::ze::ipc_mem_type::pool });
-*/
-        }
-        int skip_rank = ccl_comm::invalid_rank;
-        ccl::add_handle_exchange(sched,
-                                 node_comm,
-                                 wait_events,
-                                 out_event,
-                                 in_buffers,
-                                 skip_rank,
-                                 allreduce_ipc_event_pool,
-                                 ipc_event_count++);
-        clear_and_push_back(wait_events, out_event);
-    }
-    // IPC events ???
-    /* 
-    if (!need_ipc_exchange && send_buf == recv_buf) {
-        allreduce_ipc_event_pool = ccl::global_data::get().remote_event_pool_ptrs[comm->rank()];
-    }
-*/
-
-    // ze_copy
-    if (send_buf == recv_buf) {
-#if 0
-        copy_attr attr(comm->rank(), 0, copy_direction::d2d,
-                           false, /*pt2pt_op*/
-                           comm, 0, 0);
-#else
-        copy_attr attr{};
-        attr.direction = copy_direction::c2c;
-#endif
-#if 1
-        auto copy_entry = entry_factory::create<ze_copy_entry>(
-            sched, send_buf, monolithic_temp_buf, count, dtype, attr, wait_events);
-        clear_and_push_back(wait_events, copy_entry->entry_event);
-
-        // barrier
-        ccl::add_comm_barrier(
-            sched, node_comm, wait_events, out_event, allreduce_ipc_event_pool, ipc_event_count++);
-        clear_and_push_back(wait_events, out_event);
-#endif
-    }
-
-    CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
-    CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
-
-    auto entry = entry_factory::create<ze_ro_allreduce_monolithic_entry>(
-        sched,
-
-        need_ipc_exchange && send_buf == recv_buf ? monolithic_temp_buf : send_buf,
-
-        recv_buf,
-
-        count,
-
-        dtype,
-        op,
-
-        node_comm,
-
-        wait_events);
-
-    entry->need_ipc_exchange = need_ipc_exchange;
-
-    return ccl::status::success;
-}
-
 ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                                                ccl_buffer send_buf,
                                                ccl_buffer recv_buf,
@@ -1069,40 +920,10 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
         tmp_write_buf = sched->alloc_buffer(alloc_param);
     }
 
-    int allreduce_monolithic_mode = -1;
-    if (is_single_node) {
-        allreduce_monolithic_mode = ccl::global_data::env().allreduce_monolithic_kernel;
-        if (ccl::global_data::env().allreduce_auto_tune == 1) {
-            fprintf(stderr, "auto_tune: %d \n", allreduce_monolithic_mode);
-            allreduce_monolithic_mode = -1;
-            if (count * dtype.size() <= ccl::global_data::env().allreduce_auto_tune_size) {
-                allreduce_monolithic_mode = 2;
-            }
-            //fprintf(stderr, "auto_tune monolithic_mode: %d \n", allreduce_monolithic_mode);
-        }
-        if (allreduce_monolithic_mode == 2)
-            is_rs_write = 0;
-
-#if 1
-        if (allreduce_monolithic_mode == 2) {
-            return ccl_coll_build_topo_ro_kernel_allreduce_fill(
-                sched, send_buf, recv_buf, count, dtype, op, comm);
-        }
-#endif
-    }
-
-    std::vector<ze_handle_exchange_entry::mem_desc_t> in_buffers;
-    if (allreduce_monolithic_mode == 2) {
-        in_buffers = {
-            { send_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 0
-        };
-    }
-    else {
-        in_buffers = {
-            { send_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 0
-            { recv_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 1
-        };
-    }
+    std::vector<ze_handle_exchange_entry::mem_desc_t> in_buffers{
+        { send_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 0
+        { recv_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 1
+    };
 
     size_t tmp_write_buf_idx = -1;
     if (is_rs_write) {
@@ -1220,7 +1041,6 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     }
     else {
         ccl_buffer pair_comm_send_buf = send_buf + pair_comm_offset_bytes;
-        ccl_buffer even_comm_send_buf = send_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
         even_comm_recv_buf = recv_buf + pair_comm_offset_bytes + even_comm_offset_bytes;
         pair_comm_recv_buf = recv_buf + pair_comm_offset_bytes;
 
@@ -1230,30 +1050,6 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                   base_count,
                   ", pair_comm_offset: ",
                   pair_comm_offset);
-
-        if (is_single_node) {
-            if (allreduce_monolithic_mode == 1) {
-                auto entry = entry_factory::create<ze_a2a_allreduce_monolithic_entry>(
-                    sched,
-                    even_comm_send_buf,
-                    even_comm_recv_buf,
-                    block_count,
-                    dtype,
-                    op,
-                    node_comm,
-                    wait_events,
-                    pair_comm_offset + even_comm_offset);
-                clear_and_push_back(wait_events, entry->entry_event);
-                ccl::add_comm_barrier(
-                    sched, node_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
-                return ccl::status::success;
-            }
-            else if (allreduce_monolithic_mode == 2) {
-                entry_factory::create<ze_ro_allreduce_monolithic_entry>(
-                    sched, send_buf, recv_buf, count, dtype, op, node_comm, wait_events);
-                return ccl::status::success;
-            }
-        }
 
         if (is_single_card) {
             // workaround for hardware issue that MDFI write from kernel

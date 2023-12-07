@@ -39,8 +39,6 @@ global_data::global_data() {
 }
 
 global_data::~global_data() {
-    LOG_INFO("ze_handle_exchange_entry_allgather_count ", ze_handle_exchange_entry_allgather_count);
-    ze_handle_exchange_entry_allgather_count = 0;
     reset();
 }
 

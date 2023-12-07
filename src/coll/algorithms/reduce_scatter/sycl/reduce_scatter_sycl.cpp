@@ -5,7 +5,6 @@
 #endif
 
 namespace ccl {
-
 namespace v1 {
 
 struct impl_dispatch {
@@ -44,66 +43,20 @@ ccl::event reduce_scatter_sycl(sycl::queue q,
     std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
     ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
     ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
-    const bool is_single_tile = global_comm->get_pair_comm()->size() == 1;
 
-    if (recv_count * world * ccl_dtype.size() <=
-        ccl::global_data::env().reduce_scatter_small_size_threshold) {
+    if (recv_count * world * ccl_dtype.size() <= ccl::global_data::env().reduce_scatter_small_size_threshold) {
         if ((recv_count * ccl_dtype.size()) % 4 == 0 || recv_count * ccl_dtype.size() == 2) {
             init_reduce_scatter_small(dtype, q, global_comm, global_stream, rank, world);
 
 #ifdef CCL_ENABLE_ITT
-            __itt_event coll_create_itt_event =
-                ccl::profile::itt::event_get("CCL_REDUCE_SCATTER_SMALL");
+            __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_REDUCE_SCATTER_SMALL");
             ccl::profile::itt::event_start(coll_create_itt_event);
-#endif
-            LOG_DEBUG(
-                "invoking small reduce_scatter: recv_count:", recv_count, " datatype: ", dtype);
+#endif // CCL_ENABLE_ITT
+            LOG_DEBUG("invoking small reduce_scatter: recv_count:", recv_count, " datatype: ", dtype);
             e = run_reduce_scatter_small(dtype, q, send_buf, recv_buf, recv_count, done);
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::event_end(coll_create_itt_event);
-#endif
-        }
-        else {
-            done = false;
-        }
-    }
-    else if (recv_count * world * ccl_dtype.size() <=
-                 ccl::global_data::env().reduce_scatter_medium_size_threshold &&
-             !is_single_tile) {
-        if (recv_count % 4 == 0) {
-            init_reduce_scatter_medium(dtype, q, global_comm, global_stream, rank, world);
-
-#ifdef CCL_ENABLE_ITT
-            __itt_event coll_create_itt_event =
-                ccl::profile::itt::event_get("CCL_REDUCE_SCATTER_MEDIUM");
-            ccl::profile::itt::event_start(coll_create_itt_event);
-#endif
-            LOG_DEBUG(
-                "invoking medium reduce_scatter: recv_count:", recv_count, " datatype: ", dtype);
-            e = run_reduce_scatter_medium(dtype, q, send_buf, recv_buf, recv_count, done);
-#ifdef CCL_ENABLE_ITT
-            ccl::profile::itt::event_end(coll_create_itt_event);
-#endif
-        }
-        else {
-            done = false;
-        }
-    }
-    else if (!is_single_tile) {
-        if (recv_count % 4 == 0) {
-            init_reduce_scatter_large(dtype, q, global_comm, global_stream, rank, world);
-
-#ifdef CCL_ENABLE_ITT
-            __itt_event coll_create_itt_event =
-                ccl::profile::itt::event_get("CCL_REDUCE_SCATTER_LARGE");
-            ccl::profile::itt::event_start(coll_create_itt_event);
-#endif
-            LOG_DEBUG(
-                "invoking large reduce_scatter: recv_count:", recv_count, " datatype: ", dtype);
-            e = run_reduce_scatter_large(dtype, q, send_buf, recv_buf, recv_count, done);
-#ifdef CCL_ENABLE_ITT
-            ccl::profile::itt::event_end(coll_create_itt_event);
-#endif
+#endif // CCL_ENABLE_ITT
         }
         else {
             done = false;
@@ -116,5 +69,4 @@ ccl::event reduce_scatter_sycl(sycl::queue q,
 }
 
 } // namespace v1
-
 } // namespace ccl

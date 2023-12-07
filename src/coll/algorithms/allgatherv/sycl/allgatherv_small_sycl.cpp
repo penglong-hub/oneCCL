@@ -29,9 +29,7 @@ void init_allgatherv_small(ccl::datatype dtype,
 }
 
 #define SWITCH_RUN_TYPE(TYPE, ccl_type) \
-    case ccl_type: \
-        e = agv_small_##TYPE.allgatherv(queue, send_buf, send_count, recv_buf, recv_counts); \
-        break;
+    case ccl_type: e = agv_small_##TYPE.allgatherv(queue, send_buf, send_count, recv_buf, recv_counts); break;
 
 ccl::event run_allgatherv_small(ccl::datatype dtype,
                                 sycl::queue queue,

@@ -15,7 +15,6 @@
                                         const ccl::vector_class<size_t>& recv_counts);
 
 SYCL_ALLGATHERV_FUNCTIONS(small)
-SYCL_ALLGATHERV_FUNCTIONS(medium)
 
 ccl::event allgatherv_impl(const void* send_buf,
                            size_t send_count,
@@ -28,7 +27,6 @@ ccl::event allgatherv_impl(const void* send_buf,
                            const ccl::vector_class<ccl::event>& deps);
 
 namespace ccl {
-
 namespace v1 {
 
 ccl::event allgather_sycl(sycl::queue q,
@@ -43,5 +41,4 @@ ccl::event allgather_sycl(sycl::queue q,
                           const vector_class<event>& deps,
                           bool& done);
 } // namespace v1
-
 } // namespace ccl

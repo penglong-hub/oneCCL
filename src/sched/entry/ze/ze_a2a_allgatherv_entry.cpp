@@ -48,18 +48,6 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
         ccl::global_data::env().kernel_mem_align = 64;
     }
 
-    if (ccl::global_data::get().workaround_entry) {
-        ccl_comm* node_comm = comm->get_parent_comm()->get_node_comm().get();
-
-        for (int i = 1; i < node_comm->size(); i++) {
-            int peer_rank = (node_comm->rank() + i) % node_comm->size();
-            ccl_buffer tmp_buf;
-            sched->get_memory().handle_manager.get(peer_rank, 0, tmp_buf, node_comm);
-        }
-        //ZE_APPEND_CALL_TO_ENTRY(this, ze_cmd_barrier, get_comp_list(), entry_event, wait_events);
-        //return;
-    }
-
     for (int i = 0; i < peer_count; ++i) {
         const int peer_rank = (comm_rank + i + 1) % comm->size();
         int peer_global_rank = comm->get_global_rank(peer_rank);
@@ -158,11 +146,6 @@ void ze_a2a_allgatherv_entry::init_ze_hook() {
     copy_events.resize(copy_events_size);
     for (auto& event : copy_events) {
         event = ze_base_entry::create_event();
-    }
-
-    if (ccl::global_data::get().workaround_entry) {
-        ZE_APPEND_CALL_TO_ENTRY(this, ze_cmd_barrier, get_comp_list(), entry_event, wait_events);
-        return;
     }
 
     ze_a2a_allgatherv_op init_params(sched,

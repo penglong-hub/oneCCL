@@ -190,8 +190,6 @@ private:
               value_t* out_value);
     void make_clean(size_t limit);
     bool fd_is_valid(int fd);
-
-    size_t mem_handle_cache_open_ipc_handle_count = 0;
 };
 
 struct ipc_get_handle_desc;
@@ -228,7 +226,6 @@ private:
               key_t&& key,
               const ipc_get_handle_desc& ipc_info,
               void** mmap_ptr);
-    size_t ipc_handle_cache_get_ipc_handle_count = 0;
 };
 
 class cache {

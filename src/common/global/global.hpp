@@ -68,10 +68,6 @@ public:
     std::unique_ptr<ccl_hwloc_wrapper> hwloc_wrapper;
     std::unique_ptr<profile::metrics_manager> metrics_profiler;
 
-    static constexpr int MAX_GPUS = 8;
-    static constexpr int MAX_NODE_RANKS = 16;
-    int workaround_entry = 0;
-
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
     std::unique_ptr<ze::global_data_desc> ze_data;
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
@@ -92,9 +88,6 @@ public:
     void set_local_proc_count(int local_count) {
         local_proc_count = local_count;
     }
-
-    size_t ze_handle_exchange_entry_allgather_count = 0;
-    std::array<ccl_buffer, MAX_NODE_RANKS> remote_ptrs;
 
 private:
     global_data();

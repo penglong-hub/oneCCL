@@ -89,13 +89,7 @@ static int sockets_init(ccl_comm *comm, int rank, int world) {
             return -1;
         }
 
-#if 1
-        if (!(ccl::utils::barrier(comm->get_atl_comm()))) {
-            CCL_THROW("sockets_init barrier failed");
-        }
-#else
         MPI_Barrier(MPI_COMM_WORLD);
-#endif
 
         memset(&sockaddr, 0, sizeof(sockaddr));
         global_socks[0] = accept(global_socks[0], (struct sockaddr *)&sockaddr, (socklen_t *)&len);
@@ -110,13 +104,8 @@ static int sockets_init(ccl_comm *comm, int rank, int world) {
         close(sock);
     }
     else {
-#if 1
-        if (!(ccl::utils::barrier(comm->get_atl_comm()))) {
-            CCL_THROW("sockets_init barrier failed");
-        }
-#else
+
         MPI_Barrier(MPI_COMM_WORLD);
-#endif
 
         for (int i = 1; i < world; i++) {
             char remote_sock_name[SOCK_MAX_STR_LEN];

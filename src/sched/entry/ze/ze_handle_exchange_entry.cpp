@@ -276,7 +276,6 @@ void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_des
         local_payloads[buf_idx] = payload;
     }
 
-    ccl::global_data::get().ze_handle_exchange_entry_allgather_count++;
     if (!(ccl::utils::allgather(comm->get_atl_comm(),
                                 local_payloads.data(),
                                 all_payloads.data(),
