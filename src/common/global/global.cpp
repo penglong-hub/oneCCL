@@ -120,6 +120,7 @@ void global_data::init_resize_independent_objects() {
     hwloc_wrapper.reset(new ccl_hwloc_wrapper());
 
     metrics_profiler.reset(new profile::metrics_manager());
+    timestamp_manager.reset(new profile::timestamp_manager());
     metrics_profiler->init();
 }
 

@@ -458,6 +458,32 @@ constexpr const char* CCL_OP_SYNC = "CCL_OP_SYNC";
 
 constexpr const char* CCL_CHUNK_COUNT = "CCL_CHUNK_COUNT";
 constexpr const char* CCL_MIN_CHUNK_SIZE = "CCL_MIN_CHUNK_SIZE";
+
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Specifies the size of the intermediate buffer used by oneCCL for collective operations.
+ *
+ * @details The CCL_SERIAL_CHUNK_SIZE environment variable controls the size of the buffer that is used 
+ * for temporary buffers of collective operations in 'topo' algorithms. It has no effect on other 
+ * algorithms or the ReduceScatter operation. Smaller values can reduce memory usage at the 
+ * expense of performance for 'topo' algorithms.
+ *
+ * Syntax
+ *
+ * CCL_SERIAL_CHUNK_SIZE="<value>"
+ *
+ * Arguments
+ *
+ * "<value>"    Description
+ *  	- SIZE	The size of the buffer in bytes.
+ * 
+ * By-default: "536870912"
+ */
+constexpr const char* CCL_SERIAL_CHUNK_SIZE = "CCL_SERIAL_CHUNK_SIZE";
+
 /**
  * @addtogroup OneCCLvars
  * @{
@@ -978,6 +1004,7 @@ constexpr const char* CCL_PMIX_LIBRARY_PATH = "CCL_PMIX_LIBRARY_PATH";
 #ifdef CCL_ENABLE_ITT
 constexpr const char* CCL_ITT_LEVEL = "CCL_ITT_LEVEL";
 #endif // CCL_ENABLE_ITT
+constexpr const char* CCL_DEBUG_TIMESTAMPS_LEVEL = "CCL_DEBUG_TIMESTAMPS_LEVEL";
 
 constexpr const char* CCL_BF16 = "CCL_BF16";
 constexpr const char* CCL_FP16 = "CCL_FP16";

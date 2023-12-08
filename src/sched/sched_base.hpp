@@ -11,6 +11,7 @@
 #include "common/utils/buffer.hpp"
 #include "sched/buffer/buffer_manager.hpp"
 #include "sched/entry/entry.hpp"
+#include "sched/sched_group.hpp"
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 #include "sched/ze/ze_event_manager.hpp"
@@ -143,6 +144,8 @@ struct ccl_sched_base {
     static size_t get_lifo_priority() noexcept {
         return lifo_priority++;
     }
+
+    std::shared_ptr<sched_group> group;
 
 protected:
     ~ccl_sched_base();

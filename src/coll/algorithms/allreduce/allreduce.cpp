@@ -985,6 +985,8 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                              ipc_event_count++);
     clear_and_push_back(wait_events, out_event);
 
+    sched->group->register_chunk_start(sched);
+
     CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
     CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
 
@@ -1323,6 +1325,8 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     ccl::add_comm_barrier(
         sched, pair_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
 
+    sched->group->register_chunk_end(sched, out_event);
+
     CCL_THROW_IF_NOT(ipc_event_count <= max_ipc_event_count,
                      "unexpected ipc_event_count ",
                      ipc_event_count,
@@ -1348,11 +1352,13 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
         ccl::global_data::env().allreduce_pipe_chunk_count,
         "ALLREDUCE",
         ccl::global_data::get().metrics_profiler->allreduce_pipe,
+        comm,
         [dtype, op, comm](ccl_sched* sched, ccl_buffer send_buf, ccl_buffer recv_buf, size_t count)
             -> ccl::status {
             return ccl_coll_build_topo_allreduce_fill(
                 sched, send_buf, recv_buf, count, dtype, op, comm);
-        });
+        },
+        ccl_chunking_mode::ccl_pipeline_parallel);
 }
 
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE

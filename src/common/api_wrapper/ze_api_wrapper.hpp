@@ -46,6 +46,7 @@ typedef struct ze_lib_ops {
     decltype(zeCommandListAppendSignalEvent) *zeCommandListAppendSignalEvent;
     decltype(zeCommandListAppendBarrier) *zeCommandListAppendBarrier;
     decltype(zeCommandListAppendMemoryRangesBarrier) *zeCommandListAppendMemoryRangesBarrier;
+    decltype(zeCommandListAppendWriteGlobalTimestamp) *zeCommandListAppendWriteGlobalTimestamp;
     decltype(zeCommandListClose) *zeCommandListClose;
     decltype(zeCommandListReset) *zeCommandListReset;
     decltype(zeCommandListDestroy) *zeCommandListDestroy;
@@ -130,6 +131,7 @@ static std::vector<std::string> ze_fn_names = {
     "zeCommandListAppendSignalEvent",
     "zeCommandListAppendBarrier",
     "zeCommandListAppendMemoryRangesBarrier",
+    "zeCommandListAppendWriteGlobalTimestamp",
     "zeCommandListClose",
     "zeCommandListReset",
     "zeCommandListDestroy",
@@ -217,6 +219,8 @@ extern ccl::ze_lib_ops_t ze_lib_ops;
 #define zeCommandListAppendBarrier        ccl::ze_lib_ops.zeCommandListAppendBarrier
 #define zeCommandListAppendMemoryRangesBarrier \
     ccl::ze_lib_ops.zeCommandListAppendMemoryRangesBarrier
+#define zeCommandListAppendWriteGlobalTimestamp \
+    ccl::ze_lib_ops.zeCommandListAppendWriteGlobalTimestamp
 #define zeCommandListClose                ccl::ze_lib_ops.zeCommandListClose
 #define zeCommandListReset                ccl::ze_lib_ops.zeCommandListReset
 #define zeCommandListDestroy              ccl::ze_lib_ops.zeCommandListDestroy
