@@ -36,8 +36,7 @@ void gather_write(int idx,
     for (uint32_t r = 0; r < TEMP_WORLD; r++) {
         if (r == temp_rank && send_buf == recv_buf)
             continue;
-        data_type *peer_ptr =
-            (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
+        data_type *peer_ptr = (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
 #pragma unroll
         for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
             buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
@@ -79,21 +78,15 @@ public:
         size_per_buffer = 0;
     }
 
-    void init(sycl::queue &queue,
-              ccl_comm *comm,
-              ccl_stream *stream,
-              uint32_t rank_in,
-              uint32_t world_in) {
+    void init(sycl::queue &queue, ccl_comm *comm, ccl_stream *stream, uint32_t rank_in, uint32_t world_in) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
         rank = rank_in;
         world = world_in;
         // temporal buffer used for allreduce temporal use only.
-        data_size_per_buffer =
-            ((MAX_COUNT + SIMD * UNROLL_SIZE - 1) / (SIMD * UNROLL_SIZE)) * SIMD * UNROLL_SIZE;
-        data_size_per_buffer =
-            ((data_size_per_buffer * sizeof(data_type) + ALIGNMENT_BYTE - 1) / ALIGNMENT_BYTE) *
-            ALIGNMENT_BYTE / sizeof(data_type); //aligned size
+        data_size_per_buffer = ((MAX_COUNT + SIMD * UNROLL_SIZE - 1) / (SIMD * UNROLL_SIZE)) * SIMD * UNROLL_SIZE;
+        data_size_per_buffer = ((data_size_per_buffer * sizeof(data_type) + ALIGNMENT_BYTE - 1) / ALIGNMENT_BYTE) *
+                               ALIGNMENT_BYTE / sizeof(data_type); //aligned size
         size_per_buffer = data_size_per_buffer * sizeof(data_type) + SYNC_BYTE;
 
         void *local_triple_buffer = sycl::malloc_device(size_per_buffer * TRIPLE_BUFFER, queue);
@@ -117,10 +110,9 @@ public:
         int wg_size = 1;
         //dummy kernel to avoid hang. The hang happens when there is no dummy kernel and allreduce() is called right after init().
         e = queue.submit([&](sycl::handler &cgh) {
-            cgh.parallel_for(sycl::nd_range<1>({ 1 }, wg_size),
-                             [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL {
+            cgh.parallel_for(sycl::nd_range<1>({ 1 }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL {
 
-                             });
+            });
         });
         e.wait();
     }
@@ -141,11 +133,6 @@ public:
                 fprintf(stderr, "not all recv_counts are the same as send_count\n");
                 abort();
             }
-        }
-
-        if (ccl::global_data::env().enable_gdrcopy && send_count * sizeof(data_type) <= 256) {
-            e = allgatherv_mmap(queue, send_buf, send_count, recv_buf, recv_counts);
-            return ccl::event::create_from_native(e);
         }
 
         if (send_count <= 256) {
@@ -169,18 +156,15 @@ public:
             myoffset = send_count * temp_rank;
 
         int size_per_buffer_kernel = size_per_buffer / sizeof(data_type);
-        int size_per_buffer_for_sync_kernel =
-            size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
+        int size_per_buffer_for_sync_kernel = size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
 
         int buffer_index_kernel = buffer_index;
         buffer_index++;
         buffer_index %= TRIPLE_BUFFER;
 
-        uint32_t total_threads_needed =
-            (send_count + SIMD * UNROLL_SIZE - 1) / (SIMD * UNROLL_SIZE); //ceiling
+        uint32_t total_threads_needed = (send_count + SIMD * UNROLL_SIZE - 1) / (SIMD * UNROLL_SIZE); //ceiling
         int wg_size = 8;
-        uint32_t total_threads_dispatched =
-            (total_threads_needed + wg_size - 1) / wg_size * wg_size;
+        uint32_t total_threads_dispatched = (total_threads_needed + wg_size - 1) / wg_size * wg_size;
         uint32_t total_wg_count = total_threads_dispatched / wg_size;
 
         e = queue.submit([&](sycl::handler &cgh) {
@@ -225,8 +209,8 @@ public:
                                                SIMD,
                                                lsc_data_size::default_size,
                                                cache_hint::cached,
-                                               cache_hint::cached>(
-                                    (data_type *)send_buf + myoffset + offset + unroll_i * SIMD);
+                                               cache_hint::cached>((data_type *)send_buf + myoffset + offset +
+                                                                   unroll_i * SIMD);
                         }
 
 #pragma unroll
@@ -257,22 +241,20 @@ public:
                         pred = false;
                         pred[0] = true;
                         if (local_tid == 0) {
-                            status0 =
-                                lsc_atomic_update<atomic_op::inc,
-                                                  int,
-                                                  SIMD_ATOMIC,
-                                                  lsc_data_size::default_size,
-                                                  cache_hint::none,
-                                                  cache_hint::none>(local_sync_ptr, ramp, pred);
+                            status0 = lsc_atomic_update<atomic_op::inc,
+                                                        int,
+                                                        SIMD_ATOMIC,
+                                                        lsc_data_size::default_size,
+                                                        cache_hint::none,
+                                                        cache_hint::none>(local_sync_ptr, ramp, pred);
                             //wait for all the local TG to sync. Then sync the other remote GPUs
                             while (status0[0] != total_wg_count) {
-                                status0 =
-                                    lsc_atomic_update<atomic_op::load,
-                                                      int,
-                                                      SIMD_ATOMIC,
-                                                      lsc_data_size::default_size,
-                                                      cache_hint::none,
-                                                      cache_hint::none>(local_sync_ptr, ramp, pred);
+                                status0 = lsc_atomic_update<atomic_op::load,
+                                                            int,
+                                                            SIMD_ATOMIC,
+                                                            lsc_data_size::default_size,
+                                                            cache_hint::none,
+                                                            cache_hint::none>(local_sync_ptr, ramp, pred);
                             }
                         }
                         barrier();
@@ -295,8 +277,7 @@ public:
                                               cache_hint::none>(sync_ptr, ramp, status0, pred);
                         }
                     }
-                    else if (idx ==
-                             0) //one thread in the local gpu notifies the remote gpu of its status.
+                    else if (idx == 0) //one thread in the local gpu notifies the remote gpu of its status.
                     {
                         status0 = total_threads_needed;
                         for (uint32_t i = 0; i < temp_world; i++) {
@@ -337,11 +318,9 @@ public:
                     }
 
                     //reset the sync counter for the next allreduce session. Each rank reset's its own buffer
-                    if (idx ==
-                        0) //one thread in the local gpu notifies the remote gpu of its status.
+                    if (idx == 0) //one thread in the local gpu notifies the remote gpu of its status.
                     {
-                        int buffer_index_to_reset =
-                            (buffer_index_kernel + TRIPLE_BUFFER - 1) % TRIPLE_BUFFER;
+                        int buffer_index_to_reset = (buffer_index_kernel + TRIPLE_BUFFER - 1) % TRIPLE_BUFFER;
                         status0 = 0;
                         pred = true;
                         local_sync_ptr = (int *)temp_sync_buffer
@@ -352,11 +331,10 @@ public:
                                           SIMD_ATOMIC,
                                           lsc_data_size::default_size,
                                           cache_hint::none,
-                                          cache_hint::none>(
-                            local_sync_ptr,
-                            ramp,
-                            status0,
-                            pred); //reset the first half of sync buffer
+                                          cache_hint::none>(local_sync_ptr,
+                                                            ramp,
+                                                            status0,
+                                                            pred); //reset the first half of sync buffer
                     }
 
                     //at this point, all the threads are done copying data from input buffer to temp buffer.
@@ -368,18 +346,15 @@ public:
                                 if (r == temp_rank && send_buf == recv_buf)
                                     continue;
                                 data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] +
-                                    (buffer_index_kernel * size_per_buffer_kernel);
+                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
 #pragma unroll
                                 for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                    unroll_i * SIMD) =
+                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
                                         lsc_block_load<data_type,
                                                        SIMD,
                                                        lsc_data_size::default_size,
                                                        cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset +
-                                                                           unroll_i * SIMD);
+                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
                                 }
                             }
 
@@ -395,8 +370,7 @@ public:
                                                     cache_hint::uncached,
                                                     cache_hint::uncached>(
                                         (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                        unroll_i * SIMD));
+                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
                                 }
                             }
                         }
@@ -406,18 +380,15 @@ public:
                                 if (r == temp_rank && send_buf == recv_buf)
                                     continue;
                                 data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] +
-                                    (buffer_index_kernel * size_per_buffer_kernel);
+                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
 #pragma unroll
                                 for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                    unroll_i * SIMD) =
+                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
                                         lsc_block_load<data_type,
                                                        SIMD,
                                                        lsc_data_size::default_size,
                                                        cache_hint::uncached,
-                                                       cache_hint::uncached>(peer_ptr + offset +
-                                                                             unroll_i * SIMD);
+                                                       cache_hint::uncached>(peer_ptr + offset + unroll_i * SIMD);
                                 }
                             }
 
@@ -433,8 +404,7 @@ public:
                                                     cache_hint::uncached,
                                                     cache_hint::uncached>(
                                         (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                        unroll_i * SIMD));
+                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
                                 }
                             }
                         }
@@ -444,18 +414,15 @@ public:
                                 if (r == temp_rank && send_buf == recv_buf)
                                     continue;
                                 data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] +
-                                    (buffer_index_kernel * size_per_buffer_kernel);
+                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
 #pragma unroll
                                 for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                    unroll_i * SIMD) =
+                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
                                         lsc_block_load<data_type,
                                                        SIMD,
                                                        lsc_data_size::default_size,
                                                        cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset +
-                                                                           unroll_i * SIMD);
+                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
                                 }
                             }
 
@@ -471,8 +438,7 @@ public:
                                                     cache_hint::uncached,
                                                     cache_hint::uncached>(
                                         (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                        unroll_i * SIMD));
+                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
                                 }
                             }
                         }
@@ -482,18 +448,15 @@ public:
                                 if (r == temp_rank && send_buf == recv_buf)
                                     continue;
                                 data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] +
-                                    (buffer_index_kernel * size_per_buffer_kernel);
+                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
 #pragma unroll
                                 for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                    unroll_i * SIMD) =
+                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
                                         lsc_block_load<data_type,
                                                        SIMD,
                                                        lsc_data_size::default_size,
                                                        cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset +
-                                                                           unroll_i * SIMD);
+                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
                                 }
                             }
 
@@ -509,8 +472,7 @@ public:
                                                     cache_hint::uncached,
                                                     cache_hint::uncached>(
                                         (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                        unroll_i * SIMD));
+                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
                                 }
                             }
                         }
@@ -520,18 +482,15 @@ public:
                                 if (r == temp_rank && send_buf == recv_buf)
                                     continue;
                                 data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] +
-                                    (buffer_index_kernel * size_per_buffer_kernel);
+                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
 #pragma unroll
                                 for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                    unroll_i * SIMD) =
+                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
                                         lsc_block_load<data_type,
                                                        SIMD,
                                                        lsc_data_size::default_size,
                                                        cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset +
-                                                                           unroll_i * SIMD);
+                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
                                 }
                             }
 
@@ -547,8 +506,7 @@ public:
                                                     cache_hint::uncached,
                                                     cache_hint::uncached>(
                                         (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD +
-                                                                        unroll_i * SIMD));
+                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
                                 }
                             }
                         }
@@ -559,8 +517,7 @@ public:
                                 if (r == temp_rank && send_buf == recv_buf)
                                     continue;
                                 data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] +
-                                    (buffer_index_kernel * size_per_buffer_kernel);
+                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
 #pragma unroll
                                 for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
                                     buffer.template select<SIMD, 1>(unroll_i * SIMD) =
@@ -568,8 +525,7 @@ public:
                                                        SIMD,
                                                        lsc_data_size::default_size,
                                                        cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset +
-                                                                           unroll_i * SIMD);
+                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
                                 }
                                 uint32_t r_offset = send_count * r + offset;
 #pragma unroll
@@ -588,8 +544,7 @@ public:
                     else {
                         for (uint32_t r = 0; r < temp_world; r++) {
                             data_type *src_ptr = (data_type *)temp_buffer[r] +
-                                                 buffer_index_kernel * size_per_buffer_kernel +
-                                                 offset;
+                                                 buffer_index_kernel * size_per_buffer_kernel + offset;
                             data_type *dest_ptr = (data_type *)recv_buf + send_count * r + offset;
                             for (size_t i = offset; i < send_count; i++) {
                                 *dest_ptr = *src_ptr;
@@ -628,14 +583,12 @@ public:
             myoffset = send_count * temp_rank;
 
         int size_per_buffer_kernel = size_per_buffer / sizeof(data_type);
-        int size_per_buffer_for_sync_kernel =
-            size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
+        int size_per_buffer_for_sync_kernel = size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
 
         //uint32_t total_threads_needed = send_count;
         uint32_t total_threads_needed = send_count * temp_world;
         int wg_size = 8;
-        uint32_t total_threads_dispatched =
-            (total_threads_needed + wg_size - 1) / wg_size * wg_size;
+        uint32_t total_threads_dispatched = (total_threads_needed + wg_size - 1) / wg_size * wg_size;
         uint32_t total_wg_count = total_threads_dispatched / wg_size;
         uint32_t total_threads_needed_copy = send_count;
 
@@ -643,307 +596,128 @@ public:
         buffer_index++;
         buffer_index %= TRIPLE_BUFFER;
 
-        e = queue
-                .submit(
-                    [&](sycl::handler &cgh) {
-                        cgh.parallel_for<Allgatherv_small_kernel_scalar<data_type>>(sycl::nd_range<
-                                                                                        1>(
-                                                                                        { total_threads_dispatched },
-                                                                                        wg_size),
-                                                                                    [=](sycl::nd_item<1> idx2) {
-                                                                                        uint32_t idx =
-                                                                                            idx2.get_global_id();
+        e = queue.submit([&](sycl::handler &cgh) {
+            cgh.parallel_for<Allgatherv_small_kernel_scalar<
+                data_type>>(sycl::nd_range<1>({ total_threads_dispatched }, wg_size), [=](sycl::nd_item<1> idx2) {
+                uint32_t idx = idx2.get_global_id();
 
-                                                                                        //ESIMD kernel
-                                                                                        int *
-                                                                                            local_sync_ptr;
-                                                                                        //to do:
-                                                                                        //O3 compiler optimization: not much difference after the change.
-                                                                                        //tune the fence: good perf improvements
-                                                                                        //tune the cacheability for each IO message: no noticeable improvement
-                                                                                        //tune the thread size: not much improvements
-                                                                                        //tune the polling freq
+                //ESIMD kernel
+                int *local_sync_ptr;
+                //to do:
+                //O3 compiler optimization: not much difference after the change.
+                //tune the fence: good perf improvements
+                //tune the cacheability for each IO message: no noticeable improvement
+                //tune the thread size: not much improvements
+                //tune the polling freq
 
-                                                                                        //use the temp buffer for the current rank to copy the data to.
-                                                                                        data_type *local_temp_ptr =
-                                                                                            (data_type
-                                                                                                 *)temp_buffer
-                                                                                                [temp_rank];
-                                                                                        local_temp_ptr +=
-                                                                                            buffer_index_kernel *
-                                                                                            size_per_buffer_kernel; //point to the correct buffer inside the triple buffer
+                //use the temp buffer for the current rank to copy the data to.
+                data_type *local_temp_ptr = (data_type *)temp_buffer[temp_rank];
+                local_temp_ptr += buffer_index_kernel *
+                                  size_per_buffer_kernel; //point to the correct buffer inside the triple buffer
 
-                                                                                        //process the input only if the thread is useful
-                                                                                        //if (idx < total_threads_needed)
-                                                                                        if (idx <
-                                                                                            total_threads_needed_copy) {
-                                                                                            local_temp_ptr
-                                                                                                [idx] = *(
-                                                                                                    (data_type
-                                                                                                         *)
-                                                                                                        send_buf +
-                                                                                                    myoffset +
-                                                                                                    idx);
-                                                                                        }
+                //process the input only if the thread is useful
+                //if (idx < total_threads_needed)
+                if (idx < total_threads_needed_copy) {
+                    local_temp_ptr[idx] = *((data_type *)send_buf + myoffset + idx);
+                }
 
-                                                                                        //since each threads are copying small chunks of data to temp buffer, all the threads needs to sync globally using atomics within this rank
+                //since each threads are copying small chunks of data to temp buffer, all the threads needs to sync globally using atomics within this rank
 
-                                                                                        //sync locally within local GPU first.
-                                                                                        local_sync_ptr =
-                                                                                            (int *)temp_sync_buffer
-                                                                                                [temp_rank]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
-                                                                                        local_sync_ptr +=
-                                                                                            buffer_index_kernel *
-                                                                                            size_per_buffer_for_sync_kernel;
+                //sync locally within local GPU first.
+                local_sync_ptr = (int *)temp_sync_buffer
+                    [temp_rank]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
+                local_sync_ptr += buffer_index_kernel * size_per_buffer_for_sync_kernel;
 
-                                                                                        //if there are more than 1 threads required per rank, then do the local sync within the rank first.
-                                                                                        if (total_threads_needed >
-                                                                                            1) {
-                                                                                            //do local sync in two steps. First using TG barrier. Then global L3 atomics.
-                                                                                            uint32_t local_tid =
-                                                                                                idx2.get_local_linear_id();
+                //if there are more than 1 threads required per rank, then do the local sync within the rank first.
+                if (total_threads_needed > 1) {
+                    //do local sync in two steps. First using TG barrier. Then global L3 atomics.
+                    uint32_t local_tid = idx2.get_local_linear_id();
 
-                                                                                            if (local_tid ==
-                                                                                                0) {
-                                                                                                sycl::atomic_ref<
-                                                                                                    int,
-                                                                                                    sycl::memory_order::
-                                                                                                        relaxed,
-                                                                                                    sycl::memory_scope::
-                                                                                                        device,
-                                                                                                    sycl::access::
-                                                                                                        address_space::
-                                                                                                            global_space>
-                                                                                                    atomic_p(
-                                                                                                        local_sync_ptr
-                                                                                                            [0]);
-                                                                                                atomic_p +=
-                                                                                                    1;
+                    if (local_tid == 0) {
+                        sycl::atomic_ref<int,
+                                         sycl::memory_order::relaxed,
+                                         sycl::memory_scope::device,
+                                         sycl::access::address_space::global_space>
+                            atomic_p(local_sync_ptr[0]);
+                        atomic_p += 1;
 
-                                                                                                //wait for all the local TG to sync. Then sync the other remote GPUs
-                                                                                                uint32_t val =
-                                                                                                    atomic_p
-                                                                                                        .load();
-                                                                                                while (
-                                                                                                    val !=
-                                                                                                    total_wg_count) {
-                                                                                                    val =
-                                                                                                        atomic_p
-                                                                                                            .load();
-                                                                                                }
-                                                                                            }
-                                                                                            idx2.barrier();
-                                                                                        }
+                        //wait for all the local TG to sync. Then sync the other remote GPUs
+                        uint32_t val = atomic_p.load();
+                        while (val != total_wg_count) {
+                            val = atomic_p.load();
+                        }
+                    }
+                    idx2.barrier();
+                }
 
-                                                                                        //once the local level sync is done, atomically write its counter to other remote gpus' atomic counter
-                                                                                        if (total_threads_dispatched >=
-                                                                                            temp_world) {
-                                                                                            if (idx <
-                                                                                                temp_world) {
-                                                                                                uint32_t
-                                                                                                    status0 =
-                                                                                                        total_threads_needed;
-                                                                                                int *sync_ptr =
-                                                                                                    (int *)temp_sync_buffer
-                                                                                                        [idx]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
-                                                                                                sync_ptr +=
-                                                                                                    buffer_index_kernel *
-                                                                                                    size_per_buffer_for_sync_kernel;
-                                                                                                sycl::atomic_ref<
-                                                                                                    int,
-                                                                                                    sycl::memory_order::
-                                                                                                        relaxed,
-                                                                                                    sycl::memory_scope::
-                                                                                                        device,
-                                                                                                    sycl::access::
-                                                                                                        address_space::
-                                                                                                            global_space>
-                                                                                                    atomic_p(
-                                                                                                        sync_ptr
-                                                                                                            [1]);
-                                                                                                atomic_p +=
-                                                                                                    status0;
-                                                                                            }
-                                                                                        }
-                                                                                        else if (
-                                                                                            idx ==
-                                                                                            0) //one thread in the local gpu notifies the remote gpu of its status.
-                                                                                        {
-                                                                                            uint32_t
-                                                                                                status0 =
-                                                                                                    total_threads_needed;
-                                                                                            for (
-                                                                                                uint32_t
-                                                                                                    i = 0;
-                                                                                                i <
-                                                                                                temp_world;
-                                                                                                i++) {
-                                                                                                int *
-                                                                                                    sync_ptr;
-                                                                                                sync_ptr =
-                                                                                                    (int *)temp_sync_buffer
-                                                                                                        [i]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
-                                                                                                sync_ptr +=
-                                                                                                    buffer_index_kernel *
-                                                                                                    size_per_buffer_for_sync_kernel;
-                                                                                                sycl::atomic_ref<
-                                                                                                    int,
-                                                                                                    sycl::memory_order::
-                                                                                                        relaxed,
-                                                                                                    sycl::memory_scope::
-                                                                                                        device,
-                                                                                                    sycl::access::
-                                                                                                        address_space::
-                                                                                                            global_space>
-                                                                                                    atomic_p(
-                                                                                                        sync_ptr
-                                                                                                            [1]);
-                                                                                                atomic_p +=
-                                                                                                    status0;
-                                                                                            }
-                                                                                        }
+                //once the local level sync is done, atomically write its counter to other remote gpus' atomic counter
+                if (total_threads_dispatched >= temp_world) {
+                    if (idx < temp_world) {
+                        uint32_t status0 = total_threads_needed;
+                        int *sync_ptr = (int *)temp_sync_buffer
+                            [idx]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
+                        sync_ptr += buffer_index_kernel * size_per_buffer_for_sync_kernel;
+                        sycl::atomic_ref<int,
+                                         sycl::memory_order::relaxed,
+                                         sycl::memory_scope::device,
+                                         sycl::access::address_space::global_space>
+                            atomic_p(sync_ptr[1]);
+                        atomic_p += status0;
+                    }
+                }
+                else if (idx == 0) //one thread in the local gpu notifies the remote gpu of its status.
+                {
+                    uint32_t status0 = total_threads_needed;
+                    for (uint32_t i = 0; i < temp_world; i++) {
+                        int *sync_ptr;
+                        sync_ptr = (int *)temp_sync_buffer
+                            [i]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
+                        sync_ptr += buffer_index_kernel * size_per_buffer_for_sync_kernel;
+                        sycl::atomic_ref<int,
+                                         sycl::memory_order::relaxed,
+                                         sycl::memory_scope::device,
+                                         sycl::access::address_space::global_space>
+                            atomic_p(sync_ptr[1]);
+                        atomic_p += status0;
+                    }
+                }
 
-                                                                                        //once the local sync is done, retire useless threads
-                                                                                        if (idx >=
-                                                                                            total_threads_needed)
-                                                                                            return;
+                //once the local sync is done, retire useless threads
+                if (idx >= total_threads_needed)
+                    return;
 
-                                                                                        //once all the local TGs are sync, do fence so that other GPU can see.
-                                                                                        //lsc_fence<lsc_memory_kind::untyped_global, lsc_fence_op::none, lsc_scope::gpus>();
+                //once all the local TGs are sync, do fence so that other GPU can see.
+                //lsc_fence<lsc_memory_kind::untyped_global, lsc_fence_op::none, lsc_scope::gpus>();
 
-                                                                                        //wait for completion of the atomic sync
-                                                                                        sycl::atomic_ref<
-                                                                                            int,
-                                                                                            sycl::memory_order::
-                                                                                                relaxed,
-                                                                                            sycl::memory_scope::
-                                                                                                device,
-                                                                                            sycl::access::
-                                                                                                address_space::
-                                                                                                    global_space>
-                                                                                            atomic_p(
-                                                                                                local_sync_ptr
-                                                                                                    [1]);
-                                                                                        uint32_t val =
-                                                                                            atomic_p
-                                                                                                .load();
-                                                                                        while (
-                                                                                            val !=
-                                                                                            total_threads_needed *
-                                                                                                temp_world) {
-                                                                                            val =
-                                                                                                atomic_p
-                                                                                                    .load();
-                                                                                        }
+                //wait for completion of the atomic sync
+                sycl::atomic_ref<int,
+                                 sycl::memory_order::relaxed,
+                                 sycl::memory_scope::device,
+                                 sycl::access::address_space::global_space>
+                    atomic_p(local_sync_ptr[1]);
+                uint32_t val = atomic_p.load();
+                while (val != total_threads_needed * temp_world) {
+                    val = atomic_p.load();
+                }
 
-                                                                                        //reset the sync counter for the next allreduce session. Each rank reset's its own buffer
-                                                                                        if (idx ==
-                                                                                            0) //one thread in the local gpu notifies the remote gpu of its status.
-                                                                                        {
-                                                                                            int buffer_index_to_reset =
-                                                                                                (buffer_index_kernel +
-                                                                                                 TRIPLE_BUFFER -
-                                                                                                 1) %
-                                                                                                TRIPLE_BUFFER;
-                                                                                            local_sync_ptr =
-                                                                                                (int *)temp_sync_buffer
-                                                                                                    [temp_rank]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
-                                                                                            local_sync_ptr +=
-                                                                                                buffer_index_to_reset *
-                                                                                                size_per_buffer_for_sync_kernel;
-                                                                                            local_sync_ptr
-                                                                                                [0] = local_sync_ptr
-                                                                                                    [1] =
-                                                                                                        0;
-                                                                                        }
+                //reset the sync counter for the next allreduce session. Each rank reset's its own buffer
+                if (idx == 0) //one thread in the local gpu notifies the remote gpu of its status.
+                {
+                    int buffer_index_to_reset = (buffer_index_kernel + TRIPLE_BUFFER - 1) % TRIPLE_BUFFER;
+                    local_sync_ptr = (int *)temp_sync_buffer
+                        [temp_rank]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
+                    local_sync_ptr += buffer_index_to_reset * size_per_buffer_for_sync_kernel;
+                    local_sync_ptr[0] = local_sync_ptr[1] = 0;
+                }
 
-                                                                                        //at this point, all the threads are done copying data from input buffer to temp buffer.
-                                                                                        uint32_t r =
-                                                                                            idx /
-                                                                                            send_count;
-                                                                                        data_type *peer_ptr =
-                                                                                            (data_type
-                                                                                                 *)temp_buffer
-                                                                                                [r] +
-                                                                                            buffer_index_kernel *
-                                                                                                size_per_buffer_kernel;
-                                                                                        int ii =
-                                                                                            idx %
-                                                                                            send_count;
-                                                                                        *((data_type
-                                                                                               *)
-                                                                                              recv_buf +
-                                                                                          idx) =
-                                                                                            peer_ptr
-                                                                                                [ii];
-                                                                                    });
-                    });
+                //at this point, all the threads are done copying data from input buffer to temp buffer.
+                uint32_t r = idx / send_count;
+                data_type *peer_ptr = (data_type *)temp_buffer[r] + buffer_index_kernel * size_per_buffer_kernel;
+                int ii = idx % send_count;
+                *((data_type *)recv_buf + idx) = peer_ptr[ii];
+            });
+        });
         return e;
-    }
-
-    sycl::event allgatherv_mmap(sycl::queue &queue,
-                                const void *send_buf,
-                                size_t send_count,
-                                void *recv_buf,
-                                const ccl::vector_class<size_t> &recv_counts) {
-        sycl::event e;
-
-        void *in_buffer_mapped = NULL;
-        void *out_buffer_mapped = NULL;
-
-        sycl::context ctx = queue.get_context();
-        auto l0_ctx = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(ctx);
-        void *send_base_addr, *recv_base_addr;
-        void *mmap_ptr;
-        size_t base_size;
-
-        ZE_CALL(zeMemGetAddressRange, (l0_ctx, send_buf, &send_base_addr, &base_size));
-        ze_device_handle_t device;
-        ze_memory_allocation_properties_t alloc_props = ccl::ze::default_alloc_props;
-        ZE_CALL(zeMemGetAllocProperties, (l0_ctx, send_buf, &alloc_props, &device));
-        ipc_get_handle_desc ipc_desc = { (void *)send_buf, alloc_props.id, base_size };
-        ccl::global_data::get().ze_data->cache->get(l0_ctx, device, ipc_desc, &mmap_ptr);
-        in_buffer_mapped = (char *)mmap_ptr + ((char *)send_buf - (char *)send_base_addr);
-
-        if (send_buf != recv_buf) {
-            ZE_CALL(zeMemGetAddressRange, (l0_ctx, recv_buf, &recv_base_addr, &base_size));
-            alloc_props = ccl::ze::default_alloc_props;
-            ZE_CALL(zeMemGetAllocProperties, (l0_ctx, recv_buf, &alloc_props, &device));
-            ipc_desc = { (void *)recv_buf, alloc_props.id, base_size };
-            ccl::global_data::get().ze_data->cache->get(l0_ctx, device, ipc_desc, &mmap_ptr);
-            out_buffer_mapped = (char *)mmap_ptr + ((char *)recv_buf - (char *)recv_base_addr);
-        }
-        else {
-            out_buffer_mapped = in_buffer_mapped;
-        }
-
-        data_type in[send_count];
-        data_type res[send_count * world];
-        gpu_fast_memcpy((char *)in, (const char *)in_buffer_mapped, send_count * sizeof(data_type));
-        MPI_Allgather(in,
-                      send_count * sizeof(data_type),
-                      MPI_BYTE,
-                      res,
-                      send_count * sizeof(data_type),
-                      MPI_BYTE,
-                      MPI_COMM_WORLD);
-        gpu_fast_memcpy(
-            (char *)out_buffer_mapped, (const char *)res, send_count * world * sizeof(data_type));
-
-        return e;
-    }
-
-    void release(sycl::queue &queue) {
-        // Clean up, close/put ipc handles, free memory, etc.
-        auto l0_ctx = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(queue.get_context());
-        for (int i = 0; i < world; i++) {
-            if (i != rank) {
-                ZE_CALL(zeMemCloseIpcHandle, (l0_ctx, (char *)buffers[i] - offsets[i]));
-            }
-        }
-
-        sycl::free(buffers[rank], queue);
-        this->initialized = false;
     }
 
 private:

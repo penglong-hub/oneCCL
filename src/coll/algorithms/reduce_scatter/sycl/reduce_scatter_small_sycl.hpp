@@ -92,12 +92,6 @@ public:
             return ccl::event::create_from_native(e);
         }
 
-        if (ccl::global_data::env().enable_gdrcopy && recv_size * sizeof(data_type) <= 512 &&
-            (std::is_integral_v<data_type> || std::is_floating_point_v<data_type>)) {
-            e = reduce_scatter_mmap(queue, send_buf, out_buffer, recv_size, done);
-            return ccl::event::create_from_native(e);
-        }
-
         done = true;
 
         void *temp_buffer[max_rank];
@@ -974,73 +968,6 @@ public:
         } // if scalar
         //e.wait();
         return ccl::event::create_from_native(e);
-    }
-
-    sycl::event reduce_scatter_mmap(sycl::queue &queue,
-                                    const void *in_buffer,
-                                    void *out_buffer,
-                                    uint32_t recv_size,
-                                    bool &done) {
-        sycl::event e;
-
-        void *in_buffer_mapped = NULL;
-        void *out_buffer_mapped = NULL;
-
-        sycl::context ctx = queue.get_context();
-        auto l0_ctx = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(ctx);
-        void *send_base_addr, *recv_base_addr;
-        void *mmap_ptr;
-        size_t base_size;
-
-        ZE_CALL(zeMemGetAddressRange, (l0_ctx, in_buffer, &send_base_addr, &base_size));
-        ze_device_handle_t device;
-        ze_memory_allocation_properties_t alloc_props = ccl::ze::default_alloc_props;
-        ZE_CALL(zeMemGetAllocProperties, (l0_ctx, in_buffer, &alloc_props, &device));
-        ipc_get_handle_desc ipc_desc = { (void *)in_buffer, alloc_props.id, base_size };
-        ccl::global_data::get().ze_data->cache->get(l0_ctx, device, ipc_desc, &mmap_ptr);
-        in_buffer_mapped = (char *)mmap_ptr + ((char *)in_buffer - (char *)send_base_addr);
-
-        ZE_CALL(zeMemGetAddressRange, (l0_ctx, out_buffer, &recv_base_addr, &base_size));
-        if (send_base_addr != recv_base_addr) {
-            alloc_props = ccl::ze::default_alloc_props;
-            ZE_CALL(zeMemGetAllocProperties, (l0_ctx, out_buffer, &alloc_props, &device));
-            ipc_desc = { (void *)out_buffer, alloc_props.id, base_size };
-            ccl::global_data::get().ze_data->cache->get(l0_ctx, device, ipc_desc, &mmap_ptr);
-            out_buffer_mapped = (char *)mmap_ptr + ((char *)out_buffer - (char *)recv_base_addr);
-        }
-        else {
-            out_buffer_mapped = in_buffer_mapped;
-        }
-
-        data_type in[recv_size * world];
-        data_type res[recv_size];
-        gpu_fast_memcpy((char *)in, (const char *)in_buffer_mapped, recv_size * world * sizeof(data_type));
-        MPI_Datatype mpi_type;
-        if (std::is_integral_v<data_type>)
-            mpi_type = MPI_INT;
-        else
-            mpi_type = MPI_FLOAT;
-        int recvcounts[world];
-        for (int i = 0; i < world; i++)
-            recvcounts[i] = recv_size;
-        MPI_Reduce_scatter(in, res, recvcounts, mpi_type, MPI_SUM, MPI_COMM_WORLD);
-        gpu_fast_memcpy((char *)out_buffer_mapped, (const char *)res, recv_size * sizeof(data_type));
-
-        done = true;
-        return e;
-    }
-
-    void release(sycl::queue &queue) {
-        // Clean up, close/put ipc handles, free memory, etc.
-        auto l0_ctx = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(queue.get_context());
-        for (int i = 0; i < world; i++) {
-            if (i != rank) {
-                ZE_CALL(zeMemCloseIpcHandle, (l0_ctx, (char *)buffers[i] - offsets[i]));
-            }
-        }
-
-        sycl::free(buffers[rank], queue);
-        this->initialized = false;
     }
 
 private:

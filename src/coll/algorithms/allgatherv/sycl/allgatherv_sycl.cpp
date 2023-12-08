@@ -59,9 +59,10 @@ ccl::event allgather_sycl(sycl::queue q,
         __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLGATHERV_SMALL");
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-        LOG_DEBUG("invoking small allgatherv: count: ", send_count, " datatype: ", dtype);
+        LOG_DEBUG("|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype);
         e = run_allgatherv_small(dtype, q, send_buf, send_count, recv_buf, recv_counts);
-        LOG_DEBUG("invoking small allgatherv: count: ", send_count, " datatype: ", dtype, " done");
+        LOG_DEBUG(
+            "|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT

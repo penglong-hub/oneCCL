@@ -9,11 +9,6 @@ size_t allreduce_medium_offsets[MAX_RANK];
 ze_ipc_mem_handle_t allreduce_medium_ipc_handle[MAX_RANK];
 int allreduce_medium_buffer_index = 0;
 
-//sycl_allreducer_medium<sycl::half> ar_medium_fp16;
-//sycl_allreducer_medium<sycl::_V1::ext::oneapi::bfloat16> ar_medium_bf16;
-//sycl_allreducer_medium<float> ar_medium_fp32;
-//sycl_allreducer_medium<int> ar_medium_int32;
-
 #define ALLREDUCE_MEDIUM_API_DECL(TYPE) \
     void init_allreduce_medium_##TYPE(ccl::datatype dtype, \
                                       sycl::queue &queue, \

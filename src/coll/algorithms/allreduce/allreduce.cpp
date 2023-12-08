@@ -464,7 +464,6 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
     // prepare device buffers for copy overlapping.
     // Transform single buffer to the array of buffers with offsets.
     std::vector<ccl_buffer> recv_device_allgatherv_bufs;
-
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     // Note: HMEM case does not require copy to device stage
     bool enable_hmem = (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
@@ -924,7 +923,6 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
         { send_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 0
         { recv_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 1
     };
-
     size_t tmp_write_buf_idx = -1;
     if (is_rs_write) {
         in_buffers.push_back({ tmp_write_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }); // 2
@@ -1050,7 +1048,6 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                   base_count,
                   ", pair_comm_offset: ",
                   pair_comm_offset);
-
         if (is_single_card) {
             // workaround for hardware issue that MDFI write from kernel
             // with 8 bit data type is slow. Instead perform

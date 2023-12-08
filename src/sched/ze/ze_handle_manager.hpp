@@ -23,7 +23,6 @@ std::string to_string(ipc_mem_type type);
 struct ipc_get_handle_desc {
     void* ptr{ nullptr };
     uint64_t mem_id{};
-    uint64_t size{};
 };
 
 struct ipc_handle_desc {

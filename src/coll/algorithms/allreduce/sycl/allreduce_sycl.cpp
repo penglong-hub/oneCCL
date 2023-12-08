@@ -54,9 +54,13 @@ event allreduce_sycl(sycl::queue q,
         __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLREDUCE_SMALL");
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-        LOG_DEBUG("invoking small allreduce kernel, count:", count, " datatype: ", dtype);
+        LOG_DEBUG("|CCL_SYCL| allreduce selects small kernel, count:", count, " datatype: ", dtype);
         e = run_allreduce_small(dtype, q, send_buf, recv_buf, count);
-        LOG_DEBUG("invoking small allreduce kernel, count:", count, " datatype: ", dtype, " done");
+        LOG_DEBUG("|CCL_SYCL| allreduce selects small kernel, count:",
+                  count,
+                  " datatype: ",
+                  dtype,
+                  " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
@@ -70,9 +74,14 @@ event allreduce_sycl(sycl::queue q,
         __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLREDUCE_MEDIUM");
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-        LOG_DEBUG("invoking medium allreduce kernel, count:", count, " datatype: ", dtype);
+        LOG_DEBUG(
+            "|CCL_SYCL| allreduce selects medium kernel, count:", count, " datatype: ", dtype);
         e = run_allreduce_medium(dtype, q, send_buf, recv_buf, count);
-        LOG_DEBUG("invoking medium allreduce kernel, count:", count, " datatype: ", dtype, " done");
+        LOG_DEBUG("|CCL_SYCL| allreduce selects medium kernel, count:",
+                  count,
+                  " datatype: ",
+                  dtype,
+                  " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
@@ -84,9 +93,13 @@ event allreduce_sycl(sycl::queue q,
         __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLREDUCE_LARGE");
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-        LOG_DEBUG("invoking large allreduce kernel, count:", count, " datatype: ", dtype);
+        LOG_DEBUG("|CCL_SYCL| allreduce selects large kernel, count:", count, " datatype: ", dtype);
         e = run_allreduce_large(dtype, q, send_buf, recv_buf, count);
-        LOG_DEBUG("invoking large allreduce kernel, count:", count, " datatype: ", dtype, " done");
+        LOG_DEBUG("|CCL_SYCL| allreduce selects large kernel, count:",
+                  count,
+                  " datatype: ",
+                  dtype,
+                  " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT

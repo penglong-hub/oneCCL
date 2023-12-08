@@ -143,7 +143,7 @@ event allgatherv(const void* send_buf,
     impl_dispatch disp;
     return disp(comm)->allgatherv(
         send_buf, send_count, recv_buf, recv_counts, dtype, disp(op_stream), attr, deps);
-#else
+#else // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
     impl_dispatch disp;
     std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
     ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
@@ -161,6 +161,10 @@ event allgatherv(const void* send_buf,
         !is_oversubscription &&
         (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
          dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32)) {
+        LOG_DEBUG("|CCL_SYCL| allgatherv selects sycl-kernels send_count: ",
+                  send_count,
+                  ", datatype: ",
+                  dtype);
         bool done = false;
         ccl::event e = allgather_sycl(q,
                                       send_buf,
@@ -179,10 +183,10 @@ event allgatherv(const void* send_buf,
     }
 
     LOG_DEBUG(
-        "invoking allgatherv with ccl scheduler send_count: ", send_count, ", datatype: ", dtype);
+        "|CCL_SCHED| allgatherv using scheduler send_count: ", send_count, ", datatype: ", dtype);
     return disp(comm)->allgatherv(
         send_buf, send_count, recv_buf, recv_counts, dtype, disp(op_stream), attr, deps);
-#endif
+#endif // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 }
 
 event allgatherv(const void* send_buf,
@@ -347,9 +351,7 @@ event allreduce(const void* send_buf,
     impl_dispatch disp;
     return disp(comm)->allreduce(
         send_buf, recv_buf, count, dtype, reduction, disp(op_stream), attr, deps);
-#else
-    LOG_DEBUG("invoking allreduce 1");
-
+#else // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
     impl_dispatch disp;
     std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
     ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
@@ -367,6 +369,8 @@ event allreduce(const void* send_buf,
         q.is_in_order() && reduction == ccl::reduction::sum &&
         (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
          dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32)) {
+        LOG_DEBUG(
+            "|CCL_SYCL| allreduce selects sycl-kernels count: ", count, ", datatype: ", dtype);
         bool done = false;
         ccl::event e = allreduce_sycl(
             q, send_buf, recv_buf, count, dtype, reduction, comm, op_stream, attr, deps, done);
@@ -375,10 +379,10 @@ event allreduce(const void* send_buf,
         }
     }
 
-    LOG_DEBUG("invoking allreduce with ccl scheduler count:", count, ", datatype: ", dtype);
+    LOG_DEBUG("|CCL_SCHED| allreduce selects scheduler count: ", count, ", datatype: ", dtype);
     return disp(comm)->allreduce(
         send_buf, recv_buf, count, dtype, reduction, disp(op_stream), attr, deps);
-#endif
+#endif // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
     assert(false);
 }
 
@@ -390,7 +394,6 @@ event allreduce(const void* send_buf,
                 const communicator& comm,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
-    LOG_DEBUG("invoking allreduce 2");
     impl_dispatch disp;
     return disp(comm)->allreduce(
         send_buf, recv_buf, count, dtype, reduction, disp(default_stream), attr, deps);
@@ -405,7 +408,6 @@ event allreduce(const BufferType* send_buf,
                 const stream& op_stream,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
-    LOG_DEBUG("invoking allreduce 3");
     impl_dispatch disp;
     return disp(comm)->allreduce(send_buf, recv_buf, count, reduction, disp(op_stream), attr, deps);
 }
@@ -418,7 +420,6 @@ event allreduce(const BufferType* send_buf,
                 const communicator& comm,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
-    LOG_DEBUG("invoking allreduce 4");
     impl_dispatch disp;
     return disp(comm)->allreduce(
         send_buf, recv_buf, count, reduction, disp(default_stream), attr, deps);
@@ -433,7 +434,6 @@ event allreduce(const BufferObjectType& send_buf,
                 const stream& op_stream,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
-    LOG_DEBUG("invoking allreduce 5");
     impl_dispatch disp;
     return disp(comm)->allreduce(send_buf, recv_buf, count, reduction, disp(op_stream), attr, deps);
 }
@@ -446,7 +446,6 @@ event allreduce(const BufferObjectType& send_buf,
                 const communicator& comm,
                 const allreduce_attr& attr,
                 const vector_class<event>& deps) {
-    LOG_DEBUG("invoking allreduce 6");
     impl_dispatch disp;
     return disp(comm)->allreduce(
         send_buf, recv_buf, count, reduction, disp(default_stream), attr, deps);
@@ -933,7 +932,7 @@ event reduce_scatter(const void* send_buf,
     impl_dispatch disp;
     return disp(comm)->reduce_scatter(
         send_buf, recv_buf, recv_count, dtype, reduction, disp(op_stream), attr, deps);
-#else
+#else // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
     impl_dispatch disp;
     std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
     ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
@@ -952,6 +951,10 @@ event reduce_scatter(const void* send_buf,
         (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
          dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32) &&
         reduction == ccl::reduction::sum) {
+        LOG_DEBUG("|CCL_SYCL| reduce_scatter selects sycl-kernels recv_count: ",
+                  recv_count,
+                  ", datatype: ",
+                  dtype)
         ccl::event e;
         bool done = false;
         e = reduce_scatter_sycl(
@@ -961,12 +964,13 @@ event reduce_scatter(const void* send_buf,
         }
     }
 
-    LOG_DEBUG(
-        "invoking reduce_scatter with ccl scheduler recv_count:", recv_count, ",datatype: ", dtype);
+    LOG_DEBUG("|CCL_SCHED| reduce_scatter using scheduler recv_count: ",
+              recv_count,
+              ", datatype: ",
+              dtype);
     return disp(comm)->reduce_scatter(
         send_buf, recv_buf, recv_count, dtype, reduction, disp(op_stream), attr, deps);
-
-#endif
+#endif // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 }
 
 event reduce_scatter(const void* send_buf,
