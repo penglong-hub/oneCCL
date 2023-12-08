@@ -204,6 +204,7 @@ public:
 #ifdef CCL_ENABLE_SYCL
     std::string kernel_path;
     int kernel_debug;
+    int kernel_module_cache;
     ssize_t kernel_group_size;
     ssize_t kernel_group_count;
     ssize_t kernel_mem_align;
