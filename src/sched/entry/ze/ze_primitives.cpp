@@ -359,11 +359,11 @@ bool is_same_fabric_port(const zes_fabric_port_id_t& port1, const zes_fabric_por
     if (!(port1.fabricId == port2.fabricId && port1.attachId == port2.attachId &&
           port1.portNumber == port2.portNumber)) {
         result = false;
-        LOG_DEBUG("fabric ports are not the same:"
-                  " port1: ",
-                  ccl::ze::to_string(port1),
-                  " port2: ",
-                  ccl::ze::to_string(port2));
+        // LOG_DEBUG("fabric ports are not the same:"
+        //           " port1: ",
+        //           ccl::ze::to_string(port1),
+        //           " port2: ",
+        //           ccl::ze::to_string(port2));
     }
     return result;
 }
