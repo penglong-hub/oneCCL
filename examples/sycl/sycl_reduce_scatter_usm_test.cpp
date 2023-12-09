@@ -18,7 +18,13 @@ int main(int argc, char *argv[]) {
     atexit(mpi_finalize);
 
     queue q;
-    sycl::property_list props{ sycl::property::queue::in_order{} };
+    sycl::property_list props;
+    if (argc > 3) {
+        if (strcmp("in_order", argv[3]) == 0) {
+            props = { sycl::property::queue::in_order{}};
+        }
+    }
+
     if (!create_sycl_queue(argc, argv, rank, q, props)) {
         return -1;
     }
