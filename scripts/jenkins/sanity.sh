@@ -197,6 +197,11 @@ function set_provider_env() {
             export FI_PROVIDER=tcp
         else
             export FI_PROVIDER=psm3
+            # TODO: remove when PR-2397 is finalized and merged
+            if [[ ${NODE_NAME} = "sys_oneccl.orpre-lrz.jf.intel.com" ]]
+            then
+                export PSM3_MULTIRAIL=1
+            fi
         fi
     elif [[ "${node_label}" = "ccl_test_gen9" ]]
     then
@@ -258,7 +263,7 @@ function set_functional_tests_env()
     then
         func_exec_env+=" CCL_MNIC_NAME=cxi,eno,eth,hfi,mlx,^unknown"
     else
-        func_exec_env+=" CCL_MNIC_NAME=br,eno,eth,hfi,mlx,^unknown"
+        func_exec_env+=" CCL_MNIC_NAME=br,eno,eth,hfi,mlx,autoselect,^unknown"
     fi
 }
 
