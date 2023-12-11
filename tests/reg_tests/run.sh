@@ -331,7 +331,7 @@ EOT
                     cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp"
     <testcase name="$((tests_count-1)) - ${test}" time="${delta_t}">
         <failure type="TestFailed" message="$test has been failed:">
-$( escape_xml "$( cat ./${name}.log )" )
+$( escape_xml "$( cat -v ./${name}.log )" )
         </failure>
     </testcase>
 EOT
