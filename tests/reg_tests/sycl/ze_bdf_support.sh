@@ -32,12 +32,7 @@ do
         do
             cmd="CCL_ZE_DRM_BDF_SUPPORT=${drm_bdf_support_mode}"
             cmd+=" SYCL_PI_LEVEL_ZERO_USE_IMMEDIATE_COMMANDLISTS=${imm_cmd_list}"
-            if [ ${drm_bdf_support_mode} == "1" ];
-            then
-                cmd+=" ReturnSubDevicesAsApiDevices=1 NEOReadDebugKeys=1"
-            else
-                cmd+=" ZE_FLAT_DEVICE_HIERARCHY=COMPOSITE"
-            fi
+            cmd+=" ZE_FLAT_DEVICE_HIERARCHY=COMPOSITE"
             cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
             cmd+=" ${bench_options} -l ${colls}"
             cmd+=" > ${TEST_LOG} 2>&1"
