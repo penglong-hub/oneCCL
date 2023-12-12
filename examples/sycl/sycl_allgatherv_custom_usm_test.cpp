@@ -26,7 +26,7 @@ int main(int argc, char *argv[]) {
     sycl::property_list props;
     if (argc > 3) {
         if (strcmp("in_order", argv[3]) == 0) {
-            props = { sycl::property::queue::in_order{}};
+            props = { sycl::property::queue::in_order{} };
         }
     }
 

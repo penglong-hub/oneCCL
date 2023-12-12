@@ -6,8 +6,7 @@ BASENAME="$(basename $0 .sh)"
 TEST_LOG="${BASENAME}.log"
 
 source ${ROOT_DIR}/utils.sh
-
-make_common_actions ${SCRIPT_DIR} ${TEST_LOG}
+cd ${SCRIPT_DIR}
 
 exec_names=`ls sycl_*_inorder`
 transports="mpi ofi"
@@ -19,8 +18,13 @@ do
     do
         for N in ${ranks}
         do
-            CCL_ATL_TRANSPORT=$transport mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order
+            TEST_LOG="${exec_name}_transport_${transport}_N_${N}.log"
+            cmd="CCL_ATL_TRANSPORT=$transport mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order > ${TEST_LOG} 2>&1"
+            run_cmd "${cmd}"
+            check_log ${TEST_LOG}
         done
     done
 done
 
+rm -rf *.log
+echo "Pass"
