@@ -154,11 +154,15 @@ uint32_t ccl_submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
     return command_count;
 }
 
+// checks if pipelining is enabled and returns pipelining parameters
+// output params:
+//  - main_chunk_count: number of elements in the "standard" chunk, i.e. not counting the remainder
+//  - mem_align: alignment required for each chunk
 bool ccl_is_pipe_enabled(size_t count,
-                          size_t dtype_size,
-                          size_t& main_chunk_count,
-                          size_t& mem_align,
-                          size_t chunk_count) {
+                         size_t dtype_size,
+                         size_t chunk_count,
+                         size_t& main_chunk_count,
+                         size_t& mem_align) {
     bool ret = true;
     // Note about cache lines and pipelining: The same cache line must contain
     // a single chunk only.

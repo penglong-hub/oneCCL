@@ -865,10 +865,10 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             size_t main_chunk_count = 0;
             bool pipe_possible =
                 ccl_is_pipe_enabled(recv_counts[idx],
-                                     dtype.size(),
-                                     main_chunk_count,
-                                     mem_align,
-                                     ccl::global_data::env().allgatherv_pipe_chunk_count);
+                                    dtype.size(),
+                                    ccl::global_data::env().allgatherv_pipe_chunk_count,
+                                    main_chunk_count,
+                                    mem_align);
             if (!pipe_possible) {
                 // only a single buffer might have issues with alignemnt, but we need to pipeline
                 // either all or none; we split the chunks, but we don't parallelize them

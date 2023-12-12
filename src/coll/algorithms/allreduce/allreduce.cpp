@@ -1324,10 +1324,10 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
     size_t mem_align = 0;
     size_t main_chunk_count = 0;
     if (!ccl_is_pipe_enabled(count,
-                              dtype.size(),
-                              main_chunk_count,
-                              mem_align,
-                              ccl::global_data::env().allreduce_pipe_chunk_count)) {
+                             dtype.size(),
+                             ccl::global_data::env().allreduce_pipe_chunk_count,
+                             main_chunk_count,
+                             mem_align)) {
         // Fall back to topo algorithm without pipelining
         ccl_coll_build_topo_allreduce_fill(sched, send_buf, recv_buf, count, dtype, op, comm);
         entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
