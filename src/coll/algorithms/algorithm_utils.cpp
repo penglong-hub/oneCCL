@@ -90,25 +90,20 @@ static bool is_reorderable_algo(const char* algo_name) {
     return false;
 }
 
-/*
- * Reorders commands to minimize wait time
- *
- * Sample case before submission, 3-stage command split into 2 chunks:
- *
- * chunk_0.0 chunk_0.1 chunk_0.2 chunk_1.0 chunk_1.1 chunk_1.2
- *
- * Problem: each command within chunk depends on its predecessor, serial execution
- *
- * Submission order within this function:
- *
- * chunk_0.0 chunk_1.0 chunk_0.1 chunk_1.1 chunk_0.2 chunk_1.2
- *
- * this allows parallel execution of e.g. chunk_0.0 and chunk_1.1
- *
- * This only happens for entries that have particular name
- *
- * Opportunity for micro-optimization and simplification: compare enum instead of strings
- */
+// Reorders commands to minimize wait time
+//
+// Sample case before submission, 3-stage command split into 2 chunks:
+//      chunk_0.0 chunk_0.1 chunk_0.2 chunk_1.0 chunk_1.1 chunk_1.2
+//
+// Problem: each command within chunk depends on its predecessor, serial execution
+//
+// Submission order within this function:
+//      chunk_0.0 chunk_1.0 chunk_0.1 chunk_1.1 chunk_0.2 chunk_1.2
+// allows parallel execution of e.g. chunk_0.0 and chunk_1.1
+//
+// Reordering only happens for entries that have a name that matches `is_reorderable_algo`
+//
+// Opportunity for micro-optimization and simplification: compare enum instead of strings
 uint32_t ccl_submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
     std::vector<subsched_entry*> subsched_chunks;
     for (auto& entry : sched->entries) {
