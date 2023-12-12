@@ -864,7 +864,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
         for (int idx = 0; idx < comm->size(); idx++) {
             size_t main_chunk_count = 0;
             bool pipe_possible =
-                ccl_is_pipe_possible(recv_counts[idx],
+                ccl_is_pipe_enabled(recv_counts[idx],
                                      dtype.size(),
                                      main_chunk_count,
                                      mem_align,

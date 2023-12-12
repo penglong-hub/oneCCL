@@ -154,7 +154,7 @@ uint32_t ccl_submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
     return command_count;
 }
 
-bool ccl_is_pipe_possible(size_t count,
+bool ccl_is_pipe_enabled(size_t count,
                           size_t dtype_size,
                           size_t& main_chunk_count,
                           size_t& mem_align,

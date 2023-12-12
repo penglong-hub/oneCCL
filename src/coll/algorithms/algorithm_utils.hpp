@@ -153,7 +153,7 @@ void ccl_get_segment_sizes(size_t dtype_size,
 class ccl_sched;
 
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
-bool ccl_is_pipe_possible(size_t count,
+bool ccl_is_pipe_enabled(size_t count,
                           size_t dtype_size,
                           size_t& main_chunk_count,
                           size_t& mem_align,

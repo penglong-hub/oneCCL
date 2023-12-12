@@ -962,7 +962,7 @@ ccl::status ccl_coll_build_topo_reduce(ccl_sched* sched,
                                        ccl_comm* comm) {
     size_t mem_align = 0;
     size_t main_chunk_count = 0;
-    if (!ccl_is_pipe_possible(count,
+    if (!ccl_is_pipe_enabled(count,
                               dtype.size(),
                               main_chunk_count,
                               mem_align,
