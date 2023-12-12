@@ -4,7 +4,7 @@ using namespace std;
 using namespace sycl;
 
 int main(int argc, char* argv[]) {
-    const size_t count = 10 * 1024 * 1024;
+    size_t count = 10 * 1024 * 1024;
 
     int size = 0;
     int rank = 0;
@@ -23,6 +23,10 @@ int main(int argc, char* argv[]) {
         if (strcmp("in_order", argv[3]) == 0) {
             props = { sycl::property::queue::in_order{} };
         }
+    }
+
+    if (argc > 4) {
+        count = (size_t)std::atoi(argv[4]);
     }
 
     if (!create_sycl_queue(argc, argv, rank, q, props)) {

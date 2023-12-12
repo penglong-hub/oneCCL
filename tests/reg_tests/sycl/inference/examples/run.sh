@@ -19,7 +19,7 @@ do
         for N in ${ranks}
         do
             TEST_LOG="${exec_name}_transport_${transport}_N_${N}.log"
-            cmd="CCL_ATL_TRANSPORT=$transport mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order > ${TEST_LOG} 2>&1"
+            cmd="CCL_ATL_TRANSPORT=$transport mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order 106496 > ${TEST_LOG} 2>&1"
             run_cmd "${cmd}"
             check_log ${TEST_LOG}
         done
