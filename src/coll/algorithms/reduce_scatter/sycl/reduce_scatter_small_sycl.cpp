@@ -29,7 +29,7 @@ void init_reduce_scatter_small(ccl::datatype dtype,
 }
 
 #define SWITCH_RUN_TYPE(TYPE, ccl_type) \
-    case ccl_type: e = rs_small_##TYPE.reduce_scatter(queue, send_buf, recv_buf, recv_count, done); break;
+    case ccl_type: e = rs_small_##TYPE.reduce_scatter(queue, send_buf, recv_buf, dtype, recv_count, done); break;
 
 ccl::event run_reduce_scatter_small(ccl::datatype dtype,
                                     sycl::queue queue,
