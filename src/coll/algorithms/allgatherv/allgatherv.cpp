@@ -861,10 +861,10 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
     for (size_t chunk_idx = 0; chunk_idx < chunk_count; ++chunk_idx) {
         size_t send_buffer_offset = 0;
         bool is_empty_total_size = true;
-        for (int idx = 0; idx < comm->size(); idx++) {
+        for (int rank_idx = 0; rank_idx < comm->size(); rank_idx++) {
             size_t main_chunk_count = 0;
             bool pipe_possible =
-                ccl_is_pipe_enabled(recv_counts[idx],
+                ccl_is_pipe_enabled(recv_counts[rank_idx],
                                     dtype.size(),
                                     ccl::global_data::env().allgatherv_pipe_chunk_count,
                                     main_chunk_count,
@@ -873,26 +873,28 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
                 // only a single buffer might have issues with alignemnt, but we need to pipeline
                 // either all or none; we split the chunks, but we don't parallelize them
                 is_parallelizable_chunks = false;
-                is_parallelizable_chunks_idx[idx] = false;
+                is_parallelizable_chunks_idx[rank_idx] = false;
             }
             // more than two last chunks might have different size
-            size_t processed_up_to_now = main_chunk_count * chunk_idx;
-            if (idx == comm->rank()) {
+            size_t already_processed_buffer_size = main_chunk_count * chunk_idx;
+            if (rank_idx == comm->rank()) {
                 // send_buffer is current recv_buffer
-                send_buffer_offset = processed_up_to_now;
+                send_buffer_offset = already_processed_buffer_size;
                 // send_buffer_offset might be > recv_counts, but then - chunked_recv_counts == 0
             }
-            size_t remaining_to_process = (recv_counts[idx] > processed_up_to_now)
-                                              ? recv_counts[idx] - processed_up_to_now
-                                              : 0;
-            bool is_last_chunk = chunk_idx == chunk_count - 1;
-            chunked_recv_counts[idx] = remaining_to_process < main_chunk_count || is_last_chunk
-                                           ? remaining_to_process
-                                           : main_chunk_count;
-            // chunked_recv_bufs[idx] might be invalid if chunked_recv_counts[idx] are 0
+            size_t remaining_to_process =
+                (recv_counts[rank_idx] > already_processed_buffer_size)
+                    ? recv_counts[rank_idx] - already_processed_buffer_size
+                    : 0;
+            bool is_last_chunk = (chunk_idx == (chunk_count - 1));
+            chunked_recv_counts[rank_idx] = remaining_to_process < main_chunk_count || is_last_chunk
+                                                ? remaining_to_process
+                                                : main_chunk_count;
+            // chunked_recv_bufs[rank_idx] might be invalid if chunked_recv_counts[rank_idx] are 0
             // zero sized buffer should be handled correctly without dereferencing the memory
-            chunked_recv_bufs[idx] = recv_bufs[idx] + chunk_idx * main_chunk_count * dtype.size();
-            if (chunked_recv_counts[idx] > 0) {
+            chunked_recv_bufs[rank_idx] =
+                recv_bufs[rank_idx] + chunk_idx * main_chunk_count * dtype.size();
+            if (chunked_recv_counts[rank_idx] > 0) {
                 is_empty_total_size = false;
             }
         }
@@ -943,7 +945,6 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
             },
             ("ALLGATHERV_PIPE" + std::to_string(chunk_idx)).c_str());
         if (chunk_idx > 0) {
-            // TODO this code was copy-pasted, needs to be updated
             for (auto& rbuf : chunked_recv_bufs) {
                 auto ptr = reinterpret_cast<uintptr_t>(rbuf.get_ptr());
                 auto prev_chunk_last_cache_line = (ptr - 1) / mem_align;
