@@ -1367,23 +1367,16 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                 },
                 ("ALLREDUCE_PIPE" + std::to_string(chunk_idx)).c_str());
         }
-        if (chunk_idx > 0) {
-            auto ptr = reinterpret_cast<uintptr_t>(rbuf.get_ptr());
-            auto prev_chunk_last_cache_line = (ptr - 1) / mem_align;
-            auto this_chunk_first_cache_line = ptr / mem_align;
-
-            if (prev_chunk_last_cache_line == this_chunk_first_cache_line) {
-                // WARNING: previous chunk has part of this chunk's first cache
-                // line. Cannot use pipelining. However, since this is a
-                // "local" decision (i.e., other ranks may decide differently),
-                // we still need to apply chunking. However, we will run one
-                // chunk at a time, without parallelizing them.
-                // Another way to have implemented this would be to link the
-                // last task of the prev chunk with the first of this chunk
-                // with an event.
-                is_parallelizable_chunks = false;
-            }
-        }
+        // WARNING: previous chunk has part of this chunk's first cache
+        // line. Cannot use pipelining. However, since this is a
+        // "local" decision (i.e., other ranks may decide differently),
+        // we still need to apply chunking. However, we will run one
+        // chunk at a time, without parallelizing them.
+        // Another way to have implemented this would be to link the
+        // last task of the prev chunk with the first of this chunk
+        // with an event.
+        is_parallelizable_chunks &=
+            ccl_is_ptr_aligned(reinterpret_cast<uintptr_t>(rbuf.get_ptr()), mem_align);
     }
 
     static bool is_chunk_mem_align_warning_printed{};

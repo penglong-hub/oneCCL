@@ -158,5 +158,6 @@ bool ccl_is_pipe_enabled(size_t count,
                          size_t chunk_count,
                          size_t& main_chunk_count,
                          size_t& mem_align);
+bool ccl_is_ptr_aligned(uintptr_t start_ptr, size_t mem_align);
 uint32_t ccl_submit_ze_commands_in_subsched_entries(ccl_sched* sched);
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL

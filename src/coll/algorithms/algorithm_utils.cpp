@@ -74,6 +74,10 @@ void ccl_get_segment_sizes(size_t dtype_size,
     }
 }
 
+bool ccl_is_ptr_aligned(uintptr_t ptr, size_t alignment) {
+    return (ptr % alignment) == 0;
+}
+
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
 static bool is_reorderable_algo(const char* algo_name) {
     const char* reordable_algo_prefixes[] = {
