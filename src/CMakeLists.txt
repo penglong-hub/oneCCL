@@ -58,6 +58,8 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
 
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_small_sycl.cpp
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.cpp
+
+        coll/algorithms/utils/sycl_mpi_helper.cpp
         )
 endif(CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
 
