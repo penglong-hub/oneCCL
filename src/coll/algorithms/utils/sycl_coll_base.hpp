@@ -77,6 +77,30 @@ public:
     }
 };
 
+inline void gpu_kernel_copy(char *d, const char *s, size_t n) {
+    while (n >= 8) {
+        *(int64_t *)d = *(int64_t *)s;
+        d += 8;
+        s += 8;
+        n -= 8;
+    }
+    if (n & 4) {
+        *(int *)d = *(int *)s;
+        d += 4;
+        s += 4;
+        n -= 4;
+    }
+    if (n & 2) {
+        *(int16_t *)d = *(int16_t *)s;
+        d += 2;
+        s += 2;
+        n -= 2;
+    }
+    if (n == 1) {
+        *(char *)d = *(char *)s;
+    }
+}
+
 template <typename data_type>
 struct sycl_coll_base {
 public:

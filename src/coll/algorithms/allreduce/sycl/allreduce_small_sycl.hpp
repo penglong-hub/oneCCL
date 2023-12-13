@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/algorithms/utils/sycl_mpi_helper.hpp"
 
 #define MAX_REPETITION                 16
 #define SIMD_MAX                       256
@@ -34,7 +35,28 @@ extern ze_ipc_mem_handle_t allreduce_small_ipc_handle[MAX_RANK];
 extern int allreduce_small_buffer_index;
 
 const int kernel_inner_loop = 1;
-const int kernel_inner_loop_scalar = 1;
+const int kernel_inner_loop_scalar = 4;
+
+template <typename data_type, uint32_t N>
+ESIMD_INLINE void reduce_kernel(void **temp_buffer,
+                                int buf_offset,
+                                int offset,
+                                data_type result[]) {
+    data_type peer[N][kernel_inner_loop_scalar];
+#pragma unroll
+    for (uint32_t r = 0; r < N; r++) {
+        data_type *peer_ptr = (data_type *)(temp_buffer[r]) + buf_offset + offset;
+        gpu_kernel_copy(
+            (char *)peer[r], (const char *)peer_ptr, kernel_inner_loop_scalar * sizeof(data_type));
+    }
+    gpu_kernel_copy(
+        (char *)result, (const char *)peer[0], kernel_inner_loop_scalar * sizeof(data_type));
+#pragma unroll
+    for (uint32_t r = 1; r < N; r++) {
+        for (int j = 0; j < kernel_inner_loop_scalar; j++)
+            result[j] += peer[r][j];
+    }
+}
 
 template <typename dtype>
 class Allreduce_small_kernel;
@@ -97,6 +119,8 @@ public:
                                  });
             });
             e.wait();
+
+            init_mpi_ops();
         }
 
         this->initialized = true;
@@ -108,6 +132,7 @@ public:
     ccl::event allreduce(sycl::queue &queue,
                          const void *in_buffer,
                          void *out_buffer,
+                         ccl::datatype dtype,
                          uint32_t size) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
@@ -117,7 +142,8 @@ public:
         uint32_t temp_world = world;
         assert(this->initialized == true);
 
-        if (size <= 2048) {
+        //if (size * sizeof(data_type) <= 4096) {
+        if (size * sizeof(data_type) <= 65536) {
             e = allreduce_scalar(queue, in_buffer, out_buffer, size);
             return ccl::event::create_from_native(e);
         }
@@ -132,7 +158,7 @@ public:
         }
         uint32_t total_threads_needed = (size + SIMD * UNROLL_SIZE * kernel_inner_loop - 1) /
                                         (SIMD * UNROLL_SIZE * kernel_inner_loop); //ceiling
-        uint32_t wg_size = 16;
+        const uint32_t wg_size = 16;
         int size_per_buffer_kernel = size_per_buffer;
         uint32_t total_threads_dispatched =
             (total_threads_needed + wg_size - 1) / wg_size * wg_size;
@@ -964,11 +990,13 @@ private:
         for (int i = 0; i < world; i++) {
             temp_sync_buffer[i] = allreduce_small_sync_buffer[i];
         }
-        int size_per_buffer_kernel = size_per_buffer;
+        int size_per_buffer_kernel = size_per_buffer / sizeof(data_type);
+        int size_per_buffer_for_sync_kernel =
+            size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
 
-        int max_wg_size __attribute__((unused)) =
+        uint32_t max_wg_size __attribute__((unused)) =
             queue.get_device().get_info<cl::sycl::info::device::max_work_group_size>(); // 1024
-        const int wg_size = 16;
+        const uint32_t wg_size = 16;
         assert(wg_size <= max_wg_size);
 
         uint32_t total_threads_needed =
@@ -984,7 +1012,7 @@ private:
         // pure scalar kernel
         e = queue.submit([&](sycl::handler &cgh) {
                 cgh.parallel_for<class Allreduce_small_kernel_scalar<data_type>>(
-                    sycl::nd_range<1>( total_threads_dispatched, wg_size), [=](sycl::nd_item<1> idx2) {
+                    sycl::nd_range<1>( total_threads_dispatched, wg_size), [=](sycl::nd_item<1> idx2) [[intel::reqd_sub_group_size(wg_size)]] {
                     uint32_t idx = idx2.get_global_id();
                     uint32_t offset __attribute__((unused)) = idx * kernel_inner_loop_scalar;
 
@@ -997,30 +1025,21 @@ private:
 
                     if (idx < total_threads_needed) {
                         //do copy from input buffer to temp buffer.
-                        int *local_temp_ptr = (int *)temp_buffer[temp_rank];
+                        data_type *local_temp_ptr = (data_type *)temp_buffer[temp_rank];
                         local_temp_ptr +=
-                            (buffer_index_kernel * size_per_buffer_kernel /
-                             sizeof(int)); //point to the correct buffer inside the triple buffer
-                        data_type *dest_ptr = (data_type *)local_temp_ptr + offset;
-                        data_type *src_ptr = (data_type *)in_buffer + offset;
-                        for (int i = 0; i < kernel_inner_loop_scalar; i++) {
-                            if (offset + i >= size)
-                                break;
-                            *(dest_ptr) = *(src_ptr);
-                            dest_ptr++;
-                            src_ptr++;
-                        }
+                            (buffer_index_kernel *
+                             size_per_buffer_kernel); //point to the correct buffer inside the triple buffer
+                        gpu_kernel_copy((char *)(local_temp_ptr + offset),
+                                        (const char *)((data_type *)in_buffer + offset),
+                                        kernel_inner_loop_scalar * sizeof(data_type));
                         //since each threads are copying small chunks of data to temp buffer, all the threads needs to sync globally using atomics within this rank
                     }
 
-                    int *local_sync_ptr;
-                    local_sync_ptr = (int *)temp_sync_buffer
-                        [temp_rank]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
-                    local_sync_ptr += (buffer_index_kernel * size_per_buffer_kernel / sizeof(int));
-
+                    int *local_sync_ptr = (int *)temp_sync_buffer[temp_rank] +
+                                          (buffer_index_kernel * size_per_buffer_for_sync_kernel);
                     //if there are more than 1 threads required per rank, then do the local sync within the rank first.
+                    uint32_t local_tid = idx2.get_local_linear_id();
                     if (total_threads_needed > 1) {
-                        uint32_t local_tid = idx2.get_local_linear_id();
                         //sync locally within local GPU first.
                         if (local_tid == 0) {
                             sycl::atomic_ref<int,
@@ -1037,42 +1056,38 @@ private:
                                 val = atomic_p.load();
                             }
                         }
-                        idx2.barrier();
+                        //idx2.barrier();
                     }
 
                     //once the local level sync is done, atomically write its counter to other remote gpus' atomic counter
                     if (total_threads_dispatched >= temp_world) {
                         if (idx < temp_world) {
-                            uint32_t status0 = total_threads_needed;
                             int *sync_ptr = (int *)temp_sync_buffer
                                 [idx]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
-                            sync_ptr +=
-                                (buffer_index_kernel * size_per_buffer_kernel / sizeof(int));
+                            sync_ptr += (buffer_index_kernel * size_per_buffer_for_sync_kernel);
                             sycl::atomic_ref<int,
                                              sycl::memory_order::relaxed,
                                              sycl::memory_scope::device,
                                              sycl::access::address_space::global_space>
                                 atomic_p(sync_ptr[1]);
-                            atomic_p += status0;
+                            atomic_p++;
                         }
                     }
                     else if (idx ==
                              0) //one thread in the local gpu notifies the remote gpu of its status.
                     {
-                        uint32_t status0 = total_threads_needed;
                         for (uint32_t i = 0; i < temp_world; i++) {
                             int *sync_ptr;
 
                             sync_ptr = (int *)temp_sync_buffer
                                 [i]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
-                            sync_ptr +=
-                                (buffer_index_kernel * size_per_buffer_kernel / sizeof(int));
+                            sync_ptr += (buffer_index_kernel * size_per_buffer_for_sync_kernel);
                             sycl::atomic_ref<int,
                                              sycl::memory_order::relaxed,
                                              sycl::memory_scope::device,
                                              sycl::access::address_space::global_space>
                                 atomic_p(sync_ptr[1]);
-                            atomic_p += status0;
+                            atomic_p++;
                         }
                     }
 
@@ -1084,14 +1099,16 @@ private:
                     //lsc_fence<lsc_memory_kind::untyped_global, lsc_fence_op::none, lsc_scope::gpus>();
 
                     //wait for completion of the atomic sync
-                    sycl::atomic_ref<int,
-                                     sycl::memory_order::relaxed,
-                                     sycl::memory_scope::device,
-                                     sycl::access::address_space::global_space>
-                        atomic_p(local_sync_ptr[1]);
-                    uint32_t val = atomic_p.load();
-                    while (val < total_threads_needed * temp_world) {
-                        val = atomic_p.load();
+                    if (local_tid == 0) {
+                        sycl::atomic_ref<int,
+                                         sycl::memory_order::relaxed,
+                                         sycl::memory_scope::device,
+                                         sycl::access::address_space::global_space>
+                            atomic_p(local_sync_ptr[1]);
+                        uint32_t val = atomic_p.load();
+                        while (val < temp_world) {
+                            val = atomic_p.load();
+                        }
                     }
 
                     //reset the sync counter for the next allreduce session. Each rank reset's its own buffer
@@ -1102,114 +1119,63 @@ private:
                             (buffer_index_kernel + TRIPLE_BUFFER - 1) % TRIPLE_BUFFER;
                         local_sync_ptr = (int *)temp_sync_buffer
                             [temp_rank]; //the buffer might be located in remote GPU. But during the atomics, local L2 should be utilized.
-                        local_sync_ptr +=
-                            (buffer_index_to_reset * size_per_buffer_kernel / sizeof(int));
+                        local_sync_ptr += (buffer_index_to_reset * size_per_buffer_for_sync_kernel);
                         local_sync_ptr[0] = local_sync_ptr[1] = 0;
                     }
 
                     //at this point, all the threads are done copying data from input buffer to temp buffer, do All reduce
-                    data_type result;
-                    for (int i = 0; i < kernel_inner_loop_scalar; i++) {
-                        if (offset + i >= size)
+                    switch (temp_world) {
+                        case 2:
+                            reduce_kernel<data_type, 2>(
+                                (void **)temp_buffer,
+                                buffer_index_kernel * size_per_buffer_kernel,
+                                offset,
+                                (data_type *)out_buffer + offset);
                             break;
-                        if (temp_world == 4) {
-                            data_type *peer_ptr0 =
-                                (data_type *)(((int *)temp_buffer[0]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr1 =
-                                (data_type *)(((int *)temp_buffer[1]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr2 =
-                                (data_type *)(((int *)temp_buffer[2]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr3 =
-                                (data_type *)(((int *)temp_buffer[3]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            //do the actual reduction
-                            result = *peer_ptr0;
-                            result += *peer_ptr1;
-                            result += *peer_ptr2;
-                            result += *peer_ptr3;
-                        }
-                        else if (temp_world == 8) {
-                            data_type *peer_ptr0 =
-                                (data_type *)(((int *)temp_buffer[0]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr1 =
-                                (data_type *)(((int *)temp_buffer[1]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr2 =
-                                (data_type *)(((int *)temp_buffer[2]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr3 =
-                                (data_type *)(((int *)temp_buffer[3]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr4 =
-                                (data_type *)(((int *)temp_buffer[4]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr5 =
-                                (data_type *)(((int *)temp_buffer[5]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr6 =
-                                (data_type *)(((int *)temp_buffer[6]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            data_type *peer_ptr7 =
-                                (data_type *)(((int *)temp_buffer[7]) +
-                                              (buffer_index_kernel * size_per_buffer_kernel /
-                                               sizeof(int))) +
-                                offset + i;
-                            //do the actual reduction
-                            result = *peer_ptr0;
-                            result += *peer_ptr1;
-                            result += *peer_ptr2;
-                            result += *peer_ptr3;
-                            result += *peer_ptr4;
-                            result += *peer_ptr5;
-                            result += *peer_ptr6;
-                            result += *peer_ptr7;
-                        }
-                        else //this is for 2,4,6 ranks. So there is no problem of overflowing the buffer.
-                        {
-                            data_type *peer_ptr[MAX_RANK];
-                            //do the actual reduction
-                            result = 0;
-#pragma unroll
-                            for (uint32_t r = 0; r < temp_world; r++) {
-                                peer_ptr[r] = (data_type *)(((int *)temp_buffer[r]) +
-                                                            (buffer_index_kernel *
-                                                             size_per_buffer_kernel / sizeof(int)));
-                                peer_ptr[r] += offset + i;
-                                result += *(peer_ptr[r]);
-                                peer_ptr[r]++;
-                            }
-                        }
-
-                        //write out the results
-                        *((data_type *)out_buffer + offset + i) = result;
-                    } // end of for kernel_inner_loop loop
-
+                        case 4:
+                            reduce_kernel<data_type, 4>(
+                                (void **)temp_buffer,
+                                buffer_index_kernel * size_per_buffer_kernel,
+                                offset,
+                                (data_type *)out_buffer + offset);
+                            break;
+                        case 6:
+                            reduce_kernel<data_type, 4>(
+                                (void **)temp_buffer,
+                                buffer_index_kernel * size_per_buffer_kernel,
+                                offset,
+                                (data_type *)out_buffer + offset);
+                            break;
+                        case 8:
+                            reduce_kernel<data_type, 8>(
+                                (void **)temp_buffer,
+                                buffer_index_kernel * size_per_buffer_kernel,
+                                offset,
+                                (data_type *)out_buffer + offset);
+                            break;
+                        case 10:
+                            reduce_kernel<data_type, 10>(
+                                (void **)temp_buffer,
+                                buffer_index_kernel * size_per_buffer_kernel,
+                                offset,
+                                (data_type *)out_buffer + offset);
+                            break;
+                        case 12:
+                            reduce_kernel<data_type, 12>(
+                                (void **)temp_buffer,
+                                buffer_index_kernel * size_per_buffer_kernel,
+                                offset,
+                                (data_type *)out_buffer + offset);
+                            break;
+                        case 16:
+                            reduce_kernel<data_type, 16>(
+                                (void **)temp_buffer,
+                                buffer_index_kernel * size_per_buffer_kernel,
+                                offset,
+                                (data_type *)out_buffer + offset);
+                            break;
+                        default: assert(0);
+                    }
                     });
         });
         //e.wait();
