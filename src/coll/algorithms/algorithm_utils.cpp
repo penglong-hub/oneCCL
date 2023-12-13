@@ -162,9 +162,9 @@ uint32_t ccl_submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
 // output params:
 //  - main_chunk_count: number of elements in the "standard" chunk, i.e. not counting the remainder
 //  - mem_align: alignment required for each chunk
-bool ccl_is_pipe_enabled(size_t count,
-                         size_t dtype_size,
-                         size_t chunk_count,
+bool ccl_is_pipe_enabled(const size_t count,
+                         const size_t dtype_size,
+                         const size_t chunk_count,
                          size_t& main_chunk_count,
                          size_t& mem_align) {
     bool ret = true;

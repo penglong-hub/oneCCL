@@ -155,9 +155,9 @@ void ccl_get_segment_sizes(size_t dtype_size,
 class ccl_sched;
 
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
-bool ccl_is_pipe_enabled(size_t count,
-                         size_t dtype_size,
-                         size_t chunk_count,
+bool ccl_is_pipe_enabled(const size_t count,
+                         const size_t dtype_size,
+                         const size_t chunk_count,
                          size_t& main_chunk_count,
                          size_t& mem_align);
 bool ccl_is_ptr_aligned(uintptr_t start_ptr, size_t mem_align);
