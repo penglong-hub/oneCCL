@@ -236,4 +236,96 @@ bool ccl_is_pipe_enabled(size_t count,
     return ret;
 }
 
+ccl::status ccl_build_topo_uniform_buff_size_op(
+    ccl_sched* sched,
+    ccl_buffer send_buf,
+    ccl_buffer recv_buf,
+    size_t count,
+    size_t dtype_size,
+    size_t pipe_nof_chunks,
+    const std::string& op_name,
+    ccl::profile::metrics_counter& metrics,
+    std::function<
+        ccl::status(ccl_sched* sched, ccl_buffer send_buf, ccl_buffer recv_buf, size_t count)>
+        fill_op_lambda) {
+    size_t mem_align = 0;
+    size_t main_chunk_count = 0;
+    if (!ccl_is_pipe_enabled(count, dtype_size, pipe_nof_chunks, main_chunk_count, mem_align)) {
+        // Fall back to topo algorithm without pipelining
+        fill_op_lambda(sched, send_buf, recv_buf, count);
+        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
+
+        return ccl::status::success;
+    }
+
+    LOG_DEBUG("build pipe ", op_name);
+
+    // Need to re-calculate chunk_count after main_chunk_size_bytes calculation
+    // with cache alignment in mind.
+    size_t chunk_count = count / main_chunk_count;
+    size_t last_chunk_count = main_chunk_count + (count % main_chunk_count);
+
+    sched->try_enable_ze_single_list();
+    auto sync_obj = std::make_shared<sync_object>(chunk_count);
+    bool is_parallelizable_chunks = true;
+
+    for (size_t chunk_idx = 0; chunk_idx < chunk_count; ++chunk_idx) {
+        size_t chunk_offset = chunk_idx * main_chunk_count * dtype_size;
+        ccl_buffer sbuf = send_buf + chunk_offset;
+        ccl_buffer rbuf = recv_buf + chunk_offset;
+        size_t this_chunk_count =
+            (chunk_idx == (chunk_count - 1)) ? last_chunk_count : main_chunk_count;
+
+        if (this_chunk_count || (count == 0 && chunk_idx == 0)) {
+            entry_factory::create<subsched_entry>(
+                sched,
+                chunk_idx,
+                [sched, sbuf, rbuf, this_chunk_count, sync_obj, fill_op_lambda](ccl_sched* s) {
+                    s->inherit_ze_managers_from(sched);
+                    s->set_init_ze_hook_sync_obj(sync_obj);
+                    s->set_ze_commands_bypass_flag(false);
+
+                    fill_op_lambda(s, sbuf, rbuf, this_chunk_count);
+                },
+                (op_name + "_PIPE" + std::to_string(chunk_idx)).c_str());
+        }
+        // WARNING: previous chunk has part of this chunk's first cache
+        // line. Cannot use pipelining. However, since this is a
+        // "local" decision (i.e., other ranks may decide differently),
+        // we still need to apply chunking. However, we will run one
+        // chunk at a time, without parallelizing them.
+        // Another way to have implemented this would be to link the
+        // last task of the prev chunk with the first of this chunk
+        // with an event.
+        is_parallelizable_chunks &=
+            ccl_is_ptr_aligned(reinterpret_cast<uintptr_t>(rbuf.get_ptr()), mem_align);
+    }
+
+    static bool is_chunk_mem_align_warning_printed{};
+    if (!is_parallelizable_chunks && !is_chunk_mem_align_warning_printed) {
+        is_chunk_mem_align_warning_printed = true;
+        LOG_WARN(
+            "[",
+            op_name,
+            " pipelining]: For best performance, (i) chunk size should be a multiple of a cache line (",
+            mem_align,
+            " bytes), and (ii) buffers in all ranks should be aligned to ",
+            mem_align);
+    }
+
+    if (!is_parallelizable_chunks) {
+        metrics.nonparallel_calls_per_count[count]++;
+    }
+    else {
+        metrics.parallel_calls_per_count[count]++;
+    }
+
+    entry_factory::create<ze_execute_cmdlists_on_start_entry>(
+        sched,
+        sync_obj,
+        is_parallelizable_chunks ? ccl_submit_ze_commands_in_subsched_entries : nullptr);
+
+    return ccl::status::success;
+}
+
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL

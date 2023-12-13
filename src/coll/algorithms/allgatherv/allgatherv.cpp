@@ -970,11 +970,11 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
     for (int idx = 0; idx < comm->size(); idx++) {
         if (!is_parallelizable_chunks_idx[idx]) {
             ccl::global_data::get()
-                .metrics_profiler->allgatherv_pipe_nonparallel_calls_per_count[recv_counts[idx]]++;
+                .metrics_profiler->allgatherv_pipe.nonparallel_calls_per_count[recv_counts[idx]]++;
         }
         else {
             ccl::global_data::get()
-                .metrics_profiler->allgatherv_pipe_parallel_calls_per_count[recv_counts[idx]]++;
+                .metrics_profiler->allgatherv_pipe.parallel_calls_per_count[recv_counts[idx]]++;
         }
     }
     entry_factory::create<ze_execute_cmdlists_on_start_entry>(

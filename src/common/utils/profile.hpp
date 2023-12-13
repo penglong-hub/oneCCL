@@ -1,27 +1,29 @@
 #pragma once
 
 #include <map>
+#include <cstddef>
 
 namespace ccl {
 namespace profile {
 
-class metrics_manager {
-    void finalize_metrics(const std::map<size_t, size_t> &pipe_nonparallel_calls_per_count,
-                          const std::map<size_t, size_t> &pipe_parallel_calls_per_count,
-                          const char *collective_name);
+class metrics_counter {
+    const char *collective_name;
 
 public:
-    std::map<size_t, size_t> allreduce_pipe_nonparallel_calls_per_count,
-        allreduce_pipe_parallel_calls_per_count;
-    std::map<size_t, size_t> allgatherv_pipe_nonparallel_calls_per_count,
-        allgatherv_pipe_parallel_calls_per_count;
-    std::map<size_t, size_t> reduce_pipe_nonparallel_calls_per_count,
-        reduce_pipe_parallel_calls_per_count;
-    std::map<size_t, size_t> reduce_scatter_pipe_nonparallel_calls_per_count,
-        reduce_scatter_pipe_parallel_calls_per_count;
+    std::map<size_t, size_t> nonparallel_calls_per_count, parallel_calls_per_count;
+    metrics_counter(const char *collective_name) : collective_name(collective_name){};
+    void init();
+    ~metrics_counter();
+};
+
+class metrics_manager {
+public:
+    metrics_counter allreduce_pipe{ "allreduce" };
+    metrics_counter reduce_pipe{ "reduce" };
+    metrics_counter reduce_scatter_pipe{ "reduce_scatter" };
+    metrics_counter allgatherv_pipe{ "allgatherv" };
 
     void init();
-    ~metrics_manager();
 };
 
 } // namespace profile
