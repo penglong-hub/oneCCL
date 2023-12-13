@@ -231,8 +231,12 @@ void alloc_tmp_bufs(ccl_sched* sched,
     }
 
     //TODO: handle when pipe_chunk_count is added for other collectives
+    //TODO: refactor it to only go thgough this path when necessary
     if (global_data::env().ze_device_mem_enable &&
         ccl::global_data::env().allreduce_pipe_chunk_count <= 0 &&
+        ccl::global_data::env().reduce_pipe_chunk_count <= 0 &&
+        ccl::global_data::env().reduce_scatter_pipe_chunk_count <= 0 &&
+        ccl::global_data::env().allgatherv_pipe_chunk_count <= 0 &&
         ccl::is_queue_in_order(sched->coll_param.stream)) {
         tmp_bufs.resize(even_comm->size());
         tmp_buf_idx_start = in_buffers.size();
