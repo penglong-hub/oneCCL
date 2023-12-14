@@ -103,8 +103,9 @@ void fd_manager::barrier(void *mem) {
 std::string fd_manager::get_shm_filename() {
     std::string filename = "/dev/shm/ccl-shm-file";
     uid_t uid = getuid();
+    pid_t ppid = getppid();
     std::stringstream ss;
-    ss << filename << "-" << std::to_string(uid);
+    ss << filename << "-" << std::to_string(uid) << "-" << std::to_string(ppid);
     return ss.str();
 }
 
