@@ -21,5 +21,3 @@ scaleout platform=* transport=*
 process_launcher platform=* transport=mpich
 scaleout platform=ats transport=*
 sub_sub_device platform=* transport=*
-# need to enable back once MLSL-2633 fixed
-pt2pt_gpu platform=* transport=*
