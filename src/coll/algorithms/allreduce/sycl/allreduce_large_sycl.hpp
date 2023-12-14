@@ -1853,14 +1853,14 @@ private:
     }
 
 private:
-    int rank, world;
-    int COPY_MAX_COUNT;
-    int NOCOPY_MAX_COUNT;
-    int size_per_buffer;
-    int data_size_per_buffer;
-    ccl_stream *global_stream;
-    ccl_comm *global_comm;
-    ccl_comm *even_comm;
+    int rank{ ccl::utils::invalid_rank }, world{ ccl::utils::invalid_err_code };
+    int COPY_MAX_COUNT{ ccl::utils::initial_count_value };
+    int NOCOPY_MAX_COUNT{ ccl::utils::initial_count_value };
+    int size_per_buffer{ ccl::utils::invalid_bytes_value };
+    int data_size_per_buffer{ ccl::utils::invalid_bytes_value };
+    ccl_stream *global_stream{};
+    ccl_comm *global_comm{};
+    ccl_comm *even_comm{};
 };
 
 #define ALLREDUCE_LARGE_API(TYPE) \

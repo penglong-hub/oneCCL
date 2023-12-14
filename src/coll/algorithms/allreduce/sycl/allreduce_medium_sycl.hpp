@@ -2027,12 +2027,12 @@ private:
     }
 
 private:
-    int rank, world;
-    int size_per_buffer;
-    int data_size_per_buffer;
-    ccl_stream *global_stream;
-    ccl_comm *global_comm;
-    ccl_comm *even_comm;
+    int rank{ ccl::utils::invalid_rank }, world{ ccl::utils::invalid_err_code };
+    int size_per_buffer{ ccl::utils::invalid_bytes_value };
+    int data_size_per_buffer{ ccl::utils::invalid_bytes_value };
+    ccl_stream *global_stream{};
+    ccl_comm *global_comm{};
+    ccl_comm *even_comm{};
 };
 
 #define ALLREDUCE_MEDIUM_API(TYPE) \
