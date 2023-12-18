@@ -8,9 +8,9 @@ set_default_values() {
 
     # INFRA-2239
     # TODO: migrate to latest compiler version
-    export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release/compiler/latest"
-    export LLVM_BIN_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release/compiler/latest/bin/compiler"
-    export IMPI_PATH="/home2/sys_ctlab/oneapi_prerelease//mpi_oneapi/last/"
+    export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/latest"
+    export LLVM_BIN_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/latest/bin/compiler"
+    export IMPI_PATH="/home/sys_oneccl/oneapi_prerelease/mpi_oneapi/2024/"
     ENABLE_BUILD="no"
     ENABLE_TESTING="no"
     ENABLE_REPORT="no"

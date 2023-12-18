@@ -5,7 +5,7 @@ SCRIPT_DIR=$(cd $(dirname "$BASH_SOURCE") && pwd -P)
 SRC_ROOT_DIR=$(realpath ${SCRIPT_DIR}/../../)
 PROFILE_DIR="${SCRIPT_DIR}/_profile_dir"
 
-LLVM_BIN_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release/compiler/latest/bin/compiler"
+LLVM_BIN_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/latest/bin/compiler"
 export ENABLE_CODECOV="yes"
 
 set_default_values() {
@@ -79,7 +79,7 @@ parse_arguments() {
 check_dpcpp() {
     if [ -z "${SYCL_BUNDLE_ROOT}" ]
     then
-        export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/2024/linux_qa_release/compiler/latest"
+        export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/latest"
         echo "WARNING: SYCL_BUNDLE_ROOT is not defined, will be used default: ${SYCL_BUNDLE_ROOT}"
     fi
     source ${SYCL_BUNDLE_ROOT}/env/vars.sh intel64
@@ -88,7 +88,7 @@ check_dpcpp() {
 check_impi() {
     if [ -z "${I_MPI_ROOT}" ]
     then
-        IMPI_PATH="/home2/sys_ctlab/oneapi_prerelease//mpi_oneapi/last/"
+        IMPI_PATH="/home/sys_oneccl/oneapi_prerelease/mpi_oneapi/2024/"
         echo "Error: \$I_MPI_ROOT is not set. Will be used default: ${IMPI_PATH}"
         source ${IMPI_PATH}/env/vars.sh
     fi
