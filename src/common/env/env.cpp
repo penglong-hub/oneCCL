@@ -155,7 +155,7 @@ env_data::env_data()
 #ifdef ENABLE_DEBUG //TODO: MLSL-2664
           skip_scheduler(0),
 #else // ENABLE_DEBUG
-          skip_scheduler(1),
+          skip_scheduler(0),
 #endif // ENABLE_DEBUG
 
           use_ccl_barrier(0),
