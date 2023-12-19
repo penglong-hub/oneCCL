@@ -100,12 +100,12 @@ ITEX_NAME=`basename $ITEX_LINK`
 
 if [ -z "$PT_LINK" ]
 then
-    PT_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww41/py39/torch-2.1.0a0+git4400b48-cp39-cp39-linux_x86_64.whl"
+    PT_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/releases/2024.0/IPEX_2.1.10+xpu/RC3/py39/torch-2.1.0a0+cxx11.abi-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_LINK" ]
 then
-    IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww41/py39/intel_extension_for_pytorch-2.1.110+git000217a-cp39-cp39-linux_x86_64.whl"
+    IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/releases/2024.0/IPEX_2.1.10+xpu/RC3/py39/intel_extension_for_pytorch-2.1.10+xpu-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$TV_LINK" ]
