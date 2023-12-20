@@ -509,7 +509,7 @@ install_fw() {
         echo_log "\n=== upgrade numpy ===\n"
         pip install numpy --upgrade
         echo_log "\n=== install expecttest ===\n"
-        pip install expecttest
+        pip install expecttest==0.1.6
         if [[ -f ${TORCH_PATH} ]]
         then
             install_name=$(realpath ${TORCH_PATH})
