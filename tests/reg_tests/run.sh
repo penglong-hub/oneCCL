@@ -32,6 +32,8 @@ print_help() {
     echo "      Transport name (default impi)"
     echo "  --pv "
     echo "      Set up PV testing environment"
+    echo "  --inference <0|1> (default 0)"
+    echo "      Test inference portion (only with gpu mode)"
     echo ""
     echo "Usage examples:"
     echo "  ${BASENAME}.sh --mode cpu"
@@ -138,6 +140,10 @@ parse_arguments() {
             "-pv"|"--pv")
                 export PV_ENVIRONMENT="yes"
                 ;;
+            "-inference"|"--inference")
+                export INFERENCE_TESTS=${2}
+                shift
+                ;;
             *)
                 echo "$(basename ${0}): ERROR: unknown option (${1})"
                 print_help
@@ -186,6 +192,12 @@ parse_arguments() {
         export TRANSPORT="impi"
     fi
 
+    if [[ -z ${INFERENCE_TESTS} ]]
+    then
+        export INFERENCE_TESTS="0"
+    fi
+
+
     echo "-----------------------------------------------------------"
     echo "PARAMETERS"
     echo "-----------------------------------------------------------"
@@ -196,6 +208,7 @@ parse_arguments() {
     echo "PLATFORM_HW_GPU          = ${PLATFORM_HW_GPU}"
     echo "TRANSPORT                = ${TRANSPORT}"
     echo "PV_ENVIRONMENT           = ${PV_ENVIRONMENT}"
+    echo "INFERENCE_TESTS               = ${INFERENCE_TESTS}"
 }
 
 check_mode() {
@@ -289,7 +302,12 @@ run_tests() {
 
         if [[ ${MODE} = "gpu" ]]
         then
-            test_dirs="${test_dirs} sycl sycl/pt2pt"
+            if [[  ${INFERENCE_TESTS} = "1" ]]
+            then
+                test_dirs="sycl/inference"
+            else
+                test_dirs="${test_dirs} sycl sycl/pt2pt"
+            fi
         fi
 
         local tests_count=0

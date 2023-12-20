@@ -53,6 +53,7 @@ function set_default_values()
     ENABLE_FUNCTIONAL_TESTS="no"
     ENABLE_VALGRIND_TESTS="no"
     ENABLE_REG_TESTS="no"
+    ENABLE_INFERENCE_TESTS="no"
     ENABLE_MPICH_OFI_TESTS="no"
 
     if [[ ${node_label} = "ccl_test_ats" ]] || [[ ${node_label} = "ccl_test_pvc" ]]
@@ -104,6 +105,9 @@ function parse_arguments() {
         "-reg_tests" )
             ENABLE_REG_TESTS="yes"
             ;;
+        "-inference" )
+            ENABLE_INFERENCE_TESTS="yes"
+            ;;
         "-mpich_ofi" )
             export ENABLE_MPICH_OFI_TESTS="yes"
             ;;
@@ -127,6 +131,7 @@ function parse_arguments() {
     echo "ENABLE_FUNCTIONAL_TESTS   = ${ENABLE_FUNCTIONAL_TESTS}"
     echo "ENABLE_VALGRIND_TESTS     = ${ENABLE_VALGRIND_TESTS}"
     echo "ENABLE_REG_TESTS          = ${ENABLE_REG_TESTS}"
+    echo "ENABLE_INFERENCE_TESTS    = ${ENABLE_INFERENCE_TESTS}"
     echo "ENABLE_MPICH_OFI_TESTS    = ${ENABLE_MPICH_OFI_TESTS}"
     echo "PROC_MAPS                 = ${PROC_MAPS}"
 }
@@ -573,7 +578,12 @@ function run_reg_tests()
 
     if [[ ${IS_GPU_NODE} = "yes" ]]
     then
-        ${CURRENT_WORK_DIR}/tests/reg_tests/run.sh --mode gpu --platform ${PLATFORM} --transport ${REG_TESTS_TRANSPORT}
+        if [[ ${ENABLE_INFERENCE_TESTS} = "yes" ]]
+        then
+            ${CURRENT_WORK_DIR}/tests/reg_tests/run.sh --mode gpu --platform ${PLATFORM} --transport ${REG_TESTS_TRANSPORT} --inference 1
+        else
+            ${CURRENT_WORK_DIR}/tests/reg_tests/run.sh --mode gpu --platform ${PLATFORM} --transport ${REG_TESTS_TRANSPORT}
+        fi
     else
         ${CURRENT_WORK_DIR}/tests/reg_tests/run.sh --mode cpu
     fi

@@ -1,0 +1,78 @@
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
+
+#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+#include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.hpp"
+#endif // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+
+namespace ccl {
+namespace v1 {
+
+struct impl_dispatch {
+    template <class Object>
+    const typename Object::impl_value_t& operator()(const Object& obj) {
+        return obj.get_impl();
+    }
+};
+
+ccl::event reduce_scatter_sycl(sycl::queue q,
+                               const void* send_buf,
+                               void* recv_buf,
+                               size_t recv_count,
+                               datatype dtype,
+                               reduction reduction,
+                               const ccl::communicator& comm,
+                               const stream& op_stream,
+                               bool& done) {
+    ccl::event e;
+    done = true;
+
+    uint32_t world = comm.size();
+    int rank = comm.rank();
+
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+
+    if (world == 1) {
+        sycl::event sycl_e;
+        if (send_buf != recv_buf) {
+            sycl_e = q.memcpy(recv_buf, send_buf, recv_count * ccl_dtype.size());
+        }
+        return ccl::event::create_from_native(sycl_e);
+    }
+
+    ccl::impl_dispatch disp;
+    std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
+    ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
+    ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
+
+    if (recv_count * world * ccl_dtype.size() <= ccl::global_data::env().reduce_scatter_small_size_threshold) {
+        if ((recv_count * ccl_dtype.size()) % 4 == 0 || recv_count * ccl_dtype.size() == 2) {
+            init_reduce_scatter_small(dtype, q, global_comm, global_stream, rank, world);
+
+#ifdef CCL_ENABLE_ITT
+            __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_REDUCE_SCATTER_SMALL");
+            ccl::profile::itt::event_start(coll_create_itt_event);
+#endif // CCL_ENABLE_ITT
+            LOG_DEBUG(
+                "|CCL_SYCL| reduce_scatter selects small kernel, recv_count:", recv_count, " datatype: ", dtype);
+            e = run_reduce_scatter_small(dtype, q, send_buf, recv_buf, recv_count, done);
+            LOG_DEBUG("|CCL_SYCL| reduce_scatter selects small kernel, recv_count:",
+                      recv_count,
+                      " datatype: ",
+                      dtype,
+                      "done");
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::event_end(coll_create_itt_event);
+#endif // CCL_ENABLE_ITT
+        }
+        else {
+            done = false;
+        }
+    }
+    else {
+        done = false;
+    }
+    return e;
+}
+
+} // namespace v1
+} // namespace ccl

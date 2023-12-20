@@ -141,6 +141,25 @@ env_data::env_data()
           allreduce_pipe_chunk_count(0),
           reduce_scatter_pipe_chunk_count(0),
           reduce_pipe_chunk_count(0),
+
+          allreduce_use_tmp_buf(0),
+          allreduce_small_size_threshold(524288),
+          allreduce_medium_size_threshold(16777216),
+
+          reduce_scatter_use_tmp_buf(0),
+          reduce_scatter_small_size_threshold(2097152),
+
+          allgatherv_use_tmp_buf(0),
+          allgatherv_chunk_size(16777216),
+          allgatherv_small_size_threshold(131072),
+#ifdef ENABLE_DEBUG //TODO: MLSL-2664
+          skip_scheduler(0),
+#else // ENABLE_DEBUG
+          skip_scheduler(0),
+#endif // ENABLE_DEBUG
+
+          use_ccl_barrier(0),
+          use_sycl_barrier(0),
 #endif // CCL_ENABLE_SYCL
 
           allreduce_nreduce_buffering(0),
@@ -418,6 +437,21 @@ void env_data::parse() {
     env_2_type(CCL_ALLREDUCE_PIPE_CHUNK_COUNT, allreduce_pipe_chunk_count);
     env_2_type(CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT, reduce_scatter_pipe_chunk_count);
     env_2_type(CCL_REDUCE_PIPE_CHUNK_COUNT, reduce_pipe_chunk_count);
+
+    env_2_type(CCL_ALLREDUCE_USE_TMP_BUF, allreduce_use_tmp_buf);
+    env_2_type(CCL_ALLREDUCE_SMALL_SIZE_THRESHOLD, allreduce_small_size_threshold);
+    env_2_type(CCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD, allreduce_medium_size_threshold);
+
+    env_2_type(CCL_REDUCE_SCATTER_USE_TMP_BUF, reduce_scatter_use_tmp_buf);
+    env_2_type(CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD, reduce_scatter_small_size_threshold);
+
+    env_2_type(CCL_ALLGATHERV_USE_TMP_BUF, allgatherv_use_tmp_buf);
+    env_2_type(CCL_ALLGATHERV_CHUNK_SIZE, allgatherv_chunk_size);
+    env_2_type(CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD, allgatherv_small_size_threshold);
+
+    env_2_type(CCL_SKIP_SCHEDULER, skip_scheduler);
+    env_2_type(CCL_USE_CCL_BARRIER, use_ccl_barrier);
+    env_2_type(CCL_USE_SYCL_BARRIER, use_sycl_barrier);
 #endif // CCL_ENABLE_SYCL
 
     env_2_type(CCL_ALLREDUCE_NREDUCE_BUFFERING, allreduce_nreduce_buffering);
@@ -768,6 +802,21 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ALLREDUCE_PIPE_CHUNK_COUNT, ": ", allreduce_pipe_chunk_count);
     LOG_INFO(CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT, ": ", reduce_scatter_pipe_chunk_count);
     LOG_INFO(CCL_REDUCE_PIPE_CHUNK_COUNT, ": ", reduce_pipe_chunk_count);
+
+    LOG_INFO(CCL_ALLREDUCE_USE_TMP_BUF, ": ", allreduce_use_tmp_buf);
+    LOG_INFO(CCL_ALLREDUCE_SMALL_SIZE_THRESHOLD, ": ", allreduce_small_size_threshold);
+    LOG_INFO(CCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD, ": ", allreduce_medium_size_threshold);
+
+    LOG_INFO(CCL_REDUCE_SCATTER_USE_TMP_BUF, ": ", reduce_scatter_use_tmp_buf);
+    LOG_INFO(CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD, ": ", reduce_scatter_small_size_threshold);
+
+    LOG_INFO(CCL_ALLGATHERV_USE_TMP_BUF, ": ", allgatherv_use_tmp_buf);
+    LOG_INFO(CCL_ALLGATHERV_CHUNK_SIZE, ": ", allgatherv_chunk_size);
+    LOG_INFO(CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD, ": ", allgatherv_small_size_threshold);
+
+    LOG_INFO(CCL_SKIP_SCHEDULER, ": ", skip_scheduler);
+    LOG_INFO(CCL_USE_CCL_BARRIER, ": ", use_ccl_barrier);
+    LOG_INFO(CCL_USE_SYCL_BARRIER, ": ", use_sycl_barrier);
 #endif // CCL_ENABLE_SYCL
 
     LOG_INFO(CCL_ALLREDUCE_NREDUCE_BUFFERING, ": ", allreduce_nreduce_buffering);
