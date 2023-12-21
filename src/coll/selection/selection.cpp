@@ -377,13 +377,6 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
                     ccl_coll_type_to_str(param.ctype),
                     " is not supported");
 
-    RETURN_FALSE_IF(((param.ctype == ccl_coll_reduce) && (comm_size % local_proc_count != 0)),
-                    "ppn must be equal");
-
-    RETURN_FALSE_IF(param.ctype == ccl_coll_allgatherv && !checkers::is_single_card(param) &&
-                        comm_size % local_proc_count != 0,
-                    "ppn must be equal");
-
     RETURN_FALSE_IF((comm_size % 2 != 0 && comm_size != 1), "odd comm_size is not supported");
 
     const int node_comm_size = param.comm->get_node_comm().get()->size();
