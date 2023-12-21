@@ -816,10 +816,20 @@ fabric_ports_t topo_manager::get_fabric_ports() {
     std::vector<zes_fabric_port_handle_t> ports(port_count);
     ZE_CALL(zesDeviceEnumFabricPorts, ((zes_device_handle_t)ze_device, &port_count, ports.data()));
 
+    bool use_all_ports = false;
     if (ccl::ze::get_device_family(ze_device) == ccl::device_family::unknown) {
         LOG_WARN("device_family is unknown, topology discovery could be incorrect,"
                  " it might result in suboptimal performance");
     }
+
+    char* use_all_ports_env = getenv("CCL_TOPO_ALL_PORTS");
+    if (use_all_ports_env) {
+        use_all_ports = atoi(use_all_ports_env);
+    }
+    if (ccl::global_data::env().atl_transport == ccl_atl_ofi) {
+        use_all_ports = true;
+    }
+    LOG_DEBUG("use all fabric ports: ", use_all_ports);
 
     std::vector<topo_ze_port_info> my_ports;
     for (const auto& port : ports) {
@@ -847,7 +857,7 @@ fabric_ports_t topo_manager::get_fabric_ports() {
             state.status == ZES_FABRIC_PORT_STATUS_DEGRADED ||
             state.status == ZES_FABRIC_PORT_STATUS_FAILED) {
             // port is connected
-            if ((prop.onSubdevice && prop.subdeviceId == dev_props.subdeviceId)) {
+            if (use_all_ports || (prop.onSubdevice && prop.subdeviceId == dev_props.subdeviceId)) {
                 my_ports.push_back({ host_idx, prop.portId, state.remotePortId, state.status });
             }
 
