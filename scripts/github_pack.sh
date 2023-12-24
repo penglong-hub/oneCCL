@@ -54,11 +54,13 @@ generate_copyright()
     fi
     if [[ $PACKAGING == "release" ]] ; then
         TMP_COPYRIGHT_DIR="${SCRIPT_PATH}/copyright"
+        LICENSE_FILE="${SCRIPT_PATH}/../LICENSE"
     elif [[ $PACKAGING == "pre-release" ]] ; then
         COPYRIGHT_TEMPLATE_INTEL="${COPYRIGHT_DIR}/copyright_template_intel_confidential.txt"
         TMP_COPYRIGHT_DIR="${dstdir}/tmp_copyright_pre-release"
         mkdir -p ${TMP_COPYRIGHT_DIR}
         generate_copyright_templates
+        LICENSE_FILE="${SCRIPT_PATH}/../doc/cclEULA.txt"
     else
         echo "Invalid release/pre-release argument: [${PACKAGING}]"
         print_usage
@@ -156,6 +158,15 @@ for CUR_FILE in `find .  -type f | grep -e "\.cmake.in$" | grep -v "googletest"`
 do
 	ed $CUR_FILE < ${TMP_COPYRIGHT_DIR}/copyright.m > /dev/null 2>&1; \
 done
+
+cp ${LICENSE_FILE} LICENSE
+cp_result=$?
+
+if [[ ${cp_result} != 0 ]]; then
+    echo "copying LICENSE FILE: ${LICENSE_FILE} failed"
+    popd
+    exit 1
+fi
 
 popd
 
