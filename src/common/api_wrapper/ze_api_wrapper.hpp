@@ -25,6 +25,7 @@ typedef struct ze_lib_ops {
     decltype(zeMemOpenIpcHandle) *zeMemOpenIpcHandle;
     decltype(zeMemCloseIpcHandle) *zeMemCloseIpcHandle;
     decltype(zeMemGetIpcHandle) *zeMemGetIpcHandle;
+    decltype(zeMemPutIpcHandle) *zeMemPutIpcHandle;
     decltype(zeDeviceGet) *zeDeviceGet;
     decltype(zeDeviceGetProperties) *zeDeviceGetProperties;
     decltype(zeDeviceCanAccessPeer) *zeDeviceCanAccessPeer;
@@ -107,6 +108,7 @@ static std::vector<std::string> ze_fn_names = {
     "zeMemOpenIpcHandle",
     "zeMemCloseIpcHandle",
     "zeMemGetIpcHandle",
+    "zeMemPutIpcHandle",
     "zeDeviceGet",
     "zeDeviceGetProperties",
     "zeDeviceCanAccessPeer",
@@ -190,6 +192,7 @@ extern ccl::ze_lib_ops_t ze_lib_ops;
 #define zeMemOpenIpcHandle      ccl::ze_lib_ops.zeMemOpenIpcHandle
 #define zeMemCloseIpcHandle     ccl::ze_lib_ops.zeMemCloseIpcHandle
 #define zeMemGetIpcHandle       ccl::ze_lib_ops.zeMemGetIpcHandle
+#define zeMemPutIpcHandle       ccl::ze_lib_ops.zeMemPutIpcHandle
 #define zeDeviceGet             ccl::ze_lib_ops.zeDeviceGet
 #define zeDeviceGetProperties   ccl::ze_lib_ops.zeDeviceGetProperties
 #define zeDeviceCanAccessPeer   ccl::ze_lib_ops.zeDeviceCanAccessPeer

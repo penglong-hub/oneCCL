@@ -236,6 +236,7 @@ env_data::env_data()
 
           enable_ze_cache_open_ipc_handles(1),
           ze_cache_open_ipc_handles_threshold(1000),
+          ze_cache_get_ipc_handles_threshold(1000),
           enable_ze_cache_get_ipc_handles(1),
           enable_ze_single_list(1),
           disable_ze_family_check(0),
@@ -552,6 +553,7 @@ void env_data::parse() {
                          " ",
                          ze_cache_open_ipc_handles_threshold);
     }
+    env_2_type(CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD, ze_cache_get_ipc_handles_threshold);
     env_2_type(CCL_ZE_CACHE_GET_IPC_HANDLES, enable_ze_cache_get_ipc_handles);
     env_2_type(CCL_ZE_SINGLE_LIST, enable_ze_single_list);
     env_2_type(CCL_ZE_DISABLE_FAMILY_CHECK, disable_ze_family_check);
@@ -910,6 +912,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ZE_DEVICE_MEM_ENABLE, ": ", ze_device_mem_enable);
     LOG_INFO(CCL_ZE_CACHE_OPEN_IPC_HANDLES, ": ", enable_ze_cache_open_ipc_handles);
     LOG_INFO(CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD, ": ", ze_cache_open_ipc_handles_threshold);
+    LOG_INFO(CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD, ": ", ze_cache_get_ipc_handles_threshold);
     LOG_INFO(CCL_ZE_CACHE_GET_IPC_HANDLES, ": ", enable_ze_cache_get_ipc_handles);
     LOG_INFO(CCL_ZE_SINGLE_LIST, ": ", enable_ze_single_list);
     LOG_INFO(CCL_ZE_DISABLE_FAMILY_CHECK, ": ", disable_ze_family_check);

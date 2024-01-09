@@ -253,6 +253,7 @@ public:
     int enable_ze_cache_event_pools;
     int enable_ze_cache_open_ipc_handles;
     int ze_cache_open_ipc_handles_threshold;
+    int ze_cache_get_ipc_handles_threshold;
     int enable_ze_cache_get_ipc_handles;
     int enable_ze_single_list;
     int disable_ze_family_check;
