@@ -31,7 +31,7 @@ private:
                       access_size);
         }
 
-        if ((size != -1) && (offset + access_size > (size_t)size)) {
+        if ((size != -1) && (offset + access_size > (size_t)size) && (access_size != 0)) {
             result = false;
             LOG_ERROR("unexpected (offset + access_size): ",
                       "size ",

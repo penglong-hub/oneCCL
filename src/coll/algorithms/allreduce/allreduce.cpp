@@ -1321,154 +1321,20 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
                                           const ccl_datatype& dtype,
                                           ccl::reduction op,
                                           ccl_comm* comm) {
-    // Note about cache lines and pipelining: The same cache line must contain
-    // a single chunk only.
-    //
-    // If the same cache line contains two chunks (or more), and we parallelize
-    // the instructions required for both chunks, a conflict (race condition)
-    // may appear between the copy-out for the scaleout portion and the
-    // reduce_scatter phase.
-    //
-    // The easiest way to avoid that race condition is to require that each
-    // cache line contains a single entry. If that is not the case, we must not
-    // parallelize the instructions for different chunks.
-
-    size_t chunk_count = ccl::global_data::env().allreduce_pipe_chunk_count;
-    bool is_pipe = chunk_count > 0 && ccl::global_data::env().enable_ze_single_list;
-
-    // TODO: why does oneCCL have CACHELINE_SIZE *and* CCL_KERNEL_MEM_ALIGN?
-    size_t memalign = ccl::global_data::env().kernel_mem_align;
-    size_t buf_size_bytes = count * dtype.size();
-
-    // First, determine if we need to fallback to non-pipelined algorightm.
-    // Such a fallback may happen in cases such as (1) the user requests it,
-    // (2) message fits into a cache line, or (3) the cache line size is not
-    // divisible by the data type size.
-
-    size_t number_of_cache_lines_per_chunk =
-        !is_pipe ? 1 : std::max(memalign, buf_size_bytes / chunk_count) / memalign;
-    size_t main_chunk_size_bytes = memalign * number_of_cache_lines_per_chunk;
-
-    bool is_dtype_non_divisible = main_chunk_size_bytes % dtype.size();
-    bool is_msg_smaller_than_cache_line = buf_size_bytes <= main_chunk_size_bytes;
-
-    bool is_multiworker =
-        ccl::global_data::env().ze_multi_workers && ccl::global_data::env().worker_count > 1;
-
-    if (!is_pipe || is_dtype_non_divisible || is_msg_smaller_than_cache_line || is_multiworker) {
-        // Fall back to topo algorithm without pipelining
-
-        if (!is_pipe) {
-            LOG_DEBUG("Pipelining code disabled");
-        }
-        else if (is_dtype_non_divisible) {
-            LOG_INFO("Running without pipelining because datatype size (",
-                     dtype.size(),
-                     ") is not divisible by cache line size (",
-                     memalign,
-                     ")");
-        }
-        else if (is_msg_smaller_than_cache_line) {
-            LOG_INFO("Running without pipelining because message size (",
-                     buf_size_bytes,
-                     ") is smaller than a cache line (",
-                     memalign,
-                     ") and main_chunk_size_bytes (",
-                     main_chunk_size_bytes,
-                     ")");
-        }
-        else if (is_multiworker) {
-            LOG_INFO(
-                "Running without pipelining because ze_multi_workers was requested with more than one worker");
-        }
-        else {
-            CCL_THROW("Unexpected fallback to non-pipe code");
-        }
-
-        ccl_coll_build_topo_allreduce_fill(sched, send_buf, recv_buf, count, dtype, op, comm);
-
-        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
-
-        return ccl::status::success;
-    }
-
-    LOG_DEBUG("build pipe allreduce");
-
-    size_t main_chunk_count = main_chunk_size_bytes / dtype.size();
-
-    // Need to re-calculate chunk_count after main_chunk_size_bytes calculation
-    // with cache alignment in mind.
-    chunk_count = count / main_chunk_count;
-    size_t last_chunk_count = main_chunk_count + (count % main_chunk_count);
-
-    sched->try_enable_ze_single_list();
-    auto sync_obj = std::make_shared<sync_object>(chunk_count);
-    bool is_parallelizable_chunks = true;
-
-    for (size_t chunk_idx = 0; chunk_idx < chunk_count; ++chunk_idx) {
-        size_t chunk_offset = chunk_idx * main_chunk_count * dtype.size();
-        ccl_buffer sbuf = send_buf + chunk_offset;
-        ccl_buffer rbuf = recv_buf + chunk_offset;
-        size_t this_chunk_count =
-            (chunk_idx == (chunk_count - 1)) ? last_chunk_count : main_chunk_count;
-
-        if (this_chunk_count || (count == 0 && chunk_idx == 0)) {
-            entry_factory::create<subsched_entry>(
-                sched,
-                chunk_idx,
-                [sched, sbuf, rbuf, this_chunk_count, dtype, op, comm, sync_obj](ccl_sched* s) {
-                    s->inherit_ze_managers_from(sched);
-                    s->set_init_ze_hook_sync_obj(sync_obj);
-                    s->set_ze_commands_bypass_flag(false);
-
-                    ccl_coll_build_topo_allreduce_fill(
-                        s, sbuf, rbuf, this_chunk_count, dtype, op, comm);
-                },
-                ("ALLREDUCE_PIPE" + std::to_string(chunk_idx)).c_str());
-        }
-        if (chunk_idx > 0) {
-            auto ptr = reinterpret_cast<uintptr_t>(rbuf.get_ptr());
-            auto prev_chunk_last_cache_line = (ptr - 1) / memalign;
-            auto this_chunk_first_cache_line = ptr / memalign;
-
-            if (prev_chunk_last_cache_line == this_chunk_first_cache_line) {
-                // WARNING: previous chunk has part of this chunk's first cache
-                // line. Cannot use pipelining. However, since this is a
-                // "local" decision (i.e., other ranks may decide differently),
-                // we still need to apply chunking. However, we will run one
-                // chunk at a time, without parallelizing them.
-                // Another way to have implemented this would be to link the
-                // last task of the prev chunk with the first of this chunk
-                // with an event.
-                is_parallelizable_chunks = false;
-            }
-        }
-    }
-
-    static bool is_chunk_memalign_warning_printed{};
-    if (!is_parallelizable_chunks && !is_chunk_memalign_warning_printed) {
-        is_chunk_memalign_warning_printed = true;
-        LOG_WARN(
-            "[allreduce pipelining]: For best performance, (i) chunk size should be a multiple of a cache line (",
-            memalign,
-            " bytes), and (ii) buffers in all ranks should be aligned to ",
-            memalign);
-    }
-
-    if (!is_parallelizable_chunks) {
-        ccl::global_data::get()
-            .metrics_profiler->allreduce_pipe_nonparallel_calls_per_count[count]++;
-    }
-    else {
-        ccl::global_data::get().metrics_profiler->allreduce_pipe_parallel_calls_per_count[count]++;
-    }
-
-    entry_factory::create<ze_execute_cmdlists_on_start_entry>(
+    return ccl_build_topo_uniform_buff_size_op(
         sched,
-        sync_obj,
-        is_parallelizable_chunks ? submit_ze_commands_in_subsched_entries : nullptr);
-
-    return ccl::status::success;
+        send_buf,
+        recv_buf,
+        count,
+        dtype.size(),
+        ccl::global_data::env().allreduce_pipe_chunk_count,
+        "ALLREDUCE",
+        ccl::global_data::get().metrics_profiler->allreduce_pipe,
+        [dtype, op, comm](ccl_sched* sched, ccl_buffer send_buf, ccl_buffer recv_buf, size_t count)
+            -> ccl::status {
+            return ccl_coll_build_topo_allreduce_fill(
+                sched, send_buf, recv_buf, count, dtype, op, comm);
+        });
 }
 
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE

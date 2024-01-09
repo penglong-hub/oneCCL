@@ -164,6 +164,7 @@ void ccl_sched_base::try_enable_ze_single_list() {
     use_single_list = ccl::global_data::env().enable_ze_single_list &&
                       ccl::global_data::env().kernel_debug == 0 &&
                       !ccl::global_data::env().enable_fusion;
+    LOG_DEBUG("ze_single_list set to: ", use_single_list);
 }
 
 void ccl_sched_base::append_to_ze_entries_list(sched_entry* entry) {

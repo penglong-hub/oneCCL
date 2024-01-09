@@ -339,13 +339,13 @@ ccl::status ccl_coll_build_ring_reduce_scatter(ccl_sched* sched,
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 
-ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
-                                               ccl_buffer send_buf,
-                                               ccl_buffer recv_buf,
-                                               size_t recv_count,
-                                               const ccl_datatype& dtype,
-                                               ccl::reduction op,
-                                               ccl_comm* comm) {
+ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
+                                                    ccl_buffer send_buf,
+                                                    ccl_buffer recv_buf,
+                                                    size_t recv_count,
+                                                    const ccl_datatype& dtype,
+                                                    ccl::reduction op,
+                                                    ccl_comm* comm) {
     LOG_DEBUG("build topo reduce_scatter, recv_count ", recv_count);
     if (recv_count == 0) {
         return ccl::status::success;
@@ -716,7 +716,6 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
             }
         }
 
-        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
         return ccl::status::success;
     }
 
@@ -734,7 +733,6 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                          ipc_event_count,
                          ", expected max ",
                          max_ipc_event_count);
-        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
         return ccl::status::success;
     }
     const ccl_buffer tmp_recv_buf = tmp_bufs.front();
@@ -921,8 +919,30 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
     sched->add_barrier();
     ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
 
-    entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
     return ccl::status::success;
+}
+
+ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
+                                               ccl_buffer send_buf,
+                                               ccl_buffer recv_buf,
+                                               size_t count,
+                                               const ccl_datatype& dtype,
+                                               ccl::reduction op,
+                                               ccl_comm* comm) {
+    return ccl_build_topo_uniform_buff_size_op(
+        sched,
+        send_buf,
+        recv_buf,
+        count,
+        dtype.size(),
+        ccl::global_data::env().reduce_scatter_pipe_chunk_count,
+        "REDUCE_SCATTER",
+        ccl::global_data::get().metrics_profiler->reduce_scatter_pipe,
+        [dtype, op, comm](ccl_sched* sched, ccl_buffer send_buf, ccl_buffer recv_buf, size_t count)
+            -> ccl::status {
+            return ccl_coll_build_topo_reduce_scatter_fill(
+                sched, send_buf, recv_buf, count, dtype, op, comm);
+        });
 }
 
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE

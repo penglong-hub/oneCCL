@@ -6,7 +6,7 @@
 typedef struct {
     ccl_comm* comm;
     const std::vector<size_t> recv_counts;
-    const ccl_datatype& dtype;
+    const ccl_datatype dtype;
     ccl::reduction op;
 } reduce_scatter_args;
 
