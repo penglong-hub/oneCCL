@@ -65,6 +65,7 @@ class queue_factory {
 public:
     queue_factory(ze_device_handle_t device, ze_context_handle_t context, queue_group_type type);
     queue_factory& operator=(const queue_factory&) = delete;
+    queue_factory(const queue_factory&) = delete;
     queue_factory& operator=(queue_factory&&) = delete;
     ~queue_factory();
     queue_info_t get(uint32_t index);
@@ -118,6 +119,7 @@ public:
     list_manager() = delete;
     explicit list_manager(const ccl_sched_base* sched, const ccl_stream* stream);
     list_manager(const list_manager&) = delete;
+    list_manager& operator=(const list_manager&) = delete;
     explicit list_manager(list_manager&&) = default;
     ~list_manager();
 

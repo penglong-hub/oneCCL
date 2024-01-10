@@ -47,7 +47,12 @@ private:
 
 public:
     ccl_buffer(void* src) = delete;
+    // user is responsible for freeing the memory after all buffers
+    // are destroyed
+    ~ccl_buffer() = default;
 
+    // buffer does not take *src* ownership, user is responsible for
+    // freeing all memory after all buffers are destroyed
     ccl_buffer(void* src, ssize_t size, size_t offset, ccl_buffer_type type)
             : src(src),
               size(size),

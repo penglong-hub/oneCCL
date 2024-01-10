@@ -50,6 +50,8 @@ public:
 class plain_device_mem_cache : public device_mem_cache {
 public:
     plain_device_mem_cache() = default;
+    plain_device_mem_cache(const plain_device_mem_cache&) = delete;
+    plain_device_mem_cache& operator=(const plain_device_mem_cache&) = delete;
     ~plain_device_mem_cache();
 
     void clear();
@@ -83,6 +85,8 @@ private:
 class chunk_device_mem_cache : public device_mem_cache {
 public:
     chunk_device_mem_cache() = default;
+    chunk_device_mem_cache(const chunk_device_mem_cache&) = delete;
+    chunk_device_mem_cache& operator=(const chunk_device_mem_cache&) = delete;
     ~chunk_device_mem_cache();
     void clear();
 
@@ -136,6 +140,8 @@ private:
 class device_memory_manager {
 public:
     device_memory_manager() = default;
+    device_memory_manager(const device_memory_manager&) = delete;
+    device_memory_manager& operator=(const device_memory_manager&) = delete;
     ~device_memory_manager() {
         cache.clear();
     }
