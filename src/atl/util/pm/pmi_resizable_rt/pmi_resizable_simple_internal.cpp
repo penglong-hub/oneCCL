@@ -298,10 +298,13 @@ atl_status_t pmi_resizable_simple_internal::kvs_get_value(const std::string& kvs
     } while (value.empty() && kvs_get_time < kvs_get_timeout);
 
     if (kvs_get_time >= kvs_get_timeout) {
-        LOG_ERROR("KVS get error: timeout limit (%zu > %zu), prefix: %s, key %s\n",
+        LOG_ERROR("KVS get error: timeout limit: ",
                   kvs_get_time,
+                  " > ",
                   kvs_get_timeout,
+                  ", prefix: ",
                   result_kvs_name.c_str(),
+                  ", key: ",
                   key);
         return ATL_STATUS_FAILURE;
     }
