@@ -34,6 +34,8 @@ ccl::event allgather_sycl(sycl::queue q,
     std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
     ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
     ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
+    const bool has_all_vertices_connected = global_comm->get_topo_manager().has_all_vertices_connected();
+    LOG_DEBUG("|CCL_SYCL| has_all_vertices_connected", has_all_vertices_connected);
 
     for (uint32_t i = 0; i < recv_counts.size(); i++) {
         if (send_count != recv_counts[i]) {
@@ -52,7 +54,8 @@ ccl::event allgather_sycl(sycl::queue q,
         return ccl::event::create_from_native(e_1);
     }
 
-    if (send_count * ccl_dtype.size() <= ccl::global_data::env().allgatherv_small_size_threshold) {
+    if (send_count * ccl_dtype.size() <= ccl::global_data::env().allgatherv_small_size_threshold &&
+        has_all_vertices_connected) {
         init_allgatherv_small(dtype, q, global_comm, global_stream, rank, world);
 
 #ifdef CCL_ENABLE_ITT

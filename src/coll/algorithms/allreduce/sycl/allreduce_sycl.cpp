@@ -46,8 +46,15 @@ event allreduce_sycl(sycl::queue q,
     ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
     ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
     const bool is_single_tile = global_comm->get_pair_comm()->size() == 1;
+    const bool has_all_vertices_connected =
+        global_comm->get_topo_manager().has_all_vertices_connected();
+    LOG_DEBUG("|CCL_SYCL| is_single_tile: ",
+              is_single_tile,
+              ", has_all_vertices_connected: ",
+              has_all_vertices_connected);
 
-    if (count * ccl_dtype.size() <= ccl::global_data::env().allreduce_small_size_threshold) {
+    if (count * ccl_dtype.size() <= ccl::global_data::env().allreduce_small_size_threshold &&
+        has_all_vertices_connected) {
         init_allreduce_small(dtype, q, global_comm, global_stream, rank, world);
 
 #ifdef CCL_ENABLE_ITT
