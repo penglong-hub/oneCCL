@@ -75,6 +75,7 @@ void ccl_get_segment_sizes(size_t dtype_size,
 }
 
 bool ccl_is_ptr_aligned(uintptr_t ptr, size_t alignment) {
+    CCL_THROW_IF_NOT(alignment != 0, "memory alignment cannot be 0 by definition");
     return (ptr % alignment) == 0;
 }
 
@@ -161,7 +162,7 @@ uint32_t ccl_submit_ze_commands_in_subsched_entries(ccl_sched* sched) {
 // checks if pipelining is enabled and returns pipelining parameters
 // output params:
 //  - main_chunk_count: number of elements in the "standard" chunk, i.e. not counting the remainder
-//  - mem_align: alignment required for each chunk
+//  - mem_align: alignment required for each chunk; cannot be zero
 bool ccl_is_pipe_enabled(const size_t count,
                          const size_t dtype_size,
                          const size_t chunk_count,
@@ -184,6 +185,7 @@ bool ccl_is_pipe_enabled(const size_t count,
 
     // TODO: why does oneCCL have CACHELINE_SIZE *and* CCL_KERNEL_MEM_ALIGN?
     mem_align = ccl::global_data::env().kernel_mem_align;
+    CCL_THROW_IF_NOT(mem_align != 0, "memory alignment cannot be zero by definition");
     size_t buf_size_bytes = count * dtype_size;
 
     // First, determine if we need to fallback to non-pipelined algorightm.
