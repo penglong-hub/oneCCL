@@ -28,7 +28,6 @@ do
                 cmd+=" CCL_ZE_D2D_COPY_ENGINE=${d2d_copy_engine}"
                 cmd+=" CCL_ZE_SINGLE_LIST=${single_list_mode}"
                 cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/benchmark -l allreduce -y 131072 > ${TEST_LOG} 2>&1"
-                echo "${cmd}"
                 run_cmd "${cmd}"
                 check_log ${TEST_LOG}
             done
