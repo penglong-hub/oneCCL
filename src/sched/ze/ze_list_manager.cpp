@@ -312,16 +312,31 @@ std::pair<queue_factory*, list_manager::queue_map_t*> list_manager::get_factory_
         }
         // h2d, d2h, d2d, t2t
         else if (direction != copy_direction::undefined) {
-            const bool use_compute_fallback =
-                ccl::global_data::env().ze_enable_ccs_fallback_for_copy && !main_queue_available;
-
-            if (main_queue_available) {
-                factory = main_queue_factory.get();
-                queue_map = const_cast<queue_map_t*>(&main_queue_map);
+            if (direction == copy_direction::t2t) {
+                // TODO: t2t copy direction may produce wrong results for float16/bfloat16
+                // types and main/link copy engines - see MLSL-2739.
+                // Always fallback to compute kernels path.
             }
-            else if (link_queue_available && !use_compute_fallback) {
-                factory = link_queue_factory.get();
-                queue_map = const_cast<queue_map_t*>(&link_queue_map);
+            else if (direction == copy_direction::d2d) {
+                auto d2d_copy_mode = global_data::env().ze_d2d_copy_engine;
+                if (main_queue_usable && d2d_copy_mode == d2d_copy_engine_mode::main) {
+                    factory = main_queue_factory.get();
+                    queue_map = const_cast<queue_map_t*>(&main_queue_map);
+                }
+            }
+            else {
+                const bool use_compute_fallback =
+                    ccl::global_data::env().ze_enable_ccs_fallback_for_copy &&
+                    !main_queue_available;
+
+                if (main_queue_available) {
+                    factory = main_queue_factory.get();
+                    queue_map = const_cast<queue_map_t*>(&main_queue_map);
+                }
+                else if (link_queue_available && !use_compute_fallback) {
+                    factory = link_queue_factory.get();
+                    queue_map = const_cast<queue_map_t*>(&link_queue_map);
+                }
             }
         }
     }
