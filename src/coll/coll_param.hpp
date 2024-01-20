@@ -126,6 +126,9 @@ struct ccl_coll_param {
         }
         return *this;
     }
+    // copy-constructor only adds validation,
+    // no need for custom destructor
+    ~ccl_coll_param() = default;
 
     std::string to_string() const;
 

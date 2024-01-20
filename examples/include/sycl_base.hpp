@@ -479,6 +479,7 @@ struct buf_allocator {
 
     buf_allocator(queue& q) : q(q) {}
 
+    buf_allocator& operator=(const buf_allocator&) = delete;
     buf_allocator(const buf_allocator&) = delete;
     buf_allocator(buf_allocator&&) = default;
 
