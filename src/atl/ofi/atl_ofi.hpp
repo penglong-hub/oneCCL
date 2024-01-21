@@ -191,6 +191,10 @@ private:
     class mr_cache {
     public:
         mr_cache() = default;
+        mr_cache(const mr_cache&) = delete;
+        mr_cache& operator=(const mr_cache&) = delete;
+        mr_cache(mr_cache&&) noexcept = default;
+        mr_cache& operator=(mr_cache&&) noexcept = default;
         ~mr_cache();
 
         void clear();
