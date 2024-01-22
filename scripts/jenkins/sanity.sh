@@ -325,7 +325,7 @@ function set_ats_environment()
 
 function set_pvc_environment()
 {
-    PVC_WORKSPACE_DIR="/home/sys_oneccl/jenkins/workspace/workspace/"
+    PVC_WORKSPACE_DIR="/home/sys_oneccl/cloudbees/workspace/workspace"
     PVC_ARTEFACT_DIR="${PVC_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
     CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi/2024"
     CCL_ONEAPI_MPI_DIR="/home/sys_oneccl/oneapi_prerelease"
@@ -346,7 +346,7 @@ function set_aurora_environment()
     module unload oneapi
     module load cmake
 
-    PVC_WORKSPACE_DIR="/home/sys_oneccl/jenkins/workspace/workspace/"
+    PVC_WORKSPACE_DIR="/home/sys_oneccl/cloudbees/workspace/workspace"
     PVC_ARTEFACT_DIR="${PVC_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
 
     # Compiler
@@ -367,7 +367,7 @@ function set_aurora_environment()
 
 function set_cpu_environment()
 {
-    WORKSPACE_DIR="/home/sys_oneccl/jenkins/workspace/workspace/"
+    WORKSPACE_DIR="/home/sys_oneccl/cloudbees/workspace/workspace"
     ARTEFACT_DIR="${WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
     CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi/2024"
     CCL_ONEAPI_MPI_DIR="/home/sys_oneccl/oneapi_prerelease/"
