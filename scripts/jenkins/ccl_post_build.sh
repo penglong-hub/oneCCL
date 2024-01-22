@@ -9,11 +9,11 @@ CheckCommandExitCode() {
 
 ARTEFACT_DIR="${ARTEFACT_ROOT_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
 
-JFCST_XE="jfcst-xe.jf.intel.com /home/sys_ctlab/jenkins/workspace/workspace/"
-JFCST_DEV="jfcst-dev.jf.intel.com /home/sys_oneccl/jenkins/workspace/workspace/"
-JFSDP_PVC="jfsdp-pvc.jf.intel.com /home/sys_oneccl/jenkins/workspace/workspace/"
+JFCST_XE="jfcst-xe.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
+JFCST_DEV="jfcst-dev.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
+JFSDP_PVC="jfsdp-pvc.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
 AURORA_PVC="a21-surrogate4.hpe.jf.intel.com /home/sys_ctlab/workspace/workspace/"
-ORPRE_LRZ="orpre-lrz.jf.intel.com /home/sys_oneccl/jenkins/workspace/workspace/"
+ORPRE_LRZ="orpre-lrz.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
 
 echo "DEBUG: ARTEFACT_DIR          = ${ARTEFACT_DIR}"
 echo "DEBUG: ENABLE_PRE_DROP_STAGE = ${ENABLE_PRE_DROP_STAGE}"
