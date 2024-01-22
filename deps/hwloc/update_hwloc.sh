@@ -8,11 +8,13 @@ runtime_path=$(pwd)
 export CFLAGS="-fPIC"
 export CXXFLAGS="-fPIC"
 export FAKE_WORKSPACE_PATH="/build/hwloc"
-HWLOC_TAG="2.9.3rc1"
+HWLOC_TAG="hwloc-2.10.0"
 
 git clone --depth 1 --branch ${HWLOC_TAG} https://github.com/open-mpi/hwloc.git
 cd ./hwloc
 install_path=$(pwd)/_install
+
+#anvmpibldl20.an.intel.com is recommended machine for hwloc building
 
 cat > build_hwloc.sh << EOF
 #!/bin/bash
