@@ -54,26 +54,14 @@ ccl::status ccl_parallelizer::process_pre_post_copies(ccl_sched* sched) {
     auto& part_scheds = sched->get_subscheds();
     size_t sched_count = part_scheds.size();
     ccl_coll_param& coll_param = sched->coll_param;
-    ccl_comm* comm = coll_param.comm;
-    int my_rank = comm->rank();
     const ccl_datatype& dtype = coll_param.dtype;
     size_t dtype_size = dtype.size();
-    ccl_coll_type coll_type = coll_param.ctype;
     size_t device_in_buf_offset = 0;
 
     std::vector<size_t> d2h_counts;
     std::vector<size_t> h2d_counts;
     bool reuse_buffers;
     sched->get_pre_post_copy_counts(d2h_counts, h2d_counts, reuse_buffers);
-
-    if ((coll_type == ccl_coll_allgatherv) &&
-        coll_param.is_inplace(ccl_coll_param::buf_type::device) &&
-        (coll_param.recv_dev_bufs.size() == 1)) {
-        device_in_buf_offset = std::accumulate(coll_param.recv_counts.begin(),
-                                               coll_param.recv_counts.begin() + my_rank,
-                                               ccl::utils::initial_count_value);
-        LOG_TRACE("device_in_buf_offset = ", device_in_buf_offset);
-    }
 
     size_t total_d2h_count =
         std::accumulate(d2h_counts.begin(), d2h_counts.end(), ccl::utils::initial_count_value);

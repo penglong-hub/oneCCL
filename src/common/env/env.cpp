@@ -171,6 +171,8 @@ env_data::env_data()
           allreduce_2d_min_chunk_size(65536),
           allreduce_2d_switch_dims(0),
 
+          check_inplace_aliasing(1),
+
           alltoall_scatter_max_ops(CCL_ENV_SIZET_NOT_SPECIFIED),
 
           backend(backend_mode::native),
@@ -477,6 +479,8 @@ void env_data::parse() {
                      " ",
                      allreduce_2d_min_chunk_size);
     env_2_type(CCL_ALLREDUCE_2D_SWITCH_DIMS, allreduce_2d_switch_dims);
+
+    env_2_type(CCL_CHECK_INPLACE_ALIASING, check_inplace_aliasing);
 
     env_2_type(CCL_ALLTOALL_SCATTER_MAX_OPS, (size_t&)alltoall_scatter_max_ops);
 
@@ -841,6 +845,8 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ALLREDUCE_2D_CHUNK_COUNT, ": ", allreduce_2d_chunk_count);
     LOG_INFO(CCL_ALLREDUCE_2D_MIN_CHUNK_SIZE, ": ", allreduce_2d_min_chunk_size);
     LOG_INFO(CCL_ALLREDUCE_2D_SWITCH_DIMS, ": ", allreduce_2d_switch_dims);
+
+    LOG_INFO(CCL_CHECK_INPLACE_ALIASING, ": ", check_inplace_aliasing);
 
     LOG_INFO(CCL_ALLTOALL_SCATTER_MAX_OPS,
              ": ",

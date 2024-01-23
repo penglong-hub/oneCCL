@@ -3,6 +3,7 @@
 #include "atl/atl_def.h"
 #include "atl/mpi/atl_mpi.hpp"
 #include "atl/util/pm/pm_rt.h"
+#include "coll/coll_util.hpp"
 
 atl_mpi::~atl_mpi() {
     if (!is_finalized) {
@@ -171,80 +172,27 @@ atl_status_t atl_mpi::allgatherv(atl_ep_t& ep,
 
     init_req(req);
 
-    // From MPI 4.1: The "in place" option for intra-communicators is specified
-    // by passing the value MPI_IN_PLACE to the argument sendbuf at all MPI
-    // processes. sendcount and sendtype are ignored. Then the input data of
-    // each MPI process is assumed to be in the area where that MPI process
-    // would receive its own contribution to the receive buffer.
-
-    // The next block of code calculates whether or not the MPI_IN_PLACE option
-    // should be used (i.e. if the data is "in the area where that MPI process
-    // would receive its own contribution to the receive buffer"). It also
-    // warns the user if the send_buf is within the recv_buf but at an
-    // unexpected location.
-
-    // It is the responsibility of the user to use "in place" option correctly
-    // in *all* processes that call atl_mpi::allgatherv, as specified in the
-    // MPI standard.
-
-    bool inplace = false;
-    {
-        int comm_size, rank;
-        MPI_Comm_size(mpi_ep->mpi_comm, &comm_size);
-        MPI_Comm_rank(mpi_ep->mpi_comm, &rank);
-
-        size_t total_recv_buf_count = 0;
-        size_t curr_recv_buf_offset_count = 0;
-        for (int i = 0; i < comm_size; ++i) {
-            if (i == rank) {
-                curr_recv_buf_offset_count = total_recv_buf_count;
-            }
-            total_recv_buf_count += recv_lens[i];
-        }
-
-        size_t recv_buf_size = total_recv_buf_count; // size of MPI_CHAR dtype is 1
-        const char* send_buf_ptr = reinterpret_cast<const char*>(send_buf);
-        char* recv_buf_start_ptr = reinterpret_cast<char*>(recv_buf);
-        char* recv_buf_end_ptr = recv_buf_start_ptr + recv_buf_size;
-        bool address_aliasing =
-            (send_buf_ptr >= recv_buf_start_ptr) && (send_buf_ptr < recv_buf_end_ptr);
-
-        size_t curr_recv_buf_offset = curr_recv_buf_offset_count; // size of MPI_CHAR dtype is 1
-        char* curr_recv_buf = recv_buf_start_ptr + curr_recv_buf_offset;
-        inplace = (send_buf_ptr == nullptr) || (send_buf_ptr == curr_recv_buf);
-
-        LOG_DEBUG("send_size: ",
-                  send_len,
-                  ", recv_buf_size: ",
-                  recv_buf_size,
-                  ", inplace: ",
-                  inplace,
-                  ", send_buf: ",
-                  send_buf,
-                  ", recv_buf: ",
-                  recv_buf);
-        if (address_aliasing && !inplace) {
-            std::stringstream ss_send, ss_recv;
-            ss_send << send_buf;
-            ss_recv << recv_buf;
-            LOG_INFO("CAUTION: using allgatherv with a sendbuf that is not in-place",
-                     " but that overlaps with recv_buf! Did you mean to place your",
-                     " send_buf in the appropriate location within recv_buf?");
-            LOG_INFO("   send_buf ", ss_send.str());
-            LOG_INFO("   recv_buf ", ss_recv.str());
-        }
-    }
-
-    int comm_size;
+    int comm_size, rank;
     MPI_Comm_size(mpi_ep->mpi_comm, &comm_size);
+    MPI_Comm_rank(mpi_ep->mpi_comm, &rank);
 
+    std::vector<size_t> recv_lens_size_t(comm_size, 0);
     std::vector<Compat_MPI_Count_t> recv_conv_lens(comm_size);
     std::vector<Compat_MPI_Aint_t> recv_conv_offsets(comm_size);
 
     for (int i = 0; i < comm_size; ++i) {
+        recv_lens_size_t[i] = recv_lens[i];
         recv_conv_lens[i] = static_cast<Compat_MPI_Aint_t>(recv_lens[i]);
         recv_conv_offsets[i] = static_cast<Compat_MPI_Aint_t>(offsets[i]);
     }
+
+    bool inplace = ccl::is_allgatherv_inplace(send_buf,
+                                              send_len,
+                                              recv_buf,
+                                              recv_lens_size_t.data(),
+                                              1 /*dtype_size*/, // size of MPI_CHAR dtype is 1
+                                              rank,
+                                              comm_size);
 
     if (ctx.sync_coll) {
         ret = MPI_Allgatherv_c(inplace ? MPI_IN_PLACE : send_buf,

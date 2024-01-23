@@ -48,7 +48,15 @@ ccl::status ccl_coll_build_naive_allgatherv(ccl_sched* sched,
         offsets[rank] = offsets[rank - 1] + recv_counts[rank - 1] * dtype_size;
     }
 
-    if ((send_buf != recv_buf) && (send_count > 0)) {
+    bool is_inplace = ccl::is_allgatherv_inplace(send_buf.get_ptr(),
+                                                 send_count,
+                                                 recv_buf.get_ptr(),
+                                                 recv_counts,
+                                                 dtype.size(),
+                                                 comm_rank,
+                                                 comm_size);
+
+    if ((!is_inplace) && (send_count > 0)) {
         // out-of-place case
         entry_factory::create<copy_entry>(
             sched, send_buf, recv_buf + offsets[comm_rank], send_count, dtype);
@@ -107,7 +115,14 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
         offsets[rank_idx] = offsets[rank_idx - 1] + recv_counts[rank_idx - 1] * dtype_size;
     }
 
-    if ((send_buf != recv_buf) && (send_count > 0)) {
+    bool is_inplace = ccl::is_allgatherv_inplace(send_buf.get_ptr(),
+                                                 send_count,
+                                                 recv_buf.get_ptr(),
+                                                 recv_counts,
+                                                 dtype.size(),
+                                                 rank,
+                                                 comm_size);
+    if ((!is_inplace) && (send_count > 0)) {
         // initialize recv_buffer with initial send_buf value
         // scheds.front contains either main scheduler or first sub-scheduler
         entry_factory::create<copy_entry>(
@@ -272,14 +287,6 @@ ccl::status ccl_coll_build_flat_allgatherv(ccl_sched* main_sched,
                 coll_param.get_recv_count(comm_rank),
                 dtype);
         }
-    }
-    else {
-        size_t total_recv_bytes = std::accumulate(coll_param.recv_counts.begin(),
-                                                  coll_param.recv_counts.end(),
-                                                  ccl::utils::initial_count_value) *
-                                  dtype_size;
-        send_seg = ccl_buffer(
-            coll_param.get_send_buf(), total_recv_bytes, recv_bufs[comm_rank].get_offset());
     }
 
     CCL_THROW_IF_NOT(static_cast<int>(sched_count) == comm_size || !main_sched,
