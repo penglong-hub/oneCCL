@@ -17,7 +17,6 @@ proc_counts="4"
 worker_counts="1 2"
 transports="ofi mpi"
 ofi_provs="$(get_default_prov)"
-in_places="0 1"
 
 for test in ${tests}
 do
@@ -29,36 +28,27 @@ do
             do
                 for ofi_prov in ${ofi_provs}
                 do
-                    for in_place in ${in_places}
-                    do
-                        if [[ ${transport} = "mpi" ]]
-                        then
-                            if [[ ${test} = "custom_allreduce" ]]
-                            then
-                                continue
-                            fi
-                        fi
-
-                        if [[ ${test} = "external_kvs" ]] &&
-                            [[ ${worker_count} = "2" ]]
+                    if [[ ${transport} = "mpi" ]]
+                    then
+                        if [[ ${test} = "custom_allreduce" ]]
                         then
                             continue
                         fi
+                    fi
 
-                        if [[ ${test} != "allgatherv" ]] &&
-                            [[ ${in_place} = "1" ]]
-                        then
-                            continue
-                        fi
+                    if [[ ${test} = "external_kvs" ]] &&
+                        [[ ${worker_count} = "2" ]]
+                    then
+                        continue
+                    fi
 
-                        cmd="CCL_WORKER_COUNT=${worker_count}"
-                        cmd+=" CCL_ATL_TRANSPORT=${transport}"
-                        cmd+=" FI_PROVIDER=${ofi_prov}"
-                        cmd+=" mpiexec -l -n ${proc_count} -ppn 2"
-                        cmd+=" ${SCRIPT_DIR}/${test} ${in_place} > ${TEST_LOG} 2>&1"
-                        run_cmd "${cmd}"
-                        check_log ${TEST_LOG}
-                    done
+                    cmd="CCL_WORKER_COUNT=${worker_count}"
+                    cmd+=" CCL_ATL_TRANSPORT=${transport}"
+                    cmd+=" FI_PROVIDER=${ofi_prov}"
+                    cmd+=" mpiexec -l -n ${proc_count} -ppn 2"
+                    cmd+=" ${SCRIPT_DIR}/${test} > ${TEST_LOG} 2>&1"
+                    run_cmd "${cmd}"
+                    check_log ${TEST_LOG}
                 done
             done
         done

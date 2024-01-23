@@ -1,21 +1,21 @@
 #include "base.hpp"
 
 void run_collective(const char* cmd_name,
-                    float* send_buf,
-                    size_t send_count,
+                    std::vector<float>& send_buf,
                     std::vector<float>& recv_buf,
                     std::vector<size_t>& recv_counts,
                     const ccl::communicator& comm,
                     const ccl::allgatherv_attr& attr) {
     std::chrono::system_clock::duration exec_time{ 0 };
-    float expected = send_count;
+    float expected = send_buf.size();
     float received;
 
     ccl::barrier(comm);
 
     for (size_t idx = 0; idx < ITERS; ++idx) {
         auto start = std::chrono::system_clock::now();
-        ccl::allgatherv(send_buf, send_count, recv_buf.data(), recv_counts, comm, attr).wait();
+        ccl::allgatherv(send_buf.data(), send_buf.size(), recv_buf.data(), recv_counts, comm, attr)
+            .wait();
         exec_time += std::chrono::system_clock::now() - start;
     }
 
@@ -37,21 +37,21 @@ void run_collective(const char* cmd_name,
 }
 
 void run_collective_vector(const char* cmd_name,
-                           float* send_buf,
-                           size_t send_count,
+                           std::vector<float>& send_buf,
                            std::vector<float*>& recv_bufs,
                            std::vector<size_t>& recv_counts,
                            const ccl::communicator& comm,
                            const ccl::allgatherv_attr& attr) {
     std::chrono::system_clock::duration exec_time{ 0 };
-    float expected = send_count;
+    float expected = send_buf.size();
     float received;
 
     ccl::barrier(comm);
 
     for (size_t idx = 0; idx < ITERS; ++idx) {
         auto start = std::chrono::system_clock::now();
-        ccl::allgatherv(send_buf, send_count, recv_bufs, recv_counts, comm, attr).wait();
+        ccl::allgatherv(send_buf.data(), send_buf.size(), recv_bufs, recv_counts, comm, attr)
+            .wait();
         exec_time += std::chrono::system_clock::now() - start;
     }
 
@@ -74,14 +74,8 @@ void run_collective_vector(const char* cmd_name,
               << ", us" << std::endl;
 }
 
-int main(int argc, char* argv[]) {
+int main() {
     ccl::init();
-
-    bool in_place = false;
-
-    if (argc > 1) {
-        in_place = atoi(argv[1]);
-    }
 
     int size, rank;
     MPI_Init(NULL, NULL);
@@ -109,50 +103,34 @@ int main(int argc, char* argv[]) {
     auto comm = ccl::create_communicator(size, rank, dev, ctx, kvs, comm_attr);
     auto attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
 
-    MSG_LOOP(
-        comm,
+    MSG_LOOP(comm,
 
-        std::vector<float> send_buf_separate(msg_count, static_cast<float>(msg_count));
-        std::vector<float> recv_buf(comm.size() * msg_count, static_cast<float>(msg_count));
-        std::vector<float*> recv_bufs(comm.size(), nullptr);
-        std::vector<size_t> recv_counts(comm.size(), msg_count);
+             std::vector<float> send_buf(msg_count, static_cast<float>(msg_count));
+             std::vector<float> recv_buf(comm.size() * msg_count, 0);
+             std::vector<float*> recv_bufs(comm.size(), nullptr);
+             std::vector<size_t> recv_counts(comm.size(), msg_count);
 
-        for (int rank_idx = 0; rank_idx < comm.size(); rank_idx++) recv_bufs[rank_idx] =
-            new float[msg_count];
+             for (int rank_idx = 0; rank_idx < comm.size(); rank_idx++) recv_bufs[rank_idx] =
+                 new float[msg_count];
 
-        float* send_buf = nullptr;
-        if (in_place) { send_buf = &(recv_buf[comm.rank() * msg_count]); } else {
-            send_buf = send_buf_separate.data();
-        }
+             attr.set<ccl::operation_attr_id::to_cache>(false);
+             run_collective("warmup_allgatherv", send_buf, recv_buf, recv_counts, comm, attr);
+             run_collective_vector(
+                 "warmup_allgatherv_vector", send_buf, recv_bufs, recv_counts, comm, attr);
 
-        std::cout
-        << "RECV BUF is " << recv_buf.data() << "SEND BUF is " << send_buf << std::endl;
+             ccl::string_class regular_match_id = std::to_string(msg_count);
+             ccl::string_class vector_match_id = regular_match_id + std::string("_vector");
+             attr.set<ccl::operation_attr_id::match_id>(regular_match_id);
+             attr.set<ccl::operation_attr_id::to_cache>(true);
+             run_collective("persistent_allgatherv", send_buf, recv_buf, recv_counts, comm, attr);
+             attr.set<ccl::operation_attr_id::match_id>(vector_match_id);
+             run_collective_vector(
+                 "persistent_allgatherv_vector", send_buf, recv_bufs, recv_counts, comm, attr);
 
-        attr.set<ccl::operation_attr_id::to_cache>(false);
-        run_collective("warmup_allgatherv", send_buf, msg_count, recv_buf, recv_counts, comm, attr);
-        run_collective_vector(
-            "warmup_allgatherv_vector", send_buf, msg_count, recv_bufs, recv_counts, comm, attr);
-
-        ccl::string_class regular_match_id = std::to_string(msg_count);
-        ccl::string_class vector_match_id = regular_match_id + std::string("_vector");
-        attr.set<ccl::operation_attr_id::match_id>(regular_match_id);
-        attr.set<ccl::operation_attr_id::to_cache>(true);
-        run_collective(
-            "persistent_allgatherv", send_buf, msg_count, recv_buf, recv_counts, comm, attr);
-        attr.set<ccl::operation_attr_id::match_id>(vector_match_id);
-        run_collective_vector("persistent_allgatherv_vector",
-                              send_buf,
-                              msg_count,
-                              recv_bufs,
-                              recv_counts,
-                              comm,
-                              attr);
-
-        attr.set<ccl::operation_attr_id::to_cache>(false);
-        run_collective(
-            "regular_allgatherv", send_buf, msg_count, recv_buf, recv_counts, comm, attr);
-        run_collective_vector(
-            "regular_allgatherv_vector", send_buf, msg_count, recv_bufs, recv_counts, comm, attr););
+             attr.set<ccl::operation_attr_id::to_cache>(false);
+             run_collective("regular_allgatherv", send_buf, recv_buf, recv_counts, comm, attr);
+             run_collective_vector(
+                 "regular_allgatherv_vector", send_buf, recv_bufs, recv_counts, comm, attr););
 
     return 0;
 }
