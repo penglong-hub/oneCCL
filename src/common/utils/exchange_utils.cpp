@@ -9,16 +9,16 @@ namespace utils {
 bool allgather(std::shared_ptr<atl_base_comm> comm,
                const void* send_buf,
                void* recv_buf,
-               int bytes,
+               size_t bytes,
                bool sync) {
-    std::vector<int> recv_bytes(comm->get_size(), bytes);
+    std::vector<size_t> recv_bytes(comm->get_size(), bytes);
     return allgatherv(comm, send_buf, recv_buf, recv_bytes, sync);
 }
 
 bool allgatherv(std::shared_ptr<atl_base_comm> comm,
                 const void* send_buf,
                 void* recv_buf,
-                const std::vector<int>& recv_bytes,
+                const std::vector<size_t>& recv_bytes,
                 bool sync) {
     atl_req_t req{};
     bool ret = true;
@@ -31,7 +31,7 @@ bool allgatherv(std::shared_ptr<atl_base_comm> comm,
                      ", comm_size ",
                      comm_size);
 
-    std::vector<int> offsets(comm_size, 0);
+    std::vector<size_t> offsets(comm_size, 0);
     for (int i = 1; i < comm_size; i++) {
         offsets[i] = offsets[i - 1] + recv_bytes[i - 1];
     }

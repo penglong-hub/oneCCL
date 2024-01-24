@@ -78,8 +78,8 @@ public:
                                     const void* send_buf,
                                     size_t send_len,
                                     void* recv_buf,
-                                    const int* recv_lens,
-                                    const int* offsets,
+                                    const size_t* recv_lens,
+                                    const size_t* offsets,
                                     atl_req_t& req) = 0;
 
     virtual atl_status_t allreduce(atl_ep_t& ep,
@@ -98,11 +98,11 @@ public:
 
     virtual atl_status_t alltoallv(atl_ep_t& ep,
                                    const void* send_buf,
-                                   const int* send_lens,
-                                   const int* send_offsets,
+                                   const size_t* send_lens,
+                                   const size_t* send_offsets,
                                    void* recv_buf,
-                                   const int* recv_lens,
-                                   const int* recv_offsets,
+                                   const size_t* recv_lens,
+                                   const size_t* recv_offsets,
                                    atl_req_t& req) = 0;
 
     virtual atl_status_t barrier(atl_ep_t& ep, atl_req_t& req) = 0;

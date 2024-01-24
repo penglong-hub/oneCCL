@@ -13,12 +13,12 @@ namespace utils {
 bool allgather(std::shared_ptr<atl_base_comm> comm,
                const void* send_buf,
                void* recv_buf,
-               int bytes,
+               size_t bytes,
                bool sync = true);
 bool allgatherv(std::shared_ptr<atl_base_comm> comm,
                 const void* send_buf,
                 void* recv_buf,
-                const std::vector<int>& recv_bytes,
+                const std::vector<size_t>& recv_bytes,
                 bool sync = true);
 
 void check(std::shared_ptr<atl_base_comm> comm, atl_req_t& req);

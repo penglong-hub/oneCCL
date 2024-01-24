@@ -11,9 +11,11 @@ namespace ccl {
 typedef struct mpi_lib_ops {
     decltype(MPI_Allgather) *MPI_Allgather_ptr;
     decltype(MPI_Allgatherv) *MPI_Allgatherv_ptr;
+    decltype(MPI_Allgatherv_c) *MPI_Allgatherv_c_ptr;
     decltype(MPI_Allreduce) *MPI_Allreduce_ptr;
     decltype(MPI_Alltoall) *MPI_Alltoall_ptr;
     decltype(MPI_Alltoallv) *MPI_Alltoallv_ptr;
+    decltype(MPI_Alltoallv_c) *MPI_Alltoallv_c_ptr;
     decltype(MPI_Barrier) *MPI_Barrier_ptr;
     decltype(MPI_Bcast) *MPI_Bcast_ptr;
     decltype(MPI_Cancel) *MPI_Cancel_ptr;
@@ -34,9 +36,11 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Get_library_version) *MPI_Get_library_version_ptr;
     decltype(MPI_Group_incl) *MPI_Group_incl_ptr;
     decltype(MPI_Iallgatherv) *MPI_Iallgatherv_ptr;
+    decltype(MPI_Iallgatherv_c) *MPI_Iallgatherv_c_ptr;
     decltype(MPI_Iallreduce) *MPI_Iallreduce_ptr;
     decltype(MPI_Ialltoall) *MPI_Ialltoall_ptr;
     decltype(MPI_Ialltoallv) *MPI_Ialltoallv_ptr;
+    decltype(MPI_Ialltoallv_c) *MPI_Ialltoallv_c_ptr;
     decltype(MPI_Ibarrier) *MPI_Ibarrier_ptr;
     decltype(MPI_Ibcast) *MPI_Ibcast_ptr;
     decltype(MPI_Info_create) *MPI_Info_create_ptr;
@@ -48,9 +52,11 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Init_thread) *MPI_Init_thread_ptr;
     decltype(MPI_Iprobe) *MPI_Iprobe_ptr;
     decltype(MPI_Irecv) *MPI_Irecv_ptr;
+    decltype(MPI_Irecv_c) *MPI_Irecv_c_ptr;
     decltype(MPI_Ireduce) *MPI_Ireduce_ptr;
     decltype(MPI_Ireduce_scatter_block) *MPI_Ireduce_scatter_block_ptr;
     decltype(MPI_Isend) *MPI_Isend_ptr;
+    decltype(MPI_Isend_c) *MPI_Isend_c_ptr;
     decltype(MPI_Op_create) *MPI_Op_create_ptr;
     decltype(MPI_Op_free) *MPI_Op_free_ptr;
     decltype(MPI_Query_thread) *MPI_Query_thread_ptr;
@@ -67,9 +73,11 @@ typedef struct mpi_lib_ops {
 static std::vector<std::string> mpi_fn_names = {
     "MPI_Allgather",
     "MPI_Allgatherv",
+    "MPI_Allgatherv_c",
     "MPI_Allreduce",
     "MPI_Alltoall",
     "MPI_Alltoallv",
+    "MPI_Alltoallv_c",
     "MPI_Barrier",
     "MPI_Bcast",
     "MPI_Cancel",
@@ -90,9 +98,11 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Get_library_version",
     "MPI_Group_incl",
     "MPI_Iallgatherv",
+    "MPI_Iallgatherv_c",
     "MPI_Iallreduce",
     "MPI_Ialltoall",
     "MPI_Ialltoallv",
+    "MPI_Ialltoallv_c",
     "MPI_Ibarrier",
     "MPI_Ibcast",
     "MPI_Info_create",
@@ -104,9 +114,11 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Init_thread",
     "MPI_Iprobe",
     "MPI_Irecv",
+    "MPI_Irecv_c",
     "MPI_Ireduce",
     "MPI_Ireduce_scatter_block",
     "MPI_Isend",
+    "MPI_Isend_c",
     "MPI_Op_create",
     "MPI_Op_free",
     "MPI_Query_thread",
@@ -122,59 +134,101 @@ static std::vector<std::string> mpi_fn_names = {
 
 extern ccl::mpi_lib_ops_t mpi_lib_ops;
 
-#define MPI_Allgather             ccl::mpi_lib_ops.MPI_Allgather_ptr
-#define MPI_Allgatherv            ccl::mpi_lib_ops.MPI_Allgatherv_ptr
-#define MPI_Allreduce             ccl::mpi_lib_ops.MPI_Allreduce_ptr
-#define MPI_Alltoall              ccl::mpi_lib_ops.MPI_Alltoall_ptr
-#define MPI_Alltoallv             ccl::mpi_lib_ops.MPI_Alltoallv_ptr
-#define MPI_Barrier               ccl::mpi_lib_ops.MPI_Barrier_ptr
-#define MPI_Bcast                 ccl::mpi_lib_ops.MPI_Bcast_ptr
-#define MPI_Cancel                ccl::mpi_lib_ops.MPI_Cancel_ptr
-#define MPI_Comm_create_group     ccl::mpi_lib_ops.MPI_Comm_create_group_ptr
-#define MPI_Comm_free             ccl::mpi_lib_ops.MPI_Comm_free_ptr
-#define MPI_Comm_get_attr         ccl::mpi_lib_ops.MPI_Comm_get_attr_ptr
-#define MPI_Comm_get_info         ccl::mpi_lib_ops.MPI_Comm_get_info_ptr
-#define MPI_Comm_group            ccl::mpi_lib_ops.MPI_Comm_group_ptr
-#define MPI_Comm_rank             ccl::mpi_lib_ops.MPI_Comm_rank_ptr
-#define MPI_Comm_set_info         ccl::mpi_lib_ops.MPI_Comm_set_info_ptr
-#define MPI_Comm_size             ccl::mpi_lib_ops.MPI_Comm_size_ptr
-#define MPI_Comm_split            ccl::mpi_lib_ops.MPI_Comm_split_ptr
-#define MPI_Comm_split_type       ccl::mpi_lib_ops.MPI_Comm_split_type_ptr
-#define MPI_Error_string          ccl::mpi_lib_ops.MPI_Error_string_ptr
-#define MPI_Finalize              ccl::mpi_lib_ops.MPI_Finalize_ptr
-#define MPI_Finalized             ccl::mpi_lib_ops.MPI_Finalized_ptr
-#define MPI_Get_count             ccl::mpi_lib_ops.MPI_Get_count_ptr
-#define MPI_Get_library_version   ccl::mpi_lib_ops.MPI_Get_library_version_ptr
-#define MPI_Group_incl            ccl::mpi_lib_ops.MPI_Group_incl_ptr
-#define MPI_Iallgatherv           ccl::mpi_lib_ops.MPI_Iallgatherv_ptr
-#define MPI_Iallreduce            ccl::mpi_lib_ops.MPI_Iallreduce_ptr
-#define MPI_Ialltoall             ccl::mpi_lib_ops.MPI_Ialltoall_ptr
-#define MPI_Ialltoallv            ccl::mpi_lib_ops.MPI_Ialltoallv_ptr
-#define MPI_Ibarrier              ccl::mpi_lib_ops.MPI_Ibarrier_ptr
-#define MPI_Ibcast                ccl::mpi_lib_ops.MPI_Ibcast_ptr
-#define MPI_Info_create           ccl::mpi_lib_ops.MPI_Info_create_ptr
-#define MPI_Info_free             ccl::mpi_lib_ops.MPI_Info_free_ptr
-#define MPI_Info_get              ccl::mpi_lib_ops.MPI_Info_get_ptr
-#define MPI_Info_set              ccl::mpi_lib_ops.MPI_Info_set_ptr
-#define MPI_Initialized           ccl::mpi_lib_ops.MPI_Initialized_ptr
-#define MPI_Init                  ccl::mpi_lib_ops.MPI_Init_ptr
-#define MPI_Init_thread           ccl::mpi_lib_ops.MPI_Init_thread_ptr
-#define MPI_Iprobe                ccl::mpi_lib_ops.MPI_Iprobe_ptr
-#define MPI_Irecv                 ccl::mpi_lib_ops.MPI_Irecv_ptr
+#if (MPI_VERSION >= 4) || (defined(I_MPI_NUMVERSION) && (I_MPI_NUMVERSION >= 20211200300))
+#define ENABLE_LARGE_COUNT_SUPPORT 1
+#define Compat_MPI_Count_t         MPI_Count
+#define Compat_MPI_Aint_t          MPI_Aint
+#else // large count support
+#define ENABLE_LARGE_COUNT_SUPPORT 0
+#define Compat_MPI_Count_t         int
+#define Compat_MPI_Aint_t          int
+#endif // large count support
+
+// MPI collectives
+
+#define MPI_Allgather  ccl::mpi_lib_ops.MPI_Allgather_ptr
+#define MPI_Allgatherv ccl::mpi_lib_ops.MPI_Allgatherv_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Allgatherv_c ccl::mpi_lib_ops.MPI_Allgatherv_c_ptr
+#else // MPI_Allgatherv_c
+#define MPI_Allgatherv_c ccl::mpi_lib_ops.MPI_Allgatherv_ptr
+#endif // MPI_Allgatherv_c
+#define MPI_Allreduce ccl::mpi_lib_ops.MPI_Allreduce_ptr
+#define MPI_Alltoall  ccl::mpi_lib_ops.MPI_Alltoall_ptr
+#define MPI_Alltoallv ccl::mpi_lib_ops.MPI_Alltoallv_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Alltoallv_c ccl::mpi_lib_ops.MPI_Alltoallv_c_ptr
+#else // MPI_Alltoallv_c
+#define MPI_Alltoallv_c ccl::mpi_lib_ops.MPI_Alltoallv_ptr
+#endif // MPI_Alltoallv_c
+#define MPI_Barrier             ccl::mpi_lib_ops.MPI_Barrier_ptr
+#define MPI_Bcast               ccl::mpi_lib_ops.MPI_Bcast_ptr
+#define MPI_Cancel              ccl::mpi_lib_ops.MPI_Cancel_ptr
+#define MPI_Comm_create_group   ccl::mpi_lib_ops.MPI_Comm_create_group_ptr
+#define MPI_Comm_free           ccl::mpi_lib_ops.MPI_Comm_free_ptr
+#define MPI_Comm_get_attr       ccl::mpi_lib_ops.MPI_Comm_get_attr_ptr
+#define MPI_Comm_get_info       ccl::mpi_lib_ops.MPI_Comm_get_info_ptr
+#define MPI_Comm_group          ccl::mpi_lib_ops.MPI_Comm_group_ptr
+#define MPI_Comm_rank           ccl::mpi_lib_ops.MPI_Comm_rank_ptr
+#define MPI_Comm_set_info       ccl::mpi_lib_ops.MPI_Comm_set_info_ptr
+#define MPI_Comm_size           ccl::mpi_lib_ops.MPI_Comm_size_ptr
+#define MPI_Comm_split          ccl::mpi_lib_ops.MPI_Comm_split_ptr
+#define MPI_Comm_split_type     ccl::mpi_lib_ops.MPI_Comm_split_type_ptr
+#define MPI_Error_string        ccl::mpi_lib_ops.MPI_Error_string_ptr
+#define MPI_Finalize            ccl::mpi_lib_ops.MPI_Finalize_ptr
+#define MPI_Finalized           ccl::mpi_lib_ops.MPI_Finalized_ptr
+#define MPI_Get_count           ccl::mpi_lib_ops.MPI_Get_count_ptr
+#define MPI_Get_library_version ccl::mpi_lib_ops.MPI_Get_library_version_ptr
+#define MPI_Group_incl          ccl::mpi_lib_ops.MPI_Group_incl_ptr
+#define MPI_Iallgatherv         ccl::mpi_lib_ops.MPI_Iallgatherv_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Iallgatherv_c ccl::mpi_lib_ops.MPI_Iallgatherv_c_ptr
+#else // MPI_Iallgatherv_c
+#define MPI_Iallgatherv_c ccl::mpi_lib_ops.MPI_Iallgatherv_ptr
+#endif // MPI_Iallgatherv_c
+#define MPI_Iallreduce ccl::mpi_lib_ops.MPI_Iallreduce_ptr
+#define MPI_Ialltoall  ccl::mpi_lib_ops.MPI_Ialltoall_ptr
+#define MPI_Ialltoallv ccl::mpi_lib_ops.MPI_Ialltoallv_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Ialltoallv_c ccl::mpi_lib_ops.MPI_Ialltoallv_c_ptr
+#else // MPI_Ialltoallv_c
+#define MPI_Ialltoallv_c ccl::mpi_lib_ops.MPI_Ialltoallv_ptr
+#endif // MPI_Ialltoallv_c
+#define MPI_Ibarrier    ccl::mpi_lib_ops.MPI_Ibarrier_ptr
+#define MPI_Ibcast      ccl::mpi_lib_ops.MPI_Ibcast_ptr
+#define MPI_Info_create ccl::mpi_lib_ops.MPI_Info_create_ptr
+#define MPI_Info_free   ccl::mpi_lib_ops.MPI_Info_free_ptr
+#define MPI_Info_get    ccl::mpi_lib_ops.MPI_Info_get_ptr
+#define MPI_Info_set    ccl::mpi_lib_ops.MPI_Info_set_ptr
+#define MPI_Initialized ccl::mpi_lib_ops.MPI_Initialized_ptr
+#define MPI_Init        ccl::mpi_lib_ops.MPI_Init_ptr
+#define MPI_Init_thread ccl::mpi_lib_ops.MPI_Init_thread_ptr
+#define MPI_Iprobe      ccl::mpi_lib_ops.MPI_Iprobe_ptr
+#define MPI_Irecv       ccl::mpi_lib_ops.MPI_Irecv_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Irecv_c ccl::mpi_lib_ops.MPI_Irecv_c_ptr
+#else // MPI_Irecv_c
+#define MPI_Irecv_c ccl::mpi_lib_ops.MPI_Irecv_ptr
+#endif // MPI_Irecv_c
 #define MPI_Ireduce               ccl::mpi_lib_ops.MPI_Ireduce_ptr
 #define MPI_Ireduce_scatter_block ccl::mpi_lib_ops.MPI_Ireduce_scatter_block_ptr
 #define MPI_Isend                 ccl::mpi_lib_ops.MPI_Isend_ptr
-#define MPI_Op_create             ccl::mpi_lib_ops.MPI_Op_create_ptr
-#define MPI_Op_free               ccl::mpi_lib_ops.MPI_Op_free_ptr
-#define MPI_Query_thread          ccl::mpi_lib_ops.MPI_Query_thread_ptr
-#define MPI_Reduce                ccl::mpi_lib_ops.MPI_Reduce_ptr
-#define MPI_Reduce_scatter        ccl::mpi_lib_ops.MPI_Reduce_scatter_ptr
-#define MPI_Reduce_scatter_block  ccl::mpi_lib_ops.MPI_Reduce_scatter_block_ptr
-#define MPI_Test                  ccl::mpi_lib_ops.MPI_Test_ptr
-#define MPI_Type_commit           ccl::mpi_lib_ops.MPI_Type_commit_ptr
-#define MPI_Type_contiguous       ccl::mpi_lib_ops.MPI_Type_contiguous_ptr
-#define MPI_Type_free             ccl::mpi_lib_ops.MPI_Type_free_ptr
-#define MPI_Wait                  ccl::mpi_lib_ops.MPI_Wait_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Isend_c ccl::mpi_lib_ops.MPI_Isend_c_ptr
+#else // MPI_Isend_c
+#define MPI_Isend_c ccl::mpi_lib_ops.MPI_Isend_ptr
+#endif // MPI_Isend_c
+#define MPI_Op_create            ccl::mpi_lib_ops.MPI_Op_create_ptr
+#define MPI_Op_free              ccl::mpi_lib_ops.MPI_Op_free_ptr
+#define MPI_Query_thread         ccl::mpi_lib_ops.MPI_Query_thread_ptr
+#define MPI_Reduce               ccl::mpi_lib_ops.MPI_Reduce_ptr
+#define MPI_Reduce_scatter       ccl::mpi_lib_ops.MPI_Reduce_scatter_ptr
+#define MPI_Reduce_scatter_block ccl::mpi_lib_ops.MPI_Reduce_scatter_block_ptr
+#define MPI_Test                 ccl::mpi_lib_ops.MPI_Test_ptr
+#define MPI_Type_commit          ccl::mpi_lib_ops.MPI_Type_commit_ptr
+#define MPI_Type_contiguous      ccl::mpi_lib_ops.MPI_Type_contiguous_ptr
+#define MPI_Type_free            ccl::mpi_lib_ops.MPI_Type_free_ptr
+#define MPI_Wait                 ccl::mpi_lib_ops.MPI_Wait_ptr
 
 bool mpi_api_init();
 void mpi_api_fini();
