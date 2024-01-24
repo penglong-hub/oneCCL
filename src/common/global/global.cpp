@@ -81,6 +81,7 @@ ccl::status global_data::init() {
     pmix_api_init();
 
     set_local_coord();
+    set_local_run_id();
     api_wrappers_init();
 
     env_object.set_internal_env();
@@ -135,6 +136,48 @@ void global_data::reset_resize_independent_objects() {
     algorithm_selector.reset();
     hwloc_wrapper.reset();
     metrics_profiler.reset();
+}
+
+void global_data::set_local_run_id() {
+    auto& env = ccl::global_data::env();
+
+    local_run_id = "";
+
+    auto set_local_run_id_if_empty = [&](const char* env) {
+        if (local_run_id != "")
+            return;
+        char* envvar = getenv(env);
+        if (envvar)
+            local_run_id = std::string(envvar);
+    };
+
+    // Manually setting CCL_LOCAL_RUN_ID has the highest priority
+    set_local_run_id_if_empty("CCL_LOCAL_RUN_ID");
+    set_local_run_id_if_empty("I_MPI_HYDRA_UUID");
+    set_local_run_id_if_empty("PMIX_NAMESPACE");
+    set_local_run_id_if_empty("PALS_APID");
+    set_local_run_id_if_empty("TORCHELASTIC_RUN_ID");
+
+    // https://github.com/pmodels/mpich/blob/af66482d128d89489c80b0ca70fd666985124c4b/src/pm/hydra/proxy/pmip_cb.c#L973
+    set_local_run_id_if_empty("PMI_FD");
+
+    // https://github.com/pmodels/mpich/blob/af66482d128d89489c80b0ca70fd666985124c4b/src/pm/hydra/proxy/pmip_cb.c#L946
+    set_local_run_id_if_empty("PMI_PORT");
+
+    if (local_run_id == "") {
+        LOG_WARN("could not get local_run_id from environment variables");
+#if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
+        LOG_WARN("fallback to 'sockets' mode of ze exchange mechanism, to use "
+                 "CCL_ZE_IPC_EXHANGE=drmfd, set CCL_LOCAL_RUN_ID explicitly "
+                 " or use process launcher");
+        global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::sockets;
+#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+    }
+
+    LOG_INFO("process launcher: ",
+             ccl::env_data::process_launcher_names[env.process_launcher],
+             ", local_run_id: ",
+             local_run_id);
 }
 
 void global_data::getenv_local_coord(const char* local_proc_idx_env_name,
