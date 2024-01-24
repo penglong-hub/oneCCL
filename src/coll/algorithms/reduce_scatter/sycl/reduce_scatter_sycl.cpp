@@ -43,8 +43,11 @@ ccl::event reduce_scatter_sycl(sycl::queue q,
     std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
     ccl_comm* global_comm = (ccl_comm*)(disp_comm.get());
     ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
+    const bool has_all_vertices_connected = global_comm->get_topo_manager().has_all_vertices_connected();
+    LOG_DEBUG("|CCL_SYCL| has_all_vertices_connected", has_all_vertices_connected);
 
-    if (recv_count * world * ccl_dtype.size() <= ccl::global_data::env().reduce_scatter_small_size_threshold) {
+    if (recv_count * world * ccl_dtype.size() <= ccl::global_data::env().reduce_scatter_small_size_threshold &&
+        has_all_vertices_connected) {
         if ((recv_count * ccl_dtype.size()) % 4 == 0 || recv_count * ccl_dtype.size() == 2) {
             init_reduce_scatter_small(dtype, q, global_comm, global_stream, rank, world);
 

@@ -310,6 +310,9 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_p2p_access(),
                     "no p2p access between devices");
 
+    RETURN_FALSE_IF(!param.comm->get_topo_manager().has_all_vertices_connected(),
+                    "no connection between vertices");
+
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_same_ppn(),
                     "ppn is not the same among the nodes");
 
