@@ -136,6 +136,8 @@ constexpr const char* CCL_ATL_SEND_PROXY = "CCL_ATL_SEND_PROXY";
 constexpr const char* CCL_ATL_SYNC_COLL = "CCL_ATL_SYNC_COLL";
 constexpr const char* CCL_ATL_EXTRA_EP = "CCL_ATL_EXTRA_EP";
 constexpr const char* CCL_ATL_CACHE = "CCL_ATL_CACHE";
+constexpr const char* CCL_ENABLE_RUN_ID_DETECTION = "CCL_ENABLE_RUN_ID_DETECTION";
+constexpr const char* CCL_ENABLE_RUN_ID_WITH_PPID = "CCL_ENABLE_RUN_ID_WITH_PPID";
 
 constexpr const char* CCL_MNIC = "CCL_MNIC";
 constexpr const char* CCL_MNIC_NAME = "CCL_MNIC_NAME";
@@ -880,6 +882,7 @@ constexpr const char* CCL_ZE_LIBRARY_PATH = "CCL_ZE_LIBRARY_PATH";
 constexpr const char* CCL_ZE_ENABLE = "CCL_ZE_ENABLE";
 constexpr const char* CCL_ZE_FINI_WA = "CCL_ZE_FINI_WA";
 constexpr const char* CCL_ZE_MULTI_WORKERS = "CCL_ZE_MULTI_WORKERS";
+constexpr const char* CCL_ZE_ENABLE_DRMFD_MULTI_INSTANCE = "CCL_ZE_ENABLE_DRMFD_MULTI_INSTANCE";
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX
