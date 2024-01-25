@@ -144,7 +144,7 @@ void global_data::set_local_run_id() {
     local_run_id = "";
 
     auto set_local_run_id_if_empty = [&](const char* env) {
-        if (local_run_id != "")
+        if (!local_run_id.empty())
             return;
         char* envvar = getenv(env);
         if (envvar)
@@ -164,13 +164,15 @@ void global_data::set_local_run_id() {
     // https://github.com/pmodels/mpich/blob/af66482d128d89489c80b0ca70fd666985124c4b/src/pm/hydra/proxy/pmip_cb.c#L946
     set_local_run_id_if_empty("PMI_PORT");
 
-    if (local_run_id == "") {
+    if (local_run_id.empty()) {
         LOG_WARN("could not get local_run_id from environment variables");
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
-        LOG_WARN("fallback to 'sockets' mode of ze exchange mechanism, to use "
-                 "CCL_ZE_IPC_EXHANGE=drmfd, set CCL_LOCAL_RUN_ID explicitly "
-                 " or use process launcher");
-        global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::sockets;
+        if (global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
+            LOG_WARN("fallback to 'sockets' mode of ze exchange mechanism, to use "
+                     "CCL_ZE_IPC_EXHANGE=drmfd, set CCL_LOCAL_RUN_ID explicitly "
+                     " or use process launcher");
+            global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::sockets;
+        }
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
     }
 
