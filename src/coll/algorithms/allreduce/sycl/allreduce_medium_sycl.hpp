@@ -922,8 +922,30 @@ private:
                                                                         size_per_buffer_kernel,
                                                                         buffer_index_kernel);
                                 break;
+                            case 10:
+                                load_input_to_temp_buffer<10, data_type>(index,
+                                                                         in_buffer,
+                                                                         size,
+                                                                         threads_already_processed,
+                                                                         (void **)temp_buffer,
+                                                                         temp_rank,
+                                                                         outer_iter,
+                                                                         size_per_buffer_kernel,
+                                                                         buffer_index_kernel);
+                                break;
                             case 12:
                                 load_input_to_temp_buffer<12, data_type>(index,
+                                                                         in_buffer,
+                                                                         size,
+                                                                         threads_already_processed,
+                                                                         (void **)temp_buffer,
+                                                                         temp_rank,
+                                                                         outer_iter,
+                                                                         size_per_buffer_kernel,
+                                                                         buffer_index_kernel);
+                                break;
+                            case 14:
+                                load_input_to_temp_buffer<14, data_type>(index,
                                                                          in_buffer,
                                                                          size,
                                                                          threads_already_processed,
@@ -1026,8 +1048,34 @@ private:
                                         size_per_buffer_kernel,
                                         buffer_index_kernel);
                                     break;
+                                case 10:
+                                    local_sum_and_distribute_to_remote_ranks<10, data_type>(
+                                        (int *)even_ranks,
+                                        myrank,
+                                        index,
+                                        in_buffer,
+                                        size,
+                                        threads_already_processed,
+                                        (void **)temp_buffer,
+                                        temp_rank,
+                                        size_per_buffer_kernel,
+                                        buffer_index_kernel);
+                                    break;
                                 case 12:
                                     local_sum_and_distribute_to_remote_ranks<12, data_type>(
+                                        (int *)even_ranks,
+                                        myrank,
+                                        index,
+                                        in_buffer,
+                                        size,
+                                        threads_already_processed,
+                                        (void **)temp_buffer,
+                                        temp_rank,
+                                        size_per_buffer_kernel,
+                                        buffer_index_kernel);
+                                    break;
+                                case 14:
+                                    local_sum_and_distribute_to_remote_ranks<14, data_type>(
                                         (int *)even_ranks,
                                         myrank,
                                         index,
@@ -1121,8 +1169,28 @@ private:
                                                           size_per_buffer_kernel,
                                                           buffer_index_kernel);
                                     break;
+                                case 10:
+                                    all_sum<10, data_type>(index,
+                                                           in_buffer,
+                                                           size,
+                                                           threads_already_processed,
+                                                           (void **)temp_buffer,
+                                                           temp_rank,
+                                                           size_per_buffer_kernel,
+                                                           buffer_index_kernel);
+                                    break;
                                 case 12:
                                     all_sum<12, data_type>(index,
+                                                           in_buffer,
+                                                           size,
+                                                           threads_already_processed,
+                                                           (void **)temp_buffer,
+                                                           temp_rank,
+                                                           size_per_buffer_kernel,
+                                                           buffer_index_kernel);
+                                    break;
+                                case 14:
+                                    all_sum<14, data_type>(index,
                                                            in_buffer,
                                                            size,
                                                            threads_already_processed,
@@ -1222,8 +1290,34 @@ private:
                                         size_per_buffer_kernel,
                                         buffer_index_kernel);
                                     break;
+                                case 10:
+                                    gather_from_remote_and_dist_to_rank_pair<10, data_type>(
+                                        (int *)even_ranks,
+                                        index,
+                                        out_buffer,
+                                        size,
+                                        threads_already_processed,
+                                        (void **)temp_buffer,
+                                        temp_rank,
+                                        outer_iter,
+                                        size_per_buffer_kernel,
+                                        buffer_index_kernel);
+                                    break;
                                 case 12:
                                     gather_from_remote_and_dist_to_rank_pair<12, data_type>(
+                                        (int *)even_ranks,
+                                        index,
+                                        out_buffer,
+                                        size,
+                                        threads_already_processed,
+                                        (void **)temp_buffer,
+                                        temp_rank,
+                                        outer_iter,
+                                        size_per_buffer_kernel,
+                                        buffer_index_kernel);
+                                    break;
+                                case 14:
+                                    gather_from_remote_and_dist_to_rank_pair<14, data_type>(
                                         (int *)even_ranks,
                                         index,
                                         out_buffer,
@@ -1324,8 +1418,32 @@ private:
                                                                size_per_buffer_kernel,
                                                                buffer_index_kernel);
                                     break;
+                                case 10:
+                                    write_output<10, data_type>((int *)even_ranks,
+                                                                index,
+                                                                out_buffer,
+                                                                size,
+                                                                threads_already_processed,
+                                                                (void **)temp_buffer,
+                                                                temp_rank,
+                                                                outer_iter,
+                                                                size_per_buffer_kernel,
+                                                                buffer_index_kernel);
+                                    break;
                                 case 12:
                                     write_output<12, data_type>((int *)even_ranks,
+                                                                index,
+                                                                out_buffer,
+                                                                size,
+                                                                threads_already_processed,
+                                                                (void **)temp_buffer,
+                                                                temp_rank,
+                                                                outer_iter,
+                                                                size_per_buffer_kernel,
+                                                                buffer_index_kernel);
+                                    break;
+                                case 14:
+                                    write_output<14, data_type>((int *)even_ranks,
                                                                 index,
                                                                 out_buffer,
                                                                 size,
@@ -1516,8 +1634,34 @@ private:
                                     size_per_buffer_kernel,
                                     buffer_index_kernel);
                                 break;
+                            case 10:
+                                nocopy_sum_and_distribute_to_remote_ranks<10, data_type>(
+                                    (int *)even_ranks,
+                                    myrank,
+                                    index,
+                                    (void **)in_buffers,
+                                    size,
+                                    threads_already_processed,
+                                    (void **)temp_buffer,
+                                    temp_rank,
+                                    size_per_buffer_kernel,
+                                    buffer_index_kernel);
+                                break;
                             case 12:
                                 nocopy_sum_and_distribute_to_remote_ranks<12, data_type>(
+                                    (int *)even_ranks,
+                                    myrank,
+                                    index,
+                                    (void **)in_buffers,
+                                    size,
+                                    threads_already_processed,
+                                    (void **)temp_buffer,
+                                    temp_rank,
+                                    size_per_buffer_kernel,
+                                    buffer_index_kernel);
+                                break;
+                            case 14:
+                                nocopy_sum_and_distribute_to_remote_ranks<14, data_type>(
                                     (int *)even_ranks,
                                     myrank,
                                     index,
@@ -1610,8 +1754,28 @@ private:
                                                              size_per_buffer_kernel,
                                                              buffer_index_kernel);
                                 break;
+                            case 10:
+                                nocopy_all_sum<10, data_type>(index,
+                                                              in_buffer,
+                                                              size,
+                                                              threads_already_processed,
+                                                              (void **)temp_buffer,
+                                                              temp_rank,
+                                                              size_per_buffer_kernel,
+                                                              buffer_index_kernel);
+                                break;
                             case 12:
                                 nocopy_all_sum<12, data_type>(index,
+                                                              in_buffer,
+                                                              size,
+                                                              threads_already_processed,
+                                                              (void **)temp_buffer,
+                                                              temp_rank,
+                                                              size_per_buffer_kernel,
+                                                              buffer_index_kernel);
+                                break;
+                            case 14:
+                                nocopy_all_sum<14, data_type>(index,
                                                               in_buffer,
                                                               size,
                                                               threads_already_processed,
@@ -1708,8 +1872,32 @@ private:
                                         size_per_buffer_kernel,
                                         buffer_index_kernel);
                                     break;
+                                case 10:
+                                    nocopy_gather_from_remote_and_dist_to_rank_pair<10, data_type>(
+                                        (int *)even_ranks,
+                                        index,
+                                        (void **)out_buffers,
+                                        size,
+                                        threads_already_processed,
+                                        (void **)temp_buffer,
+                                        temp_rank,
+                                        size_per_buffer_kernel,
+                                        buffer_index_kernel);
+                                    break;
                                 case 12:
                                     nocopy_gather_from_remote_and_dist_to_rank_pair<12, data_type>(
+                                        (int *)even_ranks,
+                                        index,
+                                        (void **)out_buffers,
+                                        size,
+                                        threads_already_processed,
+                                        (void **)temp_buffer,
+                                        temp_rank,
+                                        size_per_buffer_kernel,
+                                        buffer_index_kernel);
+                                    break;
+                                case 14:
+                                    nocopy_gather_from_remote_and_dist_to_rank_pair<14, data_type>(
                                         (int *)even_ranks,
                                         index,
                                         (void **)out_buffers,
@@ -1890,7 +2078,8 @@ private:
                     ramp[i] = i * sizeof(int);
                 }
 
-                //since other ranks might still be doing local_sum, we need to sync ranks here. After the sync is done, the second half of hte temp buffer will be replaced with new sum val.
+                //since other ranks might still be doing local_sum, we need to sync ranks here.
+                //After the sync is done, the second half of hte temp buffer will be replaced with new sum val.
                 simd_mask<SIMD_SYNC> pred;
                 simd<int, SIMD_SYNC> status0;
                 pred = false;

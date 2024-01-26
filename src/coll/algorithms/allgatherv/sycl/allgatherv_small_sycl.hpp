@@ -19,20 +19,19 @@
 #define SIMD_INIT      (INIT_SIZE * INIT_COUNT)
 
 template <uint32_t TEMP_WORLD, typename data_type>
-void gather_write(int idx,
-                  const void *send_buf,
-                  int myoffset,
-                  void *recv_buf,
-                  uint32_t send_count,
-                  void *temp_buffer[],
-                  uint32_t temp_rank,
-                  int size_per_buffer_kernel,
-                  int buffer_index_kernel) {
+ESIMD_INLINE void gather_write(int offset,
+                               const void *send_buf,
+                               int myoffset,
+                               void *recv_buf,
+                               uint32_t send_count,
+                               void *temp_buffer[],
+                               uint32_t temp_rank,
+                               int size_per_buffer_kernel,
+                               int buffer_index_kernel) {
     using namespace __ESIMD_NS;
     using namespace __ESIMD_ENS;
 
     simd<data_type, SIMD * UNROLL_SIZE * TEMP_WORLD> buffer;
-    int offset = idx * SIMD * UNROLL_SIZE;
     for (uint32_t r = 0; r < TEMP_WORLD; r++) {
         if (r == temp_rank && send_buf == recv_buf)
             continue;
@@ -67,7 +66,7 @@ void gather_write(int idx,
 
 template <typename dtype>
 class Allgatherv_small_kernel_esimd;
-template <typename dtype>
+template <typename dtype, int wg_size>
 class Allgatherv_small_kernel_scalar;
 
 template <typename data_type, uint32_t max_rank = MAX_RANK, uint32_t max_buffer = 1024 /*KB*/>
@@ -121,7 +120,8 @@ public:
                           const void *send_buf,
                           size_t send_count,
                           void *recv_buf,
-                          const ccl::vector_class<size_t> &recv_counts) {
+                          const ccl::vector_class<size_t> &recv_counts,
+                          bool &done) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
 
@@ -135,10 +135,34 @@ public:
             }
         }
 
-        if (send_count <= 256) {
-            e = allgatherv_scalar(queue, send_buf, send_count, recv_buf, recv_counts);
-            return ccl::event::create_from_native(e);
+        done = true;
+        if (send_count * world <= MAX_THREAD) {
+            if (send_count * world < 3000)
+                e = allgatherv_scalar<8>(queue, send_buf, send_count, recv_buf, recv_counts);
+            else
+                e = allgatherv_scalar<16>(queue, send_buf, send_count, recv_buf, recv_counts);
         }
+        else {
+            if ((send_count * sizeof(data_type)) % 4 == 0) {
+                e = allgatherv_esimd(queue, send_buf, send_count, recv_buf, recv_counts);
+            }
+            else {
+                done = false;
+            }
+        }
+
+        return ccl::event::create_from_native(e);
+    }
+
+    sycl::event allgatherv_esimd(sycl::queue &queue,
+                                 const void *send_buf,
+                                 size_t send_count,
+                                 void *recv_buf,
+                                 const ccl::vector_class<size_t> &recv_counts) {
+        using namespace __ESIMD_NS;
+        using namespace __ESIMD_ENS;
+
+        sycl::event e;
 
         uint32_t temp_rank = rank;
         uint32_t temp_world = world;
@@ -186,18 +210,11 @@ public:
                         ramp[i] = i * sizeof(int);
                     }
 
-                    //to do:
-                    //O3 compiler optimization: not much difference after the change.
-                    //tune the fence: good perf improvements
-                    //tune the cacheability for each IO message: no noticeable improvement
-                    //tune the thread size: not much improvements
-                    //tune the polling freq
-
                     //use the temp buffer for the current rank to copy the data to.
-                    int *local_temp_ptr = (int *)temp_buffer[temp_rank];
+                    data_type *local_temp_ptr = (data_type *)temp_buffer[temp_rank];
                     local_temp_ptr +=
                         buffer_index_kernel *
-                        size_per_buffer_for_sync_kernel; //point to the correct buffer inside the triple buffer
+                        size_per_buffer_kernel; //point to the correct buffer inside the triple buffer
 
                     //process the input only if the thread is useful
                     if (idx < total_threads_needed) {
@@ -220,7 +237,7 @@ public:
                                             lsc_data_size::default_size,
                                             cache_hint::uncached,
                                             cache_hint::uncached>(
-                                (data_type *)local_temp_ptr + offset + unroll_i * SIMD,
+                                local_temp_ptr + offset + unroll_i * SIMD,
                                 buffer_small.template select<SIMD, 1>(unroll_i * SIMD));
                         }
                         //lsc_fence<lsc_memory_kind::untyped_global, lsc_fence_op::none, lsc_scope::gpus>();
@@ -331,214 +348,103 @@ public:
                                           SIMD_ATOMIC,
                                           lsc_data_size::default_size,
                                           cache_hint::none,
-                                          cache_hint::none>(local_sync_ptr,
-                                                            ramp,
-                                                            status0,
-                                                            pred); //reset the first half of sync buffer
+                                          cache_hint::none>(
+                            local_sync_ptr, ramp, status0, pred); //reset the first half of sync buffer
                     }
 
                     //at this point, all the threads are done copying data from input buffer to temp buffer.
                     //for (uint32_t r = 0; r < temp_world; r++)  {
                     if (offset + SIMD * UNROLL_SIZE <= send_count) {
-                        if (temp_world == 4) {
-                            simd<data_type, SIMD * UNROLL_SIZE * 4> buffer;
-                            for (uint32_t r = 0; r < 4; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-                                data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
-                                        lsc_block_load<data_type,
-                                                       SIMD,
-                                                       lsc_data_size::default_size,
-                                                       cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
-                                }
-                            }
-
-                            for (uint32_t r = 0; r < 4; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-                                uint32_t r_offset = send_count * r + offset;
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    lsc_block_store<data_type,
-                                                    SIMD,
-                                                    lsc_data_size::default_size,
-                                                    cache_hint::uncached,
-                                                    cache_hint::uncached>(
-                                        (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
-                                }
-                            }
-                        }
-                        else if (temp_world == 6) {
-                            simd<data_type, SIMD * UNROLL_SIZE * 6> buffer;
-                            for (uint32_t r = 0; r < 6; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-                                data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
-                                        lsc_block_load<data_type,
-                                                       SIMD,
-                                                       lsc_data_size::default_size,
-                                                       cache_hint::uncached,
-                                                       cache_hint::uncached>(peer_ptr + offset + unroll_i * SIMD);
-                                }
-                            }
-
-                            for (uint32_t r = 0; r < 6; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    uint32_t r_offset = send_count * r + idx * SIMD * UNROLL_SIZE;
-                                    lsc_block_store<data_type,
-                                                    SIMD,
-                                                    lsc_data_size::default_size,
-                                                    cache_hint::uncached,
-                                                    cache_hint::uncached>(
-                                        (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
-                                }
-                            }
-                        }
-                        else if (temp_world == 8) {
-                            simd<data_type, SIMD * UNROLL_SIZE * 8> buffer;
-                            for (uint32_t r = 0; r < 8; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-                                data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
-                                        lsc_block_load<data_type,
-                                                       SIMD,
-                                                       lsc_data_size::default_size,
-                                                       cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
-                                }
-                            }
-
-                            for (uint32_t r = 0; r < 8; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    uint32_t r_offset = send_count * r + offset;
-                                    lsc_block_store<data_type,
-                                                    SIMD,
-                                                    lsc_data_size::default_size,
-                                                    cache_hint::uncached,
-                                                    cache_hint::uncached>(
-                                        (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
-                                }
-                            }
-                        }
-                        else if (temp_world == 12) {
-                            simd<data_type, SIMD * UNROLL_SIZE * 12> buffer;
-                            for (uint32_t r = 0; r < 12; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-                                data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
-                                        lsc_block_load<data_type,
-                                                       SIMD,
-                                                       lsc_data_size::default_size,
-                                                       cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
-                                }
-                            }
-
-                            for (uint32_t r = 0; r < 12; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    uint32_t r_offset = send_count * r + idx * SIMD * UNROLL_SIZE;
-                                    lsc_block_store<data_type,
-                                                    SIMD,
-                                                    lsc_data_size::default_size,
-                                                    cache_hint::uncached,
-                                                    cache_hint::uncached>(
-                                        (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
-                                }
-                            }
-                        }
-                        else if (temp_world == 16) {
-                            simd<data_type, SIMD * UNROLL_SIZE * 16> buffer;
-                            for (uint32_t r = 0; r < 16; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-                                data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD) =
-                                        lsc_block_load<data_type,
-                                                       SIMD,
-                                                       lsc_data_size::default_size,
-                                                       cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
-                                }
-                            }
-
-                            for (uint32_t r = 0; r < 16; r++) {
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    uint32_t r_offset = send_count * r + idx * SIMD * UNROLL_SIZE;
-                                    lsc_block_store<data_type,
-                                                    SIMD,
-                                                    lsc_data_size::default_size,
-                                                    cache_hint::uncached,
-                                                    cache_hint::uncached>(
-                                        (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(r * UNROLL_SIZE * SIMD + unroll_i * SIMD));
-                                }
-                            }
-                        }
-                        else { // general case, interleaving
-                            simd<data_type, SIMD * UNROLL_SIZE> buffer;
-                            for (uint32_t rr = 0; rr < temp_world; rr++) {
-                                uint32_t r = (temp_rank + rr) % temp_world;
-                                if (r == temp_rank && send_buf == recv_buf)
-                                    continue;
-                                data_type *peer_ptr =
-                                    (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    buffer.template select<SIMD, 1>(unroll_i * SIMD) =
-                                        lsc_block_load<data_type,
-                                                       SIMD,
-                                                       lsc_data_size::default_size,
-                                                       cache_hint::cached,
-                                                       cache_hint::cached>(peer_ptr + offset + unroll_i * SIMD);
-                                }
-                                uint32_t r_offset = send_count * r + offset;
-#pragma unroll
-                                for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                    lsc_block_store<data_type,
-                                                    SIMD,
-                                                    lsc_data_size::default_size,
-                                                    cache_hint::uncached,
-                                                    cache_hint::uncached>(
-                                        (data_type *)recv_buf + r_offset + unroll_i * SIMD,
-                                        buffer.template select<SIMD, 1>(unroll_i * SIMD));
-                                }
-                            }
+                        switch (temp_world) {
+                            case 2:
+                                gather_write<2, data_type>(offset,
+                                                           send_buf,
+                                                           myoffset,
+                                                           recv_buf,
+                                                           send_count,
+                                                           (void **)temp_buffer,
+                                                           temp_rank,
+                                                           size_per_buffer_kernel,
+                                                           buffer_index_kernel);
+                                break;
+                            case 4:
+                                gather_write<4, data_type>(offset,
+                                                           send_buf,
+                                                           myoffset,
+                                                           recv_buf,
+                                                           send_count,
+                                                           (void **)temp_buffer,
+                                                           temp_rank,
+                                                           size_per_buffer_kernel,
+                                                           buffer_index_kernel);
+                                break;
+                            case 6:
+                                gather_write<6, data_type>(offset,
+                                                           send_buf,
+                                                           myoffset,
+                                                           recv_buf,
+                                                           send_count,
+                                                           (void **)temp_buffer,
+                                                           temp_rank,
+                                                           size_per_buffer_kernel,
+                                                           buffer_index_kernel);
+                                break;
+                            case 8:
+                                gather_write<8, data_type>(offset,
+                                                           send_buf,
+                                                           myoffset,
+                                                           recv_buf,
+                                                           send_count,
+                                                           (void **)temp_buffer,
+                                                           temp_rank,
+                                                           size_per_buffer_kernel,
+                                                           buffer_index_kernel);
+                                break;
+                            case 10:
+                                gather_write<10, data_type>(offset,
+                                                            send_buf,
+                                                            myoffset,
+                                                            recv_buf,
+                                                            send_count,
+                                                            (void **)temp_buffer,
+                                                            temp_rank,
+                                                            size_per_buffer_kernel,
+                                                            buffer_index_kernel);
+                                break;
+                            case 12:
+                                gather_write<12, data_type>(offset,
+                                                            send_buf,
+                                                            myoffset,
+                                                            recv_buf,
+                                                            send_count,
+                                                            (void **)temp_buffer,
+                                                            temp_rank,
+                                                            size_per_buffer_kernel,
+                                                            buffer_index_kernel);
+                                break;
+                            case 14:
+                                gather_write<14, data_type>(offset,
+                                                            send_buf,
+                                                            myoffset,
+                                                            recv_buf,
+                                                            send_count,
+                                                            (void **)temp_buffer,
+                                                            temp_rank,
+                                                            size_per_buffer_kernel,
+                                                            buffer_index_kernel);
+                                break;
+                            case 16:
+                                gather_write<16, data_type>(offset,
+                                                            send_buf,
+                                                            myoffset,
+                                                            recv_buf,
+                                                            send_count,
+                                                            (void **)temp_buffer,
+                                                            temp_rank,
+                                                            size_per_buffer_kernel,
+                                                            buffer_index_kernel);
+                                break;
+                            default: break;
                         }
                     }
                     else {
@@ -556,9 +462,10 @@ public:
                 });
         });
         //e.wait();
-        return ccl::event::create_from_native(e);
+        return e;
     }
 
+    template <int wg_size>
     sycl::event allgatherv_scalar(sycl::queue &queue,
                                   const void *send_buf,
                                   size_t send_count,
@@ -567,7 +474,6 @@ public:
         sycl::event e;
         uint32_t temp_rank = rank;
         uint32_t temp_world = world;
-        assert(this->initialized == true);
 
         void *temp_buffer[max_rank];
         for (int i = 0; i < world; i++) {
@@ -586,8 +492,8 @@ public:
         int size_per_buffer_for_sync_kernel = size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
 
         //uint32_t total_threads_needed = send_count;
+        assert(wg_size >= 8);
         uint32_t total_threads_needed = send_count * temp_world;
-        int wg_size = 8;
         uint32_t total_threads_dispatched = (total_threads_needed + wg_size - 1) / wg_size * wg_size;
         uint32_t total_wg_count = total_threads_dispatched / wg_size;
         uint32_t total_threads_needed_copy = send_count;
@@ -598,17 +504,11 @@ public:
 
         e = queue.submit([&](sycl::handler &cgh) {
             cgh.parallel_for<Allgatherv_small_kernel_scalar<
-                data_type>>(sycl::nd_range<1>({ total_threads_dispatched }, wg_size), [=](sycl::nd_item<1> idx2) {
+                data_type,
+                wg_size>>(sycl::nd_range<1>({ total_threads_dispatched }, wg_size), [=](sycl::nd_item<1> idx2) {
                 uint32_t idx = idx2.get_global_id();
 
-                //ESIMD kernel
                 int *local_sync_ptr;
-                //to do:
-                //O3 compiler optimization: not much difference after the change.
-                //tune the fence: good perf improvements
-                //tune the cacheability for each IO message: no noticeable improvement
-                //tune the thread size: not much improvements
-                //tune the polling freq
 
                 //use the temp buffer for the current rank to copy the data to.
                 data_type *local_temp_ptr = (data_type *)temp_buffer[temp_rank];

@@ -12,9 +12,11 @@
                                         const void* send_buf, \
                                         size_t send_count, \
                                         void* rev_buf, \
-                                        const ccl::vector_class<size_t>& recv_counts);
+                                        const ccl::vector_class<size_t>& recv_counts, \
+                                        bool& done);
 
 SYCL_ALLGATHERV_FUNCTIONS(small)
+SYCL_ALLGATHERV_FUNCTIONS(medium)
 
 ccl::event allgatherv_impl(const void* send_buf,
                            size_t send_count,

@@ -11,6 +11,8 @@
         ccl::datatype dtype, sycl::queue q, const void *send_buf, void *rev_buf, size_t recv_count, bool &done);
 
 SYCL_REDUCE_SCATTER_FUNCTIONS(small)
+SYCL_REDUCE_SCATTER_FUNCTIONS(medium)
+SYCL_REDUCE_SCATTER_FUNCTIONS(large)
 
 namespace ccl {
 namespace v1 {

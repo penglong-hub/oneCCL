@@ -184,10 +184,12 @@ public:
 
     int reduce_scatter_use_tmp_buf;
     size_t reduce_scatter_small_size_threshold;
+    size_t reduce_scatter_medium_size_threshold;
 
     size_t allgatherv_use_tmp_buf;
     size_t allgatherv_chunk_size;
     size_t allgatherv_small_size_threshold;
+    size_t allgatherv_medium_size_threshold;
 
     int skip_scheduler;
     int use_ccl_barrier;

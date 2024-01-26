@@ -42,6 +42,8 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
 
         coll/algorithms/allgatherv/sycl/allgatherv_sycl.cpp
         coll/algorithms/allgatherv/sycl/allgatherv_small_sycl.cpp
+        coll/algorithms/allgatherv/sycl/allgatherv_medium_sycl.cpp
+        coll/algorithms/allgatherv/sycl/allgatherv_large_sycl.cpp
 
         coll/algorithms/allreduce/sycl/allreduce_small_sycl.cpp
         coll/algorithms/allreduce/sycl/allreduce_medium_sycl.cpp
@@ -56,8 +58,14 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/allreduce/sycl/allreduce_large_sycl_int32.cpp
         coll/algorithms/allreduce/sycl/allreduce_sycl.cpp
 
-        coll/algorithms/reduce_scatter/sycl/reduce_scatter_small_sycl.cpp
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_small_sycl.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_medium_sycl.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_int32.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_fp32.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_fp16.cpp
+        coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_bf16.cpp
 
         coll/algorithms/utils/sycl_mpi_helper.cpp
         )

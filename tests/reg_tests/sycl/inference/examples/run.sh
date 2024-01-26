@@ -6,22 +6,41 @@ BASENAME="$(basename $0 .sh)"
 TEST_LOG="${BASENAME}.log"
 
 source ${ROOT_DIR}/utils.sh
+get_bench ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 cd ${SCRIPT_DIR}
 
-exec_names=`ls sycl_*_inorder`
+tmp_bufs="0 1"
 transports="mpi ofi"
 ranks="2 4"
+exec_names=`ls sycl_*_inorder`
+# use various sizes to execute all algos: gdrcopy, small, medium, large
+sizes="28 36 1020 1028 262140 262148 3145724 3145732 16777212 16777220"
+places="0 1"
 
-for exec_name in ${exec_names}
+for tmp_buf in ${tmp_bufs}
 do
     for transport in ${transports}
     do
         for N in ${ranks}
         do
-            TEST_LOG="${exec_name}_transport_${transport}_N_${N}.log"
-            cmd="CCL_ATL_TRANSPORT=$transport mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order 106496 > ${TEST_LOG} 2>&1"
-            run_cmd "${cmd}"
-            check_log ${TEST_LOG}
+            for exec_name in ${exec_names}
+            do
+                for size in ${sizes}
+                do
+                    TEST_LOG="${exec_name}_transport_${transport}_N_${N}.log"
+                    cmd="CCL_SKIP_SCHEDULER=1 CCL_ALLREDUCE_USE_TMP_BUF=$tmp_buf CCL_REDUCE_SCATTER_USE_TMP_BUF=$tmp_buf CCL_ALLGATHERV_USE_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order $size > ${TEST_LOG} 2>&1"
+                    run_cmd "${cmd}"
+                    check_log ${TEST_LOG}
+                done
+            done
+
+            for place in ${places}
+            do
+                TEST_LOG="benchmark_transport_${transport}_N_${N}.log"
+                cmd="CCL_SKIP_SCHEDULER=1 CCL_ALLREDUCE_USE_TMP_BUF=$tmp_buf CCL_REDUCE_SCATTER_USE_TMP_BUF=$tmp_buf CCL_ALLGATHERV_USE_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport mpiexec.hydra -n $N -ppn $N -l ./benchmark --check last --backend sycl --coll allgatherv,allreduce,reduce_scatter -y 1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387,262140,262148,3145724,3145732,16777212,16777220 --buf_count 1 --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 -q $place > ${TEST_LOG} 2>&1"
+                run_cmd "${cmd}"
+                check_log ${TEST_LOG}
+            done
         done
     done
 done

@@ -150,10 +150,12 @@ env_data::env_data()
 
           reduce_scatter_use_tmp_buf(0),
           reduce_scatter_small_size_threshold(2097152),
+          reduce_scatter_medium_size_threshold(67108864),
 
           allgatherv_use_tmp_buf(0),
           allgatherv_chunk_size(16777216),
           allgatherv_small_size_threshold(131072),
+          allgatherv_medium_size_threshold(2097152),
 #ifdef ENABLE_DEBUG //TODO: MLSL-2664
           skip_scheduler(0),
 #else // ENABLE_DEBUG
@@ -451,10 +453,12 @@ void env_data::parse() {
 
     env_2_type(CCL_REDUCE_SCATTER_USE_TMP_BUF, reduce_scatter_use_tmp_buf);
     env_2_type(CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD, reduce_scatter_small_size_threshold);
+    env_2_type(CCL_REDUCE_SCATTER_MEDIUM_SIZE_THRESHOLD, reduce_scatter_medium_size_threshold);
 
     env_2_type(CCL_ALLGATHERV_USE_TMP_BUF, allgatherv_use_tmp_buf);
     env_2_type(CCL_ALLGATHERV_CHUNK_SIZE, allgatherv_chunk_size);
     env_2_type(CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD, allgatherv_small_size_threshold);
+    env_2_type(CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD, allgatherv_medium_size_threshold);
 
     env_2_type(CCL_SKIP_SCHEDULER, skip_scheduler);
     env_2_type(CCL_USE_CCL_BARRIER, use_ccl_barrier);
@@ -821,10 +825,12 @@ void env_data::print(int rank) {
 
     LOG_INFO(CCL_REDUCE_SCATTER_USE_TMP_BUF, ": ", reduce_scatter_use_tmp_buf);
     LOG_INFO(CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD, ": ", reduce_scatter_small_size_threshold);
+    LOG_INFO(CCL_REDUCE_SCATTER_MEDIUM_SIZE_THRESHOLD, ": ", reduce_scatter_medium_size_threshold);
 
     LOG_INFO(CCL_ALLGATHERV_USE_TMP_BUF, ": ", allgatherv_use_tmp_buf);
     LOG_INFO(CCL_ALLGATHERV_CHUNK_SIZE, ": ", allgatherv_chunk_size);
     LOG_INFO(CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD, ": ", allgatherv_small_size_threshold);
+    LOG_INFO(CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD, ": ", allgatherv_medium_size_threshold);
 
     LOG_INFO(CCL_SKIP_SCHEDULER, ": ", skip_scheduler);
     LOG_INFO(CCL_USE_CCL_BARRIER, ": ", use_ccl_barrier);

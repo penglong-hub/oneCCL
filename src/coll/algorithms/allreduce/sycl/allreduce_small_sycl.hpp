@@ -1167,6 +1167,13 @@ private:
                                 offset,
                                 (data_type *)out_buffer + offset);
                             break;
+                        case 14:
+                            reduce_kernel<data_type, 14>(
+                                (void **)temp_buffer,
+                                buffer_index_kernel * size_per_buffer_kernel,
+                                offset,
+                                (data_type *)out_buffer + offset);
+                            break;
                         case 16:
                             reduce_kernel<data_type, 16>(
                                 (void **)temp_buffer,
