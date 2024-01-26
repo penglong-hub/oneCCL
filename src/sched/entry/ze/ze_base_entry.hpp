@@ -14,6 +14,7 @@ class ze_base_entry : public sched_entry {
 public:
     ze_base_entry() = delete;
     ze_base_entry(const ze_base_entry &) = delete;
+    ze_base_entry &operator=(const ze_base_entry &) = delete;
     virtual ~ze_base_entry();
 
     static ze_event_handle_t create_event(ze_event_pool_handle_t event_pool,

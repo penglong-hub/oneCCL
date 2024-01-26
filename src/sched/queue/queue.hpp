@@ -49,6 +49,8 @@ public:
 
     ccl_sched_list& operator=(const ccl_sched_list& other) = delete;
 
+    ccl_sched_list(const ccl_sched_list&) = delete;
+
     ccl_sched_list(ccl_sched_list&& src) {
         {
             std::lock_guard<sched_queue_lock_t> lock(src.elem_guard);

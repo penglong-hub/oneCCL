@@ -13,6 +13,8 @@
 class atl_ofi : public atl_base_transport {
 public:
     atl_ofi() = default;
+    atl_ofi(const atl_ofi& other) = delete;
+    atl_ofi& operator=(const atl_ofi& other) = delete;
     ~atl_ofi();
 
     atl_status_t init(int* argc,

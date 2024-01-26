@@ -14,6 +14,8 @@ public:
     metrics_counter(const char *collective_name) : collective_name(collective_name){};
     void init();
     ~metrics_counter();
+    metrics_counter(const metrics_counter &) = delete;
+    metrics_counter &operator=(const metrics_counter &) = delete;
 };
 
 class metrics_manager {

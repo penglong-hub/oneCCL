@@ -11,6 +11,8 @@
 
 class transport_data {
 public:
+    transport_data(const transport_data& other) = delete;
+    transport_data& operator=(const transport_data& other) = delete;
     static transport_data& instance();
     static size_t get_comm_size();
 

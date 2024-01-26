@@ -926,10 +926,10 @@ public:
     }
 
 private:
-    void *buffers[max_rank];
-    void *sync_buffer[max_rank];
-    size_t offsets[max_rank];
-    ze_ipc_mem_handle_t ipc_handle[max_rank];
+    void *buffers[max_rank]{};
+    void *sync_buffer[max_rank]{};
+    size_t offsets[max_rank]{};
+    ze_ipc_mem_handle_t ipc_handle[max_rank]{};
     int rank{ ccl::utils::invalid_rank }, world{ ccl::utils::invalid_err_code };
     int buffer_index{ ccl::utils::invalid_err_code };
     int size_per_buffer{ ccl::utils::invalid_bytes_value };

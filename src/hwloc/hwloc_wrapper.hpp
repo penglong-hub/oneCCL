@@ -24,6 +24,8 @@ struct ccl_numa_node {
 class ccl_hwloc_wrapper {
 public:
     ccl_hwloc_wrapper();
+    ccl_hwloc_wrapper(const ccl_hwloc_wrapper& other) = delete;
+    ccl_hwloc_wrapper& operator=(const ccl_hwloc_wrapper& other) = delete;
     ~ccl_hwloc_wrapper();
 
     bool is_initialized();

@@ -16,6 +16,8 @@ public:
     using dump_func = std::function<void(std::ostream&)>;
 
     ccl_request(ccl_sched& sched);
+    ccl_request(const ccl_request& other) = delete;
+    ccl_request& operator=(const ccl_request& other) = delete;
 
     virtual ~ccl_request();
 

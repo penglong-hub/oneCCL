@@ -45,6 +45,12 @@ public:
             parent = src.parent;
             src.parent = nullptr;
         }
+        worker_guard& operator=(worker_guard&) = delete;
+        worker_guard& operator=(worker_guard&& src) {
+            parent = src.parent;
+            src.parent = nullptr;
+            return *this;
+        }
         ~worker_guard() {
             if (parent)
                 parent->unlock_workers();
