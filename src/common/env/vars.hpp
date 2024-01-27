@@ -105,6 +105,25 @@ constexpr const char* CCL_WORKER_MEM_AFFINITY = "CCL_WORKER_MEM_AFFINITY";
 constexpr const char* I_MPI_AVAILABLE_CORES_ENV = "I_MPI_PIN_INFO";
 constexpr const char* I_MPI_AVAILABLE_CORES_DELIMS = ",x";
 
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Select the mechanism to collect ranks while creating a communicator.
+ * 
+ * @details 
+ * "<value>": \n
+ * "0" - use default implementation using sockets \n
+ * "1" - use mpi \n
+ * KVS implemention with sockets is used to collect the rank information
+ * while creating communicator by default. \n
+ * 
+ * By-default: "0"
+ */
+constexpr const char* CCL_KVS_MODE = "CCL_KVS_MODE";
+/** @} */
+
 constexpr const char* CCL_ATL_TRANSPORT = "CCL_ATL_TRANSPORT";
 /**
  * @addtogroup OneCCLvars

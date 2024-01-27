@@ -92,6 +92,7 @@ public:
     std::vector<ssize_t> worker_mem_affinity;
 
     ccl_atl_transport atl_transport;
+    kvs_mode kvs_init_mode;
     bool enable_shm;
     bool enable_rma;
     bool enable_hmem;

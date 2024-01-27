@@ -77,6 +77,7 @@ env_data::env_data()
 #else // CCL_ENABLE_MPI
           atl_transport(ccl_atl_ofi),
 #endif // CCL_ENABLE_MPI
+          kvs_init_mode(kvs_mode::pmi),
           enable_shm(0),
           enable_rma(0),
           enable_hmem(0),
@@ -343,6 +344,7 @@ void env_data::parse() {
     p.env_2_type(CCL_WORKER_WAIT, worker_wait);
 
     p.env_2_atl_transport(atl_transport_names, atl_transport);
+    p.env_2_enum(CCL_KVS_MODE, kvs_mode_names, kvs_init_mode);
     p.env_2_type(CCL_ATL_SHM, enable_shm);
     p.env_2_type(CCL_ATL_RMA, enable_rma);
     p.env_2_type(CCL_ATL_HMEM, enable_hmem);
@@ -722,6 +724,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_FRAMEWORK, ": ", str_by_enum(ccl_framework_type_names, fw_type));
 
     LOG_INFO(CCL_ATL_TRANSPORT, ": ", str_by_enum(atl_transport_names, atl_transport));
+    LOG_INFO(CCL_KVS_MODE, ": ", str_by_enum(kvs_mode_names, kvs_init_mode));
     LOG_INFO(CCL_ATL_SHM, ": ", enable_shm);
     LOG_INFO(CCL_ATL_RMA, ": ", enable_rma);
     LOG_INFO(CCL_ATL_HMEM, ": ", enable_hmem);

@@ -50,6 +50,20 @@ Set to specify memory affinity for oneCCL worker threads. <br />
 By-default: &quot;not-specified&quot; 
         
 
+## CCL_KVS_MODE
+
+
+Select the mechanism to collect ranks while creating a communicator. 
+        
+
+
+&quot;&lt;value&gt;&quot;: <br />
+&quot;0&quot; - use default implementation using sockets <br />
+&quot;1&quot; - use mpi <br />
+KVS implemention with sockets is used to collect the rank information while creating communicator by default. <br />
+ By-default: &quot;0&quot; 
+        
+
 ## CCL_ATL_SHM
 
 
