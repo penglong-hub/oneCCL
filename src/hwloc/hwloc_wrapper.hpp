@@ -2,6 +2,9 @@
 
 #include "hwloc.h"
 
+#include <vector>
+#include <string>
+
 #define CCL_HWLOC_INVALID_NUMA_NODE (-1)
 
 struct ccl_numa_node {

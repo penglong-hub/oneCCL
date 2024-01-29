@@ -155,6 +155,7 @@ public:
     }
 
     ccl_sched_bin() = delete;
+    ccl_sched_bin(const ccl_sched_bin& other) = delete;
     ccl_sched_bin& operator=(const ccl_sched_bin& other) = delete;
 
     ccl_sched_bin(ccl_sched_bin&& src) = default;
