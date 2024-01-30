@@ -22,7 +22,7 @@ bool get_pmix_local_coord(int *local_proc_idx, int *local_proc_count) {
         return false;
     }
 
-    PMIX_PROC_CONSTRUCT(&proc);
+    PMIx_Proc_construct(&proc);
     memset(proc.nspace, '\0', PMIX_MAX_NSLEN);
     memcpy(proc.nspace, global_proc.nspace, strnlen(global_proc.nspace, PMIX_MAX_NSLEN - 1));
     proc.rank = PMIX_RANK_WILDCARD;
@@ -33,7 +33,7 @@ bool get_pmix_local_coord(int *local_proc_idx, int *local_proc_count) {
         return false;
     }
     *local_proc_count = val->data.uint32;
-    PMIX_VALUE_RELEASE(val);
+    PMIx_Value_destruct(val);
 
     // my local rank on node
     if (PMIX_SUCCESS != (rc = PMIx_Get(&global_proc, PMIX_LOCAL_RANK, NULL, 0, &val))) {
@@ -41,7 +41,7 @@ bool get_pmix_local_coord(int *local_proc_idx, int *local_proc_count) {
         return false;
     }
     *local_proc_idx = val->data.uint16;
-    PMIX_VALUE_RELEASE(val);
+    PMIx_Value_destruct(val);
 
     LOG_DEBUG("get pmix_local_rank/size - local_proc_idx: ",
               *local_proc_idx,

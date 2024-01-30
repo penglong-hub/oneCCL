@@ -7,7 +7,7 @@ install_path_root=`pwd`
 git clone $REPO
 
 pushd $install_path_root/level-zero
-update_tag='v1.11'
+update_tag='v1.15.8'
 git checkout ${update_tag}
 commit_name=${update_tag}
 # If using the main branch, use this:
