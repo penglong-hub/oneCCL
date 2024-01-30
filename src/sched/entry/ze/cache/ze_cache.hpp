@@ -91,8 +91,8 @@ private:
 class event_pool_cache {
 public:
     event_pool_cache() = default;
-    event_pool_cache(const event_pool_cache*) = delete;
-    event_pool_cache& operator=(const event_pool_cache*) = delete;
+    event_pool_cache(const event_pool_cache&) = delete;
+    event_pool_cache& operator=(const event_pool_cache&) = delete;
     ~event_pool_cache();
 
     void clear();
