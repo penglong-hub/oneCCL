@@ -120,8 +120,7 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
                 sched->get_memory().handle_manager.get_handle(mem_info.first, &ipc_handle);
 
                 if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
-                    physical_devices =
-                        ccl::global_data::get().ze_data->fd_manager->get_physical_devices();
+                    physical_devices = comm->get_fd_manager()->get_physical_devices();
                     mem_handle = ipc_to_mem_handle(
                         ipc_handle,
                         ccl::ze::get_device_id(sched->coll_param.stream->get_ze_device()));

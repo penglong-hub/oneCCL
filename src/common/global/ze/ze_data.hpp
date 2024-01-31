@@ -35,17 +35,12 @@ public:
 
     std::atomic<size_t> kernel_counter{};
 
-    std::unique_ptr<ze::fd_manager> fd_manager;
-
     global_data_desc();
     global_data_desc(const global_data_desc&) = delete;
     global_data_desc(global_data_desc&&) = delete;
     global_data_desc& operator=(const global_data_desc&) = delete;
     global_data_desc& operator=(global_data_desc&&) = delete;
     ~global_data_desc();
-
-private:
-    void init_ipc_exchange_mode();
 };
 
 } // namespace ze
