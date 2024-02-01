@@ -81,7 +81,6 @@ ccl::status global_data::init() {
     pmix_api_init();
 
     set_local_coord();
-    set_local_run_id();
     api_wrappers_init();
 
     env_object.set_internal_env();
@@ -136,86 +135,6 @@ void global_data::reset_resize_independent_objects() {
     algorithm_selector.reset();
     hwloc_wrapper.reset();
     metrics_profiler.reset();
-}
-
-void global_data::set_local_run_id() {
-    auto& env = ccl::global_data::env();
-
-    local_run_id = "";
-    std::string local_run_id_source{ "none" };
-
-    auto set_local_run_id_if_empty = [&](const char* envvarname) {
-        char* envvar = getenv(envvarname);
-        if (envvar) {
-            LOG_DEBUG(envvarname, "=", std::string(envvar));
-            if (!local_run_id.empty())
-                return;
-            local_run_id = std::string(envvar);
-            local_run_id_source = envvarname;
-        }
-        else {
-            LOG_DEBUG(envvarname, " is unset");
-        }
-    };
-
-    if (env.enable_run_id_detection) {
-        // Manually setting CCL_LOCAL_RUN_ID has the highest priority
-        set_local_run_id_if_empty("CCL_LOCAL_RUN_ID");
-        set_local_run_id_if_empty("I_MPI_HYDRA_UUID");
-        set_local_run_id_if_empty("PMIX_NAMESPACE");
-        set_local_run_id_if_empty("PALS_APID");
-        set_local_run_id_if_empty("TORCHELASTIC_RUN_ID");
-
-        // PMI_FD and PMI_PORT seemed unique and shared across ranks, but they
-        // are not, in some cases.  e.g. while running as follows:
-        //      mpiexec -launcher ssh -launcher-exec /usr/bin/ssh -n 2 -ppn 2 -l
-        // https://github.com/pmodels/mpich/blob/af66482d128d89489c80b0ca70fd666985124c4b/src/pm/hydra/proxy/pmip_cb.c#L973
-        // set_local_run_id_if_empty("PMI_FD");
-        // https://github.com/pmodels/mpich/blob/af66482d128d89489c80b0ca70fd666985124c4b/src/pm/hydra/proxy/pmip_cb.c#L946
-        // set_local_run_id_if_empty("PMI_PORT");
-
-        // Use ppid as a last resort. This will fail/hang if the application
-        // is called with something in between (i.e., mpirun myscript.sh myapp),
-        // like a script, debugger, tracer, etc.
-        if (env.enable_run_id_with_ppid && local_run_id.empty()) {
-            pid_t ppid = getppid();
-            local_run_id = std::to_string(ppid);
-            local_run_id_source = "ppid";
-            LOG_INFO("Using PPID as local_run_id. Disable this feature with "
-                     "CCL_ENABLE_RUN_ID_WITH_PPID");
-        }
-
-        if (local_run_id.empty()) {
-            LOG_WARN("could not get local_run_id from environment variables");
-#if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
-            if (env.ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd &&
-                env.ze_enable_drmfd_multi_instance) {
-                LOG_WARN("fallback to 'sockets' mode of ze exchange mechanism, to use "
-                         "CCL_ZE_IPC_EXHANGE=drmfd, set CCL_LOCAL_RUN_ID explicitly, "
-                         " use process launcher, or set CCL_ZE_ENABLE_DRMFD_MULTI_INSTANCE=0");
-                env.ze_ipc_exchange = ccl::ze::ipc_exchange_mode::sockets;
-            }
-#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
-        }
-    }
-    else {
-#if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
-        if (env.ze_enable_drmfd_multi_instance) {
-            LOG_WARN("CCL_ENABLE_RUN_ID_DETECTION is disabled. As such, "
-                     "CCL_ZE_ENABLE_DRMFD_MULTI_INSTANCE will be disabled. "
-                     "Multiple instances of oneCCL running concurrently will "
-                     "not be supported.");
-            env.ze_enable_drmfd_multi_instance = 0;
-        }
-#endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
-    }
-
-    LOG_INFO("process launcher: ",
-             ccl::env_data::process_launcher_names[env.process_launcher],
-             ", local_run_id: ",
-             local_run_id,
-             ", set using: ",
-             local_run_id_source);
 }
 
 void global_data::getenv_local_coord(const char* local_proc_idx_env_name,
