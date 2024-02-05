@@ -51,6 +51,14 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
     size_t block_count_last_rank = block_count;
     block_count_last_rank += base_count % even_comm->size();
 
+    // the block stores can`t be used for unaligned data.
+    // Address must be aligned to a 128-bit (16-byte) boundary.
+    // When using remote target buffers, each of them is allocated and aligned separately.
+    // However, for the local tmp buffer, one buffer cut into several blocks of contiguous data is required.
+    // Therefore it is hard to align each block inside the buffer
+    // and ensure correctness for the subsequent entries.
+    int can_use_block = attrs.use_remote_target;
+
     if (!attrs.use_continous_data) {
         CCL_THROW_IF_NOT(block_count_last_rank == block_count,
                          "block_count : ",
@@ -107,9 +115,8 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
         }
     }
 
-    ze_kernel_args_t kernel_args{
-        local_send_bufs, mdfi_bufs, tmp_buf_ptrs, &block_count, &block_count_last_rank
-    };
+    ze_kernel_args_t kernel_args{ local_send_bufs,        mdfi_bufs,     tmp_buf_ptrs, &block_count,
+                                  &block_count_last_rank, &can_use_block };
 
     ze_kernel kernel(module, kernel_name, kernel_args, block_count, worker_idx);
     ZE_APPEND_CALL(ze_cmd_launch_kernel,

@@ -119,7 +119,8 @@ __kernel void empty_kernel(int my_rank,
 #define REDUCTION(Dtype, OpFunc, b) \
     { \
         Dtype reduction = OpFunc(mdfi_buf##b[idx], local_send_buf##b[idx]); \
-        if (rem_elem_count > 0 && rem_elem_count >= subgroup_size && sizeof(Dtype) == 2) { \
+        if (can_use_block == 1 && rem_elem_count > 0 && rem_elem_count >= subgroup_size && \
+            sizeof(Dtype) == 2) { \
             intel_sub_group_block_write_us((__global ushort*)(&xelink_tmp_buf##b[idx]), \
                                            CONVERT_##Dtype##_USHORT(reduction)); \
         } \
@@ -158,7 +159,8 @@ __kernel void empty_kernel(int my_rank,
         ALL_PTR_ARGS(Dtype, mdfi_buf, N), \
         ALL_PTR_ARGS(Dtype, xelink_tmp_buf, N), \
         ulong count, \
-        ulong last_count) { \
+        ulong last_count, \
+        int can_use_block) { \
         DEBUG_BLOCK(printf("in reduce_read_write_kernel count %ld\n", count)); \
         size_t work_group_size = get_global_size(0); \
         size_t thread_id = get_global_id(0); \
