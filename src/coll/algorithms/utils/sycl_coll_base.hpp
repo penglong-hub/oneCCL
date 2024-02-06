@@ -128,7 +128,7 @@ protected:
                                ze_ipc_mem_handle_t *ipc_handle,
                                void **recv_buffers,
                                void **mmap_buffers = NULL,
-                               bool use_standalone = false) {
+                               bool to_cache = true) {
         // use infrastructure
         // 10us to create a sched
         // 6-14us to create exchange_entry
@@ -163,8 +163,12 @@ protected:
         std::vector<ccl_buffer> peer_send_bufs(world - 1);
         for (int i = 0; i < world - 1; i++) {
             int peer_rank = (rank + i + 1) % world;
-            sched->get_memory().handle_manager.get(
-                peer_rank, send_buf_idx, peer_send_bufs[i], node_comm);
+            sched->get_memory().handle_manager.get(peer_rank,
+                                                   send_buf_idx,
+                                                   peer_send_bufs[i],
+                                                   node_comm,
+                                                   false /*pt2pt_op*/,
+                                                   to_cache);
             send_buffers[peer_rank] = peer_send_bufs[i].get_ptr();
             CCL_THROW_IF_NOT(send_buffers[peer_rank], "null IPC buffer is received");
         }
@@ -180,8 +184,12 @@ protected:
                 std::vector<ccl_buffer> peer_recv_bufs(world - 1);
                 for (int i = 0; i < world - 1; i++) {
                     int peer_rank = (rank + i + 1) % world;
-                    sched->get_memory().handle_manager.get(
-                        peer_rank, recv_buf_idx, peer_recv_bufs[i], node_comm);
+                    sched->get_memory().handle_manager.get(peer_rank,
+                                                           recv_buf_idx,
+                                                           peer_recv_bufs[i],
+                                                           node_comm,
+                                                           false /*pt2pt_op*/,
+                                                           to_cache);
                     recv_buffers[peer_rank] = peer_recv_bufs[i].get_ptr();
                     CCL_THROW_IF_NOT(recv_buffers[peer_rank], "null IPC buffer is received");
                 }

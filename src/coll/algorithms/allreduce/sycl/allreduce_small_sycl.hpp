@@ -107,7 +107,9 @@ public:
                                         (void **)allreduce_small_sync_buffer,
                                         allreduce_small_offsets,
                                         allreduce_small_ipc_handle,
-                                        NULL);
+                                        NULL,
+                                        NULL /* mmap_buffers */,
+                                        false /* to_cache */);
 
             int wg_size = 1;
             //dummy kernel to avoid hang. The hang happens when there is no dummy kernel and allreduce() is called right after init().

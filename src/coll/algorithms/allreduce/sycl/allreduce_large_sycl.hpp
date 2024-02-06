@@ -930,7 +930,9 @@ public:
                                         (void **)allreduce_large_sync_buffer,
                                         allreduce_large_offsets,
                                         allreduce_large_ipc_handle,
-                                        NULL);
+                                        NULL,
+                                        NULL /* mmap_buffers */,
+                                        false /* to_cache */);
         }
         this->initialized = true;
 

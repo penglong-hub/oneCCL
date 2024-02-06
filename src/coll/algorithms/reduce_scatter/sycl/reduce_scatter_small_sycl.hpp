@@ -76,7 +76,9 @@ public:
                                     (void **)sync_buffer,
                                     offsets,
                                     ipc_handle,
-                                    NULL);
+                                    NULL,
+                                    NULL /* mmap_buffers */,
+                                    false /* to_cache */);
 
         this->initialized = true;
     }
