@@ -1,7 +1,6 @@
 #pragma once
 
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
-#include "coll/algorithms/utils/sycl_mpi_helper.hpp"
 
 #define MAX_REPETITION                 16
 #define SIMD_MAX                       256
@@ -119,8 +118,6 @@ public:
                                  });
             });
             e.wait();
-
-            init_mpi_ops();
         }
 
         this->initialized = true;

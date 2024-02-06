@@ -1,7 +1,6 @@
 #pragma once
 
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
-#include "coll/algorithms/utils/sycl_mpi_helper.hpp"
 
 #define SIMD_MAX              256
 #define SIMD                  (SIMD_MAX / sizeof(data_type))
@@ -78,8 +77,6 @@ public:
                                     offsets,
                                     ipc_handle,
                                     NULL);
-
-        init_mpi_ops();
 
         this->initialized = true;
     }
