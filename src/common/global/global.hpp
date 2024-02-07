@@ -105,7 +105,6 @@ private:
     void getenv_local_coord(const char* local_proc_idx_env_name,
                             const char* local_proc_count_env_name);
     void set_local_coord();
-    void set_local_run_id();
 
     env_data env_object{};
     os_information os_info{};
