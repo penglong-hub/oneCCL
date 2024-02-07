@@ -21,7 +21,12 @@ std::pair<ccl_sched*, ze_handle_exchange_entry*> do_ipc_exchange(ccl_comm* comm,
 
     ze_handle_exchange_entry* exchange_entry =
         new ze_handle_exchange_entry(sched, node_comm, in_buffers, skip_rank, info);
-    exchange_entry->update();
+    // start the entry
+    exchange_entry->start();
+    while (!exchange_entry->is_completed()) {
+        exchange_entry->update(); //    128us
+    }
+
     return { sched, exchange_entry };
 }
 
