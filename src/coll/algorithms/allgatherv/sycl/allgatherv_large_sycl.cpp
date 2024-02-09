@@ -103,6 +103,7 @@ ccl::event allgatherv_large(const void* send_buf,
         if (!is_use_tmp || allgatherv_count == 1) {
             void* data_buf_send = is_use_tmp ? tmp_buf : (void*)send_buf;
             void* data_buf_recv = is_use_tmp ? tmp_buf : recv_buf;
+            bool to_cache = !is_use_tmp;
 
             std::vector<void*> ptrs{ data_buf_send, data_buf_recv }; // index 0 and 1
             // need to get sync remote pointers only onece
@@ -121,7 +122,8 @@ ccl::event allgatherv_large(const void* send_buf,
                 for (int i = 1; i < node_comm_size; i++) {
                     int peer_rank = (node_comm->rank() + i) % node_comm_size;
                     ccl_buffer tmp_ccl_buf;
-                    sched->get_memory().handle_manager.get(peer_rank, 2, tmp_ccl_buf, node_comm.get());
+                    sched->get_memory().handle_manager.get(
+                        peer_rank, 2, tmp_ccl_buf, node_comm.get(), false /*pt2pt_op*/, false);
                     CCL_THROW_IF_NOT(tmp_ccl_buf.get_ptr(), "null IPC buffer is received");
                     sync_remote_ptrs[peer_rank] = (size_t*)tmp_ccl_buf.get_ptr();
                     dummy_copy_events.push_back(q_worker.memcpy(tmp_buf, sync_remote_ptrs[peer_rank], 1));
@@ -143,7 +145,8 @@ ccl::event allgatherv_large(const void* send_buf,
             for (int i = 1; i < even_comm_size; i++) {
                 int peer_rank = (even_comm->rank() + i) % even_comm_size;
                 ccl_buffer tmp_ccl_buf;
-                sched->get_memory().handle_manager.get(peer_rank, 0, tmp_ccl_buf, even_comm.get());
+                sched->get_memory().handle_manager.get(
+                    peer_rank, 0, tmp_ccl_buf, even_comm.get(), false /*pt2pt_op*/, to_cache);
                 CCL_THROW_IF_NOT(tmp_ccl_buf.get_ptr(), "null IPC buffer is received");
                 const int global_rank_pr = even_comm->get_global_rank(peer_rank);
                 const size_t adjust_offset_count_pr =
@@ -157,7 +160,8 @@ ccl::event allgatherv_large(const void* send_buf,
             if (pair_comm_size > 1) {
                 int peer_rank = (pair_comm->rank() + 1) % pair_comm_size;
                 ccl_buffer tmp_ccl_buf;
-                sched->get_memory().handle_manager.get(peer_rank, 1, tmp_ccl_buf, pair_comm.get());
+                sched->get_memory().handle_manager.get(
+                    peer_rank, 1, tmp_ccl_buf, pair_comm.get(), false /*pt2pt_op*/, to_cache);
                 CCL_THROW_IF_NOT(tmp_ccl_buf.get_ptr(), "null IPC buffer is received");
                 mdfi_ptr = tmp_ccl_buf.get_ptr();
                 if (allgatherv_count == 1)

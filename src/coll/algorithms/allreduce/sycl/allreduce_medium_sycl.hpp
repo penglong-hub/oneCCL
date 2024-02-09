@@ -765,7 +765,9 @@ public:
                                         (void **)allreduce_medium_sync_buffer,
                                         allreduce_medium_offsets,
                                         allreduce_medium_ipc_handle,
-                                        NULL);
+                                        NULL,
+                                        NULL /* mmap_buffers */,
+                                        false /* to_cache */);
         }
 
         this->initialized = true;
