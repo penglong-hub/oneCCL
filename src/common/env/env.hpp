@@ -99,8 +99,6 @@ public:
     int enable_atl_cache;
     int enable_sync_coll;
     int enable_extra_ep;
-    int enable_run_id_detection;
-    int enable_run_id_with_ppid;
 
     atl_mnic_t mnic_type;
     std::string mnic_name_raw;
@@ -280,7 +278,6 @@ public:
     int ze_drm_bdf_support;
     int ze_pt2pt_read;
     type2_tune_mode type2_mode;
-    int ze_enable_drmfd_multi_instance;
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX
