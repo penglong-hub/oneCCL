@@ -239,6 +239,7 @@ constexpr const char* CCL_BARRIER = "CCL_BARRIER";
  * By-default: "direct"
  */
 constexpr const char* CCL_BCAST = "CCL_BCAST";
+constexpr const char* CCL_BCASTEXT = "CCL_BCASTEXT";
 /**
  * @brief Set reduce algorithm
  *

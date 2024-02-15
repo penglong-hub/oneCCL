@@ -857,6 +857,7 @@ function run_functional_tests()
                 alltoall_algos="naive scatter"
                 alltoallv_algos=${alltoall_algos}
                 bcast_algos="ring double_tree naive"
+                bcastExt_algos="ring double_tree naive"
                 reduce_algos="rabenseifner ring tree"
                 reduce_scatter_algos="ring"
 
@@ -867,6 +868,7 @@ function run_functional_tests()
                     alltoall_algos="${alltoall_algos} direct"
                     alltoallv_algos=${alltoall_algos}
                     bcast_algos="${bcast_algos} direct"
+                    bcastExt_algos="${bcastExt_algos} direct"
                     reduce_algos="${reduce_algos} direct"
                     reduce_scatter_algos="${reduce_scatter_algos} direct"
 
@@ -888,6 +890,7 @@ function run_functional_tests()
                     alltoallv_algos="${alltoallv_algos} topo"
                     allgatherv_algos="${allgatherv_algos} topo"
                     bcast_algos="${bcast_algos} topo"
+                    bcastExt_algos="${bcastExt_algos} topo"
                     reduce_algos="${reduce_algos} topo"
                 fi
 
@@ -937,6 +940,12 @@ function run_functional_tests()
                         do
                             bcast_exec_env=$(set_tests_option "CCL_BCAST=${algo}" "${func_exec_env}")
                             run_test_cmd "${bcast_exec_env} ctest -VV -C bcast_${algo}_${n}_${ppn}"
+                        done
+
+                        for algo in ${bcastExt_algos}
+                        do
+                            bcastExt_exec_env=$(set_tests_option "CCL_BCASTEXT=${algo}" "${func_exec_env}")
+                            run_test_cmd "${bcastExt_exec_env} ctest -VV -C bcastExt_${algo}_${n}_${ppn}"
                         done
 
                         for algo in ${reduce_algos}

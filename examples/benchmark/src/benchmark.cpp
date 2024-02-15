@@ -221,6 +221,9 @@ void create_cpu_colls(bench_init_attr& init_attr, user_options_t& options, coll_
         else if (name == bcast_strategy_impl::class_name()) {
             colls.emplace_back(new cpu_bcast_coll<Dtype>(init_attr));
         }
+        else if (name == bcastExt_strategy_impl::class_name()) {
+            colls.emplace_back(new cpu_bcastExt_coll<Dtype>(init_attr));
+        }
         else if (name == reduce_strategy_impl::class_name()) {
             colls.emplace_back(new cpu_reduce_coll<Dtype>(init_attr));
         }
@@ -266,6 +269,9 @@ void create_sycl_colls(bench_init_attr& init_attr, user_options_t& options, coll
         }
         else if (name == bcast_strategy_impl::class_name()) {
             colls.emplace_back(new sycl_bcast_coll<Dtype>(init_attr));
+        }
+        else if (name == bcastExt_strategy_impl::class_name()) {
+            colls.emplace_back(new sycl_bcastExt_coll<Dtype>(init_attr));
         }
         else if (name == reduce_strategy_impl::class_name()) {
             colls.emplace_back(new sycl_reduce_coll<Dtype>(init_attr));

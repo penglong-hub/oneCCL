@@ -610,6 +610,67 @@ ccl::status ccl_coll_build_bcast(ccl_sched* sched,
     return status;
 }
 
+ccl::status ccl_coll_build_bcastExt(ccl_sched* sched,
+                                    ccl_buffer send_buf,
+                                    ccl_buffer recv_buf,
+                                    size_t count,
+                                    const ccl_datatype& dtype,
+                                    int root,
+                                    ccl_comm* comm) {
+    ccl::status status = ccl::status::success;
+
+    ccl_selector_param param;
+    param.ctype = ccl_coll_bcastExt;
+    param.count = count;
+    param.dtype = dtype;
+    param.comm = comm;
+    param.stream = sched->coll_param.stream;
+    param.buf = send_buf.get_ptr();
+#ifdef CCL_ENABLE_SYCL
+    param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+    param.hint_algo = sched->hint_algo;
+
+    auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_bcastExt>(param);
+
+    switch (algo) {
+        case ccl_coll_bcastExt_direct:
+            CCL_CALL(ccl_coll_build_direct_bcastExt(
+                sched, send_buf, recv_buf, count, dtype, root, comm));
+            break;
+        case ccl_coll_bcastExt_ring:
+            CCL_CALL(ccl_coll_build_scatter_ring_allgather_bcastExt(
+                sched, send_buf, recv_buf, count, dtype, root, comm));
+            break;
+        case ccl_coll_bcastExt_double_tree:
+            CCL_CALL(ccl_coll_build_double_tree_op(
+                sched,
+                ccl_coll_bcastExt,
+                send_buf,
+                recv_buf,
+                count,
+                dtype,
+                ccl::reduction::custom,
+                root == 0 ? comm->dtree() : comm->dtree().copy_with_new_root(root),
+                comm));
+            break;
+        case ccl_coll_bcastExt_naive:
+            CCL_CALL(
+                ccl_coll_build_naive_bcastExt(sched, send_buf, recv_buf, count, dtype, root, comm));
+            break;
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+        case ccl_coll_bcastExt_topo:
+            CCL_CALL(
+                ccl_coll_build_topo_bcastExt(sched, send_buf, recv_buf, count, dtype, root, comm));
+            break;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+        default:
+            CCL_FATAL("unexpected bcastExt_algo ", ccl_coll_algorithm_to_str(algo));
+            return ccl::status::invalid_arguments;
+    }
+    return status;
+}
+
 ccl::status ccl_coll_build_reduce(ccl_sched* sched,
                                   ccl_buffer send_buf,
                                   ccl_buffer recv_buf,
@@ -928,6 +989,23 @@ ccl_request* ccl_broadcast_impl(void* buf,
                                 const std::vector<ccl::event>& deps) {
     ccl_coll_param param =
         ccl_coll_param::create_broadcast_param(buf, count, dtype, root, attr, comm, stream, deps);
+
+    auto req = ccl_coll_create(param, attr);
+    LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
+    return req;
+}
+
+ccl_request* ccl_broadcastExt_impl(void* send_buf,
+                                   void* recv_buf,
+                                   size_t count,
+                                   ccl::datatype dtype,
+                                   int root,
+                                   const ccl_coll_attr& attr,
+                                   ccl_comm* comm,
+                                   const ccl_stream* stream,
+                                   const std::vector<ccl::event>& deps) {
+    ccl_coll_param param = ccl_coll_param::create_broadcastExt_param(
+        send_buf, recv_buf, count, dtype, root, attr, comm, stream, deps);
 
     auto req = ccl_coll_create(param, attr);
     LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
