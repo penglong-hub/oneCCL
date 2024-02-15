@@ -365,6 +365,26 @@ split_communicators(const vector_class<pair_class<communicator, comm_split_attr>
 
 namespace v1 {
 
+/****************** GROUP CALLS ********************/
+
+/** @defgroup Group Calls
+ * @{
+ */
+/** @} */ // end of Group Calls
+
+/**
+ * \ingroup Group Calls
+ * \brief group_start() initiates a group call of all
+ *        ccl collective operations
+ */
+void CCL_API group_start();
+/**
+ * \ingroup Group Calls
+ * \brief group_end() finalize a group call of all submitted
+ *        ccl collective operations
+ */
+void CCL_API group_end();
+
 /******************** OPERATION ********************/
 
 /** @defgroup operation
