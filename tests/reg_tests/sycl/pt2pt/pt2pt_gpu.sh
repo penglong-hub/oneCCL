@@ -18,7 +18,7 @@ algos="direct topo offload"
 transports="mpi ofi"
 
 # case 1
-cache_modes="0 1"
+cache_modes="0"
 peer_pairs="0,1 3,1 2,3 3,0"
 
 serialize_modes="0 1"

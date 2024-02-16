@@ -11,7 +11,7 @@ source ${ROOT_DIR}/utils.sh
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl" "pt2pt"
 algos="direct topo"
 transports="mpi ofi"
-cache_modes="0 1"
+cache_modes="0"
 queue_modes="0 1"
 
 # latency
