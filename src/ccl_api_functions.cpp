@@ -110,7 +110,7 @@ communicator create_communicator(const int size,
 } // namespace preview
 
 namespace v1 {
-
+/******************** COMMUNICATOR ********************/
 communicator create_communicator(const int size,
                                  const int rank,
                                  shared_ptr_class<kvs_interface> kvs,
@@ -118,7 +118,19 @@ communicator create_communicator(const int size,
     return detail::environment::instance().create_communicator(size, rank, kvs, attr);
 }
 
-/******************** COMMUNICATOR ********************/
+/******************** GROUP CALLS ********************/
+
+void group_start() {
+    throw ccl::exception(std::string(__PRETTY_FUNCTION__) + " - is not implemented");
+    return;
+}
+
+void group_end() {
+    throw ccl::exception(std::string(__PRETTY_FUNCTION__) + " - is not implemented");
+    return;
+}
+
+/******************** OPERATION ********************/
 
 #define CHECK_DEPS(deps) \
     do { \
