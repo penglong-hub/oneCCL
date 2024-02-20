@@ -84,8 +84,7 @@ void host_event_impl::wait() {
             ccl_release_request(req);
         }
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-        //TODO call native_event->wait() both for out-of-order and in-order queues (MLSL-2374)
-        if (native_event && ccl::is_queue_in_order(stream)) {
+        if (native_event) {
             native_event->wait();
         }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
