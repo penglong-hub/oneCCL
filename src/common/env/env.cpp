@@ -215,7 +215,7 @@ env_data::env_data()
           enable_sycl_output_event(1),
           use_hmem(1),
 
-          sync_barrier(1),
+          sync_barrier(0),
 
           enable_ze_barrier(0),
           enable_ze_bidir_algo(1),
