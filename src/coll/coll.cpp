@@ -184,6 +184,11 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     selector_param.peer_rank = param.peer_rank;
     selector_param.is_scaleout = param.is_scaleout;
 
+    if ((param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) && attr.to_cache) {
+        // cache mode is disabled for point-to-point operations
+        attr.to_cache = 0;
+    }
+
     if (!(param.ctype == ccl_coll_barrier || param.ctype == ccl_coll_send ||
           param.ctype == ccl_coll_recv) &&
         param.stream && param.comm->size() == 1 && ccl_is_device_side_algo(selector_param)) {
