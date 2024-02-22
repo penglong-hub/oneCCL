@@ -260,8 +260,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                          "internal error, valid request was released");
 #ifdef CCL_ENABLE_SYCL
         if (ccl::utils::should_use_sycl_output_event(param.stream) || is_queue_in_order) {
-            request->set_native_event(
-                ccl::utils::submit_barrier(param.stream->get_native_stream()));
+            request->set_native_event(request->get_sync_event());
         }
 #endif // CCL_ENABLE_SYCL
     }
