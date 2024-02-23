@@ -144,7 +144,7 @@ public:
         memset(&addr, 0, sizeof(sockaddr_in));
         addr.sin_addr.s_addr = INADDR_ANY;
         addr.sin_family = AF_INET;
-        addr.sin_port = default_start_port;
+        addr.sin_port = htons(default_start_port);
     }
     in_port_t get_sin_port() override {
         return ntohs(addr.sin_port);
