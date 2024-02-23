@@ -499,11 +499,12 @@ kvs_status_t internal_kvs::kvs_init(const char* main_addr) {
         return KVS_STATUS_FAILURE;
     }
 
-    server_args args;
-    args.args = addr;
-    args.sock_listener = server_listen_sock;
-    err = pthread_create(&kvs_thread, nullptr, kvs_server_init, &args);
+    server_args* args = new server_args();
+    args->args = addr;
+    args->sock_listener = server_listen_sock;
+    err = pthread_create(&kvs_thread, nullptr, kvs_server_init, args);
     if (err) {
+        delete args;
         LOG_ERROR("failed to create kvs server thread, pthread_create returns ", err);
         return KVS_STATUS_FAILURE;
     }
