@@ -5,6 +5,7 @@ BASENAME=`basename $0`
 USERNAME=`whoami`
 
 SILENT_MODE=0
+CCL_VERSION_FORMAT="2021.13.0"
 
 if [ "$USERNAME" = "root" ]
 then
@@ -47,7 +48,7 @@ done
 
 if [ ${SILENT_MODE} -eq 0 ]
 then
-    echo "oneCCL 2021.12.0 for Linux* OS will be installed"
+    echo "oneCCL ${CCL_VERSION_FORMAT} for Linux* OS will be installed"
     echo "Type 'y' to continue or 'q' to exit and then press Enter"
     CONFIRMED=0
     while [ $CONFIRMED = 0 ]
@@ -79,7 +80,7 @@ fi
 
 if [ ${SILENT_MODE} -eq 0 ]
 then
-    echo "oneCCL 2021.12.0 for Linux* OS will be installed into ${INSTALL_PATH}"
+    echo "oneCCL ${CCL_VERSION_FORMAT} for Linux* OS will be installed into ${INSTALL_PATH}"
 fi
 
 if [ -d ${INSTALL_PATH} ]
