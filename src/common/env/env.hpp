@@ -112,6 +112,7 @@ public:
     */
     bool enable_algo_fallback;
     // main algorithm selection
+    std::string allgather_algo_raw;
     std::string allgatherv_algo_raw;
     std::string allreduce_algo_raw;
     std::string alltoall_algo_raw;
@@ -124,6 +125,7 @@ public:
     std::string reduce_scatter_algo_raw;
     std::string send_algo_raw;
     // scale-out selection part
+    std::string allgather_scaleout_algo_raw;
     std::string allgatherv_scaleout_algo_raw;
     std::string allreduce_scaleout_algo_raw;
     std::string alltoall_scaleout_algo_raw;

@@ -10,6 +10,7 @@ namespace ccl {
 
 typedef struct mpi_lib_ops {
     decltype(MPI_Allgather) *MPI_Allgather_ptr;
+    decltype(MPI_Allgather_c) *MPI_Allgather_c_ptr;
     decltype(MPI_Allgatherv) *MPI_Allgatherv_ptr;
     decltype(MPI_Allgatherv_c) *MPI_Allgatherv_c_ptr;
     decltype(MPI_Allreduce) *MPI_Allreduce_ptr;
@@ -38,6 +39,8 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Get_count) *MPI_Get_count_ptr;
     decltype(MPI_Get_library_version) *MPI_Get_library_version_ptr;
     decltype(MPI_Group_incl) *MPI_Group_incl_ptr;
+    decltype(MPI_Iallgather) *MPI_Iallgather_ptr;
+    decltype(MPI_Iallgather_c) *MPI_Iallgather_c_ptr;
     decltype(MPI_Iallgatherv) *MPI_Iallgatherv_ptr;
     decltype(MPI_Iallgatherv_c) *MPI_Iallgatherv_c_ptr;
     decltype(MPI_Iallreduce) *MPI_Iallreduce_ptr;
@@ -82,6 +85,7 @@ typedef struct mpi_lib_ops {
 
 static std::vector<std::string> mpi_fn_names = {
     "MPI_Allgather",
+    "MPI_Allgather_c",
     "MPI_Allgatherv",
     "MPI_Allgatherv_c",
     "MPI_Allreduce",
@@ -110,6 +114,8 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Get_count",
     "MPI_Get_library_version",
     "MPI_Group_incl",
+    "MPI_Iallgather",
+    "MPI_Iallgather_c",
     "MPI_Iallgatherv",
     "MPI_Iallgatherv_c",
     "MPI_Iallreduce",
@@ -166,7 +172,12 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 
 // MPI collectives
 
-#define MPI_Allgather  ccl::mpi_lib_ops.MPI_Allgather_ptr
+#define MPI_Allgather ccl::mpi_lib_ops.MPI_Allgather_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Allgather_c ccl::mpi_lib_ops.MPI_Allgather_c_ptr
+#else // MPI_Allgather_c
+#define MPI_Allgather_c ccl::mpi_lib_ops.MPI_Allgather_ptr
+#endif // MPI_Allgather_c
 #define MPI_Allgatherv ccl::mpi_lib_ops.MPI_Allgatherv_ptr
 #if ENABLE_LARGE_COUNT_SUPPORT
 #define MPI_Allgatherv_c ccl::mpi_lib_ops.MPI_Allgatherv_c_ptr
@@ -215,7 +226,13 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 #define MPI_Get_count           ccl::mpi_lib_ops.MPI_Get_count_ptr
 #define MPI_Get_library_version ccl::mpi_lib_ops.MPI_Get_library_version_ptr
 #define MPI_Group_incl          ccl::mpi_lib_ops.MPI_Group_incl_ptr
-#define MPI_Iallgatherv         ccl::mpi_lib_ops.MPI_Iallgatherv_ptr
+#define MPI_Iallgather          ccl::mpi_lib_ops.MPI_Iallgather_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Iallgather_c ccl::mpi_lib_ops.MPI_Iallgather_c_ptr
+#else // MPI_Iallgather_c
+#define MPI_Iallgather_c ccl::mpi_lib_ops.MPI_Iallgather_ptr
+#endif // MPI_Iallgather_c
+#define MPI_Iallgatherv ccl::mpi_lib_ops.MPI_Iallgatherv_ptr
 #if ENABLE_LARGE_COUNT_SUPPORT
 #define MPI_Iallgatherv_c ccl::mpi_lib_ops.MPI_Iallgatherv_c_ptr
 #else // MPI_Iallgatherv_c

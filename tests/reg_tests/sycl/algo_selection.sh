@@ -11,6 +11,7 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
 # Scale-up algos
 export CCL_ALLREDUCE=topo
+export CCL_ALLGATHER=topo
 export CCL_ALLGATHERV=topo
 export CCL_ALLTOALLV=topo
 export CCL_ALLTOALL=topo
@@ -18,6 +19,7 @@ export CCL_REDUCE=topo
 export CCL_REDUCE_SCATTER=topo
 # Scale-out algos
 export CCL_ALLREDUCE_SCALEOUT="recursive_doubling:0-8192;rabenseifner:8193-65536;ring:65537-max"
+export CCL_ALLGATHER_SCALEOUT=ring
 export CCL_ALLGATHERV_SCALEOUT=ring
 export CCL_ALLTOALL_SCALEOUT=scatter
 export CCL_ALLTOALLV_SCALEOUT=scatter
@@ -32,12 +34,13 @@ ppns="2"
 multi_workers_modes="0 1"
 cache_modes="0 1"
 
-colls="allreduce reduce alltoallv alltoall allgatherv reduce_scatter"
+colls="allreduce reduce alltoallv alltoall allgather allgatherv reduce_scatter"
 
 bench_options="-w 1 -i 2 -c all -j off -y 512,32768,2097152 -b sycl $(get_default_bench_dtype)"
 
 clear_env() {
     unset CCL_ALLREDUCE_SCALEOUT
+    unset CCL_ALLGATHER_SCALEOUT
     unset CCL_ALLGATHERV_SCALEOUT
     unset CCL_REDUCE_SCALEOUT
     unset CCL_ALLTOALL_SCALEOUT
@@ -69,6 +72,27 @@ function check_env_parsing() {
         echo "Failed ${env_to_parse} parsing!"
         exit 1
     fi
+}
+
+check_scaleout_allgather_selection () {
+    log_path=$1
+
+    check_env_parsing ${log_path} "CCL_ALLGATHER" ${CCL_ALLGATHER}
+    check_env_parsing ${log_path} "CCL_ALLGATHER_SCALEOUT" ${CCL_ALLGATHER_SCALEOUT}
+
+    # checking algorithms selection
+    topo_count=`grep -E -i "get: selected algo: coll allgather, count [[:digit:]]+, algo topo" ${log_path} | wc -l`
+    ring_count=`grep -E -i "get: selected scale-out algo: coll allgather, count [[:digit:]]+, algo ring" ${log_path} | wc -l`
+
+    # TODO: MLSL-1684 uncomment when completed
+    # check_algo_count_not_zero ${topo_count}
+    # check_algo_count_not_zero ${ring_count}
+
+    # checking algorithms building
+    ring_build_count=`grep -E -i "ccl_coll_build_ring_allgather: build ring allgather" ${log_path} | wc -l`
+
+    # TODO: MLSL-1684 uncomment when completed
+    # check_algo_count_not_zero ${ring_build_count}
 }
 
 check_scaleout_allgatherv_selection () {
@@ -198,6 +222,9 @@ check_scaleout_selection() {
     if [[ "${coll}" == "allreduce" ]]
     then
         check_scaleout_allreduce_selection ${log_path}
+    elif [[ "${coll}" == "allgather" ]]
+    then
+        check_scaleout_allgather_selection ${log_path}
     elif [[ "${coll}" == "allgatherv" ]]
     then
         check_scaleout_allgatherv_selection ${log_path}
@@ -258,6 +285,7 @@ scaleout_coll_list="allreduce reduce alltoallv alltoall allgatherv reduce_scatte
 # Supported algorithms
 # NOTE: direct with multiple workers (alltoall for all direct) and 2d for allreduce is disabled in the code
 allreduce_scaleout_algo_list="direct rabenseifner nreduce ring ring_rma double_tree recursive_doubling 2d"
+allgather_scaleout_algo_list="direct naive ring flat multi_bcast"
 allgatherv_scaleout_algo_list="direct naive ring flat multi_bcast"
 reduce_scaleout_algo_list="direct rabenseifner tree double_tree"
 alltoallv_scaleout_algo_list="direct naive scatter"

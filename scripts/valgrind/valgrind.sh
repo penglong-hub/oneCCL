@@ -229,7 +229,7 @@ run()
     pwd
 
     reduction_list="sum"
-    coll_list="allgatherv allreduce alltoall alltoallv bcast reduce reduce_scatter"
+    coll_list="allgather allgatherv allreduce alltoall alltoallv bcast reduce reduce_scatter"
     ccl_base_env="FI_PROVIDER=tcp CCL_ATL_MPI=impi CCL_LOG_LEVEL=info I_MPI_DEBUG=2"
 
     if [[ ${MODE} = "cpu" ]]

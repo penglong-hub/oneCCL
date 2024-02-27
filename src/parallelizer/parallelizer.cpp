@@ -243,17 +243,26 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                 part_count = std::min(comm_size, max_data_partition_count);
             }
             break;
+        case ccl_coll_allgather:
         case ccl_coll_allgatherv:
             selector_param.is_scaleout = coll_param.is_scaleout;
             selector_param.recv_counts = coll_param.recv_counts.data();
-            algo.allgatherv = data.algorithm_selector->get<ccl_coll_allgatherv>(selector_param);
+            if (coll_type == ccl_coll_allgatherv) {
+                algo.allgatherv = data.algorithm_selector->get<ccl_coll_allgatherv>(selector_param);
+            }
+            else {
+                algo.allgather = data.algorithm_selector->get<ccl_coll_allgather>(selector_param);
+            }
 
-            if (algo.allgatherv == ccl_coll_allgatherv_direct ||
+            if (algo.allgather == ccl_coll_allgather_direct ||
+                algo.allgatherv == ccl_coll_allgatherv_direct ||
+                algo.allgather == ccl_coll_allgather_naive ||
                 algo.allgatherv == ccl_coll_allgatherv_naive ||
                 ccl_is_device_side_algo(selector_param)) {
                 part_count = 1;
             }
-            else if (algo.allgatherv == ccl_coll_allgatherv_ring) {
+            else if (algo.allgatherv == ccl_coll_allgatherv_ring ||
+                     algo.allgather == ccl_coll_allgather_ring) {
                 // limit the data partitioning for small data, because the performance drops
                 // significantly for small data cases if parallelism is enabled
                 if ((coll_param.get_send_count() * dtype_size <=
@@ -266,10 +275,13 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                 }
             }
             else if (algo.allgatherv == ccl_coll_allgatherv_multi_bcast ||
-                     algo.allgatherv == ccl_coll_allgatherv_flat) {
+                     algo.allgather == ccl_coll_allgather_multi_bcast ||
+                     algo.allgatherv == ccl_coll_allgatherv_flat ||
+                     algo.allgather == ccl_coll_allgather_flat) {
                 part_count = comm_size;
                 ag_recv_bufs.resize(comm_size);
-                if (algo.allgatherv == ccl_coll_allgatherv_multi_bcast) {
+                if (algo.allgatherv == ccl_coll_allgatherv_multi_bcast ||
+                    algo.allgather == ccl_coll_allgather_multi_bcast) {
                     ccl_selector_param bcast_selector_param;
                     bcast_selector_param.ctype = ccl_coll_bcast;
                     bcast_selector_param.count = selector_param.count;
@@ -365,12 +377,19 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             a2av_send_bytes = a2av_send_count * dtype_size;
             a2av_recv_bytes = a2av_recv_count * dtype_size;
             break;
+        case ccl_coll_allgather:
         case ccl_coll_allgatherv:
             counts[0] = coll_param.get_recv_count(0);
             offsets[0] = 0;
             selector_param.recv_counts = coll_param.recv_counts.data();
-            if (algo.allgatherv == ccl_coll_allgatherv_direct ||
+            if (coll_type == ccl_coll_allgather) {
+                coll_param.recv_counts.resize(comm_size, coll_param.get_send_count());
+            }
+            if (algo.allgather == ccl_coll_allgather_direct ||
+                algo.allgatherv == ccl_coll_allgatherv_direct ||
+                algo.allgather == ccl_coll_allgather_naive ||
                 algo.allgatherv == ccl_coll_allgatherv_naive ||
+                algo.allgather == ccl_coll_allgather_ring ||
                 algo.allgatherv == ccl_coll_allgatherv_ring ||
                 ccl_is_device_side_algo(selector_param)) {
             }
@@ -380,9 +399,14 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                     offsets[idx] = offsets[idx - 1] + counts[idx - 1] * dtype_size;
                 }
             }
-            ag_recv_count = std::accumulate(coll_param.recv_counts.begin(),
-                                            coll_param.recv_counts.end(),
-                                            ccl::utils::initial_count_value);
+            if (coll_type == ccl_coll_allgatherv) {
+                ag_recv_count = std::accumulate(coll_param.recv_counts.begin(),
+                                                coll_param.recv_counts.end(),
+                                                ccl::utils::initial_count_value);
+            }
+            else {
+                ag_recv_count = coll_param.get_recv_count() * comm_size;
+            }
             ag_recv_bytes = ag_recv_count * dtype_size;
             break;
         case ccl_coll_recv:
@@ -528,31 +552,40 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             }
             break;
         }
-
+        case ccl_coll_allgather:
         case ccl_coll_allgatherv: {
 #ifdef CCL_ENABLE_SYCL
             sched->deps_is_barrier =
                 sched->deps_is_barrier || ccl::global_data::env().allgatherv_pipe_chunk_count > 0;
 #endif // CCL_ENABLE_SYCL
-            if (algo.allgatherv == ccl_coll_allgatherv_direct ||
+            if (algo.allgather == ccl_coll_allgather_direct ||
+                algo.allgatherv == ccl_coll_allgatherv_direct ||
+                algo.allgather == ccl_coll_allgather_naive ||
                 algo.allgatherv == ccl_coll_allgatherv_naive) {
                 ccl_coll_param param{ false };
-                param.ctype = ccl_coll_allgatherv;
+                param.ctype = coll_type;
                 param.send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
                                             coll_param.get_send_count() * dtype_size,
                                             ccl_buffer_type::INDIRECT);
                 param.recv_buf = ccl_buffer(
                     coll_param.get_recv_buf_ptr(), ag_recv_bytes, ccl_buffer_type::INDIRECT);
-                param.send_count = coll_param.get_send_count();
-                param.recv_counts = coll_param.recv_counts;
                 param.dtype = dtype;
                 param.comm = comm;
                 param.stream = coll_param.stream;
                 param.is_scaleout = coll_param.is_scaleout;
+
+                if (coll_type == ccl_coll_allgather) {
+                    param.count = coll_param.get_send_count();
+                }
+                else {
+                    param.send_count = coll_param.get_send_count();
+                    param.recv_counts = coll_param.recv_counts;
+                }
                 ccl::add_coll_entry(part_scheds[0].get(), param);
             }
             else {
-                if (algo.allgatherv == ccl_coll_allgatherv_ring) {
+                if (algo.allgather == ccl_coll_allgather_ring ||
+                    algo.allgatherv == ccl_coll_allgatherv_ring) {
                     ccl_buffer send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
                                                      coll_param.get_send_count() * dtype_size,
                                                      ccl_buffer_type::INDIRECT);
@@ -568,20 +601,23 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                                                    dtype,
                                                    comm);
                 }
-                else if (algo.allgatherv == ccl_coll_allgatherv_flat) {
+                else if (algo.allgather == ccl_coll_allgather_flat ||
+                         algo.allgatherv == ccl_coll_allgatherv_flat) {
                     ccl_coll_build_flat_allgatherv(sched, part_scheds_vector, coll_param);
                 }
-                else if (algo.allgatherv == ccl_coll_allgatherv_multi_bcast) {
+                else if (algo.allgather == ccl_coll_allgather_multi_bcast ||
+                         algo.allgatherv == ccl_coll_allgatherv_multi_bcast) {
                     ccl_coll_build_multi_bcast_allgatherv(
                         sched, part_scheds_vector, coll_param, max_data_partition_count);
                 }
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-                else if (algo.allgatherv == ccl_coll_allgatherv_topo) {
+                else if (algo.allgather == ccl_coll_allgather_topo ||
+                         algo.allgatherv == ccl_coll_allgatherv_topo) {
                     ccl_coll_build_topo_allgatherv(sched, part_scheds_vector, coll_param);
                 }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
                 else {
-                    CCL_THROW("unexpected allgatherv algorithm");
+                    CCL_THROW("unexpected allgather(v) algorithm");
                 }
             }
             break;

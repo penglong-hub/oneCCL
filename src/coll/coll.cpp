@@ -22,6 +22,7 @@
 #include "coll/coll.hpp"
 #include "coll/attr/ccl_common_op_attrs.hpp"
 #include "coll/attr/ccl_allgather_op_attr.hpp"
+#include "coll/attr/ccl_allgatherv_op_attr.hpp"
 #include "coll/attr/ccl_allreduce_op_attr.hpp"
 #include "coll/attr/ccl_alltoall_op_attr.hpp"
 #include "coll/attr/ccl_alltoallv_op_attr.hpp"
@@ -291,6 +292,47 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 #endif // CCL_ENABLE_ITT
 
     return request;
+}
+
+ccl::status ccl_coll_build_allgather(ccl_sched* sched,
+                                     ccl_buffer send_buf,
+                                     ccl_buffer recv_buf,
+                                     size_t count,
+                                     const ccl_datatype& dtype,
+                                     ccl_comm* comm,
+                                     bool is_scaleout) {
+    ccl::status status = ccl::status::success;
+
+    ccl_selector_param param;
+    param.ctype = ccl_coll_allgather;
+    param.count = count;
+    param.dtype = dtype;
+    param.comm = comm;
+    param.stream = sched->coll_param.stream;
+    param.buf = send_buf.get_ptr();
+    param.is_vector_buf = false;
+#ifdef CCL_ENABLE_SYCL
+    param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+    param.hint_algo = sched->hint_algo;
+    param.is_scaleout = is_scaleout;
+
+    auto algo = ccl::global_data::get().algorithm_selector->get<ccl_coll_allgather>(param);
+
+    switch (algo) {
+        case ccl_coll_allgather_direct:
+            CCL_CALL(
+                ccl_coll_build_direct_allgather(sched, send_buf, recv_buf, count, dtype, comm));
+            break;
+        case ccl_coll_allgather_naive:
+            CCL_CALL(ccl_coll_build_naive_allgather(sched, send_buf, recv_buf, count, dtype, comm));
+            break;
+        default:
+            CCL_FATAL("unexpected allgather_algo ", ccl_coll_algorithm_to_str(algo));
+            return ccl::status::invalid_arguments;
+    }
+
+    return status;
 }
 
 ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
@@ -881,6 +923,22 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
     }
 
     return status;
+}
+
+ccl_request* ccl_allgather_impl(const void* send_buf,
+                                void* recv_buf,
+                                size_t count,
+                                ccl::datatype dtype,
+                                const ccl_coll_attr& attr,
+                                ccl_comm* comm,
+                                const ccl_stream* stream,
+                                const std::vector<ccl::event>& deps) {
+    ccl_coll_param param = ccl_coll_param::create_allgather_param(
+        send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
+
+    auto req = ccl_coll_create(param, attr);
+    LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
+    return req;
 }
 
 ccl_request* ccl_allgatherv_impl(const void* send_buf,

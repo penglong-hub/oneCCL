@@ -856,6 +856,7 @@ function run_functional_tests()
                 ;;
            ofi_adjust | mpi_adjust )
 
+                allgather_algos="naive flat ring"
                 allgatherv_algos="naive flat ring"
                 allreduce_algos="rabenseifner nreduce ring double_tree recursive_doubling 2d"
                 alltoall_algos="naive scatter"
@@ -867,6 +868,7 @@ function run_functional_tests()
 
                 if [ ${runtime} == "mpi_adjust" ]
                 then
+                    allgather_algos="${allgather_algos} direct"
                     allgatherv_algos="${allgatherv_algos} direct"
                     allreduce_algos="${allreduce_algos} direct"
                     alltoall_algos="${alltoall_algos} direct"
@@ -881,6 +883,7 @@ function run_functional_tests()
 
                 if [ ${runtime} == "ofi_adjust" ]
                 then
+                    allgather_algos="${allgather_algos} multi_bcast"
                     allgatherv_algos="${allgatherv_algos} multi_bcast"
                     # allreduce_algos="${allreduce_algos} ring_rma"
 
@@ -892,6 +895,7 @@ function run_functional_tests()
                     allreduce_algos="${allreduce_algos} topo"
                     alltoall_algos="${alltoall_algos} topo"
                     alltoallv_algos="${alltoallv_algos} topo"
+                    allgather_algos="${allgather_algos} topo"
                     allgatherv_algos="${allgatherv_algos} topo"
                     bcast_algos="${bcast_algos} topo"
                     bcastExt_algos="${bcastExt_algos} topo"
@@ -909,6 +913,13 @@ function run_functional_tests()
                         then
                             continue
                         fi
+
+                        for algo in ${allgather_algos}
+                        do
+                            allgather_exec_env=$(set_tests_option "CCL_ALLGATHER=${algo}" "${func_exec_env}")
+                            allgather_exec_env=$(set_tests_option "CCL_TEST_DYNAMIC_POINTER=0" "${allgather_exec_env}")
+                            run_test_cmd "${allgather_exec_env} ctest -VV -C allgather_${algo}_${n}_${ppn}"
+                        done
 
                         for algo in ${allgatherv_algos}
                         do

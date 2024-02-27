@@ -22,6 +22,7 @@ struct ccl_device;
 
 namespace ccl {
 namespace v1 {
+class allgather_attr;
 class allgatherv_attr;
 class allreduce_attr;
 class alltoall_attr;

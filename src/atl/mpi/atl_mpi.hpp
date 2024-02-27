@@ -106,6 +106,12 @@ public:
                        int* found,
                        size_t* recv_len) override;
 
+    atl_status_t allgather(atl_ep_t& ep,
+                           const void* send_buf,
+                           void* recv_buf,
+                           size_t len,
+                           atl_req_t& req) override;
+
     atl_status_t allgatherv(atl_ep_t& ep,
                             const void* send_buf,
                             size_t send_len,

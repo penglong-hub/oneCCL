@@ -26,7 +26,8 @@ struct cpu_base_coll : base_coll, protected strategy {
                     alloc_buffer(base_coll::get_max_elem_count() * sizeof(Dtype) * send_multiplier);
                 if (base_coll::get_inplace()) {
                     bool is_allgatherv = strcmp(coll_strategy::class_name(), "allgatherv") == 0;
-                    if (is_allgatherv) {
+                    bool is_allgather = strcmp(coll_strategy::class_name(), "allgather") == 0;
+                    if (is_allgatherv || is_allgather) {
                         recv_bufs[idx][rank_idx] = send_bufs[idx][rank_idx];
                         send_bufs[idx][rank_idx] =
                             nullptr; // This will be set when the count is known, since the offset is unknown at this point.
@@ -101,7 +102,8 @@ struct cpu_base_coll : base_coll, protected strategy {
         auto fill_vector = get_initial_values<Dtype>(send_count, comm_rank);
 
         for (size_t b_idx = 0; b_idx < base_coll::get_buf_count(); b_idx++) {
-            if (strcmp(coll_strategy::class_name(), "allgatherv") == 0 &&
+            if ((strcmp(coll_strategy::class_name(), "allgatherv") == 0 ||
+                 strcmp(coll_strategy::class_name(), "allgather") == 0) &&
                 base_coll::get_inplace()) {
                 // for inplace allgatherv, the input data needs to be at an index comm_rank*send_count
                 // of the recv_buffer rather than at index 0 for the non-inplace case

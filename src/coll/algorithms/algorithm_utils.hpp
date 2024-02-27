@@ -8,9 +8,20 @@
 #include "internal_types.hpp"
 
 #define CCL_COLL_LIST \
-    ccl_coll_allgatherv, ccl_coll_allreduce, ccl_coll_alltoall, ccl_coll_alltoallv, \
-        ccl_coll_barrier, ccl_coll_bcast, ccl_coll_bcastExt, ccl_coll_recv, ccl_coll_reduce, \
-        ccl_coll_reduce_scatter, ccl_coll_send
+    ccl_coll_allgather, ccl_coll_allgatherv, ccl_coll_allreduce, ccl_coll_alltoall, \
+        ccl_coll_alltoallv, ccl_coll_barrier, ccl_coll_bcast, ccl_coll_bcastExt, ccl_coll_recv, \
+        ccl_coll_reduce, ccl_coll_reduce_scatter, ccl_coll_send
+
+enum ccl_coll_allgather_algo {
+    ccl_coll_allgather_undefined = 0,
+
+    ccl_coll_allgather_direct,
+    ccl_coll_allgather_naive,
+    ccl_coll_allgather_ring,
+    ccl_coll_allgather_flat,
+    ccl_coll_allgather_multi_bcast,
+    ccl_coll_allgather_topo
+};
 
 enum ccl_coll_allgatherv_algo {
     ccl_coll_allgatherv_undefined = 0,
@@ -118,6 +129,7 @@ enum ccl_coll_send_algo {
 };
 
 union ccl_coll_algo {
+    ccl_coll_allgather_algo allgather;
     ccl_coll_allgatherv_algo allgatherv;
     ccl_coll_allreduce_algo allreduce;
     ccl_coll_alltoall_algo alltoall;
@@ -138,6 +150,7 @@ union ccl_coll_algo {
 };
 
 enum ccl_coll_type {
+    ccl_coll_allgather,
     ccl_coll_allgatherv,
     ccl_coll_allreduce,
     ccl_coll_alltoall,

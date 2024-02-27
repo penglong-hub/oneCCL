@@ -207,7 +207,10 @@ void create_cpu_colls(bench_init_attr& init_attr, user_options_t& options, coll_
 
     for (auto names_it = options.coll_names.begin(); names_it != options.coll_names.end();) {
         const std::string& name = *names_it;
-        if (name == allgatherv_strategy_impl::class_name()) {
+        if (name == allgather_strategy_impl::class_name()) {
+            colls.emplace_back(new cpu_allgather_coll<Dtype>(init_attr));
+        }
+        else if (name == allgatherv_strategy_impl::class_name()) {
             colls.emplace_back(new cpu_allgatherv_coll<Dtype>(init_attr));
         }
         else if (name == allreduce_strategy_impl::class_name()) {
@@ -255,8 +258,10 @@ void create_sycl_colls(bench_init_attr& init_attr, user_options_t& options, coll
 
     for (auto names_it = options.coll_names.begin(); names_it != options.coll_names.end();) {
         const std::string& name = *names_it;
-
-        if (name == allgatherv_strategy_impl::class_name()) {
+        if (name == allgather_strategy_impl::class_name()) {
+            colls.emplace_back(new sycl_allgather_coll<Dtype>(init_attr));
+        }
+        else if (name == allgatherv_strategy_impl::class_name()) {
             colls.emplace_back(new sycl_allgatherv_coll<Dtype>(init_attr));
         }
         else if (name == allreduce_strategy_impl::class_name()) {

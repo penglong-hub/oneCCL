@@ -8,7 +8,19 @@
 
 #define CCL_UNDEFINED_ALGO_ID (-1)
 
-// allgatherv
+// allgather(v)
+ccl::status ccl_coll_build_direct_allgather(ccl_sched* sched,
+                                            ccl_buffer send_buf,
+                                            ccl_buffer recv_buf,
+                                            size_t count,
+                                            const ccl_datatype& dtype,
+                                            ccl_comm* comm);
+ccl::status ccl_coll_build_naive_allgather(ccl_sched* sched,
+                                           ccl_buffer send_buf,
+                                           ccl_buffer recv_buf,
+                                           size_t count,
+                                           const ccl_datatype& dtype,
+                                           ccl_comm* comm);
 ccl::status ccl_coll_build_direct_allgatherv(ccl_sched* sched,
                                              ccl_buffer send_buf,
                                              size_t send_count,

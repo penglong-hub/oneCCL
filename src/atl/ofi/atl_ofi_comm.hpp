@@ -58,6 +58,14 @@ public:
         return transport->probe(eps[ep_idx], rank2proc_map[src_proc_idx], tag, found, recv_len);
     }
 
+    atl_status_t allgather(size_t ep_idx,
+                           const void* send_buf,
+                           void* recv_buf,
+                           size_t len,
+                           atl_req_t& req) override {
+        return ATL_STATUS_UNSUPPORTED;
+    }
+
     atl_status_t allgatherv(size_t ep_idx,
                             const void* send_buf,
                             size_t send_len,

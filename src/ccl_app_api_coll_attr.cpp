@@ -46,6 +46,30 @@ namespace v1 {
         class_name, operation_attr_id, operation_attr_id::match_id, ccl::string_class)
 
 /**
+ * allgather coll attributes
+ */
+CCL_API allgather_attr::allgather_attr(allgather_attr&& src) : base_t(std::move(src)) {}
+
+CCL_API allgather_attr::allgather_attr(const allgather_attr& src) : base_t(src) {}
+
+CCL_API allgather_attr::allgather_attr(
+    const typename detail::ccl_api_type_attr_traits<operation_attr_id,
+                                                    operation_attr_id::version>::type& version)
+        : base_t(impl_value_t(new impl_t(version))) {}
+
+CCL_API allgather_attr& allgather_attr::operator=(allgather_attr&& src) noexcept {
+    this->acc_policy_t::create(this, std::move(src));
+    return *this;
+}
+
+CCL_API allgather_attr& allgather_attr::operator=(const allgather_attr& src) {
+    this->acc_policy_t::create(this, src);
+    return *this;
+}
+
+CCL_API allgather_attr::~allgather_attr() {}
+
+/**
  * allgatherv coll attributes
  */
 CCL_API allgatherv_attr::allgatherv_attr(allgatherv_attr&& src) : base_t(std::move(src)) {}
@@ -289,6 +313,7 @@ CCL_API reduce_scatter_attr::~reduce_scatter_attr() {}
 /**
  * Force instantiations
  */
+COMMON_API_FORCE_INSTANTIATION(allgather_attr)
 COMMON_API_FORCE_INSTANTIATION(allgatherv_attr)
 COMMON_API_FORCE_INSTANTIATION(allreduce_attr)
 COMMON_API_FORCE_INSTANTIATION(alltoall_attr)

@@ -9,6 +9,7 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
+export CCL_ALLGATHER=topo
 export CCL_ALLGATHERV=topo
 export CCL_ALLREDUCE=topo
 export CCL_ALLTOALLV=topo
@@ -28,7 +29,7 @@ multi_workers="0 1"
 ppns="2 4"
 cache_modes="0 1"
 bidir_algo_modes="0 1"
-colls="allreduce,reduce alltoallv,alltoall,allgatherv"
+colls="allreduce,reduce alltoallv,alltoall,allgather,allgatherv"
 
 use_pmix="0"
 

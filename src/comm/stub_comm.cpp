@@ -42,6 +42,27 @@ ccl::event stub_comm::barrier_impl(const ccl::stream::impl_value_t& stream,
     return process_stub_backend();
 }
 
+/* allgather */
+ccl::event stub_comm::allgather_impl(const void* send_buf,
+                                     void* recv_buf,
+                                     size_t count,
+                                     ccl::datatype dtype,
+                                     const ccl::stream::impl_value_t& stream,
+                                     const ccl::allgather_attr& attr,
+                                     const ccl::vector_class<ccl::event>& deps) {
+    return process_stub_backend();
+}
+
+ccl::event stub_comm::allgather_impl(const void* send_buf,
+                                     const ccl::vector_class<void*>& recv_buf,
+                                     size_t count,
+                                     ccl::datatype dtype,
+                                     const ccl::stream::impl_value_t& stream,
+                                     const ccl::allgather_attr& attr,
+                                     const ccl::vector_class<ccl::event>& deps) {
+    return process_stub_backend();
+}
+
 /* allgatherv */
 ccl::event stub_comm::allgatherv_impl(const void* send_buf,
                                       size_t send_count,

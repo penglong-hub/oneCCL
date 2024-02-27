@@ -97,6 +97,7 @@ set(CCL_SRC
 
     coll/attr/ccl_common_op_attrs.cpp
     coll/attr/ccl_allgather_op_attr.cpp
+    coll/attr/ccl_allgatherv_op_attr.cpp
     coll/attr/ccl_allreduce_op_attr.cpp
     coll/attr/ccl_alltoall_op_attr.cpp
     coll/attr/ccl_alltoallv_op_attr.cpp
@@ -107,6 +108,7 @@ set(CCL_SRC
     coll/attr/ccl_reduce_scatter_op_attr.cpp
     coll/coll_param.cpp
     coll/coll_util.cpp
+    coll/algorithms/allgather.cpp
     coll/algorithms/allgatherv/allgatherv.cpp
     coll/algorithms/allreduce/allreduce.cpp
     coll/algorithms/allreduce/allreduce_rma.cpp
@@ -124,6 +126,7 @@ set(CCL_SRC
     coll/coll.cpp
     coll/coll_check.cpp
     coll/selection/selection.cpp
+    coll/selection/selector_allgather.cpp
     coll/selection/selector_allgatherv.cpp
     coll/selection/selector_allreduce.cpp
     coll/selection/selector_alltoall.cpp

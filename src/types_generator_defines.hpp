@@ -9,6 +9,22 @@
 // these are currently optional for comm to implement
 #define COMM_INTERFACE_COLL_DECLARATION__VOID \
 \
+    virtual ccl::event allgather(const void* send_buf, \
+                                 void* recv_buf, \
+                                 size_t count, \
+                                 ccl::datatype dtype, \
+                                 const ccl::stream::impl_value_t& stream, \
+                                 const ccl::allgather_attr& attr, \
+                                 const ccl::vector_class<ccl::event>& deps = {}) = 0; \
+\
+    virtual ccl::event allgather(const void* send_buf, \
+                                 const ccl::vector_class<void*>& recv_buf, \
+                                 size_t count, \
+                                 ccl::datatype dtype, \
+                                 const ccl::stream::impl_value_t& stream, \
+                                 const ccl::allgather_attr& attr, \
+                                 const ccl::vector_class<ccl::event>& deps = {}) = 0; \
+\
     virtual ccl::event allgatherv(const void* send_buf, \
                                   size_t send_count, \
                                   void* recv_buf, \
@@ -126,6 +142,24 @@
                             const ccl::vector_class<ccl::event>& deps = {}) = 0;
 
 #define COMM_INTERFACE_COLL_DECLARATION(type) \
+\
+    virtual ccl::event allgather(const type* send_buf, \
+                                 type* recv_buf, \
+                                 size_t count, \
+                                 const ccl::stream::impl_value_t& stream, \
+                                 const ccl::allgather_attr& attr, \
+                                 const ccl::vector_class<ccl::event>& deps = {}) { \
+        CCL_THROW(std::string(__FUNCTION__) + " - not implemented"); \
+    }; \
+\
+    virtual ccl::event allgather(const type* send_buf, \
+                                 ccl::vector_class<type*>& recv_buf, \
+                                 size_t count, \
+                                 const ccl::stream::impl_value_t& stream, \
+                                 const ccl::allgather_attr& attr, \
+                                 const ccl::vector_class<ccl::event>& deps = {}) { \
+        CCL_THROW(std::string(__FUNCTION__) + " - not implemented"); \
+    }; \
 \
     virtual ccl::event allgatherv(const type* send_buf, \
                                   size_t send_count, \
@@ -254,6 +288,24 @@
     };
 
 #define COMM_INTERFACE_COLL_CLASS_DECLARATION(type) \
+\
+    virtual ccl::event allgather(const type& send_buf, \
+                                 type& recv_buf, \
+                                 size_t count, \
+                                 const ccl::stream::impl_value_t& stream, \
+                                 const ccl::allgather_attr& attr, \
+                                 const ccl::vector_class<ccl::event>& deps = {}) { \
+        CCL_THROW(std::string(__FUNCTION__) + " - not implemented"); \
+    }; \
+\
+    virtual ccl::event allgather(const type& send_buf, \
+                                 ccl::vector_class<ccl::reference_wrapper_class<type>>& recv_buf, \
+                                 size_t count, \
+                                 const ccl::stream::impl_value_t& stream, \
+                                 const ccl::allgather_attr& attr, \
+                                 const ccl::vector_class<ccl::event>& deps = {}) { \
+        CCL_THROW(std::string(__FUNCTION__) + " - not implemented"); \
+    }; \
 \
     virtual ccl::event allgatherv(const type& send_buf, \
                                   size_t send_count, \
@@ -388,6 +440,26 @@
  * Specific coll instantiation
  */
 #define COMM_INTERFACE_COLL_DEFINITION__VOID_REQUIRED \
+\
+    ccl::event allgather(const void* send_buf, \
+                         void* recv_buf, \
+                         size_t count, \
+                         ccl::datatype dtype, \
+                         const ccl::stream::impl_value_t& stream, \
+                         const ccl::allgather_attr& attr, \
+                         const ccl::vector_class<ccl::event>& deps = {}) override { \
+        return get_impl()->allgather_impl(send_buf, recv_buf, count, dtype, stream, attr, deps); \
+    } \
+\
+    ccl::event allgather(const void* send_buf, \
+                         const ccl::vector_class<void*>& recv_buf, \
+                         size_t count, \
+                         ccl::datatype dtype, \
+                         const ccl::stream::impl_value_t& stream, \
+                         const ccl::allgather_attr& attr, \
+                         const ccl::vector_class<ccl::event>& deps = {}) override { \
+        return get_impl()->allgather_impl(send_buf, recv_buf, count, dtype, stream, attr, deps); \
+    } \
 \
     ccl::event allgatherv(const void* send_buf, \
                           size_t send_count, \
@@ -543,6 +615,24 @@
 
 #define COMM_INTERFACE_COLL_DEFINITION(type) \
 \
+    ccl::event allgather(const type* send_buf, \
+                         type* recv_buf, \
+                         size_t count, \
+                         const ccl::stream::impl_value_t& stream, \
+                         const ccl::allgather_attr& attr, \
+                         const ccl::vector_class<ccl::event>& deps = {}) override { \
+        return get_impl()->allgather_impl(send_buf, recv_buf, count, stream, attr, deps); \
+    } \
+\
+    ccl::event allgather(const type* send_buf, \
+                         ccl::vector_class<type*>& recv_buf, \
+                         size_t count, \
+                         const ccl::stream::impl_value_t& stream, \
+                         const ccl::allgather_attr& attr, \
+                         const ccl::vector_class<ccl::event>& deps = {}) override { \
+        return get_impl()->allgather_impl(send_buf, recv_buf, count, stream, attr, deps); \
+    } \
+\
     ccl::event allgatherv(const type* send_buf, \
                           size_t send_count, \
                           type* recv_buf, \
@@ -676,6 +766,24 @@
     }
 
 #define COMM_INTERFACE_COLL_CLASS_DEFINITION(type) \
+\
+    ccl::event allgather(const type& send_buf, \
+                         type& recv_buf, \
+                         size_t count, \
+                         const ccl::stream::impl_value_t& stream, \
+                         const ccl::allgather_attr& attr, \
+                         const ccl::vector_class<ccl::event>& deps = {}) override { \
+        return get_impl()->allgather_impl(send_buf, recv_buf, count, stream, attr, deps); \
+    } \
+\
+    ccl::event allgather(const type& send_buf, \
+                         ccl::vector_class<ccl::reference_wrapper_class<type>>& recv_buf, \
+                         size_t count, \
+                         const ccl::stream::impl_value_t& stream, \
+                         const ccl::allgather_attr& attr, \
+                         const ccl::vector_class<ccl::event>& deps = {}) override { \
+        return get_impl()->allgather_impl(send_buf, recv_buf, count, stream, attr, deps); \
+    } \
 \
     ccl::event allgatherv(const type& send_buf, \
                           size_t send_count, \
@@ -813,6 +921,28 @@
  */
 #define COMM_IMPL_DECLARATION_TYPED \
     template <class buffer_type> \
+    ccl::event allgather_base_impl(const buffer_type* send_buf, \
+                                   buffer_type* recv_buf, \
+                                   size_t count, \
+                                   const ccl::stream::impl_value_t& stream, \
+                                   const ccl_coll_attr& attr, \
+                                   const ccl::vector_class<ccl::event>& deps); \
+    template <class buffer_type> \
+    ccl::event allgather_impl(const buffer_type* send_buf, \
+                              buffer_type* recv_buf, \
+                              size_t count, \
+                              const ccl::stream::impl_value_t& stream, \
+                              const ccl::allgather_attr& attr, \
+                              const ccl::vector_class<ccl::event>& deps); \
+    template <class buffer_type> \
+    ccl::event allgather_impl(const buffer_type* send_buf, \
+                              ccl::vector_class<buffer_type*>& recv_buf, \
+                              size_t count, \
+                              const ccl::stream::impl_value_t& stream, \
+                              const ccl::allgather_attr& attr, \
+                              const ccl::vector_class<ccl::event>& deps); \
+\
+    template <class buffer_type> \
     ccl::event allgatherv_base_impl(const buffer_type* send_buf, \
                                     size_t send_count, \
                                     buffer_type* recv_buf, \
@@ -932,6 +1062,28 @@
                          const ccl::vector_class<ccl::event>& deps);
 
 #define COMM_IMPL_DECLARATION_VOID_REQUIRED \
+    ccl::event allgather_base_impl(const void* send_buf, \
+                                   void* recv_buf, \
+                                   size_t count, \
+                                   ccl::datatype dtype, \
+                                   const ccl::stream::impl_value_t& stream, \
+                                   const ccl_coll_attr& attr, \
+                                   const ccl::vector_class<ccl::event>& deps); \
+    ccl::event allgather_impl(const void* send_buf, \
+                              void* recv_buf, \
+                              size_t count, \
+                              ccl::datatype dtype, \
+                              const ccl::stream::impl_value_t& stream, \
+                              const ccl::allgather_attr& attr, \
+                              const ccl::vector_class<ccl::event>& deps); \
+    ccl::event allgather_impl(const void* send_buf, \
+                              const ccl::vector_class<void*>& recv_buf, \
+                              size_t count, \
+                              ccl::datatype dtype, \
+                              const ccl::stream::impl_value_t& stream, \
+                              const ccl::allgather_attr& attr, \
+                              const ccl::vector_class<ccl::event>& deps); \
+\
     ccl::event allgatherv_base_impl(const void* send_buf, \
                                     size_t send_count, \
                                     void* recv_buf, \
@@ -1065,6 +1217,22 @@
 
 #define COMM_IMPL_CLASS_DECLARATION \
     template <class buffer_type> \
+    ccl::event allgather_impl(const buffer_type& send_buf, \
+                              buffer_type& recv_buf, \
+                              size_t count, \
+                              const ccl::stream::impl_value_t& stream, \
+                              const ccl::allgather_attr& attr, \
+                              const ccl::vector_class<ccl::event>& deps); \
+    template <class buffer_type> \
+    ccl::event allgather_impl( \
+        const buffer_type& send_buf, \
+        ccl::vector_class<ccl::reference_wrapper_class<buffer_type>>& recv_buf, \
+        size_t count, \
+        const ccl::stream::impl_value_t& stream, \
+        const ccl::allgather_attr& attr, \
+        const ccl::vector_class<ccl::event>& deps); \
+\
+    template <class buffer_type> \
     ccl::event allgatherv_impl(const buffer_type& send_buf, \
                                size_t send_count, \
                                buffer_type& recv_buf, \
@@ -1180,6 +1348,14 @@
  * Force intantiations
  */
 #define COMM_INTERFACE_COLL_CLASS_INSTANTIATIONS(comm_class, type) \
+\
+    template ccl::event comm_class::allgather_impl(const type& send_buf, \
+                                                   type& recv_buf, \
+                                                   size_t count, \
+                                                   const ccl::stream::impl_value_t& stream, \
+                                                   const ccl::allgather_attr& attr, \
+                                                   const ccl::vector_class<ccl::event>& deps); \
+\
     template ccl::event comm_class::allgatherv_impl(const type& send_buf, \
                                                     size_t send_count, \
                                                     type& recv_buf, \
@@ -1267,6 +1443,20 @@
                                               const ccl::vector_class<ccl::event>& deps);
 
 #define COMM_INTERFACE_COLL_INSTANTIATIONS(comm_class, type) \
+\
+    template ccl::event comm_class::allgather_impl(const type* send_buf, \
+                                                   type* recv_buf, \
+                                                   size_t count, \
+                                                   const ccl::stream::impl_value_t& stream, \
+                                                   const ccl::allgather_attr& attr, \
+                                                   const ccl::vector_class<ccl::event>& deps); \
+\
+    template ccl::event comm_class::allgather_impl(const type* send_buf, \
+                                                   ccl::vector_class<type*>& recv_buf, \
+                                                   size_t count, \
+                                                   const ccl::stream::impl_value_t& stream, \
+                                                   const ccl::allgather_attr& attr, \
+                                                   const ccl::vector_class<ccl::event>& deps); \
 \
     template ccl::event comm_class::allgatherv_impl(const type* send_buf, \
                                                     size_t send_count, \

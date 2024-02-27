@@ -158,6 +158,56 @@ atl_status_t atl_mpi::probe(atl_ep_t& ep,
     return ATL_MPI_RET(ret);
 }
 
+atl_status_t atl_mpi::allgather(atl_ep_t& ep,
+                                const void* send_buf,
+                                void* recv_buf,
+                                size_t len,
+                                atl_req_t& req) {
+    int ret = MPI_SUCCESS;
+
+    atl_mpi_ep_t* mpi_ep = ((atl_mpi_ep_t*)ep.internal);
+    atl_mpi_req_t* mpi_req = ((atl_mpi_req_t*)req.internal);
+
+    init_req(req);
+    int comm_size, rank;
+    MPI_Comm_size(mpi_ep->mpi_comm, &comm_size);
+    MPI_Comm_rank(mpi_ep->mpi_comm, &rank);
+
+    // for (int i = 0; i < comm_size; ++i) {
+    //     recv_lens_size_t[i] = recv_lens[i];
+    //     }
+
+    bool inplace = ccl::is_allgather_inplace(send_buf,
+                                             recv_buf,
+                                             len,
+                                             1 /*dtype_size*/, // size of MPI_CHAR dtype is 1
+                                             rank,
+                                             comm_size);
+    if (ctx.sync_coll) {
+        ret = MPI_Allgather_c(inplace ? MPI_IN_PLACE : send_buf,
+                              len,
+                              MPI_CHAR,
+                              recv_buf,
+                              len,
+                              MPI_CHAR,
+                              mpi_ep->mpi_comm);
+    }
+    else {
+        ret = MPI_Iallgather_c(inplace ? MPI_IN_PLACE : send_buf,
+                               len,
+                               MPI_CHAR,
+                               recv_buf,
+                               len,
+                               MPI_CHAR,
+                               mpi_ep->mpi_comm,
+                               &mpi_req->native_req);
+    }
+
+    check_ep(ep);
+
+    return ATL_MPI_RET(ret);
+}
+
 atl_status_t atl_mpi::allgatherv(atl_ep_t& ep,
                                  const void* send_buf,
                                  size_t send_len,

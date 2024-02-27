@@ -178,6 +178,9 @@ int main(int argc, char* argv[]) {
             bool skip_allreduce = (elem_count == 0);
 
             /* create buffers */
+            auto allgather_send_buf = sycl::malloc_device<int>(elem_count, q);
+            auto allgather_recv_buf = sycl::malloc_device<int>(elem_count * comm_size, q);
+
             auto allgatherv_send_buf = sycl::malloc_device<int>(elem_count, q);
             auto allgatherv_recv_buf = sycl::malloc_device<int>(elem_count * comm_size, q);
             std::vector<size_t> allgatherv_recv_counts(comm_size, elem_count);
@@ -201,6 +204,10 @@ int main(int argc, char* argv[]) {
             /* open buffers and modify them on the device side */
             auto e = q.submit([&](auto& h) {
                 h.parallel_for(elem_count, [=](auto id) {
+                    allgather_send_buf[id] = ccl_rank + id + 1;
+                    for (int i = 0; i < comm_size; i++) {
+                        allgather_recv_buf[id * comm_size + i] = -1;
+                    }
                     allgatherv_send_buf[id] = ccl_rank + id + 1;
                     for (int i = 0; i < comm_size; i++) {
                         allgatherv_recv_buf[id * comm_size + i] = -1;
@@ -241,6 +248,20 @@ int main(int argc, char* argv[]) {
             /* do not wait completion of kernel and provide it as dependency for operation */
             vector<ccl::event> deps;
             deps.push_back(ccl::create_event(e));
+
+            /* invoke allgather */
+            auto allgather_attr = ccl::create_operation_attr<ccl::allgather_attr>();
+
+            cout << "before allgather, comm_size: " << comm_size << "\n";
+            ccl::allgather(allgather_send_buf,
+                           allgather_recv_buf,
+                           elem_count,
+                           comms.back(),
+                           stream,
+                           allgather_attr,
+                           deps)
+                .wait();
+            cout << "after allgather, comm_size: " << comm_size << "\n";
 
             /* invoke allgatherv */
             auto allgatherv_attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
@@ -328,6 +349,7 @@ int main(int argc, char* argv[]) {
             /* open result buffers and check their correctness on the device side */
             /* NOTE: sycl buffers can't be empty so for the elem_count == 0 case 
                 allocate single-element buffer */
+            buffer<int> allgather_check_buf((elem_count ? elem_count : 1) * comm_size);
             buffer<int> allgatherv_check_buf((elem_count ? elem_count : 1) * comm_size);
             buffer<int> allreduce_check_buf(elem_count ? elem_count : 1);
             buffer<int> alltoallv_check_buf((elem_count ? elem_count : 1) * comm_size);
@@ -376,10 +398,19 @@ int main(int argc, char* argv[]) {
                 });
             });
             q.submit([&](auto& h) {
+                 sycl::accessor allgather_check_buf_acc(allgather_check_buf, h, sycl::write_only);
                  sycl::accessor allgatherv_check_buf_acc(allgatherv_check_buf, h, sycl::write_only);
                  sycl::accessor alltoallv_check_buf_acc(alltoallv_check_buf, h, sycl::write_only);
                  h.parallel_for(elem_count, [=](auto id) {
                      for (int i = 0; i < comm_size; i++) {
+                         if (allgather_recv_buf[i * elem_count + id] !=
+                             static_cast<int>(i + id + 1)) {
+                             allgather_check_buf_acc[i * elem_count + id] = -1;
+                         }
+                         else {
+                             allgather_check_buf_acc[i * elem_count + id] = 0;
+                         }
+
                          if (allgatherv_recv_buf[i * elem_count + id] !=
                              static_cast<int>(i + id + 1)) {
                              allgatherv_check_buf_acc[i * elem_count + id] = -1;
@@ -403,6 +434,7 @@ int main(int argc, char* argv[]) {
 
             /* print out the result of the test on the host side */
             {
+                host_accessor allgather_check_buf_acc(allgather_check_buf, read_only);
                 host_accessor allgatherv_check_buf_acc(allgatherv_check_buf, read_only);
                 host_accessor allreduce_check_buf_acc(allreduce_check_buf, read_only);
                 host_accessor alltoallv_check_buf_acc(alltoallv_check_buf, read_only);
@@ -412,6 +444,13 @@ int main(int argc, char* argv[]) {
                 size_t i;
                 for (i = 0; i < elem_count; i++) {
                     int j;
+                    for (j = 0; j < comm_size; j++) {
+                        if (allgather_check_buf_acc[i * comm_size + j] == -1) {
+                            cout << "FAILED allgather at idx " << i * comm_size + j << "\n";
+                            fail_counter++;
+                            break;
+                        }
+                    }
                     for (j = 0; j < comm_size; j++) {
                         if (allgatherv_check_buf_acc[i * comm_size + j] == -1) {
                             cout << "FAILED allgatherv at idx " << i * comm_size + j << "\n";
@@ -467,6 +506,8 @@ int main(int argc, char* argv[]) {
                 }
             }
 
+            sycl::free(allgather_send_buf, q);
+            sycl::free(allgather_recv_buf, q);
             sycl::free(allgatherv_send_buf, q);
             sycl::free(allgatherv_recv_buf, q);
             sycl::free(allreduce_send_buf, q);

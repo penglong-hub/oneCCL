@@ -23,6 +23,7 @@ check_single_rank_case() {
         fi
     }
 
+    check_string "single rank: out-of-place case, coll: allgather"
     check_string "single rank: out-of-place case, coll: allgatherv"
     check_string "single rank: out-of-place case, coll: allreduce"
     check_string "single rank: out-of-place case, coll: alltoall"

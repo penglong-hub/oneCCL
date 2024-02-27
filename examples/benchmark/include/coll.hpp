@@ -37,7 +37,8 @@ typedef struct bench_exec_attr {
         }
     };
 
-    using supported_op_attr_t = std::tuple<ccl::shared_ptr_class<ccl::allgatherv_attr>,
+    using supported_op_attr_t = std::tuple<ccl::shared_ptr_class<ccl::allgather_attr>,
+                                           ccl::shared_ptr_class<ccl::allgatherv_attr>,
                                            ccl::shared_ptr_class<ccl::allreduce_attr>,
                                            ccl::shared_ptr_class<ccl::alltoall_attr>,
                                            ccl::shared_ptr_class<ccl::alltoallv_attr>,

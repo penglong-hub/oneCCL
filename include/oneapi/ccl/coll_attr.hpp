@@ -9,6 +9,7 @@ namespace detail {
 class environment;
 }
 
+class ccl_allgather_attr_impl_t;
 class ccl_allgatherv_attr_impl_t;
 class ccl_allreduce_attr_impl_t;
 class ccl_alltoall_attr_impl_t;
@@ -23,6 +24,66 @@ class ccl_reduce_scatter_attr_impl_t;
 namespace v1 {
 
 struct ccl_empty_attr;
+
+/**
+ * Allgather coll attributes
+ */
+
+class allgather_attr : public ccl_api_base_copyable<allgather_attr,
+                                                    copy_on_write_access_policy,
+                                                    ccl_allgather_attr_impl_t> {
+public:
+    using base_t = ccl_api_base_copyable<allgather_attr,
+                                         copy_on_write_access_policy,
+                                         ccl_allgather_attr_impl_t>;
+
+    /**
+     * Declare PIMPL type
+     */
+    using impl_value_t = typename base_t::impl_value_t;
+
+    /**
+     * Declare implementation type
+     */
+    using impl_t = typename impl_value_t::element_type;
+
+    allgather_attr(allgather_attr&& src);
+    allgather_attr(const allgather_attr& src);
+    allgather_attr& operator=(allgather_attr&& src) noexcept;
+    allgather_attr& operator=(const allgather_attr& src);
+    ~allgather_attr();
+
+    /**
+     * Set specific value for selft attribute by @attrId.
+     * Previous attibute value would be returned
+     */
+    template <allgather_attr_id attrId,
+              class Value/*,
+              class = typename std::enable_if<is_attribute_value_supported<attrId, Value>()>::type*/>
+    typename detail::ccl_api_type_attr_traits<allgather_attr_id, attrId>::return_type set(const Value& v);
+
+    template <operation_attr_id attrId,
+              class Value/*,
+              class = typename std::enable_if<is_attribute_value_supported<attrId, Value>()>::type*/>
+    typename detail::ccl_api_type_attr_traits<operation_attr_id, attrId>::return_type set(const Value& v);
+    /**
+     * Get specific attribute value by @attrId
+     */
+    template <allgather_attr_id attrId>
+    const typename detail::ccl_api_type_attr_traits<allgather_attr_id, attrId>::return_type& get()
+        const;
+
+    template <operation_attr_id attrId>
+    const typename detail::ccl_api_type_attr_traits<operation_attr_id, attrId>::return_type& get()
+        const;
+
+private:
+    friend class ccl::detail::environment;
+    friend struct ccl::ccl_empty_attr;
+    allgather_attr(
+        const typename detail::ccl_api_type_attr_traits<operation_attr_id,
+                                                        operation_attr_id::version>::type& version);
+};
 
 /**
  * Allgatherv coll attributes
@@ -622,6 +683,7 @@ private:
 /**
  * Declare extern empty attributes
  */
+extern allgather_attr default_allgather_attr;
 extern allgatherv_attr default_allgatherv_attr;
 extern allreduce_attr default_allreduce_attr;
 extern alltoall_attr default_alltoall_attr;
@@ -636,6 +698,13 @@ extern reduce_scatter_attr default_reduce_scatter_attr;
 /**
  * Fabric helpers
  */
+
+template <allgather_attr_id t, class value_type>
+constexpr auto attr_val(value_type v)
+    -> detail::attr_value_triple<allgather_attr_id, t, value_type> {
+    return detail::attr_value_triple<allgather_attr_id, t, value_type>(v);
+}
+
 template <allgatherv_attr_id t, class value_type>
 constexpr auto attr_val(value_type v)
     -> detail::attr_value_triple<allgatherv_attr_id, t, value_type> {
@@ -707,6 +776,7 @@ coll_attribute_type create_coll_attr(attr_val_type&&... avs);
 
 using v1::attr_val;
 
+using v1::allgather_attr;
 using v1::allgatherv_attr;
 using v1::allreduce_attr;
 using v1::alltoall_attr;
@@ -718,6 +788,7 @@ using v1::pt2pt_attr;
 using v1::reduce_attr;
 using v1::reduce_scatter_attr;
 
+using v1::default_allgather_attr;
 using v1::default_allgatherv_attr;
 using v1::default_allreduce_attr;
 using v1::default_alltoall_attr;
