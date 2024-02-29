@@ -119,8 +119,9 @@ check_environment()
 {
     for platform in $unsupported_platforms;
     do
-        if [[ "$DASHBOARD_PLATFORM_HW_DISCRETE_GPU" == $platform  || "$DASHBOARD_PLATFORM_HW_INTEGRATED_GPU" == $platform ]]
-        then
+         if [[ "$DASHBOARD_PLATFORM_HW_DISCRETE_GPU" == $platform ]] ||
+            [[ -z "$DASHBOARD_PLATFORM_HW_DISCRETE_GPU" && "$DASHBOARD_PLATFORM_HW_INTEGRATED_GPU" == $platform ]]
+         then
             echo "Warning: oneCCL is not supported on $platform. Testing will not be run."
             exit 0
         fi
