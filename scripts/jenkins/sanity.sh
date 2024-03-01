@@ -537,7 +537,7 @@ function make_tests()
         -DCMAKE_CXX_COMPILER="${CXX_COMPILER}" \
         -DPROC_MAPS="`echo ${PROC_MAPS} | tr '/' ';'`" \
         ${FT_COMPUTE_BACKEND}
-    make all
+    make -j all
     check_command_exit_code $? "Compilation of functional tests is FAILED"
 }
 

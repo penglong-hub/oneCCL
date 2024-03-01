@@ -142,10 +142,10 @@ function get_bench() {
         cmake .. $cmake_str &>> "${log_path}"
         if [ "${bench_type}" == "pt2pt" ];
         then
-            make ccl_latency &>> "${log_path}"
-            make ccl_bw &>> "${log_path}"
+            make -j ccl_latency &>> "${log_path}"
+            make -j ccl_bw &>> "${log_path}"
         else
-            make benchmark &>> "${log_path}"
+            make -j benchmark &>> "${log_path}"
         fi
 
         check_command_exit_code $? "Benchmark build failed"

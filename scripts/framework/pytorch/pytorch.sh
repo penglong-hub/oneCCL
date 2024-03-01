@@ -870,6 +870,7 @@ run_tests() {
     then
         echo "================ 1. UCC test ================" | tee -a ${TESTS_LOG_FILE}
         cd ${UCC_SRC_DIR}/test/mpi
+        # TODO: try with "make -j"
         make
         check_exit_code $? "Build UCC test failed"
         run_by_mpi ./ucc_test_mpi --colls allgather,allgatherv,allreduce,alltoall,alltoallv,bcast \

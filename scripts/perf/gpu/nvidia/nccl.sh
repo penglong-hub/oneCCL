@@ -300,6 +300,7 @@ build_tests() {
         check_exit_code 1 "Install NCCL tests failed"
     fi
 
+    # TODO: test with "make -j"
     make NCCL_HOME=${NCCL} CUDA_HOME=${CUDA} MPI=1 MPI_HOME=${MPI}
     check_exit_code $? "Install NCCL tests failed"
 
