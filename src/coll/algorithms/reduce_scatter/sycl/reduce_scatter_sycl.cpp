@@ -48,7 +48,7 @@ ccl::event reduce_scatter_sycl(sycl::queue q,
     const bool has_all_vertices_connected = global_comm->get_topo_manager().has_all_vertices_connected();
     LOG_DEBUG("|CCL_SYCL| has_all_vertices_connected", has_all_vertices_connected);
 
-    if (recv_count * world * ccl_dtype.size() <= ccl::global_data::env().reduce_scatter_small_size_threshold &&
+    if (recv_count * world * ccl_dtype.size() <= ccl::global_data::env().sycl_reduce_scatter_small_threshold &&
         has_all_vertices_connected) {
         if ((recv_count * ccl_dtype.size()) % 4 == 0 || recv_count * ccl_dtype.size() == 2) {
             init_reduce_scatter_small(dtype, q, global_comm, global_stream, rank, world);
@@ -74,7 +74,7 @@ ccl::event reduce_scatter_sycl(sycl::queue q,
         }
     }
     else if (recv_count * world * ccl_dtype.size() <=
-                 ccl::global_data::env().reduce_scatter_medium_size_threshold &&
+                 ccl::global_data::env().sycl_reduce_scatter_medium_threshold &&
              !is_single_tile) {
         if ((recv_count * ccl_dtype.size()) % 4 == 0) {
             init_reduce_scatter_medium(dtype, q, global_comm, global_stream, rank, world);

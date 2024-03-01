@@ -179,7 +179,7 @@ constexpr const char* CCL_ENABLE_SYCL_KERNELS = "CCL_ENABLE_SYCL_KERNELS";
  *
  * By-default: "0 (disabled)"
  */
-constexpr const char* CCL_ALLGATHERV_USE_TMP_BUF = "CCL_ALLGATHERV_USE_TMP_BUF";
+constexpr const char* CCL_SYCL_ALLGATHERV_TMP_BUF = "CCL_SYCL_ALLGATHERV_TMP_BUF";
 
 /**
  * @brief Specify the threshold for the small size algorithm in allgatherv
@@ -188,7 +188,7 @@ constexpr const char* CCL_ALLGATHERV_USE_TMP_BUF = "CCL_ALLGATHERV_USE_TMP_BUF";
  * collective. Default value is 131072. "<value>"" : ">=0"
  * 
  */
-constexpr const char* CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD = "CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD";
+constexpr const char* CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD = "CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD";
 
 /**
  * @brief Specify the threshold for the medium size algorithm in allgatherv
@@ -197,7 +197,7 @@ constexpr const char* CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD = "CCL_ALLGATHERV_SMAL
  * collective. Default value is 2097152. "<value>"" : ">=0"
  * 
  */
-constexpr const char* CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD = "CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD";
+constexpr const char* CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD = "CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD";
 
 /**
  * @brief Enable the use of persistent temporary buffer in allreduce
@@ -211,7 +211,7 @@ constexpr const char* CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD = "CCL_ALLGATHERV_MED
  *
  * By-default: "0 (disabled)"
  */
-constexpr const char* CCL_ALLREDUCE_USE_TMP_BUF = "CCL_ALLREDUCE_USE_TMP_BUF";
+constexpr const char* CCL_SYCL_ALLREDUCE_TMP_BUF = "CCL_SYCL_ALLREDUCE_TMP_BUF";
 
 /**
  * @brief Specify the threshold for the small size algorithm in allreduce
@@ -220,9 +220,9 @@ constexpr const char* CCL_ALLREDUCE_USE_TMP_BUF = "CCL_ALLREDUCE_USE_TMP_BUF";
  * collective. Default value is 524288. "<value>"" : ">=0"
  * 
  */
-constexpr const char* CCL_ALLREDUCE_SMALL_SIZE_THRESHOLD = "CCL_ALLREDUCE_SMALL_SIZE_THRESHOLD";
+constexpr const char* CCL_SYCL_ALLREDUCE_SMALL_THRESHOLD = "CCL_SYCL_ALLREDUCE_SMALL_THRESHOLD";
 
-// CCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD
+// CCL_SYCL_ALLREDUCE_MEDIUM_THRESHOLD
 /**
  * @brief Specify the threshold for the medium size algorithm in allreduce
  *
@@ -230,7 +230,7 @@ constexpr const char* CCL_ALLREDUCE_SMALL_SIZE_THRESHOLD = "CCL_ALLREDUCE_SMALL_
  * collective. Default value is 16777216. "<value>"" : ">=0"
  * 
  */
-constexpr const char* CCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD = "CCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD";
+constexpr const char* CCL_SYCL_ALLREDUCE_MEDIUM_THRESHOLD = "CCL_SYCL_ALLREDUCE_MEDIUM_THRESHOLD";
 
 /**
  * @brief Enable the use of persistent temporary buffer in reduce_scatter
@@ -244,7 +244,7 @@ constexpr const char* CCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD = "CCL_ALLREDUCE_MEDIU
  *
  * By-default: "0 (disabled)"
  */
-constexpr const char* CCL_REDUCE_SCATTER_USE_TMP_BUF = "CCL_REDUCE_SCATTER_USE_TMP_BUF";
+constexpr const char* CCL_SYCL_REDUCE_SCATTER_TMP_BUF = "CCL_SYCL_REDUCE_SCATTER_TMP_BUF";
 
 /**
  * @brief Specify the threshold for the small size algorithm in reduce_scatter
@@ -253,7 +253,7 @@ constexpr const char* CCL_REDUCE_SCATTER_USE_TMP_BUF = "CCL_REDUCE_SCATTER_USE_T
  * collective. Default value is 2097152."<value>"" : ">=0"
  * 
  */
-constexpr const char* CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD = "CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD";
+constexpr const char* CCL_SYCL_REDUCE_SCATTER_SMALL_THRESHOLD = "CCL_SYCL_REDUCE_SCATTER_SMALL_THRESHOLD";
 
 /**
  * @brief Specify the threshold for the medium size algorithm in reduce_scatter
@@ -262,7 +262,7 @@ constexpr const char* CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD = "CCL_REDUCE_SCAT
  * collective. Default value is 67108864. "<value>"" : ">=0"
  * 
  */
-constexpr const char* CCL_REDUCE_SCATTER_MEDIUM_SIZE_THRESHOLD = "CCL_REDUCE_SCATTER_MEDIUM_SIZE_THRESHOLD";
+constexpr const char* CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD = "CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD";
 /** @} */
 /** @} */
 

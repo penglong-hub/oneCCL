@@ -281,7 +281,7 @@ ccl::event allgatherv_large_impl(const void* send_buf,
                                  const ccl::stream& op_stream,
                                  const ccl::allgatherv_attr& attr,
                                  const ccl::vector_class<ccl::event>& deps) {
-    if (!ccl::global_data::env().allgatherv_use_tmp_buf) {
+    if (!ccl::global_data::env().sycl_allgatherv_tmp_buf) {
         ccl::event e = allgatherv_large_impl_ipc<T, N>(
             send_buf, send_count, recv_buf, recv_counts, dtype, comm, op_stream, attr, deps);
         return e;
@@ -450,7 +450,7 @@ ccl::event allgatherv_large_impl(const void* send_buf,
                 // for last iteration, if read_write kernel is small, then use
                 // compute engine for copying since it is faster than copy engine
                 // and there is very less overlap with read_write since it is small
-                const size_t small_size_threshold = ccl::global_data::env().allgatherv_small_size_threshold;
+                const size_t small_size_threshold = ccl::global_data::env().sycl_allgatherv_small_threshold;
 
                 //TODO: should we use single kernel copy when q_use is used
                 sycl::queue q_copy_use =

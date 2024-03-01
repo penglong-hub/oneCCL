@@ -87,7 +87,7 @@ ccl::event allgatherv_large(const void* send_buf,
     const int node_comm_size = node_comm->size();
 
     allgatherv_count++;
-    const bool is_use_tmp = ccl::global_data::env().allgatherv_use_tmp_buf;
+    const bool is_use_tmp = ccl::global_data::env().sycl_allgatherv_tmp_buf;
 
     if (allgatherv_count == 1) {
         LOG_INFO("invoking allgatherv large kernel first time");

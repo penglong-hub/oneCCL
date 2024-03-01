@@ -176,18 +176,18 @@ public:
     size_t reduce_scatter_pipe_chunk_count;
     size_t reduce_pipe_chunk_count;
 
-    int allreduce_use_tmp_buf;
-    size_t allreduce_small_size_threshold;
-    size_t allreduce_medium_size_threshold;
+    int sycl_allreduce_tmp_buf;
+    size_t sycl_allreduce_small_threshold;
+    size_t sycl_allreduce_medium_threshold;
 
-    int reduce_scatter_use_tmp_buf;
-    size_t reduce_scatter_small_size_threshold;
-    size_t reduce_scatter_medium_size_threshold;
+    int sycl_reduce_scatter_tmp_buf;
+    size_t sycl_reduce_scatter_small_threshold;
+    size_t sycl_reduce_scatter_medium_threshold;
 
-    size_t allgatherv_use_tmp_buf;
+    size_t sycl_allgatherv_tmp_buf;
     size_t allgatherv_chunk_size;
-    size_t allgatherv_small_size_threshold;
-    size_t allgatherv_medium_size_threshold;
+    size_t sycl_allgatherv_small_threshold;
+    size_t sycl_allgatherv_medium_threshold;
 
     int enable_sycl_kernels;
     int use_ccl_barrier;

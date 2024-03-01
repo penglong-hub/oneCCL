@@ -733,7 +733,7 @@ public:
         world = world_in;
         // temporal buffer used for allreduce temporal use only.
         size_t alloc_size;
-        if (ccl::global_data::env().reduce_scatter_use_tmp_buf) {
+        if (ccl::global_data::env().sycl_reduce_scatter_tmp_buf) {
             max_count_per_rank = (MAX_COUNT + SIMD_COMPUTE * UNROLL_SIZE - 1) / (SIMD_COMPUTE * UNROLL_SIZE) *
                                  SIMD_COMPUTE * UNROLL_SIZE;
             data_size_per_buffer = max_count_per_rank * world;
@@ -779,7 +779,7 @@ public:
                               void *out_buffer,
                               uint32_t recv_size,
                               bool &done) {
-        if (ccl::global_data::env().reduce_scatter_use_tmp_buf) {
+        if (ccl::global_data::env().sycl_reduce_scatter_tmp_buf) {
             return reduce_scatter_copy(queue, send_buf, out_buffer, recv_size, done);
         }
         else {
