@@ -772,6 +772,42 @@ ExpOneCCLvars \- Experimental OneCCL Environment Variables
 .RI "\fBCCL_ENABLE_SYCL_KERNELS\fP"
 .br
 .RI "Enable SYCL kernels\&. "
+.ti -1c
+.RI "\fBCCL_ALLGATHERV_USE_TMP_BUF\fP"
+.br
+.RI "Enable the use of persistent temporary buffer in allgatherv\&. "
+.ti -1c
+.RI "\fBCCL_ALLGATHERV_SMALL_SIZE_THRESHOLD\fP"
+.br
+.RI "Specify the threshold for the small size algorithm in allgatherv\&. "
+.ti -1c
+.RI "\fBCCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD\fP"
+.br
+.RI "Specify the threshold for the medium size algorithm in allgatherv\&. "
+.ti -1c
+.RI "\fBCCL_ALLREDUCE_USE_TMP_BUF\fP"
+.br
+.RI "Enable the use of persistent temporary buffer in allreduce\&. "
+.ti -1c
+.RI "\fBCCL_ALLREDUCE_SMALL_SIZE_THRESHOLD\fP"
+.br
+.RI "Specify the threshold for the small size algorithm in allreduce\&. "
+.ti -1c
+.RI "\fBCCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD\fP"
+.br
+.RI "Specify the threshold for the medium size algorithm in allreduce\&. "
+.ti -1c
+.RI "\fBCCL_REDUCE_SCATTER_USE_TMP_BUF\fP"
+.br
+.RI "Enable the use of persistent temporary buffer in reduce_scatter\&. "
+.ti -1c
+.RI "\fBCCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD\fP"
+.br
+.RI "Specify the threshold for the small size algorithm in reduce_scatter\&. "
+.ti -1c
+.RI "\fBCCL_REDUCE_SCATTER_MEDIUM_SIZE_THRESHOLD\fP"
+.br
+.RI "Specify the threshold for the medium size algorithm in reduce_scatter\&. "
 .in -1c
 .SH "Detailed Description"
 .PP 
@@ -780,6 +816,38 @@ Experimental OneCCL Environment Variables Functionality of these variables has n
 
 .SH "Variable Documentation"
 .PP 
+.SS "CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD"
+
+.PP
+Specify the threshold for the medium size algorithm in allgatherv\&. Set the threshold in bytes to specify the medium size algorithm in the allgatherv collective\&. Default value is 2097152\&. '<value>'' : '>=0" 
+.SS "CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD"
+
+.PP
+Specify the threshold for the small size algorithm in allgatherv\&. Set the threshold in bytes to specify the small size algorithm in the allgatherv collective\&. Default value is 131072\&. '<value>'' : '>=0" 
+.SS "CCL_ALLGATHERV_USE_TMP_BUF"
+
+.PP
+Enable the use of persistent temporary buffer in allgatherv\&. Setting this environment variable to 1 enables the use of a persistent temporary buffer to perform the allgatherv operation\&. This implementation makes the collective fully asynchronous but adds some additional overhead due to the extra copy of the user buffer to a (persistent) temporary buffer\&.
+.PP
+'<value>' : '0', '1'
+.PP
+By-default: '0 (disabled)' 
+.SS "CCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD"
+
+.PP
+Specify the threshold for the medium size algorithm in allreduce\&. Set the threshold in bytes to specify the medium size algorithm in the allreduce collective\&. Default value is 16777216\&. '<value>'' : '>=0" 
+.SS "CCL_ALLREDUCE_SMALL_SIZE_THRESHOLD"
+
+.PP
+Specify the threshold for the small size algorithm in allreduce\&. Set the threshold in bytes to specify the small size algorithm in the allreduce collective\&. Default value is 524288\&. '<value>'' : '>=0" 
+.SS "CCL_ALLREDUCE_USE_TMP_BUF"
+
+.PP
+Enable the use of persistent temporary buffer in allreduce\&. Setting this environment variable to 1 enables the use of a persistent temporary buffer to perform the allreduce operation\&. This implementation makes the collective fully asynchronous but adds some additional overhead due to the extra copy of the user buffer to a (persistent) temporary buffer\&.
+.PP
+'<value>' : '0', '1'
+.PP
+By-default: '0 (disabled)' 
 .SS "CCL_BARRIER_SYNC"
 
 .PP
@@ -802,6 +870,10 @@ Use the fallback algorithm for reduce_scatter\&. The fallback algorithm performs
 '<value>' : '0', '1'
 .PP
 By-default: '0' 
+.SS "CCL_REDUCE_SCATTER_MEDIUM_SIZE_THRESHOLD"
+
+.PP
+Specify the threshold for the medium size algorithm in reduce_scatter\&. Set the threshold in bytes to specify the medium size algorithm in the reduce_scatter collective\&. Default value is 67108864\&. '<value>'' : '>=0" 
 .SS "CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL"
 
 .PP
@@ -810,6 +882,18 @@ Set to specify monolithic pipeline approach for reduce_scatter phase in allreduc
 '<value>' : '0', '1'
 .PP
 By-default: '1' 
+.SS "CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD"
+
+.PP
+Specify the threshold for the small size algorithm in reduce_scatter\&. Set the threshold in bytes to specify the small size algorithm in the reduce_scatter collective\&. Default value is 2097152\&.'<value>'' : '>=0" 
+.SS "CCL_REDUCE_SCATTER_USE_TMP_BUF"
+
+.PP
+Enable the use of persistent temporary buffer in reduce_scatter\&. Setting this environment variable to 1 enables the use of a persistent temporary buffer to perform the reduce_scatter operation\&. This implementation makes the collective fully asynchronous but adds some additional overhead due to the extra copy of the user buffer to a (persistent) temporary buffer\&.
+.PP
+'<value>' : '0', '1'
+.PP
+By-default: '0 (disabled)' 
 .SS "CCL_ZE_AUTO_TUNE_PORTS"
 
 .PP
