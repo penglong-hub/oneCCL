@@ -169,7 +169,7 @@ event allgatherv(const void* send_buf,
 
     sycl::queue q = op_stream.get_native();
 
-    if (ccl::global_data::env().skip_scheduler && q.is_in_order() && is_single_node &&
+    if (ccl::global_data::env().enable_sycl_kernels && q.is_in_order() && is_single_node &&
         comm.size() == ccl::global_data::get().get_local_proc_count() && !is_oversubscription &&
         (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
          dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32)) {
@@ -381,7 +381,7 @@ event allreduce(const void* send_buf,
 
     sycl::queue q = op_stream.get_native();
 
-    if (ccl::global_data::env().skip_scheduler && is_single_node && !is_oversubscription &&
+    if (ccl::global_data::env().enable_sycl_kernels && is_single_node && !is_oversubscription &&
         q.is_in_order() && reduction == ccl::reduction::sum &&
         comm.size() == ccl::global_data::get().get_local_proc_count() &&
         (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
@@ -967,7 +967,7 @@ event reduce_scatter(const void* send_buf,
 
     sycl::queue q = op_stream.get_native();
 
-    if (ccl::global_data::env().skip_scheduler && is_single_node && q.is_in_order() &&
+    if (ccl::global_data::env().enable_sycl_kernels && is_single_node && q.is_in_order() &&
         !is_oversubscription && comm.size() == ccl::global_data::get().get_local_proc_count() &&
         (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
          dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32) &&

@@ -155,9 +155,9 @@ env_data::env_data()
           allgatherv_small_size_threshold(131072),
           allgatherv_medium_size_threshold(2097152),
 #ifdef ENABLE_DEBUG //TODO: MLSL-2664
-          skip_scheduler(0),
+          enable_sycl_kernels(0),
 #else // ENABLE_DEBUG
-          skip_scheduler(0),
+          enable_sycl_kernels(0),
 #endif // ENABLE_DEBUG
 
           use_ccl_barrier(0),
@@ -455,7 +455,7 @@ void env_data::parse() {
     env_2_type(CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD, allgatherv_small_size_threshold);
     env_2_type(CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD, allgatherv_medium_size_threshold);
 
-    env_2_type(CCL_SKIP_SCHEDULER, skip_scheduler);
+    env_2_type(CCL_ENABLE_SYCL_KERNELS, enable_sycl_kernels);
     env_2_type(CCL_USE_CCL_BARRIER, use_ccl_barrier);
     env_2_type(CCL_USE_SYCL_BARRIER, use_sycl_barrier);
 #endif // CCL_ENABLE_SYCL
@@ -824,7 +824,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD, ": ", allgatherv_small_size_threshold);
     LOG_INFO(CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD, ": ", allgatherv_medium_size_threshold);
 
-    LOG_INFO(CCL_SKIP_SCHEDULER, ": ", skip_scheduler);
+    LOG_INFO(CCL_ENABLE_SYCL_KERNELS, ": ", enable_sycl_kernels);
     LOG_INFO(CCL_USE_CCL_BARRIER, ": ", use_ccl_barrier);
     LOG_INFO(CCL_USE_SYCL_BARRIER, ": ", use_sycl_barrier);
 #endif // CCL_ENABLE_SYCL

@@ -798,6 +798,18 @@ Historically ccl::barrier() was always synchronous. That does not match with one
 By-default: &quot;1 (SYNC)&quot; 
         
 
+## CCL_ENABLE_SYCL_KERNELS
+
+
+Enable SYCL kernels. 
+        
+
+
+Setting this environment variable to 1 enables SYCL kernel-based implementation for allgatherv, allreduce, and reduce_scatter. Support includes all message sizes and some data types (int32, fp32, fp16, and bf16), sum operation, and single node. oneCCL falls back to other implementations when the support is not available with SYCL kernels, so the user can safely setup this environment variable.
+&quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
+By-default: &quot;0 (disabled)&quot; 
+        
+
 
 Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed. 
     

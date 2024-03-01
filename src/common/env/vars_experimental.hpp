@@ -152,6 +152,20 @@ constexpr const char* CCL_ZE_TYPE2_TUNE_PORTS = "CCL_ZE_TYPE2_TUNE_PORTS";
  * By-default: "1 (SYNC)"
  */
 constexpr const char* CCL_BARRIER_SYNC = "CCL_BARRIER_SYNC";
+/**
+ * @brief Enable SYCL kernels
+ *
+ * @details Setting this environment variable to 1 enables SYCL kernel-based
+ * implementation for allgatherv, allreduce, and reduce_scatter. Support includes
+ * all message sizes and some data types (int32, fp32, fp16, and bf16), sum operation,
+ * and single node. oneCCL falls back to other implementations when the support is not
+ * available with SYCL kernels, so the user can safely setup this environment variable.
+ *
+ * "<value>" :  "0", "1"
+ *
+ * By-default: "0 (disabled)"
+ */
+constexpr const char* CCL_ENABLE_SYCL_KERNELS = "CCL_ENABLE_SYCL_KERNELS";
 /** @} */
 /** @} */
 
@@ -168,7 +182,6 @@ constexpr const char* CCL_ALLGATHERV_CHUNK_SIZE = "CCL_ALLGATHERV_CHUNK_SIZE";
 constexpr const char* CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD = "CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD";
 constexpr const char* CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD = "CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD";
 
-constexpr const char* CCL_SKIP_SCHEDULER = "CCL_SKIP_SCHEDULER";
 constexpr const char* CCL_USE_CCL_BARRIER = "CCL_USE_CCL_BARRIER";
 constexpr const char* CCL_USE_SYCL_BARRIER = "CCL_USE_SYCL_BARRIER";
 

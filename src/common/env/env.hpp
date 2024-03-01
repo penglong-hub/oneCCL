@@ -189,7 +189,7 @@ public:
     size_t allgatherv_small_size_threshold;
     size_t allgatherv_medium_size_threshold;
 
-    int skip_scheduler;
+    int enable_sycl_kernels;
     int use_ccl_barrier;
     int use_sycl_barrier;
 #endif // CCL_ENABLE_SYCL
