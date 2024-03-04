@@ -85,9 +85,10 @@ void run(ccl::communicator& service_comm,
             if (service_comm.rank() == 0) {
                 std::stringstream ss;
                 ss << std::right << std::setw(COL_WIDTH) << "#bytes" << std::setw(COL_WIDTH)
-                   << "#repetitions" << std::setw(COL_WIDTH) << "t_min[usec]"
-                   << std::setw(COL_WIDTH) << "t_max[usec]" << std::setw(COL_WIDTH) << "t_avg[usec]"
-                   << std::setw(COL_WIDTH - 3) << "stddev[%]";
+                   << "#elem_count" << std::setw(COL_WIDTH) << "#repetitions"
+                   << std::setw(COL_WIDTH) << "t_min[usec]" << std::setw(COL_WIDTH) << "t_max[usec]"
+                   << std::setw(COL_WIDTH) << "t_avg[usec]" << std::setw(COL_WIDTH - 3)
+                   << "stddev[%]";
 
                 if (show_extened_info(options.show_additional_info)) {
                     ss << std::right << std::setw(COL_WIDTH + 3) << "wait_t_avg[usec]";

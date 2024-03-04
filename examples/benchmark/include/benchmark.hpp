@@ -457,11 +457,11 @@ void print_timings(const ccl::communicator& comm,
         size_t bytes = elem_count * ccl::get_datatype_size(dtype) * buf_count;
         std::stringstream ss;
         ss << std::right << std::fixed << std::setw(COL_WIDTH) << bytes << std::setw(COL_WIDTH)
-           << iter_count << std::setw(COL_WIDTH) << std::setprecision(COL_PRECISION) << min_time
-           << std::setw(COL_WIDTH) << std::setprecision(COL_PRECISION) << max_time
-           << std::setw(COL_WIDTH) << std::setprecision(COL_PRECISION) << total_avg_time
-           << std::setw(COL_WIDTH - 3) << std::setprecision(COL_PRECISION) << stddev
-           << std::setw(COL_WIDTH + 3);
+           << elem_count * buf_count << std::setw(COL_WIDTH) << iter_count << std::setw(COL_WIDTH)
+           << std::setprecision(COL_PRECISION) << min_time << std::setw(COL_WIDTH)
+           << std::setprecision(COL_PRECISION) << max_time << std::setw(COL_WIDTH)
+           << std::setprecision(COL_PRECISION) << total_avg_time << std::setw(COL_WIDTH - 3)
+           << std::setprecision(COL_PRECISION) << stddev << std::setw(COL_WIDTH + 3);
 
         if (show_extened_info(options.show_additional_info)) {
             ss << std::right << std::fixed << std::setprecision(COL_PRECISION) << wait_avg_time;
