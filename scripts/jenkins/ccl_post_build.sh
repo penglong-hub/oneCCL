@@ -14,6 +14,7 @@ JFCST_DEV="jfcst-dev.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace
 JFSDP_PVC="jfsdp-pvc.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
 AURORA_PVC="a21-surrogate4.hpe.jf.intel.com /home/sys_ctlab/workspace/workspace/"
 ORPRE_LRZ="orpre-lrz.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
+ORPRE_DNP_SLES="orpre-dnp-sles.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"G
 
 echo "DEBUG: ARTEFACT_DIR          = ${ARTEFACT_DIR}"
 echo "DEBUG: ENABLE_PRE_DROP_STAGE = ${ENABLE_PRE_DROP_STAGE}"
@@ -76,7 +77,7 @@ then
 else
     for build_type in "release" "debug"
     do
-        for cluster in "${JFCST_DEV}" "${JFSDP_PVC}" "${ORPRE_LRZ}"
+        for cluster in "${JFCST_DEV}" "${JFSDP_PVC}" "${ORPRE_LRZ}" "${ORPRE_DNP_SLES}"
         do
             host=$(echo ${cluster} | awk '{print $1}')
             workspace=$(echo ${cluster} | awk '{print $2}')
