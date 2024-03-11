@@ -406,7 +406,7 @@ atl_status_t atl_mpi::reduce(atl_ep_t& ep,
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret = MPI_Reduce(
+        ret = MPI_Reduce_c(
             (send_buf && (send_buf == recv_buf) && (root == my_proc_idx)) ? MPI_IN_PLACE : send_buf,
             recv_buf,
             len,
@@ -416,7 +416,7 @@ atl_status_t atl_mpi::reduce(atl_ep_t& ep,
             mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ireduce(
+        ret = MPI_Ireduce_c(
             (send_buf && (send_buf == recv_buf) && (root == my_proc_idx)) ? MPI_IN_PLACE : send_buf,
             recv_buf,
             len,
