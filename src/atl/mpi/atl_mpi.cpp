@@ -227,22 +227,22 @@ atl_status_t atl_mpi::allreduce(atl_ep_t& ep,
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret = MPI_Allreduce((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                            recv_buf,
-                            len,
-                            mpi_dtype,
-                            mpi_op,
-                            mpi_ep->mpi_comm);
+        ret = MPI_Allreduce_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                              recv_buf,
+                              len,
+                              mpi_dtype,
+                              mpi_op,
+                              mpi_ep->mpi_comm);
     }
     else {
         //printf("atl_mpi: send_buf %p, recv_buf %p\n", send_buf, recv_buf);
-        ret = MPI_Iallreduce((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                             recv_buf,
-                             len,
-                             mpi_dtype,
-                             mpi_op,
-                             mpi_ep->mpi_comm,
-                             &mpi_req->native_req);
+        ret = MPI_Iallreduce_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                               recv_buf,
+                               len,
+                               mpi_dtype,
+                               mpi_op,
+                               mpi_ep->mpi_comm,
+                               &mpi_req->native_req);
     }
 
     check_ep(ep);

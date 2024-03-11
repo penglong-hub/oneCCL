@@ -13,6 +13,7 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Allgatherv) *MPI_Allgatherv_ptr;
     decltype(MPI_Allgatherv_c) *MPI_Allgatherv_c_ptr;
     decltype(MPI_Allreduce) *MPI_Allreduce_ptr;
+    decltype(MPI_Allreduce_c) *MPI_Allreduce_c_ptr;
     decltype(MPI_Alltoall) *MPI_Alltoall_ptr;
     decltype(MPI_Alltoallv) *MPI_Alltoallv_ptr;
     decltype(MPI_Alltoallv_c) *MPI_Alltoallv_c_ptr;
@@ -38,6 +39,7 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Iallgatherv) *MPI_Iallgatherv_ptr;
     decltype(MPI_Iallgatherv_c) *MPI_Iallgatherv_c_ptr;
     decltype(MPI_Iallreduce) *MPI_Iallreduce_ptr;
+    decltype(MPI_Iallreduce_c) *MPI_Iallreduce_c_ptr;
     decltype(MPI_Ialltoall) *MPI_Ialltoall_ptr;
     decltype(MPI_Ialltoallv) *MPI_Ialltoallv_ptr;
     decltype(MPI_Ialltoallv_c) *MPI_Ialltoallv_c_ptr;
@@ -75,6 +77,7 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Allgatherv",
     "MPI_Allgatherv_c",
     "MPI_Allreduce",
+    "MPI_Allreduce_c",
     "MPI_Alltoall",
     "MPI_Alltoallv",
     "MPI_Alltoallv_c",
@@ -100,6 +103,7 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Iallgatherv",
     "MPI_Iallgatherv_c",
     "MPI_Iallreduce",
+    "MPI_Iallreduce_c",
     "MPI_Ialltoall",
     "MPI_Ialltoallv",
     "MPI_Ialltoallv_c",
@@ -154,6 +158,11 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 #define MPI_Allgatherv_c ccl::mpi_lib_ops.MPI_Allgatherv_ptr
 #endif // MPI_Allgatherv_c
 #define MPI_Allreduce ccl::mpi_lib_ops.MPI_Allreduce_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Allreduce_c ccl::mpi_lib_ops.MPI_Allreduce_c_ptr
+#else // MPI_Allreduce_c
+#define MPI_Allreduce_c ccl::mpi_lib_ops.MPI_Allreduce_ptr
+#endif // MPI_Allreduce_c
 #define MPI_Alltoall  ccl::mpi_lib_ops.MPI_Alltoall_ptr
 #define MPI_Alltoallv ccl::mpi_lib_ops.MPI_Alltoallv_ptr
 #if ENABLE_LARGE_COUNT_SUPPORT
@@ -187,6 +196,11 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 #define MPI_Iallgatherv_c ccl::mpi_lib_ops.MPI_Iallgatherv_ptr
 #endif // MPI_Iallgatherv_c
 #define MPI_Iallreduce ccl::mpi_lib_ops.MPI_Iallreduce_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Iallreduce_c ccl::mpi_lib_ops.MPI_Iallreduce_c_ptr
+#else // MPI_Iallreduce_c
+#define MPI_Iallreduce_c ccl::mpi_lib_ops.MPI_Iallreduce_ptr
+#endif // MPI_Iallreduce_c
 #define MPI_Ialltoall  ccl::mpi_lib_ops.MPI_Ialltoall_ptr
 #define MPI_Ialltoallv ccl::mpi_lib_ops.MPI_Ialltoallv_ptr
 #if ENABLE_LARGE_COUNT_SUPPORT
