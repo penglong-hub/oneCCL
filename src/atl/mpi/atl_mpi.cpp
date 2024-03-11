@@ -263,23 +263,23 @@ atl_status_t atl_mpi::alltoall(atl_ep_t& ep,
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret = MPI_Alltoall((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                           len,
-                           MPI_CHAR,
-                           recv_buf,
-                           len,
-                           MPI_CHAR,
-                           mpi_ep->mpi_comm);
+        ret = MPI_Alltoall_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                             len,
+                             MPI_CHAR,
+                             recv_buf,
+                             len,
+                             MPI_CHAR,
+                             mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ialltoall((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                            len,
-                            MPI_CHAR,
-                            recv_buf,
-                            len,
-                            MPI_CHAR,
-                            mpi_ep->mpi_comm,
-                            &mpi_req->native_req);
+        ret = MPI_Ialltoall_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                              len,
+                              MPI_CHAR,
+                              recv_buf,
+                              len,
+                              MPI_CHAR,
+                              mpi_ep->mpi_comm,
+                              &mpi_req->native_req);
     }
 
     check_ep(ep);
