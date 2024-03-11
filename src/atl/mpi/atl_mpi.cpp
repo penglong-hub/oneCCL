@@ -450,16 +450,16 @@ atl_status_t atl_mpi::reduce_scatter(atl_ep_t& ep,
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret =
-            MPI_Reduce_scatter_block((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                                     recv_buf,
-                                     recv_len,
-                                     mpi_dtype,
-                                     mpi_op,
-                                     mpi_ep->mpi_comm);
+        ret = MPI_Reduce_scatter_block_c(
+            (send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+            recv_buf,
+            recv_len,
+            mpi_dtype,
+            mpi_op,
+            mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ireduce_scatter_block(
+        ret = MPI_Ireduce_scatter_block_c(
             (send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
             recv_buf,
             recv_len,

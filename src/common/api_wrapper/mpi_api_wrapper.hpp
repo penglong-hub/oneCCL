@@ -62,6 +62,7 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Ireduce) *MPI_Ireduce_ptr;
     decltype(MPI_Ireduce_c) *MPI_Ireduce_c_ptr;
     decltype(MPI_Ireduce_scatter_block) *MPI_Ireduce_scatter_block_ptr;
+    decltype(MPI_Ireduce_scatter_block_c) *MPI_Ireduce_scatter_block_c_ptr;
     decltype(MPI_Isend) *MPI_Isend_ptr;
     decltype(MPI_Isend_c) *MPI_Isend_c_ptr;
     decltype(MPI_Op_create) *MPI_Op_create_ptr;
@@ -71,6 +72,7 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Reduce_c) *MPI_Reduce_c_ptr;
     decltype(MPI_Reduce_scatter) *MPI_Reduce_scatter_ptr;
     decltype(MPI_Reduce_scatter_block) *MPI_Reduce_scatter_block_ptr;
+    decltype(MPI_Reduce_scatter_block_c) *MPI_Reduce_scatter_block_c_ptr;
     decltype(MPI_Test) *MPI_Test_ptr;
     decltype(MPI_Type_commit) *MPI_Type_commit_ptr;
     decltype(MPI_Type_contiguous) *MPI_Type_contiguous_ptr;
@@ -132,6 +134,7 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Ireduce",
     "MPI_Ireduce_c",
     "MPI_Ireduce_scatter_block",
+    "MPI_Ireduce_scatter_block_c",
     "MPI_Isend",
     "MPI_Isend_c",
     "MPI_Op_create",
@@ -141,6 +144,7 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Reduce_c",
     "MPI_Reduce_scatter",
     "MPI_Reduce_scatter_block",
+    "MPI_Reduce_scatter_block_c",
     "MPI_Test",
     "MPI_Type_commit",
     "MPI_Type_contiguous",
@@ -263,7 +267,12 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 #define MPI_Ireduce_c ccl::mpi_lib_ops.MPI_Ireduce_ptr
 #endif // MPI_Ireduce_c
 #define MPI_Ireduce_scatter_block ccl::mpi_lib_ops.MPI_Ireduce_scatter_block_ptr
-#define MPI_Isend                 ccl::mpi_lib_ops.MPI_Isend_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Ireduce_scatter_block_c ccl::mpi_lib_ops.MPI_Ireduce_scatter_block_c_ptr
+#else // MPI_Ireduce_scatter_block_c
+#define MPI_Ireduce_scatter_block_c ccl::mpi_lib_ops.MPI_Ireduce_scatter_block_ptr
+#endif // MPI_Ireduce_scatter_block_c
+#define MPI_Isend ccl::mpi_lib_ops.MPI_Isend_ptr
 #if ENABLE_LARGE_COUNT_SUPPORT
 #define MPI_Isend_c ccl::mpi_lib_ops.MPI_Isend_c_ptr
 #else // MPI_Isend_c
@@ -280,11 +289,16 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 #endif // MPI_Reduce_c
 #define MPI_Reduce_scatter       ccl::mpi_lib_ops.MPI_Reduce_scatter_ptr
 #define MPI_Reduce_scatter_block ccl::mpi_lib_ops.MPI_Reduce_scatter_block_ptr
-#define MPI_Test                 ccl::mpi_lib_ops.MPI_Test_ptr
-#define MPI_Type_commit          ccl::mpi_lib_ops.MPI_Type_commit_ptr
-#define MPI_Type_contiguous      ccl::mpi_lib_ops.MPI_Type_contiguous_ptr
-#define MPI_Type_free            ccl::mpi_lib_ops.MPI_Type_free_ptr
-#define MPI_Wait                 ccl::mpi_lib_ops.MPI_Wait_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Reduce_scatter_block_c ccl::mpi_lib_ops.MPI_Reduce_scatter_block_c_ptr
+#else // MPI_Reduce_scatter_block_c
+#define MPI_Reduce_scatter_block_c ccl::mpi_lib_ops.MPI_Reduce_scatter_block_ptr
+#endif // MPI_Reduce_scatter_block_c
+#define MPI_Test            ccl::mpi_lib_ops.MPI_Test_ptr
+#define MPI_Type_commit     ccl::mpi_lib_ops.MPI_Type_commit_ptr
+#define MPI_Type_contiguous ccl::mpi_lib_ops.MPI_Type_contiguous_ptr
+#define MPI_Type_free       ccl::mpi_lib_ops.MPI_Type_free_ptr
+#define MPI_Wait            ccl::mpi_lib_ops.MPI_Wait_ptr
 
 bool mpi_api_init();
 void mpi_api_fini();
