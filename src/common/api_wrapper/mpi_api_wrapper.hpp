@@ -20,6 +20,7 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Alltoallv_c) *MPI_Alltoallv_c_ptr;
     decltype(MPI_Barrier) *MPI_Barrier_ptr;
     decltype(MPI_Bcast) *MPI_Bcast_ptr;
+    decltype(MPI_Bcast_c) *MPI_Bcast_c_ptr;
     decltype(MPI_Cancel) *MPI_Cancel_ptr;
     decltype(MPI_Comm_create_group) *MPI_Comm_create_group_ptr;
     decltype(MPI_Comm_free) *MPI_Comm_free_ptr;
@@ -47,6 +48,7 @@ typedef struct mpi_lib_ops {
     decltype(MPI_Ialltoallv_c) *MPI_Ialltoallv_c_ptr;
     decltype(MPI_Ibarrier) *MPI_Ibarrier_ptr;
     decltype(MPI_Ibcast) *MPI_Ibcast_ptr;
+    decltype(MPI_Ibcast_c) *MPI_Ibcast_c_ptr;
     decltype(MPI_Info_create) *MPI_Info_create_ptr;
     decltype(MPI_Info_free) *MPI_Info_free_ptr;
     decltype(MPI_Info_get) *MPI_Info_get_ptr;
@@ -86,6 +88,7 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Alltoallv_c",
     "MPI_Barrier",
     "MPI_Bcast",
+    "MPI_Bcast_c",
     "MPI_Cancel",
     "MPI_Comm_create_group",
     "MPI_Comm_free",
@@ -113,6 +116,7 @@ static std::vector<std::string> mpi_fn_names = {
     "MPI_Ialltoallv_c",
     "MPI_Ibarrier",
     "MPI_Ibcast",
+    "MPI_Ibcast_c",
     "MPI_Info_create",
     "MPI_Info_free",
     "MPI_Info_get",
@@ -179,8 +183,13 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 #else // MPI_Alltoallv_c
 #define MPI_Alltoallv_c ccl::mpi_lib_ops.MPI_Alltoallv_ptr
 #endif // MPI_Alltoallv_c
-#define MPI_Barrier             ccl::mpi_lib_ops.MPI_Barrier_ptr
-#define MPI_Bcast               ccl::mpi_lib_ops.MPI_Bcast_ptr
+#define MPI_Barrier ccl::mpi_lib_ops.MPI_Barrier_ptr
+#define MPI_Bcast   ccl::mpi_lib_ops.MPI_Bcast_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Bcast_c ccl::mpi_lib_ops.MPI_Bcast_c_ptr
+#else // MPI_Bcast_c
+#define MPI_Bcast_c ccl::mpi_lib_ops.MPI_Bcast_ptr
+#endif // MPI_Bcast_c
 #define MPI_Cancel              ccl::mpi_lib_ops.MPI_Cancel_ptr
 #define MPI_Comm_create_group   ccl::mpi_lib_ops.MPI_Comm_create_group_ptr
 #define MPI_Comm_free           ccl::mpi_lib_ops.MPI_Comm_free_ptr
@@ -222,8 +231,13 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 #else // MPI_Ialltoallv_c
 #define MPI_Ialltoallv_c ccl::mpi_lib_ops.MPI_Ialltoallv_ptr
 #endif // MPI_Ialltoallv_c
-#define MPI_Ibarrier    ccl::mpi_lib_ops.MPI_Ibarrier_ptr
-#define MPI_Ibcast      ccl::mpi_lib_ops.MPI_Ibcast_ptr
+#define MPI_Ibarrier ccl::mpi_lib_ops.MPI_Ibarrier_ptr
+#define MPI_Ibcast   ccl::mpi_lib_ops.MPI_Ibcast_ptr
+#if ENABLE_LARGE_COUNT_SUPPORT
+#define MPI_Ibcast_c ccl::mpi_lib_ops.MPI_Ibcast_c_ptr
+#else // MPI_Ibcast_c
+#define MPI_Ibcast_c ccl::mpi_lib_ops.MPI_Ibcast_ptr
+#endif // MPI_Ibcast_c
 #define MPI_Info_create ccl::mpi_lib_ops.MPI_Info_create_ptr
 #define MPI_Info_free   ccl::mpi_lib_ops.MPI_Info_free_ptr
 #define MPI_Info_get    ccl::mpi_lib_ops.MPI_Info_get_ptr

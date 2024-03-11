@@ -375,10 +375,10 @@ atl_status_t atl_mpi::bcast(atl_ep_t& ep, void* buf, size_t len, int root, atl_r
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret = MPI_Bcast(buf, len, MPI_CHAR, root, mpi_ep->mpi_comm);
+        ret = MPI_Bcast_c(buf, len, MPI_CHAR, root, mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ibcast(buf, len, MPI_CHAR, root, mpi_ep->mpi_comm, &mpi_req->native_req);
+        ret = MPI_Ibcast_c(buf, len, MPI_CHAR, root, mpi_ep->mpi_comm, &mpi_req->native_req);
     }
 
     check_ep(ep);
