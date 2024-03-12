@@ -65,6 +65,10 @@ function set_default_values()
     else
         PROC_MAPS="2:1,2/4:2,4"
     fi
+    if [[ ${node_label} = "ccl_test_pvc_scale_out" ]]
+    then
+	PROC_MAPS="2:1/4:2"
+    fi	
 
     is_gpu_node
 }
@@ -195,7 +199,7 @@ function set_mpich_ofi_env() {
 }
 
 function set_provider_env() {
-    if [[ ${node_label} = "ccl_test_pvc" ]]
+    if [[ ${node_label} = "ccl_test_pvc" || "${node_label}" = "ccl_test_pvc_scale_out" ]]
     then
         if [[ ${ENABLE_MPICH_OFI_TESTS} = "yes" ]]
         then
@@ -397,7 +401,7 @@ function set_environment()
     elif [[ "${node_label}" == "ccl_test_aurora" ]]
     then
         set_aurora_environment
-    elif [[ "${node_label}" == "ccl_test_pvc" ]]
+    elif [[ "${node_label}" == "ccl_test_pvc" || "${node_label}" == "ccl_test_pvc_scale_out" ]]
     then
         set_pvc_environment
     elif [[ "${node_label}" == "ccl_test_cpu" || "${node_label}" == "ccl_test_cpu_with_cpu_gpu_dpcpp" || "${node_label}" == "ccl-cpu-reg-test" ]] && [[ "${site}" == "an" ]]
@@ -502,7 +506,7 @@ function set_ccl_environment()
     then
         if [[ ${IS_GPU_NODE} = "yes" ]]
         then
-            if [[ ${node_label} == "ccl_test_pvc" ]] || [[ ${node_label} == "ccl_test_cpu_with_cpu_gpu_dpcpp" ]]
+            if [[ ${node_label} == "ccl_test_pvc" ]] || [[ ${node_label} == "ccl_test_cpu_with_cpu_gpu_dpcpp" ]] || [[ "${node_label}" == "ccl_test_pvc_scale_out" ]]
             then
                 source ${PVC_ARTEFACT_DIR}/l_ccl_${build_type}*/env/vars.sh --ccl-configuration=cpu_gpu_dpcpp
             else

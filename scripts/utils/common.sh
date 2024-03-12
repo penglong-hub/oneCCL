@@ -75,7 +75,7 @@ function echo_log_separator()
 function is_gpu_node()
 {
     is_gpu_node="no"
-    if [[ ${node_label} == "ccl_test_gen9" ]] || [[ ${node_label} == "ccl_test_ats" ]] || [[ ${node_label} == "ccl_test_aurora" ]] || [[ ${node_label} == "ccl_test_pvc" ]]
+    if [[ ${node_label} == "ccl_test_gen9" ]] || [[ ${node_label} == "ccl_test_ats" ]] || [[ ${node_label} == "ccl_test_aurora" ]] || [[ ${node_label} == "ccl_test_pvc" ]] || [[ ${node_label} == "ccl_test_pvc_scale_out" ]]
     then
         is_gpu_node="yes"
     fi
