@@ -115,7 +115,7 @@ public:
             //dummy kernel to avoid hang. The hang happens when there is no dummy kernel and allreduce() is called right after init().
             e = queue.submit([&](sycl::handler &cgh) {
                 cgh.parallel_for(sycl::nd_range<1>({ 1 }, wg_size),
-                                 [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL {
+                                 [=](sycl::nd_item<1> idx) SYCL_ESIMD_KERNEL {
 
                                  });
             });

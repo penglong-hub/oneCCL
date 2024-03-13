@@ -871,8 +871,9 @@ private:
             //Data is sent to other tile within the same gpu via MDFI
             queue.submit([&](sycl::handler &cgh) {
                 cgh.parallel_for<class Kernel_load_input_to_temp_buffer<data_type>>(
-                    sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                    sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                     {
+                    uint32_t idx = idx2.get_global_id();
                     //ESIMD kernel
                     for (int inner_iter = 0; inner_iter < innerloop_iter_count; inner_iter++) {
                         int index = idx + inner_iter * HW_THREAD_COUNT;
@@ -989,8 +990,9 @@ private:
             //local reduction kernel
             queue.submit([&](sycl::handler &cgh) {
                     cgh.parallel_for<class Kernel_local_sum_and_distribute_to_remote_ranks<data_type>>(
-                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                         {
+                        uint32_t idx = idx2.get_global_id();
                         //ESIMD kernel
                         for (int inner_iter = 0; inner_iter < innerloop_iter_count; inner_iter++) {
                             int index = idx + inner_iter * HW_THREAD_COUNT;
@@ -1122,8 +1124,9 @@ private:
             //local reduction kernel
             queue.submit([&](sycl::handler &cgh) {
                     cgh.parallel_for<class Kernel_all_sum<data_type>>(
-                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                         {
+                        uint32_t idx = idx2.get_global_id();
                         //ESIMD kernel
                         for (int inner_iter = 0; inner_iter < innerloop_iter_count; inner_iter++) {
                             int index = idx + inner_iter * HW_THREAD_COUNT;
@@ -1231,8 +1234,9 @@ private:
             //copy the results to all the ranks.
             queue.submit([&](sycl::handler &cgh) {
                     cgh.parallel_for<class Kernel_gather_from_remote_and_dist_to_rank_pair<data_type>>(
-                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                         {
+                        uint32_t idx = idx2.get_global_id();
                         //ESIMD kernel
                         for (int inner_iter = 0; inner_iter < innerloop_iter_count; inner_iter++) {
                             int index = idx + inner_iter * HW_THREAD_COUNT;
@@ -1363,8 +1367,9 @@ private:
             //copy the results to all the ranks.
             e = queue.submit([&](sycl::handler &cgh) {
                     cgh.parallel_for<class Kernel_write_output<data_type>>(
-                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                         {
+                        uint32_t idx = idx2.get_global_id();
                         //ESIMD kernel
                         for (int inner_iter = 0; inner_iter < innerloop_iter_count; inner_iter++) {
                             int index = idx + inner_iter * HW_THREAD_COUNT;
@@ -1575,8 +1580,9 @@ private:
             //local reduction kernel
             e = queue.submit([&](sycl::handler &cgh) {
                 cgh.parallel_for<class NoCopyKernel_local_sum_and_distribute_to_remote_ranks<data_type>>(
-                    sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                    sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                     {
+                    uint32_t idx = idx2.get_global_id();
                     //ESIMD kernel
                     for (int inner_iter = 0; inner_iter < innerloop_iter_count; inner_iter++) {
                         int index = idx + inner_iter * HW_THREAD_COUNT;
@@ -1707,8 +1713,9 @@ private:
             //local reduction kernel
             e = queue.submit([&](sycl::handler &cgh) {
                 cgh.parallel_for<class NoCopyKernel_all_sum<data_type>>(
-                    sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                    sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                     {
+                    uint32_t idx = idx2.get_global_id();
                     //ESIMD kernel
                     for (int inner_iter = 0; inner_iter < innerloop_iter_count; inner_iter++) {
                         int index = idx + inner_iter * HW_THREAD_COUNT;
@@ -1817,9 +1824,10 @@ private:
             //copy the results to all the ranks.
             e = queue.submit([&](sycl::handler &cgh) {
                     cgh.parallel_for<class NoCopyKernel_gather_from_remote_and_dist_to_rank_pair<data_type>>(
-                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                         {
                         //ESIMD kernel
+                        uint32_t idx = idx2.get_global_id();
                         for (int inner_iter = 0; inner_iter < innerloop_iter_count; inner_iter++) {
                             int index = idx + inner_iter * HW_THREAD_COUNT;
                             if ((uint32_t)index >= total_threads_needed)
@@ -2071,7 +2079,7 @@ private:
         int wg_size = 1;
         e = queue.submit([&](sycl::handler &cgh) {
             cgh.parallel_for<class AllreduceMediumKernel_GlobalSync<data_type>>(
-                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::nd_item<1> idx) SYCL_ESIMD_KERNEL
                 {
                 //ESIMD kernel
                 simd<ushort, SIMD_SYNC> ramp;
@@ -2154,7 +2162,7 @@ private:
 
         e = queue.submit([&](sycl::handler &cgh) {
             cgh.parallel_for<class AllreduceMediumKernel_LocalSync<data_type>>(
-                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::nd_item<1> idx) SYCL_ESIMD_KERNEL
                 {
                 //ESIMD kernel
                 simd<ushort, SIMD_SYNC> ramp;

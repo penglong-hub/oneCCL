@@ -922,8 +922,9 @@ private:
 
                 e = queue.submit([&](sycl::handler &cgh) {
                         cgh.parallel_for<class ReduceScatterLargeKernel<data_type>>(
-                            sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                            sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                             {
+                            uint32_t idx = idx2.get_global_id();
                             //check if there is any kernel in the SW pipelines. If yes, execute them.
                             //to optimize, the order of loop i=0,1,2,.. can be shuffled so that different
                             //ranks can do different kernels at particular time. The purpose is to better
@@ -1475,8 +1476,9 @@ private:
 
                 e = queue.submit([&](sycl::handler &cgh) {
                         cgh.parallel_for<class ReduceScatterLargeNoCopyKernel<data_type>>(
-                            sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                            sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                             {
+                            uint32_t idx = idx2.get_global_id();
                             //ESIMD kernel
 
                             //check if there is any kernel in the SW pipelines. If yes, execute them.
@@ -1532,7 +1534,7 @@ private:
         int wg_size = 1;
         e = queue.submit([&](sycl::handler &cgh) {
             cgh.parallel_for<class ReduceScatterLargeKernel_GlobalSync<data_type>>(
-                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::nd_item<1> idx) SYCL_ESIMD_KERNEL
                 {
                 simd<ushort, SIMD_SYNC> ramp;
 #pragma unroll
@@ -1612,7 +1614,7 @@ private:
 
         e = queue.submit([&](sycl::handler &cgh) {
             cgh.parallel_for<class ReduceScatterLargeKernel_LocalSync<data_type>>(
-                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::nd_item<1> idx) SYCL_ESIMD_KERNEL
                 {
                 simd<ushort, SIMD_SYNC> ramp;
 #pragma unroll
