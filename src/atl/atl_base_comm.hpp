@@ -77,8 +77,8 @@ public:
                                     const void* send_buf,
                                     size_t send_len,
                                     void* recv_buf,
-                                    const int* recv_lens,
-                                    const int* offsets,
+                                    const size_t* recv_lens,
+                                    const size_t* offsets,
                                     atl_req_t& req) {
         return transport->allgatherv(
             eps[ep_idx], send_buf, send_len, recv_buf, recv_lens, offsets, req);
@@ -104,11 +104,11 @@ public:
 
     virtual atl_status_t alltoallv(size_t ep_idx,
                                    const void* send_buf,
-                                   const int* send_lens,
-                                   const int* send_offsets,
+                                   const size_t* send_lens,
+                                   const size_t* send_offsets,
                                    void* recv_buf,
-                                   const int* recv_lens,
-                                   const int* recv_offsets,
+                                   const size_t* recv_lens,
+                                   const size_t* recv_offsets,
                                    atl_req_t& req) {
         return transport->alltoallv(
             eps[ep_idx], send_buf, send_lens, send_offsets, recv_buf, recv_lens, recv_offsets, req);

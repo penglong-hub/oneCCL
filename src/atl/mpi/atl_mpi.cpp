@@ -105,7 +105,7 @@ atl_status_t atl_mpi::send(atl_ep_t& ep,
 
     init_req(req);
 
-    int ret = MPI_Isend(
+    int ret = MPI_Isend_c(
         buf, len, MPI_CHAR, dst_proc_idx, (int)tag, mpi_ep->mpi_comm, &mpi_req->native_req);
 
     check_ep(ep);
@@ -124,7 +124,7 @@ atl_status_t atl_mpi::recv(atl_ep_t& ep,
 
     init_req(req);
 
-    int ret = MPI_Irecv(
+    int ret = MPI_Irecv_c(
         buf, len, MPI_CHAR, src_proc_idx, (int)tag, mpi_ep->mpi_comm, &mpi_req->native_req);
 
     check_ep(ep);
@@ -161,8 +161,8 @@ atl_status_t atl_mpi::allgatherv(atl_ep_t& ep,
                                  const void* send_buf,
                                  size_t send_len,
                                  void* recv_buf,
-                                 const int* recv_lens,
-                                 const int* offsets,
+                                 const size_t* recv_lens,
+                                 const size_t* offsets,
                                  atl_req_t& req) {
     int ret = MPI_SUCCESS;
 
@@ -171,26 +171,37 @@ atl_status_t atl_mpi::allgatherv(atl_ep_t& ep,
 
     init_req(req);
 
+    int comm_size;
+    MPI_Comm_size(mpi_ep->mpi_comm, &comm_size);
+
+    std::vector<Compat_MPI_Count_t> recv_conv_lens(comm_size);
+    std::vector<Compat_MPI_Aint_t> recv_conv_offsets(comm_size);
+
+    for (int i = 0; i < comm_size; ++i) {
+        recv_conv_lens[i] = static_cast<Compat_MPI_Aint_t>(recv_lens[i]);
+        recv_conv_offsets[i] = static_cast<Compat_MPI_Aint_t>(offsets[i]);
+    }
+
     if (ctx.sync_coll) {
-        ret = MPI_Allgatherv((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                             send_len,
-                             MPI_CHAR,
-                             recv_buf,
-                             recv_lens,
-                             offsets,
-                             MPI_CHAR,
-                             mpi_ep->mpi_comm);
+        ret = MPI_Allgatherv_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                               send_len,
+                               MPI_CHAR,
+                               recv_buf,
+                               recv_conv_lens.data(),
+                               recv_conv_offsets.data(),
+                               MPI_CHAR,
+                               mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Iallgatherv((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                              send_len,
-                              MPI_CHAR,
-                              recv_buf,
-                              recv_lens,
-                              offsets,
-                              MPI_CHAR,
-                              mpi_ep->mpi_comm,
-                              &mpi_req->native_req);
+        ret = MPI_Iallgatherv_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                                send_len,
+                                MPI_CHAR,
+                                recv_buf,
+                                recv_conv_lens.data(),
+                                recv_conv_offsets.data(),
+                                MPI_CHAR,
+                                mpi_ep->mpi_comm,
+                                &mpi_req->native_req);
     }
 
     check_ep(ep);
@@ -278,11 +289,11 @@ atl_status_t atl_mpi::alltoall(atl_ep_t& ep,
 
 atl_status_t atl_mpi::alltoallv(atl_ep_t& ep,
                                 const void* send_buf,
-                                const int* send_lens,
-                                const int* send_offsets,
+                                const size_t* send_lens,
+                                const size_t* send_offsets,
                                 void* recv_buf,
-                                const int* recv_lens,
-                                const int* recv_offsets,
+                                const size_t* recv_lens,
+                                const size_t* recv_offsets,
                                 atl_req_t& req) {
     int ret = MPI_SUCCESS;
 
@@ -291,28 +302,43 @@ atl_status_t atl_mpi::alltoallv(atl_ep_t& ep,
 
     init_req(req);
 
+    int comm_size;
+    MPI_Comm_size(mpi_ep->mpi_comm, &comm_size);
+
+    std::vector<Compat_MPI_Count_t> send_conv_lens(comm_size);
+    std::vector<Compat_MPI_Count_t> recv_conv_lens(comm_size);
+    std::vector<Compat_MPI_Aint_t> send_conv_offsets(comm_size);
+    std::vector<Compat_MPI_Aint_t> recv_conv_offsets(comm_size);
+
+    for (int i = 0; i < comm_size; ++i) {
+        send_conv_lens[i] = static_cast<Compat_MPI_Count_t>(send_lens[i]);
+        recv_conv_lens[i] = static_cast<Compat_MPI_Count_t>(recv_lens[i]);
+        send_conv_offsets[i] = static_cast<Compat_MPI_Aint_t>(send_offsets[i]);
+        recv_conv_offsets[i] = static_cast<Compat_MPI_Aint_t>(recv_offsets[i]);
+    }
+
     if (ctx.sync_coll) {
-        ret = MPI_Alltoallv((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                            send_lens,
-                            send_offsets,
-                            MPI_CHAR,
-                            recv_buf,
-                            recv_lens,
-                            recv_offsets,
-                            MPI_CHAR,
-                            mpi_ep->mpi_comm);
+        ret = MPI_Alltoallv_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                              send_conv_lens.data(),
+                              send_conv_offsets.data(),
+                              MPI_CHAR,
+                              recv_buf,
+                              recv_conv_lens.data(),
+                              recv_conv_offsets.data(),
+                              MPI_CHAR,
+                              mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ialltoallv((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                             send_lens,
-                             send_offsets,
-                             MPI_CHAR,
-                             recv_buf,
-                             recv_lens,
-                             recv_offsets,
-                             MPI_CHAR,
-                             mpi_ep->mpi_comm,
-                             &mpi_req->native_req);
+        ret = MPI_Ialltoallv_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                               send_conv_lens.data(),
+                               send_conv_offsets.data(),
+                               MPI_CHAR,
+                               recv_buf,
+                               recv_conv_lens.data(),
+                               recv_conv_offsets.data(),
+                               MPI_CHAR,
+                               mpi_ep->mpi_comm,
+                               &mpi_req->native_req);
     }
 
     check_ep(ep);

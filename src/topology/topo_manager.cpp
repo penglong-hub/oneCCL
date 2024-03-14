@@ -1011,7 +1011,7 @@ fabric_ports_t topo_manager::get_fabric_ports() {
     }
 
     // exchange port info
-    std::vector<int> recv_bytes(comm_size, sizeof(topo_ze_port_info) * all_port_counts[0]);
+    std::vector<size_t> recv_bytes(comm_size, sizeof(topo_ze_port_info) * all_port_counts[0]);
     std::vector<int> port_count_offsets(comm_size, 0);
 
     for (int i = 1; i < comm_size; i++) {
