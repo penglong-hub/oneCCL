@@ -157,7 +157,11 @@ protected:
         int skip_rank = ccl_comm::invalid_rank;
         ze_handle_exchange_entry *exchange_entry =
             new ze_handle_exchange_entry(sched, node_comm, in_buffers, skip_rank, info);
-        exchange_entry->update(); //    128us
+        // start the entry
+        exchange_entry->start();
+        while (!exchange_entry->is_completed()) {
+            exchange_entry->update(); //    128us
+        }
 
         size_t send_buf_idx = 0;
         std::vector<ccl_buffer> peer_send_bufs(world - 1);
