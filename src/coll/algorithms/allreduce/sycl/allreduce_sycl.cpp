@@ -53,7 +53,7 @@ event allreduce_sycl(sycl::queue q,
               ", has_all_vertices_connected: ",
               has_all_vertices_connected);
 
-    if (count * ccl_dtype.size() <= ccl::global_data::env().allreduce_small_size_threshold &&
+    if (count * ccl_dtype.size() <= ccl::global_data::env().sycl_allreduce_small_threshold &&
         has_all_vertices_connected) {
         init_allreduce_small(dtype, q, global_comm, global_stream, rank, world);
 
@@ -72,8 +72,8 @@ event allreduce_sycl(sycl::queue q,
         ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
     }
-    else if ((count * ccl_dtype.size() <= ccl::global_data::env().allreduce_medium_size_threshold ||
-              (global_comm->size() == 2 && !ccl::global_data::env().allreduce_use_tmp_buf)) &&
+    else if ((count * ccl_dtype.size() <= ccl::global_data::env().sycl_allreduce_medium_threshold ||
+              (global_comm->size() == 2 && !ccl::global_data::env().sycl_allreduce_tmp_buf)) &&
              !is_single_tile) { // medium message sizes
         init_allreduce_medium(dtype, q, global_comm, global_stream, rank, world);
 

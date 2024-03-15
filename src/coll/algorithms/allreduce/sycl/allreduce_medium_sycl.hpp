@@ -781,7 +781,7 @@ public:
                          const void *in_buffer,
                          void *out_buffer,
                          uint32_t size) {
-        if (ccl::global_data::env().allreduce_use_tmp_buf) {
+        if (ccl::global_data::env().sycl_allreduce_tmp_buf) {
             return allreduce_copy(queue, in_buffer, out_buffer, size);
         }
         else {

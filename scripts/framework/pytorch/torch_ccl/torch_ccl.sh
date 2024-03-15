@@ -80,7 +80,7 @@ set_run_env() {
 
     # CCL
     export CCL_LOG_LEVEL=INFO
-    export CCL_SKIP_SCHEDULER=0
+    export CCL_ENABLE_SYCL_KERNELS=0
     export CCL_SYCL_OUTPUT_EVENT=1
     export CCL_ATL_TRANSPORT="${TRANSPORT}"
     export CCL_ZE_IPC_EXCHANGE=sockets

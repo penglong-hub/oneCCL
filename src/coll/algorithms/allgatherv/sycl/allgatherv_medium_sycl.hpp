@@ -446,7 +446,7 @@ public:
             done = false;
             return ccl::event();
         }
-        if (ccl::global_data::env().allgatherv_use_tmp_buf) {
+        if (ccl::global_data::env().sycl_allgatherv_tmp_buf) {
             return allgatherv_copy(queue, send_buf, send_count, recv_buf, recv_counts);
         }
         else {

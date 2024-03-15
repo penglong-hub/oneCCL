@@ -798,6 +798,114 @@ Historically ccl::barrier() was always synchronous. That does not match with one
 By-default: &quot;1 (SYNC)&quot; 
         
 
+## CCL_ENABLE_SYCL_KERNELS
+
+
+Enable SYCL kernels. 
+        
+
+
+Setting this environment variable to 1 enables SYCL kernel-based implementation for allgatherv, allreduce, and reduce_scatter. Support includes all message sizes and some data types (int32, fp32, fp16, and bf16), sum operation, and single node. oneCCL falls back to other implementations when the support is not available with SYCL kernels, so the user can safely setup this environment variable.
+&quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
+By-default: &quot;0 (disabled)&quot; 
+        
+
+## CCL_ALLGATHERV_USE_TMP_BUF
+
+
+Enable the use of persistent temporary buffer in allgatherv. 
+        
+
+
+Setting this environment variable to 1 enables the use of a persistent temporary buffer to perform the allgatherv operation. This implementation makes the collective fully asynchronous but adds some additional overhead due to the extra copy of the user buffer to a (persistent) temporary buffer.
+&quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
+By-default: &quot;0 (disabled)&quot; 
+        
+
+## CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD
+
+
+Specify the threshold for the small size algorithm in allgatherv. 
+        
+
+
+Set the threshold in bytes to specify the small size algorithm in the allgatherv collective. Default value is 131072. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
+## CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD
+
+
+Specify the threshold for the medium size algorithm in allgatherv. 
+        
+
+
+Set the threshold in bytes to specify the medium size algorithm in the allgatherv collective. Default value is 2097152. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
+## CCL_ALLREDUCE_USE_TMP_BUF
+
+
+Enable the use of persistent temporary buffer in allreduce. 
+        
+
+
+Setting this environment variable to 1 enables the use of a persistent temporary buffer to perform the allreduce operation. This implementation makes the collective fully asynchronous but adds some additional overhead due to the extra copy of the user buffer to a (persistent) temporary buffer.
+&quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
+By-default: &quot;0 (disabled)&quot; 
+        
+
+## CCL_ALLREDUCE_SMALL_SIZE_THRESHOLD
+
+
+Specify the threshold for the small size algorithm in allreduce. 
+        
+
+
+Set the threshold in bytes to specify the small size algorithm in the allreduce collective. Default value is 524288. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
+## CCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD
+
+
+Specify the threshold for the medium size algorithm in allreduce. 
+        
+
+
+Set the threshold in bytes to specify the medium size algorithm in the allreduce collective. Default value is 16777216. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
+## CCL_REDUCE_SCATTER_USE_TMP_BUF
+
+
+Enable the use of persistent temporary buffer in reduce_scatter. 
+        
+
+
+Setting this environment variable to 1 enables the use of a persistent temporary buffer to perform the reduce_scatter operation. This implementation makes the collective fully asynchronous but adds some additional overhead due to the extra copy of the user buffer to a (persistent) temporary buffer.
+&quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
+By-default: &quot;0 (disabled)&quot; 
+        
+
+## CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD
+
+
+Specify the threshold for the small size algorithm in reduce_scatter. 
+        
+
+
+Set the threshold in bytes to specify the small size algorithm in the reduce_scatter collective. Default value is 2097152.&quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
+## CCL_REDUCE_SCATTER_MEDIUM_SIZE_THRESHOLD
+
+
+Specify the threshold for the medium size algorithm in reduce_scatter. 
+        
+
+
+Set the threshold in bytes to specify the medium size algorithm in the reduce_scatter collective. Default value is 67108864. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
 
 Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed. 
     

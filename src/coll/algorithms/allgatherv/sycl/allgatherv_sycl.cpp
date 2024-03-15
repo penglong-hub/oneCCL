@@ -19,7 +19,7 @@ ccl::event allgatherv_impl(const void* send_buf,
 #endif // CCL_ENABLE_ITT
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     ccl::event e;
-    if (send_count * ccl_dtype.size() <= ccl::global_data::env().allgatherv_small_size_threshold) {
+    if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_small_threshold) {
         // I don't know what it is
     }
     else {
@@ -85,7 +85,7 @@ ccl::event allgather_sycl(sycl::queue q,
         return ccl::event::create_from_native(e_1);
     }
 
-    if (send_count * ccl_dtype.size() <= ccl::global_data::env().allgatherv_small_size_threshold &&
+    if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_small_threshold &&
         has_all_vertices_connected) {
         init_allgatherv_small(dtype, q, global_comm, global_stream, rank, world);
 
@@ -101,7 +101,7 @@ ccl::event allgather_sycl(sycl::queue q,
         ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
     }
-    else if (send_count * ccl_dtype.size() <= ccl::global_data::env().allgatherv_medium_size_threshold &&
+    else if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_medium_threshold &&
              !is_single_tile) {
         init_allgatherv_medium(dtype, q, global_comm, global_stream, rank, world);
 
