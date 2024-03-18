@@ -167,7 +167,6 @@ int ze_handle_exchange_entry::ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_h
     if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
         // convert dma_buf fd to GEM handle
         memcpy(&dmabuf_fd, &ipc_handle, sizeof(dmabuf_fd));
-
         mem_handle = ccl::ze::fd_manager::fd_to_mem_handle(physical_devices[dev_id].fd, dmabuf_fd);
         LOG_DEBUG("device_fd: ", physical_devices[dev_id].fd);
     }

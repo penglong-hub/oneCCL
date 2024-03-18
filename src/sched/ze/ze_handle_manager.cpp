@@ -52,9 +52,7 @@ ze_ipc_mem_handle_t ipc_handle_desc::mem_to_ipc_handle() const {
         CCL_THROW_IF_NOT(remote_pid != ccl::utils::invalid_pid, "remote_pid is invalid value");
         int opened_fd = ccl::ze::fd_manager::pidfd_open(remote_pid);
         fd = ccl::ze::fd_manager::mem_handle_to_fd(opened_fd, mem_handle);
-        if (!global_data::env().enable_ze_cache) {
-            ccl::utils::close_fd(opened_fd);
-        }
+        ccl::utils::close_fd(opened_fd);
         LOG_DEBUG("remote_pid: ", remote_pid, ", gotten fd from mem_handle_to_fd: ", fd);
     }
     else {
@@ -159,7 +157,6 @@ void ipc_handle_manager::clear() {
     }
 
     handles.clear();
-    cached_handles.clear();
 }
 
 void ipc_handle_manager::set(const mem_handle_map_t& handles_arg, bool pt2pt_op) {
@@ -276,7 +273,9 @@ void ipc_handle_manager::get_handle(void* ptr, ze_ipc_mem_handle_t* ipc_handle) 
         ZE_CALL(zeMemGetAllocProperties, (context, ptr, &alloc_props, &device));
 
         ipc_get_handle_desc ipc_desc = { ptr, alloc_props.id };
-        global_data::get().ze_data->cache->get(context, device, ipc_desc, ipc_handle);
+        std::pair<ze_ipc_mem_handle_t, uint64_t> tmp_pair{};
+        global_data::get().ze_data->cache->get(context, device, ipc_desc, &tmp_pair);
+        *ipc_handle = tmp_pair.first;
     }
     else {
         ZE_CALL(zeMemGetIpcHandle, (context, ptr, ipc_handle));
@@ -306,12 +305,12 @@ void ipc_handle_manager::open_handle(ipc_handle_desc& info, void** ptr, bool to_
     else {
         auto handle = info.mem_to_ipc_handle();
         ZE_CALL(zeMemOpenIpcHandle, (context, device, handle, 0 /* cache allocation */, ptr));
-        if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
-            close_handle_fd(handle);
-        }
         if (!to_cache) {
             // used by Sycl kernels, IPC handle needs to be kept open
             info.is_cached = true;
+        }
+        else {
+            close_handle_fd(handle);
         }
     }
 }
