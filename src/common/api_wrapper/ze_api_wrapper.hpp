@@ -93,6 +93,7 @@ typedef struct ze_lib_ops {
     decltype(zeFabricVertexGetSubVerticesExp) *zeFabricVertexGetSubVerticesExp;
     decltype(zeFabricEdgeGetExp) *zeFabricEdgeGetExp;
     decltype(zeFabricEdgeGetPropertiesExp) *zeFabricEdgeGetPropertiesExp;
+    decltype(zeDeviceGetFabricVertexExp) *zeDeviceGetFabricVertexExp;
 } ze_lib_ops_t;
 
 static std::vector<std::string> ze_fn_names = {
@@ -176,6 +177,7 @@ static std::vector<std::string> ze_fn_names = {
     "zeFabricVertexGetSubVerticesExp",
     "zeFabricEdgeGetExp",
     "zeFabricEdgeGetPropertiesExp",
+    "zeDeviceGetFabricVertexExp",
 };
 
 extern ccl::ze_lib_ops_t ze_lib_ops;
@@ -262,6 +264,7 @@ extern ccl::ze_lib_ops_t ze_lib_ops;
 #define zeFabricVertexGetSubVerticesExp     ccl::ze_lib_ops.zeFabricVertexGetSubVerticesExp
 #define zeFabricEdgeGetExp                  ccl::ze_lib_ops.zeFabricEdgeGetExp
 #define zeFabricEdgeGetPropertiesExp        ccl::ze_lib_ops.zeFabricEdgeGetPropertiesExp
+#define zeDeviceGetFabricVertexExp          ccl::ze_lib_ops.zeDeviceGetFabricVertexExp
 
 bool ze_api_init();
 void ze_api_fini();
