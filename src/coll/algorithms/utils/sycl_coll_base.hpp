@@ -141,7 +141,7 @@ protected:
         in_buffers = {
             { send_ptr, ccl::ze::ipc_mem_type::memory },
         };
-        if (recv_ptr && send_ptr != recv_ptr) {
+        if (recv_ptr) {
             in_buffers.push_back({ recv_ptr, ccl::ze::ipc_mem_type::memory });
         }
 
