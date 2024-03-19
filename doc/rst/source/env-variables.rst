@@ -4,7 +4,7 @@ Environment Variables
 
 Collective Algorithms Selection
 ###############################
-oneCCL supports collective operations for the host (CPU) memory buffers and device (GPU) memory buffers. Below you can see how to select the collective algorithm depending on the type of buffer being utilized. 
+oneCCL supports collective operations for the host (CPU) memory buffers and device (GPU) memory buffers. Below you can see how to select the collective algorithm depending on the type of buffer being utilized.
 
 Device (GPU) Memory Buffers
 ***************************
@@ -17,34 +17,34 @@ SCALEUP
 +++++++
 Use the following environment variables to select the scaleup algorithm:
 
-:: 
-  
-  CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL 
+::
+
+  CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL
 
 **Syntax**
 
-:: 
-  
+::
+
   CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL=<value>
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
+
    * - <value>
      - Description
    * - ``1``
-     - Uses compute kernels to transfer data across GPUs for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER`` collectives. 
+     - Uses compute kernels to transfer data across GPUs for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER`` collectives.
    * - ``0``
      - Uses copy engines to transfer data across GPUs for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER`` collectives. The default value.
 
 
 **Description**
 
-Set this environment variable to enable compute kernels for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER`` collectives using device (GPU) buffers. 
+Set this environment variable to enable compute kernels for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER`` collectives using device (GPU) buffers.
 
 
 
@@ -55,97 +55,131 @@ CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL
 
 ::
 
-  CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL=<value> 
+  CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL=<value>
 
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
+
    * - <value>
      - Description
    * - ``1``
-     - Uses compute kernels to transfer data across GPUs for the ``ALLGATHERV`` collective. 
+     - Uses compute kernels to transfer data across GPUs for the ``ALLGATHERV`` collective. The default value.
    * - ``0``
-     - Uses copy engines to transfer data across GPUs for the ``ALLGATHERV`` collective. The default value.
-  
+     - Uses copy engines to transfer data across GPUs for the ``ALLGATHERV`` collective.
+
 **Description**
 
-Set this environment variable to enable compute kernels for the ``ALLGATHERV`` collective using device (GPU) buffers. 
+Set this environment variable to enable compute kernels that pipeline data
+transfers across tiles in the same GPU with data transfers across different
+GPUs, for the ``ALLGATHERV`` collective using device (GPU) buffers.
 
 
 
-CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL 
+CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL
 +++++++++++++++++++++++++++++++++++++++++++++
 
 **Syntax**
 
 ::
 
-  CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL=<value> 
+  CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL=<value>
 
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
+
    * - <value>
      - Description
    * - ``1``
-     - Uses compute kernels for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER`` collectives. 
+     - Uses compute kernels for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER`` collectives. The default value.
    * - ``0``
-     - Uses copy engines to transfer data across GPUs for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER collectives``. The default value. 
-  
+     - Uses copy engines to transfer data across GPUs for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER collectives``.
+
 **Description**
 
-Set this environment variable to enable compute kernels, that pipeline data transfers across tiles in the same GPU and across different GPUs, for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER`` collectives using the device (GPU) buffers. 
- 
+Set this environment variable to enable compute kernels, that pipeline data
+transfers across tiles in the same GPU with data transfers across different
+GPUs, for the ``ALLREDUCE``, ``REDUCE``, and ``REDUCE_SCATTER`` collectives
+using the device (GPU) buffers.
 
-CCL_ALLTOALLV_MONOLITHIC_KERNEL 
+
+CCL_ALLTOALLV_MONOLITHIC_KERNEL
 +++++++++++++++++++++++++++++++
 
 **Syntax**
 
 ::
 
-  CCL_ALLTOALLV_MONOLITHIC_KERNEL=<value> 
+  CCL_ALLTOALLV_MONOLITHIC_KERNEL=<value>
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
+
    * - <value>
      - Description
    * - ``1``
      - Uses compute kernels to transfer data across GPUs for the ``ALLTOALL`` and ``ALLTOALLV`` collectives. The default value.
    * - ``0``
      - Uses copy engines to transfer data across GPUs for the ``ALLTOALL`` and ``ALLTOALLV`` collectives.
-  
+
 **Description**
 
 Set this environment variable to enable compute kernels for the ``ALLTOALL`` and ``ALLTOALLV`` collectives using device (GPU) buffers
-``CCL_<coll_name>_SCALEOUT``. 
+``CCL_<coll_name>_SCALEOUT``.
+
+CCL_SKIP_SCHEDULER
+++++++++++++++++++
+
+**Syntax**
+
+::
+
+  CCL_SKIP_SCHEDULER=<value>
+
+**Arguments**
+
+.. list-table::
+   :widths: 25 50
+   :header-rows: 1
+   :align: left
+
+   * - <value>
+     - Description
+   * - ``1``
+     - Enable SYCL kernels
+   * - ``0``
+     - Disable SYCL kernels. The default value.
+
+**Description**
+
+Set this environment variable to ``1`` to enable the SYCL kernel-based implementation for ``ALLGATHERV``, ``ALLREDUCE``, and ``REDUCE_SCATTER``.
+This new optimization enhances all message sizes and supports the ``int32``, ``fp32``, ``fp16``, and ``bf16`` data types, sum operations, and single nodes.
+oneCCL falls back to other implementations when the support is unavailable with SYCL kernels. Therefore, you can safely set this environment variable.
 
 SCALEOUT
 ++++++++
 
-The following environment variables can be used to select the scaleout algorithm used. 
+The following environment variables can be used to select the scaleout algorithm used.
 
 **Syntax**
 
 To set a specific algorithm for scaleout for the device (GPU) buffers for the whole message size range:
 
 ::
-   
+
    CCL_<coll_name>_SCALEOUT=<algo_name>
 
 To set a specific algorithm for scaleout for the device (GPU) buffers for a specific message size range:
@@ -159,14 +193,14 @@ Where:
 
 * ``<coll_name>`` is selected from a list of the available collective operations (`Available collectives`_).
 * ``<algo_name>`` is selected from a list of the available algorithms for the specific collective operation (`Available collectives`_).
-* ``<size_range>`` is described by the left and the right size borders in the ``<left>-<right>`` format. The size is specified in bytes. To specify the maximum message size, use reserved word max. 
+* ``<size_range>`` is described by the left and the right size borders in the ``<left>-<right>`` format. The size is specified in bytes. To specify the maximum message size, use reserved word max.
 
-oneCCL internally fills the algorithm selection table with sensible defaults. Your input complements the selection table. 
+oneCCL internally fills the algorithm selection table with sensible defaults. Your input complements the selection table.
 To see the actual table values, set ``CCL_LOG_LEVEL=info``.
 
 .. rubric:: Example
 
-:: 
+::
 
   CCL_ALLREDUCE_SCALEOUT="recursive_doubling:0-8192;rabenseifner:8193-1048576;ring:1048577-max"
 
@@ -193,10 +227,10 @@ Available algorithms for each collective operation (``<algo_name>``):
 ``ALLGATHERV`` algorithms
 +++++++++++++++++++++++++
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :align: left
-   
+
    * - ``direct``
      - Based on ``MPI_Iallgatherv``
    * - ``naive``
@@ -212,7 +246,7 @@ Available algorithms for each collective operation (``<algo_name>``):
 ``ALLREDUCE`` algorithms
 ++++++++++++++++++++++++
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :align: left
 
@@ -222,7 +256,7 @@ Available algorithms for each collective operation (``<algo_name>``):
      - Rabenseifner’s algorithm
    * - ``nreduce``
      - May be beneficial for imbalanced workloads
-   * - ``ring`` 
+   * - ``ring``
      - reduce_scatter + allgather ring.
        Use ``CCL_RS_CHUNK_COUNT`` and ``CCL_RS_MIN_CHUNK_SIZE``
        to control pipelining on reduce_scatter phase.
@@ -237,7 +271,7 @@ Available algorithms for each collective operation (``<algo_name>``):
 ``ALLTOALL`` algorithms
 ++++++++++++++++++++++++
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :align: left
 
@@ -252,7 +286,7 @@ Available algorithms for each collective operation (``<algo_name>``):
 ``ALLTOALLV`` algorithms
 ++++++++++++++++++++++++
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :align: left
 
@@ -267,10 +301,10 @@ Available algorithms for each collective operation (``<algo_name>``):
 ``BARRIER`` algorithms
 ++++++++++++++++++++++
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :align: left
-   
+
    * - ``direct``
      - Based on ``MPI_Ibarrier``
    * - ``ring``
@@ -282,13 +316,13 @@ Available algorithms for each collective operation (``<algo_name>``):
 ``BCAST`` algorithms
 ++++++++++++++++++++
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :align: left
 
    * - ``direct``
      - Based on ``MPI_Ibcast``
-   * - ``ring`` 
+   * - ``ring``
      - Ring
    * - ``double_tree``
      - Double-tree algorithm
@@ -301,7 +335,7 @@ Available algorithms for each collective operation (``<algo_name>``):
 ``REDUCE`` algorithms
 +++++++++++++++++++++
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :align: left
 
@@ -318,13 +352,13 @@ Available algorithms for each collective operation (``<algo_name>``):
 ``REDUCE_SCATTER`` algorithms
 +++++++++++++++++++++++++++++
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :align: left
 
    * - ``direct``
      - Based on ``MPI_Ireduce_scatter_block``
-   * - ``ring`` 
+   * - ``ring``
      - Use ``CCL_RS_CHUNK_COUNT`` and ``CCL_RS_MIN_CHUNK_SIZE``
        to control pipelining.
 
@@ -354,15 +388,15 @@ Where:
 
 - ``<coll_name>`` is selected from a list of available collective operations (`Available collectives`_).
 - ``<algo_name>`` is selected from a list of available algorithms for a specific collective operation (`Available algorithms`_).
-- ``<size_range>`` is described by the left and the right size borders in a format ``<left>-<right>``. 
+- ``<size_range>`` is described by the left and the right size borders in a format ``<left>-<right>``.
   Size is specified in bytes. Use reserved word ``max`` to specify the maximum message size.
 
-|product_short| internally fills algorithm selection table with sensible defaults. User input complements the selection table. 
+|product_short| internally fills algorithm selection table with sensible defaults. User input complements the selection table.
 To see the actual table values set ``CCL_LOG_LEVEL=info``.
 
 .. rubric:: Example
 
-:: 
+::
 
   CCL_ALLREDUCE="recursive_doubling:0-8192;rabenseifner:8193-1048576;ring:1048577-max"
 
@@ -370,18 +404,18 @@ CCL_RS_CHUNK_COUNT
 ++++++++++++++++++
 **Syntax**
 
-:: 
+::
 
   CCL_RS_CHUNK_COUNT=<value>
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
-   * - <value> 
+
+   * - <value>
      - Description
    * - ``COUNT``
      - Maximum number of chunks.
@@ -395,18 +429,18 @@ CCL_RS_MIN_CHUNK_SIZE
 +++++++++++++++++++++
 **Syntax**
 
-:: 
+::
 
   CCL_RS_MIN_CHUNK_SIZE=<value>
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
-   * - <value> 
+
+   * - <value>
      - Description
    * - ``SIZE``
      - Minimum number of bytes in chunk.
@@ -428,18 +462,18 @@ CCL_WORKER_COUNT
 ****************
 **Syntax**
 
-:: 
+::
 
   CCL_WORKER_COUNT=<value>
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
-   * - <value> 
+
+   * - <value>
      - Description
    * - ``N``
      - The number of worker threads for |product_short| rank (``1`` if not specified).
@@ -453,17 +487,17 @@ CCL_WORKER_AFFINITY
 *******************
 **Syntax**
 
-:: 
+::
 
   CCL_WORKER_AFFINITY=<cpulist>
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
+
    * - <cpulist>
      - Description
    * - ``auto``
@@ -487,17 +521,17 @@ CCL_WORKER_MEM_AFFINITY
 ***********************
 **Syntax**
 
-:: 
+::
 
   CCL_WORKER_MEM_AFFINITY=<nodelist>
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
+
    * - <nodelist>
      - Description
    * - ``auto``
@@ -523,18 +557,18 @@ CCL_ATL_TRANSPORT
 *****************
 **Syntax**
 
-:: 
+::
 
   CCL_ATL_TRANSPORT=<value>
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :widths: 25 50
    :header-rows: 1
    :align: left
-   
-   * - <value> 
+
+   * - <value>
      - Description
    * - ``mpi``
      - MPI transport (**default**).
@@ -577,7 +611,7 @@ CCL_ATL_SHM
 ***********
 
 **Syntax**
-:: 
+::
 
   CCL_ATL_SHM=<value>
 
@@ -593,35 +627,35 @@ CCL_ATL_SHM
    * - ``0``
      - Disables the OFI shared memory provider. The default value.
    * - ``1``
-     - Enables the OFI shared memory provider. 
+     - Enables the OFI shared memory provider.
 
 **Description**
 
 Set this environment variable to enable the OFI shared memory provider to communicate between ranks in the same node of the host (CPU) buffers.
-This capability requires OFI as the transport (``CCL_ATL_TRANSPORT=ofi``). 
+This capability requires OFI as the transport (``CCL_ATL_TRANSPORT=ofi``).
 
-The OFI/SHM provider has support to utilize the `Intel(R) Data Streaming Accelerator* (DSA) <https://01.org/blogs/2019/introducing-intel-data-streaming-accelerator>`_. 
+The OFI/SHM provider has support to utilize the `Intel(R) Data Streaming Accelerator* (DSA) <https://01.org/blogs/2019/introducing-intel-data-streaming-accelerator>`_.
 To run it with DSA*, you need:
 * Linux* OS kernel support for the DSA* shared work queues
 * Libfabric* 1.17 or later
 
-To enable DSA, set the following environment variables:   
+To enable DSA, set the following environment variables:
 
 .. code::
 
-    FI_SHM_DISABLE_CMA=1  
-    FI_SHM_USE_DSA_SAR=1  
+    FI_SHM_DISABLE_CMA=1
+    FI_SHM_USE_DSA_SAR=1
 
-Refer to Libfabric* Programmer's Manual for the additional details about DSA* support in the SHM provider: https://ofiwg.github.io/libfabric/main/man/fi_shm.7.html. 
+Refer to Libfabric* Programmer's Manual for the additional details about DSA* support in the SHM provider: https://ofiwg.github.io/libfabric/main/man/fi_shm.7.html.
 
 CCL_PROCESS_LAUNCHER
 ********************
 
 **Syntax**
-:: 
+::
 
   CCL_PROCESS_LAUNCHER=<value>
-  
+
 **Arguments**
 
 .. list-table::
@@ -634,15 +668,15 @@ CCL_PROCESS_LAUNCHER
    * - ``hydra``
      - Uses the MPI hydra job launcher. The default value.
    * - ``torch``
-     - Uses a torch job launcher. 
+     - Uses a torch job launcher.
    * - ``pmix``
      - Is used with the PALS job launcher that uses the pmix API. The ``mpiexec`` command should be similar to:
-       
+
        ::
-         
+
          CCL_PROCESS_LAUNCHER=pmix CCL_ATL_TRANSPORT=mpi mpiexec -np 2 -ppn 2 --pmi=pmix ...
    * - ``none``
-     - No job launcher is used. You should specify the values for ``CCL_LOCAL_SIZE and CCL_LOCAL_RANK``.  
+     - No job launcher is used. You should specify the values for ``CCL_LOCAL_SIZE and CCL_LOCAL_RANK``.
 
 
 **Description**
@@ -654,11 +688,11 @@ CCL_LOCAL_SIZE
 **************
 
 **Syntax**
-:: 
+::
 
   CCL_LOCAL_SIZE=<value>
-  
-  
+
+
 **Arguments**
 
 .. list-table::
@@ -673,16 +707,16 @@ CCL_LOCAL_SIZE
 
 **Description**
 
-Set this environment variable to specify a total number of ranks on a local host. 
+Set this environment variable to specify a total number of ranks on a local host.
 
 CCL_LOCAL_RANK
 **************
 
 **Syntax**
-:: 
+::
 
   CCL_LOCAL_RANK=<value>
-  
+
 **Arguments**
 
 .. list-table::
@@ -693,13 +727,13 @@ CCL_LOCAL_RANK
    * - <value>
      - Description
    * - ``RANK``
-     - Rank number of the current process on the local host. 
-     
- 
+     - Rank number of the current process on the local host.
+
+
 **Description**
- 
+
 Set this environment variable to specify the rank number of the current process in the local host.
-  
+
 Multi-NIC
 #########
 
@@ -860,17 +894,17 @@ CCL_LOG_LEVEL
 #############
 **Syntax**
 
-:: 
+::
 
   CCL_LOG_LEVEL=<value>
 
 **Arguments**
 
-.. list-table:: 
+.. list-table::
    :header-rows: 1
    :align: left
-   
-   * - <value> 
+
+   * - <value>
    * - ``error``
    * - ``warn`` (**default**)
    * - ``info``
@@ -1138,7 +1172,7 @@ Set this environment variable to specify the name and full path to ``Level-Zero`
 Point-To-Point Operations
 *************************
 
-CCL_RECV 
+CCL_RECV
 #########
 
 **Syntax**
@@ -1159,13 +1193,13 @@ CCL_RECV
    * - ``direct``
      - Based on the MPI*/OFI* transport layer.
    * - ``topo``
-     - Uses XeLinks across GPUs in a multi-GPU node. Default for GPU buffers.  
+     - Uses XeLinks across GPUs in a multi-GPU node. Default for GPU buffers.
    * - ``offload``
      - Based on the MPI*/OFI* transport layer and GPU RDMA when supported by the hardware.
 
 
 
-CCL_SEND 
+CCL_SEND
 #########
 
 **Syntax**
@@ -1186,6 +1220,6 @@ CCL_SEND
    * - ``direct``
      - Based on the MPI*/OFI* transport layer.
    * - ``topo``
-     - Uses XeLinks across GPUs in a multi-GPU node. Default for GPU buffers.  
+     - Uses XeLinks across GPUs in a multi-GPU node. Default for GPU buffers.
    * - ``offload``
      - Based on the MPI*/OFI* transport layer and GPU RDMA when supported by the hardware.
