@@ -78,6 +78,15 @@
             err_action; \
         } \
     } while (0)
+// TODO: Why are we using FI_SUCCESS? Shouldn't this be ATL_STATUS_SUCCESS?
+
+#define ATL_CALL_THROW_IF_ERROR(func) \
+    do { \
+        atl_status_t status = func; \
+        if (unlikely(status != ATL_STATUS_SUCCESS)) { \
+            CCL_THROW(#func "\n fails with status: ", status); \
+        } \
+    } while (0)
 
 class ipmi;
 
