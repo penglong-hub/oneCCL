@@ -15,7 +15,7 @@ export CCL_ZE_AUTO_TUNE_PORTS=0
 proc_counts="1 2 4"
 inplace_modes="0 1"
 transports="ofi mpi"
-algos="topo multi_bcast flat"
+algos="direct topo multi_bcast flat"
 monolithic_pipeline_modes="0 1"
 allgatherv_read_modes="0 1"
 
