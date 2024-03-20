@@ -386,6 +386,31 @@ atl_status_t atl_mpi::bcast(atl_ep_t& ep, void* buf, size_t len, int root, atl_r
     return ATL_MPI_RET(ret);
 }
 
+atl_status_t atl_mpi::bcastExt(atl_ep_t& ep,
+                               void* send_buf,
+                               void* recv_buf,
+                               size_t len,
+                               int root,
+                               atl_req_t& req) {
+    int ret = MPI_SUCCESS;
+
+    atl_mpi_ep_t* mpi_ep = ((atl_mpi_ep_t*)ep.internal);
+    atl_mpi_req_t* mpi_req = ((atl_mpi_req_t*)req.internal);
+
+    init_req(req);
+
+    if (ctx.sync_coll) {
+        ret = MPI_Bcast(recv_buf, len, MPI_CHAR, root, mpi_ep->mpi_comm);
+    }
+    else {
+        ret = MPI_Ibcast(recv_buf, len, MPI_CHAR, root, mpi_ep->mpi_comm, &mpi_req->native_req);
+    }
+
+    check_ep(ep);
+
+    return ATL_MPI_RET(ret);
+}
+
 atl_status_t atl_mpi::reduce(atl_ep_t& ep,
                              const void* send_buf,
                              void* recv_buf,

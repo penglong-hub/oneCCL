@@ -60,6 +60,13 @@ ccl::status ccl_coll_build_bcast(ccl_sched* sched,
                                  const ccl_datatype& dtype,
                                  int root,
                                  ccl_comm* comm);
+ccl::status ccl_coll_build_bcastExt(ccl_sched* sched,
+                                    ccl_buffer send_buf,
+                                    ccl_buffer recv_buf,
+                                    size_t count,
+                                    const ccl_datatype& dtype,
+                                    int root,
+                                    ccl_comm* comm);
 
 ccl::status ccl_coll_build_reduce(ccl_sched* sched,
                                   ccl_buffer send_buf,
@@ -146,6 +153,16 @@ ccl_request* ccl_broadcast_impl(void* buf,
                                 ccl_comm* comm,
                                 const ccl_stream* stream,
                                 const std::vector<ccl::event>& deps);
+
+ccl_request* ccl_broadcastExt_impl(void* send_buf,
+                                   void* recv_buf,
+                                   size_t count,
+                                   ccl::datatype dtype,
+                                   int root,
+                                   const ccl_coll_attr& attr,
+                                   ccl_comm* comm,
+                                   const ccl_stream* stream,
+                                   const std::vector<ccl::event>& deps);
 
 ccl_request* ccl_reduce_impl(const void* send_buf,
                              void* recv_buf,

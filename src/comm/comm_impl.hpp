@@ -360,6 +360,53 @@ ccl::event ccl_comm::broadcast_impl(buffer_type& buf,
     return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
 }
 
+/* bcastExt */
+template <class buffer_type>
+ccl::event ccl_comm::broadcastExt_impl(buffer_type* send_buf,
+                                       buffer_type* recv_buf,
+                                       size_t count,
+                                       int root,
+                                       const ccl::stream::impl_value_t& stream,
+                                       const ccl::broadcastExt_attr& attr,
+                                       const ccl::vector_class<ccl::event>& deps) {
+    ccl_request* req = ccl_broadcastExt_impl(reinterpret_cast<void*>(send_buf),
+                                             reinterpret_cast<void*>(recv_buf),
+                                             count,
+                                             ccl::native_type_info<buffer_type>::dtype,
+                                             root,
+                                             attr,
+                                             this,
+                                             get_stream_ptr(stream),
+                                             deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
+template <class buffer_type>
+ccl::event ccl_comm::broadcastExt_impl(buffer_type& send_buf,
+                                       buffer_type& recv_buf,
+                                       size_t count,
+                                       int root,
+                                       const ccl::stream::impl_value_t& stream,
+                                       const ccl::broadcastExt_attr& attr,
+                                       const ccl::vector_class<ccl::event>& deps) {
+    ccl_coll_attr internal_attr(attr);
+#ifdef CCL_ENABLE_SYCL
+    internal_attr.is_sycl_buf = 1;
+#endif // CCL_ENABLE_SYCL
+    ccl_request* req = ccl_broadcastExt_impl(reinterpret_cast<void*>(&send_buf),
+                                             reinterpret_cast<void*>(&recv_buf),
+                                             count,
+                                             ccl::native_type_info<buffer_type>::dtype,
+                                             root,
+                                             internal_attr,
+                                             this,
+                                             get_stream_ptr(stream),
+                                             deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
 /* reduce */
 template <class buffer_type>
 ccl::event ccl_comm::reduce_impl(const buffer_type* send_buf,

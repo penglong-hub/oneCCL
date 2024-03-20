@@ -4,7 +4,8 @@
 #define LARGE_MSG_ALIGNMENT (2 * 1024 * 1024)
 #define LARGE_MSG_THRESHOLD (1 * 1024 * 1024)
 
-#define ALL_COLLS_LIST "allgatherv,allreduce,alltoall,alltoallv,bcast,reduce,reduce_scatter"
+#define ALL_COLLS_LIST \
+    "allgatherv,allreduce,alltoall,alltoallv,bcast,bcastExt,reduce,reduce_scatter"
 
 #define ALL_DTYPES_LIST "int8,int32,int64,uint64,float16,float32,float64,bfloat16"
 
