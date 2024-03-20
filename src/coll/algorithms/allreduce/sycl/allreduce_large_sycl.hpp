@@ -1093,8 +1093,9 @@ private:
                 //The first kernel does the actual computation while the second kernel does the sync across ranks.
                 e = queue.submit([&](sycl::handler &cgh) {
                     cgh.parallel_for<class Kernel_compute<data_type>>(
-                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                         {
+                        uint32_t idx = idx2.get_global_id();
                         //ESIMD kernel
                         //check if there is any kernel in the SW pipelines. If yes, execute them.
                         //to optimize, the order of loop i=0,1,2,.. can be shuffled so that different ranks can do different kernels at particular time. The purpose is to better balance the HW resource usage in the PVC node.
@@ -1817,8 +1818,9 @@ private:
                 //The first kernel does the actual computation while the second kernel does the sync across ranks.
                 e = queue.submit([&](sycl::handler &cgh) {
                     cgh.parallel_for<class NoCopyKernel_compute<data_type>>(
-                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                        sycl::nd_range<1>({ persist_threads_needed }, wg_size), [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL
                         {
+                        uint32_t idx = idx2.get_global_id();
                         //ESIMD kernel
                         //check if there is any kernel in the SW pipelines. If yes, execute them.
                         //to optimize, the order of loop i=0,1,2,.. can be shuffled so that different ranks can do different kernels at particular time. The purpose is to better balance the HW resource usage in the PVC node.
@@ -1880,7 +1882,7 @@ private:
         int wg_size = 1;
         e = queue.submit([&](sycl::handler &cgh) {
             cgh.parallel_for<class AllreduceLargeKernel_GlobalSync<data_type>>(
-                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::nd_item<1> idx) SYCL_ESIMD_KERNEL
                 {
                 //ESIMD kernel
                 simd<ushort, SIMD_SYNC> ramp;
@@ -1964,7 +1966,7 @@ private:
 
         e = queue.submit([&](sycl::handler &cgh) {
             cgh.parallel_for<class AllreduceLargeKernel_LocalSync<data_type>>(
-                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::item<1> idx) SYCL_ESIMD_KERNEL
+                sycl::nd_range<1>({ total_threads_needed_sync }, wg_size), [=](sycl::nd_item<1> idx) SYCL_ESIMD_KERNEL
                 {
                 //ESIMD kernel
                 simd<ushort, SIMD_SYNC> ramp;
