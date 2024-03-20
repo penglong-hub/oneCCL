@@ -30,6 +30,7 @@ cmake --build . --config Release --target install
 cd $WORD_DIR
 git clone -b ${L0_TESTS_BRANCH} --single-branch ${L0_TESTS_URL}
 cd l0_tests/source
+# TODO: test with "make -j"
 make all
 ./zet_benchmark -T 0 | tee d2h.log # Bandwidth
 ./zet_benchmark -T 3 | tee h2d.log # Kernel Launch Overhead
