@@ -40,6 +40,7 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
 
     ccl_comm* pair_comm = comm->get_pair_comm().get();
     ccl_comm* even_comm = comm->get_even_comm().get();
+    ccl_comm* node_comm = comm->get_node_comm().get();
 
     size_t base_count = count / pair_comm->size();
     size_t pair_comm_offset_bytes = base_count * pair_comm->rank() * dtype.size();
@@ -65,7 +66,6 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
                          block_count,
                          " should be equal to last block_count : ",
                          block_count_last_rank);
-        pair_comm_offset_bytes = block_count * pair_comm->rank() * dtype.size();
     }
 
     kernel_name = "reduce_read_write_kernel_" + std::to_string(even_comm->size() - 1) + "_" +
@@ -75,12 +75,17 @@ void ze_a2a_pipeline_read_write_entry::init_ze_hook() {
 
     auto fill_vec = [&](std::vector<void*>& vec, void* base_ptr) {
         for (int idx = 0; idx < even_comm->size(); idx++) {
-            auto even_comm_offset_bytes = main_block_count * idx * dtype.size();
             if (!attrs.use_continous_data) {
-                even_comm_offset_bytes *= pair_comm->size();
+                const int global_rank = even_comm->get_global_rank(idx);
+                const int node_rank = node_comm->get_rank_from_global(global_rank);
+                auto even_comm_offset_bytes = main_block_count * node_rank * dtype.size();
+                vec[idx] = static_cast<char*>(base_ptr) + even_comm_offset_bytes;
             }
-            vec[idx] =
-                static_cast<char*>(base_ptr) + pair_comm_offset_bytes + even_comm_offset_bytes;
+            else {
+                auto even_comm_offset_bytes = main_block_count * idx * dtype.size();
+                vec[idx] =
+                    static_cast<char*>(base_ptr) + pair_comm_offset_bytes + even_comm_offset_bytes;
+            }
         }
     };
 
