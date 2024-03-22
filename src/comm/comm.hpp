@@ -129,7 +129,7 @@ public:
     static constexpr int invalid_rank = -1;
 
     void init(int comm_id,
-              std::shared_ptr<atl_base_comm> atl_comm,
+              const std::shared_ptr<atl_base_comm>& atl_comm,
               bool share_resources = false,
               bool is_sub_communicator = false);
     ccl_comm(int comm_id,
