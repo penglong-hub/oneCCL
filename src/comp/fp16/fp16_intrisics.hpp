@@ -10,13 +10,19 @@
 #include "comp/fp16/fp16_utils.hpp"
 #include "oneapi/ccl/types.hpp"
 
-#define CCL_FP16_STEP_512 16
-#define CCL_FP16_STEP_256 8
+#define CCL_FP16_STEP_512FP16 32
+#define CCL_FP16_STEP_512     16
+#define CCL_FP16_STEP_256     8
 
 #ifdef CCL_FP16_TARGET_ATTRIBUTES
-#define FP16_ALL_ATTRS                    "f16c,avx512f,avx512bw,avx512vl"
+#ifdef CCL_FP16_AVX512FP16_COMPILER
+#define FP16_ALL_ATTRS "f16c,avx512f,avx512bw,avx512vl,avx512fp16"
+#else // CCL_FP16_AVX512FP16_COMPILER
+#define FP16_ALL_ATTRS "f16c,avx512f,avx512bw,avx512vl"
+#endif // CCL_FP16_AVX512FP16_COMPILER
 #define FP16_TARGET_ATTRIBUTE_F16C        __attribute__((target("f16c")))
 #define FP16_TARGET_ATTRIBUTE_AVX512      __attribute__((target("avx512f")))
+#define FP16_TARGET_ATTRIBUTE_AVX512FP16  __attribute__((target("avx512fp16")))
 #define FP16_TARGET_ATTRIBUTE_ALL         __attribute__((target(FP16_ALL_ATTRS)))
 #define FP16_INLINE_TARGET_ATTRIBUTE_F16C __attribute__((__always_inline__, target("f16c"))) inline
 #define FP16_INLINE_TARGET_ATTRIBUTE_AVX512F \
@@ -26,14 +32,16 @@
 #else // CCL_FP16_TARGET_ATTRIBUTES
 #define FP16_TARGET_ATTRIBUTE_F16C
 #define FP16_TARGET_ATTRIBUTE_AVX512
+#define FP16_TARGET_ATTRIBUTE_AVX512FP16
 #define FP16_TARGET_ATTRIBUTE_ALL
 #define FP16_INLINE_TARGET_ATTRIBUTE_F16C    __attribute__((__always_inline__)) inline
 #define FP16_INLINE_TARGET_ATTRIBUTE_AVX512F __attribute__((__always_inline__)) inline
 #define FP16_INLINE_TARGET_ATTRIBUTE_ALL     __attribute__((__always_inline__)) inline
 #endif // CCL_FP16_TARGET_ATTRIBUTES
 
-#define FP16_TARGET_ATTRIBUTE_256 FP16_TARGET_ATTRIBUTE_F16C
-#define FP16_TARGET_ATTRIBUTE_512 FP16_TARGET_ATTRIBUTE_AVX512
+#define FP16_TARGET_ATTRIBUTE_256     FP16_TARGET_ATTRIBUTE_F16C
+#define FP16_TARGET_ATTRIBUTE_512     FP16_TARGET_ATTRIBUTE_AVX512
+#define FP16_TARGET_ATTRIBUTE_512FP16 FP16_TARGET_ATTRIBUTE_AVX512FP16
 
 #define CCL_FP16_DECLARE_ELEM_FUNCS(VLEN) \
     typedef __m##VLEN (*ccl_fp16_reduction_func_ptr_##VLEN)(__m##VLEN a, __m##VLEN b); \
@@ -61,6 +69,17 @@
         __m##VLEN a, __m##VLEN b, ccl_fp16_reduction_func_ptr_##VLEN op) { \
         return (*op)(a, b); \
     }
+
+#ifdef CCL_FP16_AVX512FP16_COMPILER
+typedef __m512 (*ccl_fp16_reduction_func_ptr_512FP16)(__m512 a, __m512 b);
+FP16_TARGET_ATTRIBUTE_512FP16 __m512 fp16_sum_wrap_512FP16(__m512 a, __m512 b);
+FP16_TARGET_ATTRIBUTE_512FP16 __m512 fp16_prod_wrap_512FP16(__m512 a, __m512 b);
+FP16_TARGET_ATTRIBUTE_512FP16 __m512 fp16_min_wrap_512FP16(__m512 a, __m512 b);
+FP16_TARGET_ATTRIBUTE_512FP16 __m512 fp16_max_wrap_512FP16(__m512 a, __m512 b);
+FP16_TARGET_ATTRIBUTE_512FP16 __m512 fp16_reduce_512FP16(__m512 a,
+                                                         __m512 b,
+                                                         ccl_fp16_reduction_func_ptr_512FP16 op);
+#endif // CCL_FP16_AVX512FP16_COMPILER
 
 CCL_FP16_DECLARE_ELEM_FUNCS(256);
 CCL_FP16_DECLARE_ELEM_FUNCS(512);
@@ -118,6 +137,35 @@ FP16_INLINE_TARGET_ATTRIBUTE_ALL void ccl_fp16_reduce_tile_512(const void* in,
     _mm256_mask_storeu_epi16(inout, (__mmask16)mask, res);
 }
 
+#ifdef CCL_FP16_AVX512FP16_COMPILER
+FP16_INLINE_TARGET_ATTRIBUTE_ALL void ccl_fp16_reduce_inputs_512FP16(
+    const void* a,
+    const void* b,
+    void* res,
+    ccl_fp16_reduction_func_ptr_512FP16 op) {
+    __m512 vfp16_in, vfp16_inout;
+    vfp16_in = (__m512)_mm512_loadu_ph(a);
+    vfp16_inout = (__m512)_mm512_loadu_ph(b);
+    __m512 vfp16_out = fp16_reduce_512FP16(vfp16_in, vfp16_inout, op);
+    _mm512_storeu_ph(res, vfp16_out);
+}
+
+FP16_INLINE_TARGET_ATTRIBUTE_ALL void ccl_fp16_reduce_tile_512FP16(
+    const void* in,
+    void* inout,
+    uint8_t len,
+    ccl_fp16_reduction_func_ptr_512FP16 op) {
+    if (len == 0)
+        return;
+    uint32_t mask = ((uint32_t)0xFFFFFFFF) >> (CCL_FP16_STEP_512FP16 - len);
+    __m512i a = _mm512_maskz_loadu_epi16(mask, in);
+    __m512i b = _mm512_maskz_loadu_epi16(mask, inout);
+    __m512i res;
+    ccl_fp16_reduce_inputs_512FP16(&a, &b, &res, op);
+    _mm512_mask_storeu_epi16(inout, (__mmask32)mask, res);
+}
+#endif // CCL_FP16_AVX512FP16_COMPILER
+
 #define CCL_FP16_DEFINE_REDUCE_FUNC(VLEN) \
 \
     FP16_INLINE_TARGET_ATTRIBUTE_ALL void ccl_fp16_reduce_main_##VLEN( \
@@ -138,6 +186,9 @@ FP16_INLINE_TARGET_ATTRIBUTE_ALL void ccl_fp16_reduce_tile_512(const void* in,
             (uint16_t*)in_buf + i, (uint16_t*)inout_buf + i, (uint8_t)(in_cnt - i), op); \
     }
 
+#ifdef CCL_FP16_AVX512FP16_COMPILER
+CCL_FP16_DEFINE_REDUCE_FUNC(512FP16);
+#endif // CCL_FP16_AVX512FP16_COMPILER
 CCL_FP16_DEFINE_REDUCE_FUNC(512);
 CCL_FP16_DEFINE_REDUCE_FUNC(256);
 
@@ -147,6 +198,9 @@ FP16_INLINE_TARGET_ATTRIBUTE_ALL void ccl_fp16_reduce_impl(const void* in_buf,
                                                            ccl::reduction op) {
     ccl_fp16_reduction_func_ptr_256 func_256 = nullptr;
     ccl_fp16_reduction_func_ptr_512 func_512 = nullptr;
+#ifdef CCL_FP16_AVX512FP16_COMPILER
+    ccl_fp16_reduction_func_ptr_512FP16 func_512FP16 = nullptr;
+#endif // CCL_FP16_AVX512FP16_COMPILER
 
     auto impl_type = ccl::global_data::env().fp16_impl_type;
 
@@ -170,6 +224,18 @@ FP16_INLINE_TARGET_ATTRIBUTE_ALL void ccl_fp16_reduce_impl(const void* in_buf,
         }
         ccl_fp16_reduce_impl_512(in_buf, inout_buf, in_cnt, func_512);
     }
+#ifdef CCL_FP16_AVX512FP16_COMPILER
+    else if (impl_type == ccl_fp16_avx512fp16) {
+        switch (op) {
+            case ccl::reduction::sum: func_512FP16 = &fp16_sum_wrap_512FP16; break;
+            case ccl::reduction::prod: func_512FP16 = &fp16_prod_wrap_512FP16; break;
+            case ccl::reduction::min: func_512FP16 = &fp16_min_wrap_512FP16; break;
+            case ccl::reduction::max: func_512FP16 = &fp16_max_wrap_512FP16; break;
+            default: CCL_FATAL("unexpected value ", ccl::utils::enum_to_underlying(op));
+        }
+        ccl_fp16_reduce_impl_512FP16(in_buf, inout_buf, in_cnt, func_512FP16);
+    }
+#endif // CCL_FP16_AVX512FP16_COMPILER
 }
 
 #endif // CCL_FP16_COMPILER

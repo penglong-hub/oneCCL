@@ -890,11 +890,16 @@ CCL_FP16
      - Select implementation based on ``F16C`` instructions.
    * - ``avx512f``
      - Select implementation based on ``AVX512F`` instructions.
+   * - ``avx512fp16``
+     - Select implementation based on ``AVX512FP16`` instructions.
 
 **Description**
 
-Set this environment variable to select implementation for FP16 <-> FP32 conversion on reduction phase of collective operation.
-Default value depends on instruction set support on specific CPU. ``AVX512F``-based implementation has precedence over ``F16C``-based one.
+Set this environment variable to select implementation for on reduction phase of collective operation.
+``AVX512FP16`` uses native FP16 numeric operations for reduction.
+``AVX512F`` and ``F16C`` use FP16 <-> FP32 conversion operations to perform the reduction.
+Default value depends on instruction set support on specific CPU.
+``AVX512FP16``-based implementation has precedence over ``AVX512F`` and ``F16C``-based one.
 
 
 CCL_LOG_LEVEL
