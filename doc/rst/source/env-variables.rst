@@ -2,6 +2,8 @@
 Environment Variables
 =====================
 
+.. _collective-algorithms-selection:
+
 Collective Algorithms Selection
 ###############################
 oneCCL supports collective operations for the host (CPU) memory buffers and device (GPU) memory buffers. Below you can see how to select the collective algorithm depending on the type of buffer being utilized.
@@ -457,6 +459,7 @@ Workers
 
 The group of environment variables to control worker threads.
 
+.. _CCL_WORKER_COUNT:
 
 CCL_WORKER_COUNT
 ****************
@@ -482,6 +485,7 @@ CCL_WORKER_COUNT
 
 Set this environment variable to specify the number of |product_short| worker threads.
 
+.. _CCL_WORKER_AFFINITY:
 
 CCL_WORKER_AFFINITY
 *******************
@@ -552,6 +556,8 @@ ATL
 
 The group of environment variables to control ATL (abstract transport layer).
 
+
+.. _CCL_ATL_TRANSPORT:
 
 CCL_ATL_TRANSPORT
 *****************
@@ -826,6 +832,7 @@ CCL_MNIC_COUNT
 Set this environment variable to specify the maximum number of NICs to be selected.
 The actual number of NICs selected may be smaller due to limitations on transport level or system configuration.
 
+.. _low-precision-datatypes:
 
 Low-precision datatypes
 #######################
@@ -980,6 +987,7 @@ CCL_FUSION
 Set this environment variable to control fusion of collective operations.
 The real fusion depends on additional settings described below.
 
+.. _CCL_FUSION_BYTES_THRESHOLD:
 
 CCL_FUSION_BYTES_THRESHOLD
 **************************
@@ -1006,6 +1014,7 @@ CCL_FUSION_BYTES_THRESHOLD
 
 Set this environment variable to specify the threshold of the number of bytes for a collective operation to be fused.
 
+.. _CCL_FUSION_COUNT_THRESHOLD:
 
 CCL_FUSION_COUNT_THRESHOLD
 **************************
@@ -1032,6 +1041,8 @@ CCL_FUSION_COUNT_THRESHOLD
 
 Set this environment variable to specify count threshold for a collective operation to be fused.
 
+
+.. _CCL_FUSION_CYCLE_MS:
 
 CCL_FUSION_CYCLE_MS
 *******************
@@ -1060,6 +1071,7 @@ CCL_FUSION_CYCLE_MS
 
 Set this environment variable to specify the frequency of checking for collectives operations to be fused.
 
+.. _CCL_PRIORITY:
 
 CCL_PRIORITY
 ############
