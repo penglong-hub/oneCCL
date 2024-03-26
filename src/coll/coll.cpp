@@ -276,18 +276,12 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
             data.executor.get()->do_work();
         }
         LOG_DEBUG("setting sycl_barrier on sched ", sched);
-        if (!request->is_completed()) {
-            if (is_queue_in_order) {
-                request->set_native_event(ccl::utils::submit_barrier(
-                    param.stream->get_native_stream(), request->get_sync_event()));
-            }
-            else {
-                request->set_native_event(request->get_sync_event());
-            }
+        if (!request->is_completed() && is_queue_in_order) {
+            request->set_native_event(ccl::utils::submit_barrier(param.stream->get_native_stream(),
+                                                                 request->get_sync_event()));
         }
         else {
-            request->set_native_event(
-                ccl::utils::submit_barrier(param.stream->get_native_stream()));
+            request->set_native_event(request->get_sync_event());
         }
     }
 #endif // CCL_ENABLE_SYCL
