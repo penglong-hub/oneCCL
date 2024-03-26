@@ -683,7 +683,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
             else {
                 // copy using write
                 LOG_DEBUG("topo/scale_up/inter: use ze_a2a_reduce_scatter_write_copy_entry");
-                reduce_scatter_args rs_args = { even_comm, block_counts, dtype, op };
+                reduce_scatter_args rs_args = { even_comm, std::move(block_counts), dtype, op };
                 reduce_scatter_bufs rs_bufs = { src_send_buf,
                                                 is_single_node ? recv_buf : out_tmp_buf,
                                                 tmp_write_buf,
