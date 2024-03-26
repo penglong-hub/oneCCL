@@ -280,10 +280,6 @@ constexpr const char* CCL_REDUCE = "CCL_REDUCE";
  *  - ring      Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining.
  *  - topo      Topo algorithm (available if sycl and l0 are enabled, scaleup only)
  *
- *  Note: REDUCE_SCATTER algorithm does not support yet
- * the CCL_REDUCE_SCATTER_SCALEOUT environment variable. To change
- * the algorithm for REDUCE_SCATTER scaleout, use CCL_REDUCE_SCATTER.
- *
  * By-default: "direct"
  */
 constexpr const char* CCL_REDUCE_SCATTER = "CCL_REDUCE_SCATTER";
@@ -429,6 +425,17 @@ constexpr const char* CCL_ALLTOALLV_SCALEOUT = "CCL_ALLTOALLV_SCALEOUT";
  * By-default: "double_tree"
  */
 constexpr const char* CCL_REDUCE_SCALEOUT = "CCL_REDUCE_SCALEOUT";
+/**
+ * @brief Set reduce-scatter scaleout algorithm
+ *
+ * @details
+ * REDUCE_SCATTER algorithms
+ * - direct    Based on MPI_Ireduce_scatter_block
+ * - ring      Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining.
+ *
+ * By-default: "ring"
+ */
+constexpr const char* CCL_REDUCE_SCATTER_SCALEOUT = "CCL_REDUCE_SCATTER_SCALEOUT";
 /** @} */
 
 constexpr const char* CCL_FUSION = "CCL_FUSION";

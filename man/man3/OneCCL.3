@@ -98,6 +98,10 @@ OneCCLvars \- OneCCL Environment Variables
 .br
 .RI "Set reduce scaleout algorithm\&. "
 .ti -1c
+.RI "\fBCCL_REDUCE_SCATTER_SCALEOUT\fP"
+.br
+.RI "Set reduce-scatter scaleout algorithm\&. "
+.ti -1c
 .RI "\fBCCL_RS_CHUNK_COUNT\fP"
 .br
 .RI "Set to specify maximum number of chunks for reduce_scatter phase in ring allreduce\&. "
@@ -609,8 +613,6 @@ ring Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining\&.
 topo Topo algorithm (available if sycl and l0 are enabled, scaleup only)
 .PP
 .PP
-Note: REDUCE_SCATTER algorithm does not support yet the CCL_REDUCE_SCATTER_SCALEOUT environment variable\&. To change the algorithm for REDUCE_SCATTER scaleout, use CCL_REDUCE_SCATTER\&.
-.PP
 By-default: 'direct' 
 .SS "CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL"
 
@@ -652,6 +654,17 @@ Description
 Set this environment variable to enable control how many chunks are used for Reduce_Scatter pipeline-based collectives using device (GPU) buffers\&.
 .PP
 By-default: '0' 
+.SS "CCL_REDUCE_SCATTER_SCALEOUT"
+
+.PP
+Set reduce-scatter scaleout algorithm\&. REDUCE_SCATTER algorithms
+.IP "\(bu" 2
+direct Based on MPI_Ireduce_scatter_block
+.IP "\(bu" 2
+ring Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining\&.
+.PP
+.PP
+By-default: 'ring' 
 .SS "CCL_REDUCE_SCATTER_TOPO_READ"
 
 .PP
