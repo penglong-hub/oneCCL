@@ -227,22 +227,22 @@ atl_status_t atl_mpi::allreduce(atl_ep_t& ep,
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret = MPI_Allreduce((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                            recv_buf,
-                            len,
-                            mpi_dtype,
-                            mpi_op,
-                            mpi_ep->mpi_comm);
+        ret = MPI_Allreduce_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                              recv_buf,
+                              len,
+                              mpi_dtype,
+                              mpi_op,
+                              mpi_ep->mpi_comm);
     }
     else {
         //printf("atl_mpi: send_buf %p, recv_buf %p\n", send_buf, recv_buf);
-        ret = MPI_Iallreduce((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                             recv_buf,
-                             len,
-                             mpi_dtype,
-                             mpi_op,
-                             mpi_ep->mpi_comm,
-                             &mpi_req->native_req);
+        ret = MPI_Iallreduce_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                               recv_buf,
+                               len,
+                               mpi_dtype,
+                               mpi_op,
+                               mpi_ep->mpi_comm,
+                               &mpi_req->native_req);
     }
 
     check_ep(ep);
@@ -263,23 +263,23 @@ atl_status_t atl_mpi::alltoall(atl_ep_t& ep,
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret = MPI_Alltoall((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                           len,
-                           MPI_CHAR,
-                           recv_buf,
-                           len,
-                           MPI_CHAR,
-                           mpi_ep->mpi_comm);
+        ret = MPI_Alltoall_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                             len,
+                             MPI_CHAR,
+                             recv_buf,
+                             len,
+                             MPI_CHAR,
+                             mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ialltoall((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                            len,
-                            MPI_CHAR,
-                            recv_buf,
-                            len,
-                            MPI_CHAR,
-                            mpi_ep->mpi_comm,
-                            &mpi_req->native_req);
+        ret = MPI_Ialltoall_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+                              len,
+                              MPI_CHAR,
+                              recv_buf,
+                              len,
+                              MPI_CHAR,
+                              mpi_ep->mpi_comm,
+                              &mpi_req->native_req);
     }
 
     check_ep(ep);
@@ -375,10 +375,10 @@ atl_status_t atl_mpi::bcast(atl_ep_t& ep, void* buf, size_t len, int root, atl_r
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret = MPI_Bcast(buf, len, MPI_CHAR, root, mpi_ep->mpi_comm);
+        ret = MPI_Bcast_c(buf, len, MPI_CHAR, root, mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ibcast(buf, len, MPI_CHAR, root, mpi_ep->mpi_comm, &mpi_req->native_req);
+        ret = MPI_Ibcast_c(buf, len, MPI_CHAR, root, mpi_ep->mpi_comm, &mpi_req->native_req);
     }
 
     check_ep(ep);
@@ -431,7 +431,7 @@ atl_status_t atl_mpi::reduce(atl_ep_t& ep,
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret = MPI_Reduce(
+        ret = MPI_Reduce_c(
             (send_buf && (send_buf == recv_buf) && (root == my_proc_idx)) ? MPI_IN_PLACE : send_buf,
             recv_buf,
             len,
@@ -441,7 +441,7 @@ atl_status_t atl_mpi::reduce(atl_ep_t& ep,
             mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ireduce(
+        ret = MPI_Ireduce_c(
             (send_buf && (send_buf == recv_buf) && (root == my_proc_idx)) ? MPI_IN_PLACE : send_buf,
             recv_buf,
             len,
@@ -475,16 +475,16 @@ atl_status_t atl_mpi::reduce_scatter(atl_ep_t& ep,
     init_req(req);
 
     if (ctx.sync_coll) {
-        ret =
-            MPI_Reduce_scatter_block((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-                                     recv_buf,
-                                     recv_len,
-                                     mpi_dtype,
-                                     mpi_op,
-                                     mpi_ep->mpi_comm);
+        ret = MPI_Reduce_scatter_block_c(
+            (send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+            recv_buf,
+            recv_len,
+            mpi_dtype,
+            mpi_op,
+            mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ireduce_scatter_block(
+        ret = MPI_Ireduce_scatter_block_c(
             (send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
             recv_buf,
             recv_len,
