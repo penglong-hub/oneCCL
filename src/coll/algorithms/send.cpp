@@ -9,9 +9,6 @@
 #include "coll/coll_util.hpp"
 #include "common/utils/utils.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
-#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-#include "sched/entry/ze/ze_dummy_entry.hpp"
-#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 ccl::status ccl_coll_build_direct_send(ccl_sched* sched,
                                        ccl_buffer buf,
@@ -74,20 +71,6 @@ ccl::status ccl_coll_build_topo_send(ccl_sched* sched,
                              info);
     ccl::utils::clear_and_push_back(wait_events, out_event);
     LOG_DEBUG("build SEND: add_handle_exchange is done");
-
-    // Submit dummy ze_entry for earlier L0 submission of the workload
-    entry_factory::create<ze_dummy_entry>(sched);
-
-    // Dependencies output signal event has to be among wait events for comm_barrier
-    if (!sched->is_deps_barrier() && sched->get_subsched_entry_parent_sched() &&
-        sched->get_subsched_entry_parent_sched()->entries[0]->is_deps()) {
-        wait_events.push_back(
-            ((deps_entry*)(sched->get_subsched_entry_parent_sched()->entries[0].get()))->out_event);
-    }
-
-    // Submit comm_barrier to ensure synchronization for early submitted entries
-    ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
-    ccl::utils::clear_and_push_back(wait_events, out_event);
 
     ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
 

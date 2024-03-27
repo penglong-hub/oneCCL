@@ -26,7 +26,6 @@ void ze_event_wait_entry::start() {
 }
 
 void ze_event_wait_entry::update() {
-    // TODO: save iteration starting point
     for (auto it = wait_events.begin(); it != wait_events.end(); it++) {
         bool is_completed = check_event_status(*it);
         if (!is_completed) {
