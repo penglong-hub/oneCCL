@@ -296,19 +296,22 @@ event allgatherv(const void* send_buf,
         is_oversubscription = topo_manager.has_oversubscription();
     }
 
-    sycl::queue q = op_stream.get_native();
+    sycl::queue& q = const_cast<sycl::queue&>(op_stream.get_native());
+
+    bool is_datatype_supported_sycl =
+        (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
+         dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32);
 
     if (ccl::global_data::env().enable_sycl_kernels && q.is_in_order() && is_single_node &&
         comm.size() == ccl::global_data::get().get_local_proc_count() && !is_oversubscription &&
-        (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
-         dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32)) {
+        is_datatype_supported_sycl) {
         LOG_DEBUG("|CCL_SYCL| allgatherv selects sycl-kernels send_count: ",
                   send_count,
                   ", datatype: ",
                   dtype);
 
         bool done = false;
-        ccl::event e = allgather_sycl(std::move(q),
+        ccl::event e = allgather_sycl(q,
                                       send_buf,
                                       send_count,
                                       recv_buf,
@@ -508,28 +511,23 @@ event allreduce(const void* send_buf,
         is_oversubscription = topo_manager.has_oversubscription();
     }
 
-    sycl::queue q = op_stream.get_native();
+    sycl::queue& q = const_cast<sycl::queue&>(op_stream.get_native());
 
-    if (ccl::global_data::env().enable_sycl_kernels && is_single_node && !is_oversubscription &&
-        q.is_in_order() && reduction == ccl::reduction::sum &&
-        comm.size() == ccl::global_data::get().get_local_proc_count() &&
+    bool is_datatype_supported_sycl =
         (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
-         dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32)) {
+         dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32);
+
+    if (ccl::global_data::env().enable_sycl_kernels && !is_oversubscription && q.is_in_order() &&
+        reduction == ccl::reduction::sum && is_datatype_supported_sycl &&
+        ((is_single_node && comm.size() == ccl::global_data::get().get_local_proc_count()) ||
+         (!is_single_node && global_comm->get_node_comm()->size() ==
+                                 ccl::global_data::get().get_local_proc_count()))) {
         LOG_DEBUG(
             "|CCL_SYCL| allreduce selects sycl-kernels count: ", count, ", datatype: ", dtype);
 
         bool done = false;
-        ccl::event e = allreduce_sycl(std::move(q),
-                                      send_buf,
-                                      recv_buf,
-                                      count,
-                                      dtype,
-                                      reduction,
-                                      comm,
-                                      op_stream,
-                                      attr,
-                                      deps,
-                                      done);
+        ccl::event e = allreduce_sycl(
+            q, send_buf, recv_buf, count, dtype, reduction, comm, op_stream, attr, deps, done);
         if (done) {
             if (ccl::global_data::env().enable_op_sync) {
                 e.wait();
@@ -1185,13 +1183,15 @@ event reduce_scatter(const void* send_buf,
         is_oversubscription = topo_manager.has_oversubscription();
     }
 
-    sycl::queue q = op_stream.get_native();
+    sycl::queue& q = const_cast<sycl::queue&>(op_stream.get_native());
+
+    bool is_datatype_supported_sycl =
+        (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
+         dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32);
 
     if (ccl::global_data::env().enable_sycl_kernels && is_single_node && q.is_in_order() &&
         !is_oversubscription && comm.size() == ccl::global_data::get().get_local_proc_count() &&
-        (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
-         dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32) &&
-        reduction == ccl::reduction::sum) {
+        is_datatype_supported_sycl && reduction == ccl::reduction::sum) {
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects sycl-kernels recv_count: ",
                   recv_count,
                   ", datatype: ",
@@ -1199,7 +1199,7 @@ event reduce_scatter(const void* send_buf,
         ccl::event e;
         bool done = false;
         e = reduce_scatter_sycl(
-            std::move(q), send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, done);
+            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, attr, deps, done);
         if (done) {
             if (ccl::global_data::env().enable_op_sync) {
                 e.wait();

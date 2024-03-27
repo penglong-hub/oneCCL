@@ -60,6 +60,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/allreduce/sycl/allreduce_large_sycl_fp32.cpp
         coll/algorithms/allreduce/sycl/allreduce_large_sycl_int32.cpp
         coll/algorithms/allreduce/sycl/allreduce_sycl.cpp
+        coll/algorithms/allreduce/sycl/allreduce_scaleout_sycl.cpp
 
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.cpp
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_small_sycl.cpp
@@ -69,6 +70,8 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_fp32.cpp
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_fp16.cpp
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_bf16.cpp
+
+        coll/algorithms/utils/sycl_coll_base.cpp
         )
 endif(CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
 

@@ -970,6 +970,8 @@ ccl_request* ccl_allreduce_impl(const void* send_buf,
     ccl_coll_param param = ccl_coll_param::create_allreduce_param(
         send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
 
+    // TODO: skip_scheduler code should go here...
+
     auto req = ccl_coll_create(param, attr);
     LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req, " count ", count);
     return req;

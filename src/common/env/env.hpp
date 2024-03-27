@@ -189,14 +189,22 @@ public:
     size_t sycl_reduce_scatter_small_threshold;
     size_t sycl_reduce_scatter_medium_threshold;
 
-    size_t sycl_allgatherv_tmp_buf;
-    size_t allgatherv_chunk_size;
+    bool sycl_allgatherv_tmp_buf;
     size_t sycl_allgatherv_small_threshold;
     size_t sycl_allgatherv_medium_threshold;
 
     bool enable_sycl_kernels;
-    bool use_ccl_barrier;
-    bool use_sycl_barrier;
+
+    bool sycl_ccl_barrier;
+    bool sycl_sycl_barrier;
+    bool sycl_single_node_algorithm;
+    bool sycl_auto_use_tmp_buf;
+    bool sycl_copy_engine;
+    bool sycl_kernel_copy;
+    bool sycl_esimd;
+    size_t sycl_tmp_buf_size;
+    size_t sycl_scaleout_host_buf_size;
+    size_t sycl_kernels_line_size;
 #endif // CCL_ENABLE_SYCL
 
     bool allreduce_nreduce_buffering;
