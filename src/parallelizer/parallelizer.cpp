@@ -467,9 +467,6 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             }
             break;
         case ccl_coll_reduce:
-// #ifdef CCL_ENABLE_SYCL
-//             sched->deps_is_barrier = sched->deps_is_barrier || ccl::global_data::env().reduce_pipe_chunk_count > 0;
-// #endif // CCL_ENABLE_SYCL
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_reduce;
@@ -493,9 +490,6 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
 
         case ccl_coll_reduce_scatter:
-// #ifdef CCL_ENABLE_SYCL
-//             sched->deps_is_barrier = sched->deps_is_barrier || ccl::global_data::env().reduce_scatter_pipe_chunk_count > 0;
-// #endif // CCL_ENABLE_SYCL
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_reduce_scatter;
@@ -523,9 +517,6 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
 
         case ccl_coll_allreduce: {
-// #ifdef CCL_ENABLE_SYCL
-//             sched->deps_is_barrier = sched->deps_is_barrier || ccl::global_data::env().allreduce_pipe_chunk_count > 0;
-// #endif // CCL_ENABLE_SYCL
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_allreduce;
@@ -549,9 +540,6 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         }
 
         case ccl_coll_allgatherv: {
-// #ifdef CCL_ENABLE_SYCL
-//             sched->deps_is_barrier = sched->deps_is_barrier || ccl::global_data::env().allgatherv_pipe_chunk_count > 0;
-// #endif // CCL_ENABLE_SYCL
             if (algo.allgatherv == ccl_coll_allgatherv_direct ||
                 algo.allgatherv == ccl_coll_allgatherv_naive) {
                 ccl_coll_param param{ false };
@@ -605,8 +593,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
         }
 
-        case ccl_coll_alltoall:
-            sched->deps_is_barrier = true;
+        case ccl_coll_alltoall: sched->deps_is_barrier = true;
         case ccl_coll_alltoallv: {
             if (algo.alltoall == ccl_coll_alltoall_naive ||
                 algo.alltoallv == ccl_coll_alltoallv_naive) {

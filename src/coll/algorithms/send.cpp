@@ -72,7 +72,7 @@ ccl::status ccl_coll_build_topo_send(ccl_sched* sched,
                              nullptr,
                              0,
                              info);
-    ccl::utils::clear_and_push_back(wait_events, out_event);   
+    ccl::utils::clear_and_push_back(wait_events, out_event);
     LOG_DEBUG("build SEND: add_handle_exchange is done");
 
     // Submit dummy ze_entry for earlier L0 submission of the workload
