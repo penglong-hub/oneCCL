@@ -41,10 +41,13 @@ ccl::status ccl_parallelizer::process_deps(ccl_sched* sched) {
     for (size_t idx = 0; idx < sched_count; idx++) {
         part_scheds[idx]->set_add_mode(ccl_sched_add_front);
     }
-    sched->sync_subscheds();
-
+    if (sched->deps_is_barrier) {
+        sched->sync_subscheds();
+    }
     entry_factory::create<deps_entry>(deps_sched);
-    deps_sched->add_barrier();
+    if (sched->deps_is_barrier) {
+        deps_sched->add_barrier();
+    }
 
     return ccl::status::success;
 }
@@ -206,6 +209,8 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 #ifdef CCL_ENABLE_SYCL
     selector_param.is_sycl_buf = coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
+    //sched->deps_is_barrier = !ccl_is_device_side_algo(selector_param);
+    sched->deps_is_barrier = true; // for now, only allreduce;
 
     switch (coll_type) {
         case ccl_coll_barrier: part_count = max_data_partition_count; break;
@@ -512,6 +517,10 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
 
         case ccl_coll_allreduce: {
+#ifdef CCL_ENABLE_SYCL
+            sched->deps_is_barrier = !ccl_is_device_side_algo(selector_param) ||
+                                     ccl::global_data::env().allreduce_pipe_chunk_count > 0;
+#endif // CCL_ENABLE_SYCL
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_allreduce;

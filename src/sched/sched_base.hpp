@@ -127,6 +127,8 @@ struct ccl_sched_base {
     bool check_pt2pt_pre_post_copy_support(const ccl_coll_param& param, bool enable_pt2pt_offload);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
+    bool deps_is_barrier{ true };
+
     ccl_sched_type sched_type = ccl_sched_regular;
 
     /* sequence number of the schedule in the communicator */

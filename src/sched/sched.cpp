@@ -374,6 +374,22 @@ void ccl_sched::set_submitted_to_gpu(bool submitted) {
     }
 }
 
+bool ccl_sched::is_deps_barrier() {
+    if (subsched_entry_parent_sched) {
+        return subsched_entry_parent_sched->is_deps_barrier();
+    }
+    if (parent_sched) {
+        return parent_sched->is_deps_barrier();
+    }
+    return deps_is_barrier;
+}
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+ccl_sched* ccl_sched::get_subsched_entry_parent_sched() {
+    return subsched_entry_parent_sched;
+}
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+
 void ccl_sched::do_progress() {
     for (auto entry_idx = start_idx; entry_idx < entries.size(); ++entry_idx) {
         auto& entry = entries[entry_idx];
