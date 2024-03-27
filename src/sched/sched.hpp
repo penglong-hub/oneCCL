@@ -249,13 +249,15 @@ public:
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     bool get_ze_commands_bypass_flag();
     void set_ze_commands_bypass_flag(bool bypass);
-    ccl_sched* get_subsched_entry_parent_sched();
+
+    ze_event_handle_t get_related_deps_out_event();
 
     std::shared_ptr<sync_object>& get_init_ze_hook_sync_obj();
     void set_init_ze_hook_sync_obj(std::shared_ptr<sync_object> sync_obj);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     bool is_deps_barrier();
+    bool has_deps_entry();
 
 private:
     void create_sync_event(ccl_request* request);

@@ -670,13 +670,12 @@ ccl::status ccl_coll_build_topo_reduce_fill(ccl_sched* sched,
     CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
 
     // Submit dummy ze_entry for earlier L0 submission of the workload
+    // This has to be done after handle exchange to ensure that the IPC handles are ready
     entry_factory::create<ze_dummy_entry>(sched);
 
     // Dependencies output signal event has to be among wait events for comm_barrier
-    if (!sched->is_deps_barrier() && sched->get_subsched_entry_parent_sched() &&
-        sched->get_subsched_entry_parent_sched()->entries[0]->is_deps()) {
-        wait_events.push_back(
-            ((deps_entry*)(sched->get_subsched_entry_parent_sched()->entries[0].get()))->out_event);
+    if (!sched->is_deps_barrier() && sched->has_deps_entry()) {
+        wait_events.push_back(sched->get_related_deps_out_event());
     }
 
     // Submit comm_barrier to ensure synchronization for early submitted entries
