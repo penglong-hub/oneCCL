@@ -8,6 +8,9 @@
 #include "coll/algorithms/algorithms.hpp"
 #include "coll/coll_util.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+#include "sched/entry/ze/ze_dummy_entry.hpp"
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 using namespace ccl::utils;
 
@@ -520,6 +523,21 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
 
     CCL_THROW_IF_NOT(comm_size % 2 == 0, "unexpected comm_size ", comm_size);
     CCL_THROW_IF_NOT(node_comm_size % 2 == 0, "unexpected node_comm_size ", node_comm_size);
+
+    // Submit dummy ze_entry for earlier L0 submission of the workload
+    entry_factory::create<ze_dummy_entry>(sched);
+
+    // Dependencies output signal event has to be among wait events for comm_barrier
+    if (!sched->is_deps_barrier() && sched->get_subsched_entry_parent_sched() &&
+        sched->get_subsched_entry_parent_sched()->entries[0]->is_deps()) {
+        wait_events.push_back(
+            ((deps_entry*)(sched->get_subsched_entry_parent_sched()->entries[0].get()))->out_event);
+    }
+
+    // Submit comm_barrier to ensure synchronization for early submitted entries
+    ccl::add_comm_barrier(
+        sched, node_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+    clear_and_push_back(wait_events, out_event);
 
     if (use_non_fallback_algo) {
         if (!is_single_node) {

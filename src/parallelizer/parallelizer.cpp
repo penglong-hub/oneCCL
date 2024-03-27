@@ -209,8 +209,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 #ifdef CCL_ENABLE_SYCL
     selector_param.is_sycl_buf = coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
-    //sched->deps_is_barrier = !ccl_is_device_side_algo(selector_param);
-    sched->deps_is_barrier = true; // for now, only allreduce;
+    sched->deps_is_barrier = !ccl_is_device_side_algo(selector_param);
 
     switch (coll_type) {
         case ccl_coll_barrier: part_count = max_data_partition_count; break;
@@ -420,6 +419,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 
     switch (coll_type) {
         case ccl_coll_barrier:
+            sched->deps_is_barrier = true;
             sched->sync_subscheds();
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
@@ -467,6 +467,9 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             }
             break;
         case ccl_coll_reduce:
+// #ifdef CCL_ENABLE_SYCL
+//             sched->deps_is_barrier = sched->deps_is_barrier || ccl::global_data::env().reduce_pipe_chunk_count > 0;
+// #endif // CCL_ENABLE_SYCL
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_reduce;
@@ -490,6 +493,9 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
 
         case ccl_coll_reduce_scatter:
+// #ifdef CCL_ENABLE_SYCL
+//             sched->deps_is_barrier = sched->deps_is_barrier || ccl::global_data::env().reduce_scatter_pipe_chunk_count > 0;
+// #endif // CCL_ENABLE_SYCL
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_reduce_scatter;
@@ -517,10 +523,9 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
 
         case ccl_coll_allreduce: {
-#ifdef CCL_ENABLE_SYCL
-            sched->deps_is_barrier = !ccl_is_device_side_algo(selector_param) ||
-                                     ccl::global_data::env().allreduce_pipe_chunk_count > 0;
-#endif // CCL_ENABLE_SYCL
+// #ifdef CCL_ENABLE_SYCL
+//             sched->deps_is_barrier = sched->deps_is_barrier || ccl::global_data::env().allreduce_pipe_chunk_count > 0;
+// #endif // CCL_ENABLE_SYCL
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_allreduce;
@@ -544,6 +549,9 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         }
 
         case ccl_coll_allgatherv: {
+// #ifdef CCL_ENABLE_SYCL
+//             sched->deps_is_barrier = sched->deps_is_barrier || ccl::global_data::env().allgatherv_pipe_chunk_count > 0;
+// #endif // CCL_ENABLE_SYCL
             if (algo.allgatherv == ccl_coll_allgatherv_direct ||
                 algo.allgatherv == ccl_coll_allgatherv_naive) {
                 ccl_coll_param param{ false };
@@ -598,6 +606,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         }
 
         case ccl_coll_alltoall:
+            sched->deps_is_barrier = true;
         case ccl_coll_alltoallv: {
             if (algo.alltoall == ccl_coll_alltoall_naive ||
                 algo.alltoallv == ccl_coll_alltoallv_naive) {
