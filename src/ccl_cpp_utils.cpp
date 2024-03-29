@@ -102,7 +102,7 @@ device_index_type from_string(const std::string& device_id_str) {
     return path;
 }
 
-std::string to_string(const device_indices_type& device_indices) {
+CCL_API std::string to_string(const device_indices_type& device_indices) {
     std::string str;
     constexpr const char separator[] = ", ";
 
@@ -120,7 +120,7 @@ std::string to_string(const device_indices_type& device_indices) {
     return str;
 }
 
-std::string to_string(const process_device_indices_type& indices) {
+CCL_API std::string to_string(const process_device_indices_type& indices) {
     std::stringstream ss;
     for (const auto& process : indices) {
         ss << process.first << "\t" << to_string(process.second) << "\n";
@@ -128,7 +128,7 @@ std::string to_string(const process_device_indices_type& indices) {
     return ss.str();
 }
 
-std::string to_string(const cluster_device_indices_type& indices) {
+CCL_API std::string to_string(const cluster_device_indices_type& indices) {
     std::stringstream ss;
     for (const auto& host : indices) {
         ss << host.first << "\n" << to_string(host.second) << "\n";
