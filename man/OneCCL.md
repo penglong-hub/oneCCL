@@ -197,7 +197,29 @@ Set broadcast algorithm.
 
 
 BCAST algorithms
- - direc Based on MPI_Ibcast
+ - direct Based on MPI_Ibcast
+
+ - ring Ring
+
+ - double_tree Double-tree algorithm
+
+ - naive Send to all from root rank
+
+
+
+Note: BCAST algorithm does not support yet the CCL_BCAST_SCALEOUT environment variable. To change the algorithm for BCAST, use CCL_BCAST.
+By-default: &quot;direct&quot; 
+        
+
+## CCL_BCASTEXT
+
+
+Set broadcastExt algorithm (send_buf, recv_buf) 
+        
+
+
+BCAST algorithms
+ - direct Based on MPI_Ibcast
 
  - ring Ring
 
@@ -810,7 +832,7 @@ Setting this environment variable to 1 enables SYCL kernel-based implementation 
 By-default: &quot;0 (disabled)&quot; 
         
 
-## CCL_ALLGATHERV_USE_TMP_BUF
+## CCL_SYCL_ALLGATHERV_TMP_BUF
 
 
 Enable the use of persistent temporary buffer in allgatherv. 
@@ -822,7 +844,7 @@ Setting this environment variable to 1 enables the use of a persistent temporary
 By-default: &quot;0 (disabled)&quot; 
         
 
-## CCL_ALLGATHERV_SMALL_SIZE_THRESHOLD
+## CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD
 
 
 Specify the threshold for the small size algorithm in allgatherv. 
@@ -832,7 +854,7 @@ Specify the threshold for the small size algorithm in allgatherv.
 Set the threshold in bytes to specify the small size algorithm in the allgatherv collective. Default value is 131072. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
         
 
-## CCL_ALLGATHERV_MEDIUM_SIZE_THRESHOLD
+## CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD
 
 
 Specify the threshold for the medium size algorithm in allgatherv. 
@@ -842,7 +864,7 @@ Specify the threshold for the medium size algorithm in allgatherv.
 Set the threshold in bytes to specify the medium size algorithm in the allgatherv collective. Default value is 2097152. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
         
 
-## CCL_ALLREDUCE_USE_TMP_BUF
+## CCL_SYCL_ALLREDUCE_TMP_BUF
 
 
 Enable the use of persistent temporary buffer in allreduce. 
@@ -854,7 +876,7 @@ Setting this environment variable to 1 enables the use of a persistent temporary
 By-default: &quot;0 (disabled)&quot; 
         
 
-## CCL_ALLREDUCE_SMALL_SIZE_THRESHOLD
+## CCL_SYCL_ALLREDUCE_SMALL_THRESHOLD
 
 
 Specify the threshold for the small size algorithm in allreduce. 
@@ -864,7 +886,7 @@ Specify the threshold for the small size algorithm in allreduce.
 Set the threshold in bytes to specify the small size algorithm in the allreduce collective. Default value is 524288. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
         
 
-## CCL_ALLREDUCE_MEDIUM_SIZE_THRESHOLD
+## CCL_SYCL_ALLREDUCE_MEDIUM_THRESHOLD
 
 
 Specify the threshold for the medium size algorithm in allreduce. 
@@ -874,7 +896,7 @@ Specify the threshold for the medium size algorithm in allreduce.
 Set the threshold in bytes to specify the medium size algorithm in the allreduce collective. Default value is 16777216. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
         
 
-## CCL_REDUCE_SCATTER_USE_TMP_BUF
+## CCL_SYCL_REDUCE_SCATTER_TMP_BUF
 
 
 Enable the use of persistent temporary buffer in reduce_scatter. 
@@ -886,7 +908,7 @@ Setting this environment variable to 1 enables the use of a persistent temporary
 By-default: &quot;0 (disabled)&quot; 
         
 
-## CCL_REDUCE_SCATTER_SMALL_SIZE_THRESHOLD
+## CCL_SYCL_REDUCE_SCATTER_SMALL_THRESHOLD
 
 
 Specify the threshold for the small size algorithm in reduce_scatter. 
@@ -896,7 +918,7 @@ Specify the threshold for the small size algorithm in reduce_scatter.
 Set the threshold in bytes to specify the small size algorithm in the reduce_scatter collective. Default value is 2097152.&quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
         
 
-## CCL_REDUCE_SCATTER_MEDIUM_SIZE_THRESHOLD
+## CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD
 
 
 Specify the threshold for the medium size algorithm in reduce_scatter. 
