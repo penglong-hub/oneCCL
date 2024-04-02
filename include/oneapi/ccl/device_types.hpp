@@ -86,4 +86,3 @@ struct api_type_info {
 } // namespace ccl
 
 std::ostream& operator<<(std::ostream& out, const ccl::device_index_type&);
-std::ostream& operator>>(std::ostream& out, const ccl::device_index_type&);

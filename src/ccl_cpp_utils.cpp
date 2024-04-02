@@ -18,7 +18,7 @@ std::string to_string(const float16& v) {
     return std::to_string(v.get_data());
 }
 
-ccl::string to_string(const device_index_type& device_id) {
+CCL_API ccl::string to_string(const device_index_type& device_id) {
     std::stringstream ss;
     ss << "[" << std::get<ccl::device_index_enum::driver_index_id>(device_id) << ":"
        << std::get<ccl::device_index_enum::device_index_id>(device_id) << ":";
@@ -139,7 +139,7 @@ CCL_API ccl::string to_string(const cluster_device_indices_type& indices) {
 }
 } // namespace ccl
 
-std::ostream& operator<<(std::ostream& out, const ccl::device_index_type& index) {
+CCL_API std::ostream& operator<<(std::ostream& out, const ccl::device_index_type& index) {
     out << ccl::to_string(index);
     return out;
 }
