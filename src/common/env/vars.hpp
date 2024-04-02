@@ -228,7 +228,7 @@ constexpr const char* CCL_BARRIER = "CCL_BARRIER";
  *
  * @details
  * BCAST algorithms
- *  - direc         Based on MPI_Ibcast
+ *  - direct        Based on MPI_Ibcast
  *  - ring          Ring
  *  - double_tree   Double-tree algorithm
  *  - naive         Send to all from root rank
@@ -239,6 +239,21 @@ constexpr const char* CCL_BARRIER = "CCL_BARRIER";
  * By-default: "direct"
  */
 constexpr const char* CCL_BCAST = "CCL_BCAST";
+/**
+ * @brief Set broadcastExt algorithm (send_buf, recv_buf)
+ *
+ * @details
+ * BCAST algorithms
+ *  - direct        Based on MPI_Ibcast
+ *  - ring          Ring
+ *  - double_tree   Double-tree algorithm
+ *  - naive         Send to all from root rank
+ *
+ *  Note: BCAST algorithm does not support yet the  CCL_BCAST_SCALEOUT
+ * environment variable. To change the algorithm for BCAST, use CCL_BCAST.
+ *
+ * By-default: "direct"
+ */
 constexpr const char* CCL_BCASTEXT = "CCL_BCASTEXT";
 /**
  * @brief Set reduce algorithm
