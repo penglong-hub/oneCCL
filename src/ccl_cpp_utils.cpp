@@ -6,8 +6,6 @@
 #include "common/utils/enums.hpp"
 #include "oneapi/ccl/device_types.hpp"
 
-std::ostream& operator<<(std::ostream& out, const ccl::device_index_type& index);
-
 namespace ccl {
 
 std::string to_string(const bfloat16& v) {

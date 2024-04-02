@@ -62,11 +62,7 @@ if (${CMAKE_C_COMPILER_ID} STREQUAL "Clang" AND ${CMAKE_CXX_COMPILER_ID} STREQUA
     set(CMAKE_CXX_STANDARD 17)
 endif()
 
-# only enable common tests if we build in standalone mode
-# as they require ccl package
-if (${CMAKE_PROJECT_NAME} STREQUAL ${PROJECT_NAME})
-    add_subdirectory(common)
-endif()
+add_subdirectory(common)
 
 add_subdirectory(cpu)
 add_subdirectory(cpu/pt2pt)
