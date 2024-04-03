@@ -15,17 +15,6 @@ namespace ccl {
 /* TODO
  * Push the following code into something similar with 'ccl_device_types.hpp'
  */
-
-using process_id = size_t;
-using host_id = ccl::string;
-
-#ifdef CCL_ENABLE_ZE
-constexpr size_t CCL_GPU_DEVICES_AFFINITY_MASK_SIZE = 4;
-using device_mask_t = std::bitset<CCL_GPU_DEVICES_AFFINITY_MASK_SIZE>;
-using process_aggregated_device_mask_t = std::map<process_id, device_mask_t>;
-using cluster_aggregated_device_mask_t = std::map<host_id, process_aggregated_device_mask_t>;
-#endif
-
 using index_type = uint32_t;
 static constexpr index_type unused_index_value = std::numeric_limits<index_type>::max(); //TODO
 
@@ -34,14 +23,6 @@ using device_index_type = std::tuple<index_type, index_type, index_type>;
 enum device_index_enum { driver_index_id, device_index_id, subdevice_index_id };
 ccl::string to_string(const device_index_type& device_id);
 device_index_type from_string(const ccl::string& device_id_str);
-
-using device_indices_type = std::multiset<device_index_type>;
-using process_device_indices_type = std::map<process_id, device_indices_type>;
-using cluster_device_indices_type = std::map<host_id, process_device_indices_type>;
-
-ccl::string to_string(const device_indices_type& indices);
-ccl::string to_string(const process_device_indices_type& indices);
-ccl::string to_string(const cluster_device_indices_type& indices);
 
 struct empty_t {};
 
