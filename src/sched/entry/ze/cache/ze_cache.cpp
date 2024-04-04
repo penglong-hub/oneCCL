@@ -351,7 +351,12 @@ void mem_handle_cache::get(ze_context_handle_t context,
     std::lock_guard<std::mutex> lock(mutex);
 
     bool found{};
-    key_t key(info.remote_pid, info.remote_context_id, info.remote_device_id, context, device);
+    key_t key(info.remote_pid,
+              info.remote_ptr,
+              info.remote_context_id,
+              info.remote_device_id,
+              context,
+              device);
     auto key_value = cache.find(key);
     if (key_value != cache.end()) {
         value_t& value = key_value->second->second;

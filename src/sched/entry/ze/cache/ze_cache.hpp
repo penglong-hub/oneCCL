@@ -180,10 +180,17 @@ public:
              value_t* out_value);
 
 private:
-    using key_t =
-        typename std::tuple<pid_t, ssize_t, ssize_t, ze_context_handle_t, ze_device_handle_t>;
+    using key_t = typename std::
+        tuple<pid_t, void*, ssize_t, ssize_t, ze_context_handle_t, ze_device_handle_t>;
 
-    enum class key_id : size_t { remote_pid, remote_context_id, remote_device_id, context, device };
+    enum class key_id : size_t {
+        remote_pid,
+        remote_ptr,
+        remote_context_id,
+        remote_device_id,
+        context,
+        device
+    };
 
     // LRU cache
     std::list<std::pair<key_t, value_t>> cache_list;

@@ -29,6 +29,7 @@ struct ipc_handle_desc {
     ze_ipc_mem_handle_t ipc_handle{};
     size_t mem_offset{};
     void* mem_ptr{};
+    void* remote_ptr{};
     ipc_mem_type mem_type{};
     int mem_handle{ ccl::utils::invalid_mem_handle };
     pid_t remote_pid{ ccl::utils::invalid_pid };
@@ -42,6 +43,7 @@ struct ipc_handle_desc {
     ipc_handle_desc();
     ipc_handle_desc(const ze_ipc_mem_handle_t& ipc_handle,
                     size_t offset,
+                    void* remote_ptr,
                     ipc_mem_type type,
                     int mem_handle = ccl::utils::invalid_mem_handle);
     ipc_handle_desc(const ipc_handle_desc&) = default;

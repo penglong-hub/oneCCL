@@ -80,6 +80,7 @@ private:
         ccl::ze::ipc_mem_type mem_type{};
         pid_t remote_pid{ ccl::utils::invalid_pid };
         size_t mem_offset{};
+        void* remote_ptr{};
         uint64_t remote_mem_alloc_id{};
         ssize_t remote_context_id{ ccl::utils::invalid_context_id };
         ssize_t remote_device_id{ ccl::utils::invalid_device_id };

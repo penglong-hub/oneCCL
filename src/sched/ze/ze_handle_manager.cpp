@@ -28,10 +28,12 @@ ipc_handle_desc::ipc_handle_desc() {
 
 ipc_handle_desc::ipc_handle_desc(const ze_ipc_mem_handle_t& ipc_handle,
                                  size_t mem_offset,
+                                 void* remote_ptr,
                                  ipc_mem_type mem_type,
                                  int mem_handle)
         : ipc_handle(ipc_handle),
           mem_offset(mem_offset),
+          remote_ptr(remote_ptr),
           mem_type(mem_type),
           mem_handle(mem_handle) {}
 

@@ -147,7 +147,9 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
             }
         }
         int handle_idx = get_handle_idx(sched->coll_param.ctype, rank);
-        handles[handle_idx][buf_idx] = { ipc_handle, mem_info.second, mem_type, mem_handle };
+        handles[handle_idx][buf_idx] = {
+            ipc_handle, mem_info.second, mem_info.first, mem_type, mem_handle
+        };
         LOG_DEBUG("set IPC handle: { rank: ",
                   rank,
                   ", buf_idx: ",
@@ -196,6 +198,7 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload,
     if (ptr == nullptr) {
         return;
     }
+    payload.remote_ptr = (void*)ptr;
 
     ze_context_handle_t remote_context{};
     ze_device_handle_t remote_device{};
@@ -224,7 +227,7 @@ void ze_handle_exchange_entry::fill_remote_handle(const payload_t& payload,
                                                   const size_t idx,
                                                   const size_t buf_idx) {
     handles[idx][buf_idx] = {
-        ipc_handle, payload.mem_offset, payload.mem_type, payload.mem_handle
+        ipc_handle, payload.mem_offset, payload.remote_ptr, payload.mem_type, payload.mem_handle
     };
     handles[idx][buf_idx].remote_mem_alloc_id = payload.remote_mem_alloc_id;
     handles[idx][buf_idx].remote_context_id = payload.remote_context_id;
