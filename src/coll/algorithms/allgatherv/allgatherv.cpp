@@ -457,9 +457,9 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
             ccl_coll_param coll_param_scaleout{ false };
             coll_param_scaleout.ctype = ccl_coll_allgatherv;
             coll_param_scaleout.send_buf = send_buf;
-            coll_param_scaleout.recv_scale_out_bufs = recv_bufs_r2r;
+            coll_param_scaleout.recv_scale_out_bufs = std::move(recv_bufs_r2r);
             coll_param_scaleout.send_count = send_count;
-            coll_param_scaleout.recv_counts = recv_counts_r2r;
+            coll_param_scaleout.recv_counts = std::move(recv_counts_r2r);
             coll_param_scaleout.dtype = dtype;
             coll_param_scaleout.comm = r2r_comm;
 

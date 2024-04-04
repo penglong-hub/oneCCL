@@ -93,7 +93,7 @@ void ccl_internal_comm::reset(int rank, int size) {
 // ccl_comm
 
 void ccl_comm::init(int comm_id,
-                    std::shared_ptr<atl_base_comm> atl_comm,
+                    const std::shared_ptr<atl_base_comm>& atl_comm,
                     bool share_resources,
                     bool is_sub_communicator) {
     comm_rank = atl_comm->get_rank();
@@ -177,11 +177,11 @@ std::shared_ptr<ikvs_wrapper> ccl_comm::get_kvs_wrapper(std::shared_ptr<ccl::kvs
     ccl::shared_ptr_class<ikvs_wrapper> kvs_tmp;
     if (std::dynamic_pointer_cast<ccl::v1::kvs>(kvs) != nullptr) {
         kvs_tmp = ccl::get_kvs_impl_typed<ccl::native_kvs_impl>(
-                      std::dynamic_pointer_cast<ccl::v1::kvs>(kvs))
+                      std::dynamic_pointer_cast<ccl::v1::kvs>(std::move(kvs)))
                       ->get();
     }
     else {
-        kvs_tmp = std::shared_ptr<ikvs_wrapper>(new users_kvs(kvs));
+        kvs_tmp = std::shared_ptr<ikvs_wrapper>(new users_kvs(std::move(kvs)));
     }
 
     return kvs_tmp;

@@ -503,10 +503,10 @@ ccl::status ccl_coll_build_topo_alltoallv(ccl_sched* main_sched,
         // preparation for host alltoall coll
         ccl_coll_param host_coll_param{ false };
         host_coll_param.ctype = ccl_coll_alltoallv;
-        host_coll_param.send_scale_out_bufs = in_bufs;
-        host_coll_param.recv_scale_out_bufs = out_bufs;
-        host_coll_param.send_counts = tmp_send_counts;
-        host_coll_param.recv_counts = tmp_recv_counts;
+        host_coll_param.send_scale_out_bufs = std::move(in_bufs);
+        host_coll_param.recv_scale_out_bufs = std::move(out_bufs);
+        host_coll_param.send_counts = std::move(tmp_send_counts);
+        host_coll_param.recv_counts = std::move(tmp_recv_counts);
         host_coll_param.dtype = dtype;
         host_coll_param.comm = comm;
         host_coll_param.hint_algo.alltoallv = ccl_coll_alltoallv_direct;
