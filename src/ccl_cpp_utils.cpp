@@ -138,8 +138,3 @@ CCL_API ccl::string to_string(const cluster_device_indices_type& indices) {
     return ss.str();
 }
 } // namespace ccl
-
-CCL_API std::ostream& operator<<(std::ostream& out, const ccl::device_index_type& index) {
-    out << ccl::to_string(index);
-    return out;
-}
