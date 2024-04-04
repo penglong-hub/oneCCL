@@ -203,6 +203,8 @@ public:
     size_t allreduce_2d_min_chunk_size;
     int allreduce_2d_switch_dims;
 
+    int check_inplace_aliasing;
+
     ssize_t alltoall_scatter_max_ops;
 
     backend_mode backend;

@@ -45,24 +45,27 @@ struct sycl_base_coll : base_coll, private strategy {
                     ASSERT(0, "unexpected bench_alloc_type %d", bench_alloc_type);
 
                 for (size_t idx = 0; idx < base_coll::get_buf_count(); idx++) {
-                    size_t multiplier = send_multiplier;
-                    if (strcmp(coll_strategy::class_name(), "allgatherv") == 0 &&
-                        base_coll::get_inplace()) {
-                        // for allgatherv, send_multiplier = 1 and recv_multiplier = comm_size
-                        // since recv_buffer is comm_size*sizeof(send_buffer).
-                        // for inplace, send_buffer is same size as recv_buffer
-                        // TODO: create prepare_internal for allgatherv
-                        multiplier = recv_multiplier;
-                    }
-                    send_bufs[idx][rank_idx] = allocator.allocate(
-                        base_coll::get_max_elem_count() * multiplier, usm_alloc_type);
-
-                    if (base_coll::get_inplace()) {
-                        recv_bufs[idx][rank_idx] = send_bufs[idx][rank_idx];
-                    }
-                    else {
+                    if (!base_coll::get_inplace()) {
+                        send_bufs[idx][rank_idx] = allocator.allocate(
+                            base_coll::get_max_elem_count() * send_multiplier, usm_alloc_type);
                         recv_bufs[idx][rank_idx] = allocator.allocate(
                             base_coll::get_max_elem_count() * recv_multiplier, usm_alloc_type);
+                    }
+                    else {
+                        bool is_allgatherv = strcmp(coll_strategy::class_name(), "allgatherv") == 0;
+                        if (is_allgatherv) {
+                            recv_bufs[idx][rank_idx] = allocator.allocate(
+                                base_coll::get_max_elem_count() * recv_multiplier, usm_alloc_type);
+                            send_bufs[idx][rank_idx] =
+                                nullptr; // This will be set when the count is known, since the offset is unknown at this point.
+                        }
+                        else {
+                            send_bufs[idx][rank_idx] =
+                                allocator.allocate(base_coll::get_max_elem_count() *
+                                                       std::max(send_multiplier, recv_multiplier),
+                                                   usm_alloc_type);
+                            recv_bufs[idx][rank_idx] = send_bufs[idx][rank_idx];
+                        }
                     }
                 }
             }
@@ -159,10 +162,10 @@ struct sycl_base_coll : base_coll, private strategy {
                 if (strcmp(coll_strategy::class_name(), "allgatherv") == 0 &&
                     base_coll::get_inplace()) {
                     // for inplace allgatherv, the input data needs to be at an index comm_rank*send_count
-                    // of the send_buffer rather than at index 0 for the non-inplace case
+                    // of the recv_buffer rather than at index 0 for the non-inplace case
                     //  TODO: create prepare_internal for allgatherv
                     stream.get_native()
-                        .memcpy((char*)(send_bufs[b_idx][rank_idx]) + send_bytes * comm_rank,
+                        .memcpy((char*)(recv_bufs[b_idx][rank_idx]) + send_bytes * comm_rank,
                                 host_send_buf.data(),
                                 send_bytes)
                         .wait();

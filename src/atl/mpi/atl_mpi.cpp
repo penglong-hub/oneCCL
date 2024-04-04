@@ -3,6 +3,7 @@
 #include "atl/atl_def.h"
 #include "atl/mpi/atl_mpi.hpp"
 #include "atl/util/pm/pm_rt.h"
+#include "coll/coll_util.hpp"
 
 atl_mpi::~atl_mpi() {
     if (!is_finalized) {
@@ -171,19 +172,30 @@ atl_status_t atl_mpi::allgatherv(atl_ep_t& ep,
 
     init_req(req);
 
-    int comm_size;
+    int comm_size, rank;
     MPI_Comm_size(mpi_ep->mpi_comm, &comm_size);
+    MPI_Comm_rank(mpi_ep->mpi_comm, &rank);
 
+    std::vector<size_t> recv_lens_size_t(comm_size, 0);
     std::vector<Compat_MPI_Count_t> recv_conv_lens(comm_size);
     std::vector<Compat_MPI_Aint_t> recv_conv_offsets(comm_size);
 
     for (int i = 0; i < comm_size; ++i) {
+        recv_lens_size_t[i] = recv_lens[i];
         recv_conv_lens[i] = static_cast<Compat_MPI_Aint_t>(recv_lens[i]);
         recv_conv_offsets[i] = static_cast<Compat_MPI_Aint_t>(offsets[i]);
     }
 
+    bool inplace = ccl::is_allgatherv_inplace(send_buf,
+                                              send_len,
+                                              recv_buf,
+                                              recv_lens_size_t.data(),
+                                              1 /*dtype_size*/, // size of MPI_CHAR dtype is 1
+                                              rank,
+                                              comm_size);
+
     if (ctx.sync_coll) {
-        ret = MPI_Allgatherv_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+        ret = MPI_Allgatherv_c(inplace ? MPI_IN_PLACE : send_buf,
                                send_len,
                                MPI_CHAR,
                                recv_buf,
@@ -193,7 +205,7 @@ atl_status_t atl_mpi::allgatherv(atl_ep_t& ep,
                                mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Iallgatherv_c((send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
+        ret = MPI_Iallgatherv_c(inplace ? MPI_IN_PLACE : send_buf,
                                 send_len,
                                 MPI_CHAR,
                                 recv_buf,

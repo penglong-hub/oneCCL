@@ -346,8 +346,18 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
                          "unexpected the size of buffer in scaleout phase");
         ccl::alloc_param alloc_param(
             host_buf_size, ccl::buffer_type::regular, ccl::buffer_place::host);
-        out_coll_param.send_buf = sched->alloc_buffer(alloc_param);
-        out_coll_param.recv_buf = out_coll_param.send_buf;
+        out_coll_param.recv_buf = sched->alloc_buffer(alloc_param);
+        if (ctype == ccl_coll_allgatherv) {
+            size_t offset =
+                std::accumulate(out_coll_param.recv_counts.begin(),
+                                out_coll_param.recv_counts.begin() + out_coll_param.comm->rank(),
+                                ccl::utils::initial_count_value) *
+                dtype_size;
+            out_coll_param.send_buf = out_coll_param.recv_buf + offset;
+        }
+        else {
+            out_coll_param.send_buf = out_coll_param.recv_buf;
+        }
     }
 
     // transform array of buffers in contiguous buffer with offsets
@@ -380,13 +390,8 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
                                                wait_events);
     }
     else if (ctype == ccl_coll_allgatherv) {
-        size_t offset =
-            std::accumulate(out_coll_param.recv_counts.begin(),
-                            out_coll_param.recv_counts.begin() + out_coll_param.comm->rank(),
-                            ccl::utils::initial_count_value) *
-            dtype_size;
         out_event = add_copy_entry(in_coll_param.send_buf,
-                                   out_coll_param.send_buf + offset,
+                                   out_coll_param.send_buf,
                                    out_coll_param.send_count,
                                    out_coll_param.dtype,
                                    copy_attr(copy_direction::d2h),
@@ -550,5 +555,81 @@ bool is_queue_in_order(const ccl_stream* s) {
 }
 
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+
+bool is_allgatherv_inplace(const void* send_buf,
+                           const size_t send_count,
+                           const void* recv_buf,
+                           const size_t* recv_counts,
+                           const size_t dtype_size,
+                           const size_t rank,
+                           const size_t comm_size) {
+    // From MPI 4.1: The "in place" option for intra-communicators is specified
+    // by passing the value MPI_IN_PLACE to the argument sendbuf at all MPI
+    // processes. sendcount and sendtype are ignored. Then the input data of
+    // each MPI process is assumed to be in the area where that MPI process
+    // would receive its own contribution to the receive buffer.
+
+    // The next block of code calculates whether or not the MPI_IN_PLACE option
+    // should be used (i.e. if the data is "in the area where that MPI process
+    // would receive its own contribution to the receive buffer"). It also
+    // warns the user if the send_buf is within the recv_buf but at an
+    // unexpected location.
+
+    // It is the responsibility of the user to use "in place" option correctly
+    // in *all* processes that call atl_mpi::allgatherv, as specified in the
+    // MPI standard.
+
+    size_t total_recv_buf_count = 0;
+    size_t curr_recv_buf_offset_count = 0;
+    for (size_t i = 0; i < comm_size; ++i) {
+        if (i == rank) {
+            curr_recv_buf_offset_count = total_recv_buf_count;
+        }
+        total_recv_buf_count += recv_counts[i];
+    }
+
+    size_t recv_buf_size = total_recv_buf_count * dtype_size;
+    const char* send_buf_ptr = reinterpret_cast<const char*>(send_buf);
+    const char* recv_buf_start_ptr = reinterpret_cast<const char*>(recv_buf);
+    const char* recv_buf_end_ptr = recv_buf_start_ptr + recv_buf_size;
+    bool address_aliasing =
+        (send_buf_ptr >= recv_buf_start_ptr) && (send_buf_ptr < recv_buf_end_ptr);
+
+    size_t curr_recv_buf_offset = curr_recv_buf_offset_count * dtype_size;
+    const char* curr_recv_buf = recv_buf_start_ptr + curr_recv_buf_offset;
+    bool inplace = (send_buf_ptr == nullptr) || (send_buf_ptr == curr_recv_buf);
+
+    CCL_THROW_IF_NOT(send_count == recv_counts[rank],
+                     "send_count excpected to be equal to recv_counts[my_rank]");
+
+    LOG_DEBUG("send_count: ",
+              send_count,
+              ", recv_buf_size: ",
+              recv_buf_size,
+              ", inplace: ",
+              inplace,
+              ", send_buf: ",
+              send_buf,
+              ", recv_buf: ",
+              recv_buf);
+    if (address_aliasing && !inplace) {
+        std::stringstream ss_send, ss_recv;
+        ss_send << send_buf;
+        ss_recv << recv_buf;
+
+        std::string warning_msg("using allgatherv with a sendbuf that is not in-place"
+                                " but that overlaps with recv_buf! Did you mean to place your"
+                                " send_buf in the appropriate location within recv_buf?");
+        LOG_DEBUG("CAUTION: ", warning_msg);
+        LOG_DEBUG("   send_buf ", ss_send.str());
+        LOG_DEBUG("   recv_buf ", ss_recv.str());
+        if (ccl::global_data::env().check_inplace_aliasing) {
+            CCL_THROW("ERROR: " + warning_msg + ".\n" +
+                      "Set CCL_CHECK_INPLACE_ALIASING=0 to disable this check.");
+        }
+    }
+
+    return inplace;
+}
 
 } // namespace ccl

@@ -20,7 +20,10 @@ void ccl_check_usm_pointers(const ccl_coll_param& param) {
 
     std::set<sycl::usm::alloc> usm_types;
     for (size_t idx = 0; idx < bufs.size(); idx++) {
-        usm_types.insert(sycl::get_pointer_type(bufs[idx], ctx));
+        auto ptr_type = sycl::get_pointer_type(bufs[idx], ctx);
+        usm_types.insert(ptr_type);
+        LOG_DEBUG(
+            "ptr: ", bufs[idx], ", usm pointer type: ", ccl::utils::usm_type_to_str(ptr_type));
     }
 
     if (usm_types.size() != 1) {

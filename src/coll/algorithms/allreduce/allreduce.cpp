@@ -406,7 +406,7 @@ ccl::status ccl_coll_build_nreduce_allreduce(ccl_sched* sched,
         }
         else {
             CCL_CALL(ccl_coll_build_naive_allgatherv(sched,
-                                                     seg_recv_buf,
+                                                     seg_recv_buf + elem_offsets[comm_rank],
                                                      elem_counts[comm_rank],
                                                      seg_recv_buf,
                                                      elem_counts.data(),
@@ -505,7 +505,7 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
     std::vector<ccl_sched*> part_scheds = { sched };
     ccl_coll_build_ring_allgatherv(nullptr,
                                    part_scheds,
-                                   recv_buf,
+                                   recv_buf + comm->rank() * main_block_count * dtype.size(),
                                    recv_counts[comm->rank()],
                                    recv_buf,
                                    recv_counts.data(),
@@ -671,7 +671,7 @@ static void ccl_allreduce_2d_add_allreduce_allgather(ccl_sched* sched,
     // with different order on different ranks
     sched->hint_algo.allgatherv = ccl_coll_allgatherv_ring;
     ccl_coll_build_allgatherv(sched,
-                              rbuf,
+                              rbuf + comm->rank() * main_block_count * dtype_size,
                               ar_count,
                               rbuf,
                               ag_recv_counts.data(),
