@@ -40,10 +40,7 @@ void check_op_params(void* in_buf,
 
 #ifdef ATL_MPI_FP16
 
-void FP16_INLINE_TARGET_ATTRIBUTE_ALL fp16_base_op(void* in,
-                                                   void* inout,
-                                                   int* length,
-                                                   ccl::reduction op) {
+void fp16_base_op(void* in, void* inout, int* length, ccl::reduction op) {
     unsigned short* in_buf = (unsigned short*)in;
     unsigned short* inout_buf = (unsigned short*)inout;
 
@@ -51,34 +48,22 @@ void FP16_INLINE_TARGET_ATTRIBUTE_ALL fp16_base_op(void* in,
     ccl_fp16_reduce_impl(in_buf, inout_buf, len, op);
 }
 
-void FP16_TARGET_ATTRIBUTE_ALL fp16_sum_op(void* in,
-                                           void* inout,
-                                           int* length,
-                                           MPI_Datatype* datatype) {
+void fp16_sum_op(void* in, void* inout, int* length, MPI_Datatype* datatype) {
     check_op_params(in, inout, length, datatype, __FUNCTION__);
     fp16_base_op(in, inout, length, ccl::reduction::sum);
 }
 
-void FP16_TARGET_ATTRIBUTE_ALL fp16_prod_op(void* in,
-                                            void* inout,
-                                            int* length,
-                                            MPI_Datatype* datatype) {
+void fp16_prod_op(void* in, void* inout, int* length, MPI_Datatype* datatype) {
     check_op_params(in, inout, length, datatype, __FUNCTION__);
     fp16_base_op(in, inout, length, ccl::reduction::prod);
 }
 
-void FP16_TARGET_ATTRIBUTE_ALL fp16_min_op(void* in,
-                                           void* inout,
-                                           int* length,
-                                           MPI_Datatype* datatype) {
+void fp16_min_op(void* in, void* inout, int* length, MPI_Datatype* datatype) {
     check_op_params(in, inout, length, datatype, __FUNCTION__);
     fp16_base_op(in, inout, length, ccl::reduction::min);
 }
 
-void FP16_TARGET_ATTRIBUTE_ALL fp16_max_op(void* in,
-                                           void* inout,
-                                           int* length,
-                                           MPI_Datatype* datatype) {
+void fp16_max_op(void* in, void* inout, int* length, MPI_Datatype* datatype) {
     check_op_params(in, inout, length, datatype, __FUNCTION__);
     fp16_base_op(in, inout, length, ccl::reduction::max);
 }
