@@ -281,6 +281,14 @@ size_t atl_mpi_ctx::get_ep_count(const atl_attr_t& attr) {
 int atl_mpi_ctx::bf16_init() {
     int ret = MPI_SUCCESS;
 
+    is_bf16_native = (bool)(ccl::global_data::env().mpi_bf16_native);
+#ifndef MPIX_C_BF16
+    if (is_bf16_native) {
+        LOG_ERROR("Native MPI BF16 isn't available");
+        is_bf16_native = false;
+    }
+#endif /* MPIX_C_BF16 */
+
     // create custom MPI BF16 dtype
     ret = MPI_Type_contiguous(2, MPI_BYTE, &bf16.dtype);
     if (ret != MPI_SUCCESS) {
@@ -362,6 +370,14 @@ int atl_mpi_ctx::fp16_init() {
 
     int ret = MPI_SUCCESS;
 
+    is_fp16_native = (bool)(ccl::global_data::env().mpi_fp16_native);
+#ifndef MPIX_C_FLOAT16
+    if (is_fp16_native) {
+        LOG_ERROR("Native MPI FP16 isn't available");
+        is_fp16_native = false;
+    }
+#endif /* MPIX_C_FP16 */
+
     // create custom MPI FP16 dtype
     ret = MPI_Type_contiguous(2, MPI_BYTE, &fp16.dtype);
     if (ret != MPI_SUCCESS) {
@@ -437,23 +453,45 @@ void atl_mpi_ctx::fp16_finalize() {
 }
 
 MPI_Op atl_mpi_ctx::atl2mpi_op_bf16(atl_reduction_t rtype) {
-    switch (rtype) {
-        case ATL_REDUCTION_SUM: return bf16.sum_op;
-        case ATL_REDUCTION_PROD: return bf16.prod_op;
-        case ATL_REDUCTION_MIN: return bf16.min_op;
-        case ATL_REDUCTION_MAX: return bf16.max_op;
-        default: printf("unknown reduction type: %d\n", rtype); exit(1);
+    if (is_bf16_native) {
+        switch (rtype) {
+            case ATL_REDUCTION_SUM: return MPI_SUM;
+            case ATL_REDUCTION_PROD: return MPI_PROD;
+            case ATL_REDUCTION_MIN: return MPI_MIN;
+            case ATL_REDUCTION_MAX: return MPI_MAX;
+            default: printf("unknown reduction type: %d\n", rtype); exit(1);
+        }
+    }
+    else {
+        switch (rtype) {
+            case ATL_REDUCTION_SUM: return bf16.sum_op;
+            case ATL_REDUCTION_PROD: return bf16.prod_op;
+            case ATL_REDUCTION_MIN: return bf16.min_op;
+            case ATL_REDUCTION_MAX: return bf16.max_op;
+            default: printf("unknown reduction type: %d\n", rtype); exit(1);
+        }
     }
 }
 
 #ifdef ATL_MPI_FP16
 MPI_Op atl_mpi_ctx::atl2mpi_op_fp16(atl_reduction_t rtype) {
-    switch (rtype) {
-        case ATL_REDUCTION_SUM: return fp16.sum_op;
-        case ATL_REDUCTION_PROD: return fp16.prod_op;
-        case ATL_REDUCTION_MIN: return fp16.min_op;
-        case ATL_REDUCTION_MAX: return fp16.max_op;
-        default: printf("unknown reduction type: %d\n", rtype); exit(1);
+    if (is_fp16_native) {
+        switch (rtype) {
+            case ATL_REDUCTION_SUM: return MPI_SUM;
+            case ATL_REDUCTION_PROD: return MPI_PROD;
+            case ATL_REDUCTION_MIN: return MPI_MIN;
+            case ATL_REDUCTION_MAX: return MPI_MAX;
+            default: printf("unknown reduction type: %d\n", rtype); exit(1);
+        }
+    }
+    else {
+        switch (rtype) {
+            case ATL_REDUCTION_SUM: return fp16.sum_op;
+            case ATL_REDUCTION_PROD: return fp16.prod_op;
+            case ATL_REDUCTION_MIN: return fp16.min_op;
+            case ATL_REDUCTION_MAX: return fp16.max_op;
+            default: printf("unknown reduction type: %d\n", rtype); exit(1);
+        }
     }
 }
 #endif // ATL_MPI_FP16

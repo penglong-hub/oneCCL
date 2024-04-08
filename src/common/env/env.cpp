@@ -201,6 +201,8 @@ env_data::env_data()
 
 #ifdef CCL_ENABLE_MPI
           mpi_lib_path(),
+          mpi_bf16_native(0),
+          mpi_fp16_native(0),
 #endif // CCL_ENABLE_MPI
           ofi_lib_path(),
 
@@ -521,6 +523,8 @@ void env_data::parse() {
 
 #ifdef CCL_ENABLE_MPI
     p.env_2_type(CCL_MPI_LIBRARY_PATH, mpi_lib_path);
+    p.env_2_type(CCL_ATL_MPI_BF16, mpi_bf16_native);
+    p.env_2_type(CCL_ATL_MPI_FP16, mpi_fp16_native);
 #endif // CCL_ENABLE_MPI
     p.env_2_type(CCL_OFI_LIBRARY_PATH, ofi_lib_path);
 

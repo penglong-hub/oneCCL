@@ -867,10 +867,24 @@ MPI_Datatype atl_mpi::atl2mpi_dtype(atl_datatype_t dtype) {
         case ATL_DTYPE_UINT32: return MPI_UINT32_T;
         case ATL_DTYPE_INT64: return MPI_LONG_LONG;
         case ATL_DTYPE_UINT64: return MPI_UNSIGNED_LONG_LONG;
-        case ATL_DTYPE_FLOAT16: return MPI_FLOAT16;
+        case ATL_DTYPE_FLOAT16: {
+#ifdef MPIX_C_FLOAT16
+            if (ctx.is_fp16_native) {
+                return MPIX_C_FLOAT16;
+            }
+#endif /* MPIX_C_FLOAT16 */
+            return MPI_FLOAT16;
+        }
         case ATL_DTYPE_FLOAT32: return MPI_FLOAT;
         case ATL_DTYPE_FLOAT64: return MPI_DOUBLE;
-        case ATL_DTYPE_BFLOAT16: return MPI_BFLOAT16;
+        case ATL_DTYPE_BFLOAT16: {
+#ifdef MPIX_C_BF16
+            if (ctx.is_bf16_native) {
+                return MPIX_C_BF16;
+            }
+#endif /* MPIX_C_FLOAT16 */
+            return MPI_BFLOAT16;
+        }
         default: printf("unknown datatype: %d\n", dtype); exit(1);
     }
 }
