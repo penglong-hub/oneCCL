@@ -109,6 +109,7 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
         mem_info_t mem_info{};
 
         ze_ipc_mem_handle_t ipc_handle{};
+        size_t handle_id{};
         if (rank != this->skip_rank) {
             if (mem_type == ccl::ze::ipc_mem_type::memory) {
                 // zeMemGetIpcHandle requires the provided pointer to be the base of an allocation.
@@ -117,7 +118,8 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
                 // and the offset is sent to the other rank. On that rank the base ptr is retrieved
                 // and offsetted to get the actual input buffer ptr.
                 mem_info = get_mem_info(mem_ptr);
-                sched->get_memory().handle_manager.get_handle(mem_info.first, &ipc_handle);
+                sched->get_memory().handle_manager.get_handle(
+                    mem_info.first, &ipc_handle, &handle_id);
 
                 if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
                     physical_devices = comm->get_fd_manager()->get_physical_devices();
@@ -147,9 +149,8 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
             }
         }
         int handle_idx = get_handle_idx(sched->coll_param.ctype, rank);
-        handles[handle_idx][buf_idx] = {
-            ipc_handle, mem_info.second, mem_info.first, mem_type, mem_handle
-        };
+        handles[handle_idx][buf_idx] = { ipc_handle, mem_info.second, mem_info.first,
+                                         mem_type,   handle_id,       mem_handle };
         LOG_DEBUG("set IPC handle: { rank: ",
                   rank,
                   ", buf_idx: ",
@@ -193,6 +194,7 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload,
     payload.mem_handle = handles[handle_idx][buf_idx].mem_handle;
     payload.mem_type = handles[handle_idx][buf_idx].mem_type;
     payload.mem_offset = handles[handle_idx][buf_idx].mem_offset;
+    payload.handle_id = handles[handle_idx][buf_idx].handle_id;
     payload.remote_pid = getpid();
     const void* ptr = bufs[buf_idx].first;
     if (ptr == nullptr) {
@@ -217,7 +219,6 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload,
         CCL_THROW("unable to get global id for device\n");
     }
 
-    payload.remote_mem_alloc_id = mem_alloc_props.id;
     payload.remote_context_id = remote_context_id;
     payload.remote_device_id = remote_device_id;
 }
@@ -226,10 +227,8 @@ void ze_handle_exchange_entry::fill_remote_handle(const payload_t& payload,
                                                   ze_ipc_mem_handle_t ipc_handle,
                                                   const size_t idx,
                                                   const size_t buf_idx) {
-    handles[idx][buf_idx] = {
-        ipc_handle, payload.mem_offset, payload.remote_ptr, payload.mem_type, payload.mem_handle
-    };
-    handles[idx][buf_idx].remote_mem_alloc_id = payload.remote_mem_alloc_id;
+    handles[idx][buf_idx] = { ipc_handle,       payload.mem_offset, payload.remote_ptr,
+                              payload.mem_type, payload.handle_id,  payload.mem_handle };
     handles[idx][buf_idx].remote_context_id = payload.remote_context_id;
     handles[idx][buf_idx].remote_pid = payload.remote_pid;
     handles[idx][buf_idx].remote_device_id = payload.remote_device_id;

@@ -31,10 +31,10 @@ struct ipc_handle_desc {
     void* mem_ptr{};
     void* remote_ptr{};
     ipc_mem_type mem_type{};
+    size_t handle_id{ ccl::utils::initial_handle_id_value };
     int mem_handle{ ccl::utils::invalid_mem_handle };
     pid_t remote_pid{ ccl::utils::invalid_pid };
     ssize_t remote_context_id{ ccl::utils::invalid_context_id };
-    uint64_t remote_mem_alloc_id{};
     ssize_t remote_device_id{ ccl::utils::invalid_device_id };
     int device_fd{ ccl::utils::invalid_fd };
 
@@ -45,6 +45,7 @@ struct ipc_handle_desc {
                     size_t offset,
                     void* remote_ptr,
                     ipc_mem_type type,
+                    size_t handle_id,
                     int mem_handle = ccl::utils::invalid_mem_handle);
     ipc_handle_desc(const ipc_handle_desc&) = default;
     ipc_handle_desc& operator=(const ipc_handle_desc&) = default;
@@ -89,7 +90,7 @@ public:
              const ccl_comm* map_comm,
              bool pt2pt_op = false);
 
-    void get_handle(void* ptr, ze_ipc_mem_handle_t* ipc_handle);
+    void get_handle(void* ptr, ze_ipc_mem_handle_t* ipc_handle, size_t* handle_id);
     void get_handle(ze_event_pool_handle_t pool, ze_ipc_event_pool_handle_t* ipc_handle);
     void open_handle(ipc_handle_desc& info, void** ptr, bool to_cache);
     void open_handle(const ze_ipc_event_pool_handle_t& ipc_handle, ze_event_pool_handle_t* pool);

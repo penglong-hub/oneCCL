@@ -148,7 +148,7 @@ public:
         handle_desc(ze_context_handle_t remote_context,
                     const ze_ipc_mem_handle_t& handle,
                     const void* ptr,
-                    uint64_t mem_id);
+                    size_t handle_id);
         handle_desc(const handle_desc&) = delete;
         handle_desc& operator=(const handle_desc&) = delete;
         ~handle_desc();
@@ -160,7 +160,7 @@ public:
         const ze_context_handle_t remote_context;
         const ze_ipc_mem_handle_t handle;
         const void* ptr{};
-        uint64_t mem_id;
+        size_t handle_id;
 
         void close_handle() const;
     };
@@ -208,9 +208,15 @@ private:
 
 struct ipc_get_handle_desc;
 
+struct ipc_entry_t {
+    ze_ipc_mem_handle_t handle{};
+    uint64_t mem_id{};
+    size_t handle_id{ ccl::utils::initial_handle_id_value };
+};
+
 class ipc_handle_cache {
 public:
-    using value_t = typename std::pair<ze_ipc_mem_handle_t, uint64_t>;
+    using value_t = ipc_entry_t;
 
     ipc_handle_cache() = default;
     ipc_handle_cache(const ipc_handle_cache&) = delete;

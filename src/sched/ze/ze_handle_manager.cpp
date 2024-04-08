@@ -30,11 +30,13 @@ ipc_handle_desc::ipc_handle_desc(const ze_ipc_mem_handle_t& ipc_handle,
                                  size_t mem_offset,
                                  void* remote_ptr,
                                  ipc_mem_type mem_type,
+                                 size_t handle_id,
                                  int mem_handle)
         : ipc_handle(ipc_handle),
           mem_offset(mem_offset),
           remote_ptr(remote_ptr),
           mem_type(mem_type),
+          handle_id(handle_id),
           mem_handle(mem_handle) {}
 
 ze_ipc_mem_handle_t ipc_handle_desc::mem_to_ipc_handle() const {
@@ -268,16 +270,17 @@ void ipc_handle_manager::get(int rank,
     buf = (ze_event_pool_handle_t)get_ptr(rank, buf_idx, map_comm, pt2pt_op);
 }
 
-void ipc_handle_manager::get_handle(void* ptr, ze_ipc_mem_handle_t* ipc_handle) {
+void ipc_handle_manager::get_handle(void* ptr, ze_ipc_mem_handle_t* ipc_handle, size_t* handle_id) {
     CCL_THROW_IF_NOT(ptr, "no mem pointer");
     if (global_data::env().enable_ze_cache && global_data::env().enable_ze_cache_get_ipc_handles) {
         ze_memory_allocation_properties_t alloc_props = ccl::ze::default_alloc_props;
         ZE_CALL(zeMemGetAllocProperties, (context, ptr, &alloc_props, &device));
 
         ipc_get_handle_desc ipc_desc = { ptr, alloc_props.id };
-        std::pair<ze_ipc_mem_handle_t, uint64_t> tmp_pair{};
-        global_data::get().ze_data->cache->get(context, device, ipc_desc, &tmp_pair);
-        *ipc_handle = tmp_pair.first;
+        ipc_entry_t tmp_ipc{};
+        global_data::get().ze_data->cache->get(context, device, ipc_desc, &tmp_ipc);
+        *ipc_handle = tmp_ipc.handle;
+        *handle_id = tmp_ipc.handle_id;
     }
     else {
         ZE_CALL(zeMemGetIpcHandle, (context, ptr, ipc_handle));
