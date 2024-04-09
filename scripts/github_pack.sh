@@ -93,7 +93,9 @@ excluded=".git
 ./doc/copyright
 ./examples/run.sh
 ./deps/hwloc/update_hwloc.sh
+./deps/level_zero/update_level_zero.sh
 ./deps/ofi/update_ofi.sh
+./deps/itt/lib64/tracing_functions.sh
 ./deps/itt/update_ittnotify.sh
 ./deps/itt/update_itt_calls.sh
 ./deps/itt/gen
@@ -101,6 +103,7 @@ excluded=".git
 ./ccl_oneapi
 ./tests/cfgs
 ./tests/reg_tests
+./tests/installation
 ./tests/reproducer
 .tools"
 
