@@ -261,9 +261,7 @@ void nocopy_read_write(int *even_ranks,
         int r0 = (my_rank_index + r) % (TEMP_WORLD / 2);
         int rr = even_ranks[r0];
         data_type *read_ptr = (data_type *)send_bufs[rr];
-        int in_place = send_bufs[rr] == out_buffers[rr];
-        int myoffset = in_place ? rr * size : 0;
-        read_ptr += myoffset + offset;
+        read_ptr += offset;
 #pragma unroll
         for (int i = 0; i < UNROLL_SIZE; i++) {
 #if 1
@@ -283,16 +281,18 @@ void nocopy_read_write(int *even_ranks,
     // write to mdfi buffer and output buffer
     data_type *mdfi_buffer = (data_type *)out_buffers[temp_rank ^ 1];
     data_type *out_ptr = (data_type *)out_buffers[temp_rank];
+    int rank_in_place = send_bufs[temp_rank] == ((data_type *)out_buffers[temp_rank] + temp_rank * size);
+    int mdfi_in_place =
+        send_bufs[temp_rank ^ 1] == ((data_type *)out_buffers[temp_rank ^ 1] + (temp_rank ^ 1) * size);
     if (offset + SIMD_COMPUTE * UNROLL_SIZE <= size) {
         //#pragma unroll
         for (uint32_t r = 0; r < TEMP_WORLD / 2; r++) {
             uint32_t r0 = (my_rank_index + r) % (TEMP_WORLD / 2);
             uint32_t rr = even_ranks[r0];
-            int in_place = send_bufs[rr] == out_buffers[rr];
 #pragma unroll
             for (uint32_t i = 0; i < UNROLL_SIZE; i++) {
 #if 1
-                if (rr != (temp_rank ^ 1) || !in_place) {
+                if (rr != (temp_rank ^ 1) || !mdfi_in_place) {
                     lsc_block_store<data_type,
                                     SIMD_COMPUTE,
                                     lsc_data_size::default_size,
@@ -301,7 +301,7 @@ void nocopy_read_write(int *even_ranks,
                                                           in_buffer.template select<SIMD_COMPUTE, 1>(
                                                               r * SIMD_COMPUTE * UNROLL_SIZE + i * SIMD_COMPUTE));
                 }
-                if (rr != temp_rank || !in_place) {
+                if (rr != temp_rank || !rank_in_place) {
                     lsc_block_store<data_type,
                                     SIMD_COMPUTE,
                                     lsc_data_size::default_size,
@@ -331,7 +331,6 @@ void nocopy_read_write(int *even_ranks,
         for (uint32_t r = 0; r < TEMP_WORLD / 2; r++) {
             uint32_t r0 = (my_rank_index + r) % (TEMP_WORLD / 2);
             uint32_t rr = even_ranks[r0];
-            int in_place = send_bufs[rr] == out_buffers[rr];
 #if 0
             int count = (size - offset + SIMD_COMPUTE - 1) / SIMD_COMPUTE;
             for (int i = 0; i < count; i++)
@@ -343,27 +342,31 @@ void nocopy_read_write(int *even_ranks,
             }
 #else
             for (int i = 0; i < vc_count; i++) {
-                lsc_block_store<data_type,
-                                SIMD_COMPUTE,
-                                lsc_data_size::default_size,
-                                cache_hint::uncached,
-                                cache_hint::uncached>(
-                    mdfi_buffer + rr * size + offset + i * SIMD_COMPUTE,
-                    in_buffer.template select<SIMD_COMPUTE, 1>(r * SIMD_COMPUTE * UNROLL_SIZE + i * SIMD_COMPUTE));
-                lsc_block_store<data_type,
-                                SIMD_COMPUTE,
-                                lsc_data_size::default_size,
-                                cache_hint::uncached,
-                                cache_hint::uncached>(
-                    out_ptr + rr * size + offset + i * SIMD_COMPUTE,
-                    in_buffer.template select<SIMD_COMPUTE, 1>(r * SIMD_COMPUTE * UNROLL_SIZE + i * SIMD_COMPUTE));
+                if (rr != (temp_rank ^ 1) || !mdfi_in_place) {
+                    lsc_block_store<data_type,
+                                    SIMD_COMPUTE,
+                                    lsc_data_size::default_size,
+                                    cache_hint::uncached,
+                                    cache_hint::uncached>(mdfi_buffer + rr * size + offset + i * SIMD_COMPUTE,
+                                                          in_buffer.template select<SIMD_COMPUTE, 1>(
+                                                              r * SIMD_COMPUTE * UNROLL_SIZE + i * SIMD_COMPUTE));
+                }
+                if (rr != temp_rank || !rank_in_place) {
+                    lsc_block_store<data_type,
+                                    SIMD_COMPUTE,
+                                    lsc_data_size::default_size,
+                                    cache_hint::uncached,
+                                    cache_hint::uncached>(out_ptr + rr * size + offset + i * SIMD_COMPUTE,
+                                                          in_buffer.template select<SIMD_COMPUTE, 1>(
+                                                              r * SIMD_COMPUTE * UNROLL_SIZE + i * SIMD_COMPUTE));
+                }
             }
             for (int i = 0; i < count; i++) {
-                if (rr != (temp_rank ^ 1) || !in_place) {
+                if (rr != (temp_rank ^ 1) || !mdfi_in_place) {
                     mdfi_buffer[rr * size + offset + vc_count * SIMD_COMPUTE + i] =
                         in_buffer[r * SIMD_COMPUTE * UNROLL_SIZE + vc_count * SIMD_COMPUTE + i];
                 }
-                if (rr != temp_rank || !in_place) {
+                if (rr != temp_rank || !rank_in_place) {
                     out_ptr[rr * size + offset + vc_count * SIMD_COMPUTE + i] =
                         in_buffer[r * SIMD_COMPUTE * UNROLL_SIZE + vc_count * SIMD_COMPUTE + i];
                 }
