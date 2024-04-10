@@ -119,10 +119,11 @@ void read_write(int *even_ranks,
     data_type *out_ptr = (data_type *)out_buffer;
     int abs_offset_in_chunk = idx + threads_already_processed;
     int write_offset = abs_offset_in_chunk * SIMD_COMPUTE * UNROLL_SIZE;
+    bool in_place = send_buf == (data_type *)out_buffer + temp_rank * size;
     if (write_offset + SIMD_COMPUTE * UNROLL_SIZE <= size) {
         //#pragma unroll
         for (uint32_t r = 0; r < TEMP_WORLD / 2; r++) {
-            if ((int)r == my_rank_index && send_buf == out_buffer) {
+            if ((int)r == my_rank_index && in_place) {
                 continue;
             }
             int rr = even_ranks[r];
@@ -140,7 +141,7 @@ void read_write(int *even_ranks,
     }
     else {
         for (uint32_t r = 0; r < TEMP_WORLD / 2; r++) {
-            if ((int)r == my_rank_index && send_buf == out_buffer) {
+            if ((int)r == my_rank_index && in_place) {
                 continue;
             }
             int rr = even_ranks[r];
