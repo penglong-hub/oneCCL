@@ -183,27 +183,20 @@ protected:
             }
         }
         if (recv_ptr) {
-            if (send_ptr != recv_ptr) {
-                size_t recv_buf_idx = 1;
-                std::vector<ccl_buffer> peer_recv_bufs(world - 1);
-                for (int i = 0; i < world - 1; i++) {
-                    int peer_rank = (rank + i + 1) % world;
-                    sched->get_memory().handle_manager.get(peer_rank,
-                                                           recv_buf_idx,
-                                                           peer_recv_bufs[i],
-                                                           node_comm,
-                                                           false /*pt2pt_op*/,
-                                                           to_cache);
-                    recv_buffers[peer_rank] = peer_recv_bufs[i].get_ptr();
-                    CCL_THROW_IF_NOT(recv_buffers[peer_rank], "null IPC buffer is received");
-                }
-                recv_buffers[rank] = recv_ptr;
+            size_t recv_buf_idx = 1;
+            std::vector<ccl_buffer> peer_recv_bufs(world - 1);
+            for (int i = 0; i < world - 1; i++) {
+                int peer_rank = (rank + i + 1) % world;
+                sched->get_memory().handle_manager.get(peer_rank,
+                                                       recv_buf_idx,
+                                                       peer_recv_bufs[i],
+                                                       node_comm,
+                                                       false /*pt2pt_op*/,
+                                                       to_cache);
+                recv_buffers[peer_rank] = peer_recv_bufs[i].get_ptr();
+                CCL_THROW_IF_NOT(recv_buffers[peer_rank], "null IPC buffer is received");
             }
-            else {
-                for (int i = 0; i < world; i++) {
-                    recv_buffers[i] = send_buffers[i];
-                }
-            }
+            recv_buffers[rank] = recv_ptr;
         }
         delete exchange_entry;
         sched->clear_memory();
