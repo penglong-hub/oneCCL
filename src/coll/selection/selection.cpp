@@ -331,7 +331,8 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
                     "processes are not properly distributed among domains");
 
     if (comm_size > 2 && !(param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send)) {
-        if (ccl::global_data::env().ze_enable_oversubscription_throw) {
+        if (ccl::global_data::env().ze_enable_oversubscription_throw &&
+            param.ctype != ccl_coll_allreduce && param.ctype != ccl_coll_bcast) {
             CCL_THROW_IF_NOT(
                 !param.comm->get_topo_manager().has_oversubscription(),
                 "oversubscription case is detected: \n OneCCL expects max one rank per device, "
