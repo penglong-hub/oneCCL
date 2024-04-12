@@ -931,7 +931,7 @@ fabric_ports_t topo_manager::get_fabric_ports() {
     std::vector<zes_fabric_port_handle_t> ports(port_count);
     ZE_CALL(zesDeviceEnumFabricPorts, ((zes_device_handle_t)ze_device, &port_count, ports.data()));
 
-    bool use_all_ports = true;
+    bool use_all_ports = false;
     if (ccl::ze::get_device_family(ze_device) == ccl::device_family::unknown) {
         LOG_WARN("device_family is unknown, topology discovery could be incorrect,"
                  " it might result in suboptimal performance");
