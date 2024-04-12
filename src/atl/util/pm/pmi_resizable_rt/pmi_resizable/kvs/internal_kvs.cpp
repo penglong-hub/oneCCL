@@ -500,7 +500,7 @@ kvs_status_t internal_kvs::kvs_init(const char* main_addr) {
     }
 
     server_args* args = new server_args();
-    args->args = addr;
+    args->args = std::move(addr);
     args->sock_listener = server_listen_sock;
     err = pthread_create(&kvs_thread, nullptr, kvs_server_init, args);
     if (err) {

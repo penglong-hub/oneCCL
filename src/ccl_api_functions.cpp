@@ -179,7 +179,7 @@ event allgatherv(const void* send_buf,
                   dtype);
 
         bool done = false;
-        ccl::event e = allgather_sycl(q,
+        ccl::event e = allgather_sycl(std::move(q),
                                       send_buf,
                                       send_count,
                                       recv_buf,
@@ -390,8 +390,17 @@ event allreduce(const void* send_buf,
             "|CCL_SYCL| allreduce selects sycl-kernels count: ", count, ", datatype: ", dtype);
 
         bool done = false;
-        ccl::event e = allreduce_sycl(
-            q, send_buf, recv_buf, count, dtype, reduction, comm, op_stream, attr, deps, done);
+        ccl::event e = allreduce_sycl(std::move(q),
+                                      send_buf,
+                                      recv_buf,
+                                      count,
+                                      dtype,
+                                      reduction,
+                                      comm,
+                                      op_stream,
+                                      attr,
+                                      deps,
+                                      done);
         if (done) {
             if (ccl::global_data::env().enable_op_sync) {
                 e.wait();
@@ -1061,7 +1070,7 @@ event reduce_scatter(const void* send_buf,
         ccl::event e;
         bool done = false;
         e = reduce_scatter_sycl(
-            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, done);
+            std::move(q), send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, done);
         if (done) {
             if (ccl::global_data::env().enable_op_sync) {
                 e.wait();
