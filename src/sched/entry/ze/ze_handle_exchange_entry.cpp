@@ -20,7 +20,7 @@ ze_handle_exchange_entry::ze_handle_exchange_entry(
     const std::vector<mem_desc_t>& in_buffers,
     int skip_rank,
     ccl::utils::pt2pt_handle_exchange_info pt2pt_info)
-        : sched_entry(sched, false /*is_barrier*/, true /*is_urgent*/),
+        : sched_entry(sched),
           comm(comm),
           in_buffers(in_buffers),
           rank(comm->rank()),

@@ -20,6 +20,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         sched/entry/ze/ze_call.cpp
         sched/entry/ze/ze_command.cpp
         sched/entry/ze/ze_copy_entry.cpp
+        sched/entry/ze/ze_dummy_entry.cpp
         sched/entry/ze/ze_handle_exchange_entry.cpp
         sched/entry/ze/ze_kernel.cpp
         sched/entry/ze/ze_event_signal_entry.cpp
@@ -191,6 +192,7 @@ set(CCL_SRC
     sched/entry/coll/coll_entry.cpp
     sched/entry/copy/copy_entry.cpp
     sched/entry/copy/copy_helper.cpp
+    sched/entry/deps_entry.cpp
     sched/entry/entry.cpp
     sched/entry/factory/chunked_entry_factory.cpp
     sched/entry/recv_copy_entry.cpp

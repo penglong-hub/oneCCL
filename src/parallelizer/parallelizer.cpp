@@ -41,10 +41,13 @@ ccl::status ccl_parallelizer::process_deps(ccl_sched* sched) {
     for (size_t idx = 0; idx < sched_count; idx++) {
         part_scheds[idx]->set_add_mode(ccl_sched_add_front);
     }
-    sched->sync_subscheds();
-
+    if (sched->deps_is_barrier) {
+        sched->sync_subscheds();
+    }
     entry_factory::create<deps_entry>(deps_sched);
-    deps_sched->add_barrier();
+    if (sched->deps_is_barrier) {
+        deps_sched->add_barrier();
+    }
 
     return ccl::status::success;
 }
@@ -401,8 +404,11 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         default: CCL_FATAL("unexpected coll_type ", coll_type); break;
     }
 
+    sched->deps_is_barrier = !ccl_is_device_side_algo(selector_param);
+
     switch (coll_type) {
         case ccl_coll_barrier:
+            sched->deps_is_barrier = true;
             sched->sync_subscheds();
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
@@ -523,6 +529,10 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         }
 
         case ccl_coll_allgatherv: {
+#ifdef CCL_ENABLE_SYCL
+            sched->deps_is_barrier =
+                sched->deps_is_barrier || ccl::global_data::env().allgatherv_pipe_chunk_count > 0;
+#endif // CCL_ENABLE_SYCL
             if (algo.allgatherv == ccl_coll_allgatherv_direct ||
                 algo.allgatherv == ccl_coll_allgatherv_naive) {
                 ccl_coll_param param{ false };
@@ -576,7 +586,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
         }
 
-        case ccl_coll_alltoall:
+        case ccl_coll_alltoall: sched->deps_is_barrier = true;
         case ccl_coll_alltoallv: {
             if (algo.alltoall == ccl_coll_alltoall_naive ||
                 algo.alltoallv == ccl_coll_alltoallv_naive) {
@@ -617,6 +627,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         }
 
         case ccl_coll_recv:
+            sched->deps_is_barrier = true;
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{};
                 param.ctype = ccl_coll_recv;
@@ -635,6 +646,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
 
         case ccl_coll_send:
+            sched->deps_is_barrier = true;
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{};
                 param.ctype = ccl_coll_send;
