@@ -10,6 +10,8 @@ source ${ROOT_DIR}/utils.sh
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
 export I_MPI_JOB_TIMEOUT=360
+export CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD=200
+export CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD=200
 
 ipc_exchange_modes="sockets drmfd pidfd"
 transports="ofi mpi"
