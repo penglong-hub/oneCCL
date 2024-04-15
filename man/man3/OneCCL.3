@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Tue Apr 2 2024" "Version 2021.13" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Tue Apr 16 2024" "Version 2021.13" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -149,6 +149,22 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "\fBCCL_PROCESS_LAUNCHER\fP"
 .br
 .RI "Set this environment variable to specify the job launcher to use\&. "
+.ti -1c
+.RI "\fBCCL_ZE_CACHE_OPEN_IPC_HANDLES\fP"
+.br
+.RI "Set this environment variable to enable or disable the caching of IPC handles opened with zeMemOpenIpcHandle()\&. "
+.ti -1c
+.RI "\fBCCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD\fP"
+.br
+.RI "Set this environment variable to specify the per process threshold for caching IPC handles opened with zeMemOpenIpcHandle()\&. "
+.ti -1c
+.RI "\fBCCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD\fP"
+.br
+.RI "Set this environment variable to enable or disable the caching of IPC handles obtained with zeMemGetIpcHandle()\&. "
+.ti -1c
+.RI "\fBCCL_ZE_CACHE_GET_IPC_HANDLES\fP"
+.br
+.RI "Set this environment variable to specify the per process threshold for caching IPC handles obtained with zeMemGetIpcHandle()\&. "
 .ti -1c
 .RI "\fBCCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK\fP"
 .br
@@ -724,6 +740,62 @@ Set to specify memory affinity for oneCCL worker threads\&.
  A comma-separated list of NUMA node numbers for all local workers, one number per worker\&. The i-th local worker is pinned to the i-th NUMA node in the list\&. The number should not exceed the number of NUMA nodes available on the system\&.
 .PP
 By-default: 'not-specified' 
+.SS "CCL_ZE_CACHE_GET_IPC_HANDLES"
+
+.PP
+Set this environment variable to specify the per process threshold for caching IPC handles obtained with zeMemGetIpcHandle()\&. This controls whether it caches IPC handles obtained with zeMemGetIpcHandle() on sender's side\&. When enabled, it caches IPC handles, which can improve performance in certain scenarios\&. By default, the caching of get IPC handles is enabled\&. See https://spec.oneapi.io/level-zero/latest/core/PROG.html#memory-1
+.PP
+CCL_ZE_CACHE_GET_IPC_HANDLES='<value>'
+.PP
+'<value>'
+.IP "\(bu" 2
+0 Disables the caching of get IPC handles\&.
+.IP "\(bu" 2
+1 Enables the caching of get IPC handles (default)\&.
+.PP
+.PP
+By-default: '1' 
+.SS "CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD"
+
+.PP
+Set this environment variable to enable or disable the caching of IPC handles obtained with zeMemGetIpcHandle()\&. This environment variable specifies the threshold for caching get IPC handles on sender's side\&. When the number of IPC handles obtained with zeMemGetIpcHandle() exceeds this threshold, the cache will start evicting handles via LRU from the cache\&.
+.PP
+CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD='<value>'
+.PP
+'<value>'
+.IP "\(bu" 2
+SIZE The threshold value for caching get IPC handles\&.
+.PP
+.PP
+By-default: '1000' 
+.SS "CCL_ZE_CACHE_OPEN_IPC_HANDLES"
+
+.PP
+Set this environment variable to enable or disable the caching of IPC handles opened with zeMemOpenIpcHandle()\&. This controls whether it caches IPC handles opened with zeMemOpenIpcHandle() on receiver's side\&. When enabled, it caches opened IPC handles, which can improve performance in certain scenarios\&. See https://spec.oneapi.io/level-zero/latest/core/PROG.html#memory-1
+.PP
+CCL_ZE_CACHE_OPEN_IPC_HANDLES='<value>'
+.PP
+'<value>'
+.IP "\(bu" 2
+0 Disables the caching of opened IPC handles\&.
+.IP "\(bu" 2
+1 Enables the caching of opened IPC handles (default)\&.
+.PP
+.PP
+By-default: '1' 
+.SS "CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD"
+
+.PP
+Set this environment variable to specify the per process threshold for caching IPC handles opened with zeMemOpenIpcHandle()\&. This specifies the threshold for caching open IPC handles on receiver's side\&. When the number of open IPC handles exceeds this threshold, the cache will start evicting handles via LRU from the cache\&.
+.PP
+CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD='<value>'
+.PP
+'<value>'
+.IP "\(bu" 2
+SIZE The threshold value for caching open IPC handles\&.
+.PP
+.PP
+By-default: '1000' 
 .SS "CCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK"
 
 .PP
@@ -743,7 +815,7 @@ By-default: '1'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Tue Apr 2 2024" "Version 2021.13" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Tue Apr 16 2024" "Version 2021.13" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME

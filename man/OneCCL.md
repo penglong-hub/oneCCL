@@ -688,6 +688,78 @@ Set this environment variable to specify the job launcher to use.
 By-default: &quot;hydra&quot; 
         
 
+## CCL_ZE_CACHE_OPEN_IPC_HANDLES
+
+
+Set this environment variable to enable or disable the caching of IPC handles opened with zeMemOpenIpcHandle(). 
+        
+
+
+This controls whether it caches IPC handles opened with zeMemOpenIpcHandle() on receiver's side. When enabled, it caches opened IPC handles, which can improve performance in certain scenarios. See &lt;ulink url=&quot;https://spec.oneapi.io/level-zero/latest/core/PROG.html#memory-1&quot;&gt;https://spec.oneapi.io/level-zero/latest/core/PROG.html#memory-1&lt;/ulink&gt;
+CCL_ZE_CACHE_OPEN_IPC_HANDLES=&quot;&lt;value&gt;&quot;
+&quot;&lt;value&gt;&quot;
+ - 0 Disables the caching of opened IPC handles.
+
+ - 1 Enables the caching of opened IPC handles (default).
+
+
+
+By-default: &quot;1&quot; 
+        
+
+## CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD
+
+
+Set this environment variable to specify the per process threshold for caching IPC handles opened with zeMemOpenIpcHandle(). 
+        
+
+
+This specifies the threshold for caching open IPC handles on receiver's side. When the number of open IPC handles exceeds this threshold, the cache will start evicting handles via LRU from the cache.
+CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD=&quot;&lt;value&gt;&quot;
+&quot;&lt;value&gt;&quot;
+ - SIZE The threshold value for caching open IPC handles.
+
+
+
+By-default: &quot;1000&quot; 
+        
+
+## CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD
+
+
+Set this environment variable to enable or disable the caching of IPC handles obtained with zeMemGetIpcHandle(). 
+        
+
+
+This environment variable specifies the threshold for caching get IPC handles on sender's side. When the number of IPC handles obtained with zeMemGetIpcHandle() exceeds this threshold, the cache will start evicting handles via LRU from the cache.
+CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD=&quot;&lt;value&gt;&quot;
+&quot;&lt;value&gt;&quot;
+ - SIZE The threshold value for caching get IPC handles.
+
+
+
+By-default: &quot;1000&quot; 
+        
+
+## CCL_ZE_CACHE_GET_IPC_HANDLES
+
+
+Set this environment variable to specify the per process threshold for caching IPC handles obtained with zeMemGetIpcHandle(). 
+        
+
+
+This controls whether it caches IPC handles obtained with zeMemGetIpcHandle() on sender's side. When enabled, it caches IPC handles, which can improve performance in certain scenarios. By default, the caching of get IPC handles is enabled. See &lt;ulink url=&quot;https://spec.oneapi.io/level-zero/latest/core/PROG.html#memory-1&quot;&gt;https://spec.oneapi.io/level-zero/latest/core/PROG.html#memory-1&lt;/ulink&gt;
+CCL_ZE_CACHE_GET_IPC_HANDLES=&quot;&lt;value&gt;&quot;
+&quot;&lt;value&gt;&quot;
+ - 0 Disables the caching of get IPC handles.
+
+ - 1 Enables the caching of get IPC handles (default).
+
+
+
+By-default: &quot;1&quot; 
+        
+
 ## CCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK
 
 
