@@ -450,7 +450,7 @@ ccl::status ccl_coll_build_ring_allreduce(ccl_sched* sched,
                      recv_buf);
 
     ccl::status status = ccl::status::success;
-    ccl_coll_build_ring_reduce_scatter(sched, send_buf, recv_buf, count, dtype, op, comm);
+    ccl_coll_build_reduce_scatter_block(sched, send_buf, recv_buf, count, dtype, op, comm);
 
     sched->add_barrier();
 

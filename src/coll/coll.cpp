@@ -815,13 +815,19 @@ ccl::status ccl_coll_build_reduce_scatter(ccl_sched* sched,
                     sched, send_buf, recv_buf, count, dtype, reduction, comm));
                 break;
             }
+        case ccl_coll_reduce_scatter_naive:
+            if (!from_allreduce) {
+                CCL_CALL(ccl_coll_build_naive_reduce_scatter(
+                    sched, send_buf, recv_buf, count, dtype, reduction, comm));
+                break;
+            }
         case ccl_coll_reduce_scatter_ring:
             if (from_allreduce) {
-                CCL_CALL(ccl_coll_build_ring_reduce_scatter(
+                CCL_CALL(ccl_coll_build_reduce_scatter_block(
                     sched, send_buf, recv_buf, count, dtype, reduction, comm));
             }
             else {
-                CCL_CALL(ccl_coll_build_ring_reduce_scatter_block(
+                CCL_CALL(ccl_coll_build_ring_reduce_scatter(
                     sched, send_buf, recv_buf, count, dtype, reduction, comm));
             }
             break;

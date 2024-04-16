@@ -24,7 +24,7 @@ export CCL_ALLGATHERV_SCALEOUT=ring
 export CCL_ALLTOALL_SCALEOUT=scatter
 export CCL_ALLTOALLV_SCALEOUT=scatter
 export CCL_REDUCE_SCALEOUT=tree
-export CCL_REDUCE_SCATTER_SCALEOUT=ring
+export CCL_REDUCE_SCATTER_SCALEOUT=naive
 
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
@@ -289,7 +289,7 @@ allgather_scaleout_algo_list="direct naive ring flat multi_bcast"
 allgatherv_scaleout_algo_list="direct naive ring flat multi_bcast"
 reduce_scaleout_algo_list="direct rabenseifner tree double_tree"
 alltoallv_scaleout_algo_list="direct naive scatter"
-reduce_scatter_scaleout_algo_list="direct ring"
+reduce_scatter_scaleout_algo_list="direct ring naive"
 
 # For this case size does not matter, so use just one option to reduce the test time
 bench_options="-w 0 -i 1 -c all -j off -y 32768 -b sycl $(get_default_bench_dtype)"
