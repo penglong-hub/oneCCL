@@ -291,6 +291,29 @@ ze_event_handle_t add_copy_entry_with_offset(std::vector<ccl_buffer> bufs,
     return add_signal_event(sched);
 }
 
+ccl_buffer alloc_host_buffer(ccl_sched* sched, size_t host_buf_size, void* device_ptr) {
+    // host and device buffer are required to be aligned on the same alignment
+    // when using compute kernels for H2D and D2H copy. Therefore, use kernel_mem_align as an anchor
+    // to find the device pointer alignment and apply the setting to host buffer allocation.
+    // Otherwise, bad performance or even performance bugs (MLSL-2628: unexpectedly high execution time) may appear.
+    if (ccl::global_data::env().ze_h2d_copy_engine == h2d_copy_engine_mode::none &&
+        ccl::global_data::env().ze_enable_ccs_fallback_for_copy) {
+        uintptr_t offset_bytes = ccl::utils::get_aligned_offset_byte(
+            device_ptr, host_buf_size, ccl::global_data::env().kernel_mem_align);
+        if (offset_bytes && offset_bytes != host_buf_size) {
+            // 256 minimum alignment space value was choosen as the best performing constant on ccl benchmark
+            size_t alignment_space =
+                std::max((ssize_t)(256), ccl::global_data::env().kernel_mem_align);
+            ccl::alloc_param alloc_param(host_buf_size + alignment_space,
+                                         ccl::buffer_type::regular,
+                                         ccl::buffer_place::host);
+            return sched->alloc_buffer(alloc_param) + alignment_space - offset_bytes;
+        }
+    }
+    ccl::alloc_param alloc_param(host_buf_size, ccl::buffer_type::regular, ccl::buffer_place::host);
+    return sched->alloc_buffer(alloc_param);
+}
+
 ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
                                            ccl_coll_param& out_coll_param,
                                            ccl_sched* sched,
@@ -344,9 +367,8 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
     else {
         CCL_THROW_IF_NOT(host_buf_size != invalid_host_buf_size,
                          "unexpected the size of buffer in scaleout phase");
-        ccl::alloc_param alloc_param(
-            host_buf_size, ccl::buffer_type::regular, ccl::buffer_place::host);
-        out_coll_param.recv_buf = sched->alloc_buffer(alloc_param);
+        out_coll_param.recv_buf =
+            alloc_host_buffer(sched, host_buf_size, in_coll_param.send_buf.get_ptr());
         if (ctype == ccl_coll_allgatherv) {
             size_t offset =
                 std::accumulate(out_coll_param.recv_counts.begin(),
@@ -505,7 +527,6 @@ void add_scaleout(ccl_sched* sched,
         // pass the scale-out selection param directly
         coll_param.is_scaleout = true;
         // do inplace collective
-
         out_event = ccl::add_coll(sched, coll_param, wait_events);
         utils::clear_and_push_back(wait_events, out_event);
     }

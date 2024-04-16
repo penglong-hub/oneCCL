@@ -1224,6 +1224,7 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     coll_param.ctype = ccl_coll_allreduce;
     coll_param.send_buf = even_comm_recv_buf;
     coll_param.recv_buf = even_comm_recv_buf;
+    // used inside ring algo for allgatherv H2D copy overlap with send operations
     coll_param.recv_scale_out_bufs = std::vector<ccl_buffer>{ even_comm_recv_buf };
     coll_param.count = block_count;
     coll_param.dtype = dtype;
