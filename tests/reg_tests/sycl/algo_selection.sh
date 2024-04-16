@@ -15,12 +15,14 @@ export CCL_ALLGATHERV=topo
 export CCL_ALLTOALLV=topo
 export CCL_ALLTOALL=topo
 export CCL_REDUCE=topo
+export CCL_REDUCE_SCATTER=topo
 # Scale-out algos
 export CCL_ALLREDUCE_SCALEOUT="recursive_doubling:0-8192;rabenseifner:8193-65536;ring:65537-max"
 export CCL_ALLGATHERV_SCALEOUT=ring
 export CCL_ALLTOALL_SCALEOUT=scatter
 export CCL_ALLTOALLV_SCALEOUT=scatter
 export CCL_REDUCE_SCALEOUT=tree
+export CCL_REDUCE_SCATTER_SCALEOUT=ring
 
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
@@ -30,7 +32,7 @@ ppns="2"
 multi_workers_modes="0 1"
 cache_modes="0 1"
 
-colls="allreduce reduce alltoallv alltoall allgatherv"
+colls="allreduce reduce alltoallv alltoall allgatherv reduce_scatter"
 
 bench_options="-w 1 -i 2 -c all -j off -y 512,32768,2097152 -b sycl $(get_default_bench_dtype)"
 
@@ -40,6 +42,7 @@ clear_env() {
     unset CCL_REDUCE_SCALEOUT
     unset CCL_ALLTOALL_SCALEOUT
     unset CCL_ALLTOALLV_SCALEOUT
+    unset CCL_REDUCE_SCATTER_SCALEOUT
     unset CCL_ZE_MULTI_WORKERS
     unset CCL_WORKER_COUNT
 }
@@ -181,6 +184,13 @@ check_scaleout_allreduce_selection() {
     # check_algo_count_not_zero ${recursive_doubling_build_count}
 }
 
+check_scaleout_reduce_scatter_selection () {
+    log_path=$1
+
+    check_env_parsing ${log_path} "CCL_REDUCE_SCATTER" ${CCL_REDUCE_SCATTER}
+    check_env_parsing ${log_path} "CCL_REDUCE_SCATTER_SCALEOUT" ${CCL_REDUCE_SCATTER_SCALEOUT}
+}
+
 check_scaleout_selection() {
     log_path=$1
     coll=$2
@@ -200,6 +210,9 @@ check_scaleout_selection() {
     elif [[ "${coll}" == "reduce" ]]
     then
         check_scaleout_reduce_selection ${log_path}
+    elif [[ "${coll}" == "reduce_scatter" ]]
+    then
+        check_scaleout_reduce_scatter_selection ${log_path}
     else
         echo "Unknow collective!"
     fi
@@ -239,12 +252,16 @@ clear_env
 # Check different combination cases with topo algorithms.
 # No exceptions == passed
 
+# Supported collectives
+scaleout_coll_list="allreduce reduce alltoallv alltoall allgatherv reduce_scatter"
+
 # Supported algorithms
 # NOTE: direct with multiple workers (alltoall for all direct) and 2d for allreduce is disabled in the code
 allreduce_scaleout_algo_list="direct rabenseifner nreduce ring ring_rma double_tree recursive_doubling 2d"
 allgatherv_scaleout_algo_list="direct naive ring flat multi_bcast"
 reduce_scaleout_algo_list="direct rabenseifner tree double_tree"
 alltoallv_scaleout_algo_list="direct naive scatter"
+reduce_scatter_scaleout_algo_list="direct ring"
 
 # For this case size does not matter, so use just one option to reduce the test time
 bench_options="-w 0 -i 1 -c all -j off -y 32768 -b sycl $(get_default_bench_dtype)"
@@ -273,7 +290,6 @@ function run_scaleout_collective() {
                 export CCL_WORKER_COUNT=1
             fi
             cmd="CCL_ATL_TRANSPORT=mpi"
-            cmd+=" CCL_LOG_LEVEL=debug"
             cmd+=" mpiexec -l -n 4 -ppn 2 ${SCRIPT_DIR}/benchmark"
             cmd+=" ${bench_options} -p 0 -l ${coll} > ${TEST_LOG} 2>&1"
             run_cmd "${cmd}"
@@ -284,7 +300,7 @@ function run_scaleout_collective() {
     clear_env
 }
 
-for coll in ${colls}
+for coll in ${scaleout_coll_list}
 do
     # alltoall(v) topo is supported with bidir only
     if [[ "${coll}" == "alltoallv" || "${coll}" == "alltoall" ]]

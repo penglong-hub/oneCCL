@@ -501,6 +501,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                 param.reduction = coll_param.reduction;
                 param.comm = comm;
                 param.stream = coll_param.stream;
+                param.is_scaleout = coll_param.is_scaleout;
                 ccl::add_coll_entry(part_scheds[idx].get(), param);
             }
             break;

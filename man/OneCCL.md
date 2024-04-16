@@ -274,7 +274,6 @@ REDUCE_SCATTER algorithms
 
 
 
-Note: REDUCE_SCATTER algorithm does not support yet the CCL_REDUCE_SCATTER_SCALEOUT environment variable. To change the algorithm for REDUCE_SCATTER scaleout, use CCL_REDUCE_SCATTER.
 By-default: &quot;direct&quot; 
         
 
@@ -425,6 +424,23 @@ REDUCE algorithms
 
 
 By-default: &quot;double_tree&quot; 
+        
+
+## CCL_REDUCE_SCATTER_SCALEOUT
+
+
+Set reduce-scatter scaleout algorithm. 
+        
+
+
+REDUCE_SCATTER algorithms
+ - direct Based on MPI_Ireduce_scatter_block
+
+ - ring Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining.
+
+
+
+By-default: &quot;ring&quot; 
         
 
 ## CCL_RS_CHUNK_COUNT

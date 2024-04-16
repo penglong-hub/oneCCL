@@ -734,7 +734,6 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
             coll_param.dtype = dtype;
             coll_param.reduction = op;
             coll_param.comm = r2r_comm;
-            coll_param.hint_algo.reduce_scatter = ccl_coll_reduce_scatter_direct;
 
             ccl::add_scaleout(sched, coll_param, is_single_node, wait_events, out_event);
             if (out_event) {
