@@ -145,7 +145,8 @@ public:
     std::vector<ze_device_handle_t> get_filtered_devices(
         const std::vector<ze::device_info>& node_devices) const;
     static p2p_matrix_t build_p2p_matrix(const std::vector<ze_device_handle_t>& devices);
-    static bool build_fabric_connectivity_matrix(std::shared_ptr<atl_base_comm> comm);
+    static bool build_fabric_connectivity_matrix(std::shared_ptr<atl_base_comm> comm,
+                                                 const std::vector<ze_device_handle_t>& devices);
 
     static bool is_sub_vector(const std::vector<ze_device_uuid_t>& vec,
                               const std::vector<ze_device_uuid_t>& sub_vec);
