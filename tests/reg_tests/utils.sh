@@ -15,6 +15,19 @@ function run_cmd() {
     fi
 }
 
+function run_negative_cmd() {
+    cmd="${1}"
+    # echo "run_cmd: ${cmd}"
+    eval ${cmd}
+    rc=$?
+    if [ ${rc} -eq 0 ]
+    then
+        echo "run_cmd: ${cmd}"
+        echo "Succeeded, but expected failure"
+        exit 1
+    fi
+}
+
 function check_impi() {
     if [[ -z "${I_MPI_ROOT}" ]]
     then
