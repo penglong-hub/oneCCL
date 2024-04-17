@@ -19,6 +19,24 @@ public:
         }
     }
 
+    void env_2_type(const char* env_name, bool& val) {
+        const char* env_val = getenv(env_name);
+        if (env_val) {
+            std::string env_val_str(env_val);
+            bool new_val = 0;
+            if (env_val_str == "1") {
+                new_val = true;
+            }
+            else if (env_val_str == "0") {
+                new_val = false;
+            }
+            else {
+                CCL_THROW(env_name, ": unexpected value: ", env_val_str, ", expected values: 0, 1");
+            }
+            set_value(env_name, val, new_val);
+        }
+    }
+
     template <class T>
     void env_2_enum(const char* env_name, const std::map<T, std::string>& values, T& val) {
         const char* env_val = getenv(env_name);

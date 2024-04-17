@@ -61,17 +61,17 @@ env_data::env_data()
         : was_printed(false),
 
           log_level(ccl_log_level::warn),
-          abort_on_throw(0),
-          queue_dump(0),
-          sched_dump(0),
-          sched_profile(0),
+          abort_on_throw(false),
+          queue_dump(false),
+          sched_dump(false),
+          sched_profile(false),
           entry_max_update_time_sec(CCL_ENV_SIZET_NOT_SPECIFIED),
 
           fw_type(ccl_framework_none),
 
           worker_count(1),
-          worker_offload(1),
-          worker_wait(1),
+          worker_offload(true),
+          worker_wait(true),
 #ifdef CCL_ENABLE_MPI
           atl_transport(ccl_atl_mpi),
 #else // CCL_ENABLE_MPI
@@ -323,7 +323,7 @@ void env_data::parse() {
     if (fw_type == ccl_framework_horovod) {
         // enable_sync_coll = 1;
         // enable_extra_ep = 1;
-        worker_wait = 1;
+        worker_wait = true;
         yield_type = ccl_yield_sched_yield;
     }
 
@@ -398,7 +398,7 @@ void env_data::parse() {
     }
 
     if (!worker_offload || enable_fusion)
-        worker_wait = 0;
+        worker_wait = false;
 
     if (worker_wait)
         spin_count = 1000;
