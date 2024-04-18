@@ -368,7 +368,7 @@ void env_data::parse() {
     p.env_2_type(CCL_REDUCE_SCATTER, reduce_scatter_algo_raw);
     p.env_2_type(CCL_SEND, send_algo_raw);
     // scale-out selection part
-    p.env_2_type(CCL_ALLGATHER_SCALEOUT, allgather_scaleout_algo_raw);    
+    p.env_2_type(CCL_ALLGATHER_SCALEOUT, allgather_scaleout_algo_raw);
     p.env_2_type(CCL_ALLGATHERV_SCALEOUT, allgatherv_scaleout_algo_raw);
     p.env_2_type(CCL_ALLREDUCE_SCALEOUT, allreduce_scaleout_algo_raw);
     p.env_2_type(CCL_ALLTOALL_SCALEOUT, alltoall_scaleout_algo_raw);
