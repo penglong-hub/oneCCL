@@ -36,9 +36,14 @@ ccl::status ccl_coll_build_naive_allgather(ccl_sched* sched,
     for (int rank = 1; rank < comm_size; rank++) {
         offsets[rank] = offsets[rank - 1] + count * dtype_size;
     }
-
-    bool is_inplace = ccl::is_allgather_inplace(
-        send_buf.get_ptr(), recv_buf.get_ptr(), count, dtype.size(), comm_rank, comm_size);
+    std::vector<size_t> recv_counts(comm_size, count);
+    bool is_inplace = ccl::is_allgatherv_inplace(send_buf.get_ptr(),
+                                                 count,
+                                                 recv_buf.get_ptr(),
+                                                 recv_counts.data(),
+                                                 dtype.size(),
+                                                 comm_rank,
+                                                 comm_size);
 
     if ((!is_inplace) && (count > 0)) {
         // out-of-place case

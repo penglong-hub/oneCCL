@@ -1,7 +1,6 @@
 #pragma once
 
 #include "sched/entry/coll/coll_entry.hpp"
-#include "sched/entry/coll/direct/allgather_entry.hpp"
 #include "sched/entry/coll/direct/allgatherv_entry.hpp"
 #include "sched/entry/coll/direct/allreduce_entry.hpp"
 #include "sched/entry/coll/direct/alltoall_entry.hpp"

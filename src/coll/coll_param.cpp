@@ -256,11 +256,10 @@ bool ccl_coll_param::is_inplace(buf_type type) const {
         recv_buf_ptr = get_recv_buf(0, type);
     }
 
-    if (ctype == ccl_coll_allgather && recv_bufs.size() == 1) {
-        return ccl::is_allgather_inplace(
-            send_buf_ptr, recv_buf_ptr, count, dtype.size(), comm->rank(), comm->size());
-    }
-    if (ctype == ccl_coll_allgatherv && recv_bufs.size() == 1) {
+    if ((ctype == ccl_coll_allgatherv || ctype == ccl_coll_allgather) && recv_bufs.size() == 1) {
+        if (ctype == ccl_coll_allgather) {
+            std::vector<size_t> recv_counts(comm->size(), get_send_count());
+        }
         return ccl::is_allgatherv_inplace(send_buf_ptr,
                                           get_send_count(),
                                           recv_buf_ptr,

@@ -35,43 +35,6 @@ void run_collective(const char* cmd_name,
               << ", us" << std::endl;
 }
 
-// void run_collective_vector(const char* cmd_name,
-//                            float* send_buf,
-//                            std::vector<float*>& recv_bufs,
-//                            size_t count,
-//                            const ccl::communicator& comm,
-//                            const ccl::allgather_attr& attr) {
-//     std::chrono::system_clock::duration exec_time{ 0 };
-//     float expected = count;
-//     float received;
-
-//     ccl::barrier(comm);
-
-//     for (size_t idx = 0; idx < ITERS; ++idx) {
-//         auto start = std::chrono::system_clock::now();
-//         ccl::allgather(send_buf, recv_bufs, count, comm, attr).wait();
-//         exec_time += std::chrono::system_clock::now() - start;
-//     }
-
-//     for (size_t buf_idx = 0; buf_idx < recv_bufs.size(); buf_idx++) {
-//         float* recv_buf = recv_bufs[buf_idx];
-//         for (size_t idx = 0; idx < count; idx++) {
-//             received = recv_buf[idx];
-//             if (received != expected) {
-//                 fprintf(stderr, "idx %zu, expected %4.4f, got %4.4f\n", idx, expected, received);
-//                 std::cout << "FAILED" << std::endl;
-//                 std::terminate();
-//             }
-//         }
-//     }
-
-//     ccl::barrier(comm);
-
-//     std::cout << "avg time of " << cmd_name << ": "
-//               << std::chrono::duration_cast<std::chrono::microseconds>(exec_time).count() / ITERS
-//               << ", us" << std::endl;
-// }
-
 int main(int argc, char* argv[]) {
     ccl::init();
 
