@@ -32,7 +32,7 @@ stub_comm* stub_comm::create(device_t device,
 
     auto kvs_impl = ccl::get_kvs_impl_typed<stub_kvs_impl>(kvs_inst);
 
-    return new stub_comm(device, context, rank, size, kvs_inst, kvs_impl);
+    return new stub_comm(device, context, rank, size, std::move(kvs_inst), kvs_impl);
 }
 
 /* barrier */
