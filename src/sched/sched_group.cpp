@@ -120,7 +120,10 @@ void sched_group::register_chunk_end(ccl_sched* subsched) {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 
 void sched_group::register_chunk_end(ccl_sched* subsched, ze_event_handle_t event) {
-    entry_factory::create<sync_entry>(subsched, sync);
+    if (sync) {
+        entry_factory::create<sync_entry>(subsched, sync);
+    }
+
     if (submitted_chunks == chunks_count) {
         LOG_DEBUG("|GROUPS| Group[", id, "] building complete, synchronizing commandlist");
         ze_event_handle_t chunk_completion_event = subsched->get_memory().event_manager->create();

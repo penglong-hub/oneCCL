@@ -426,6 +426,18 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
         final_chunk_bytes_per_group.emplace_back(std::move(base_group), 0);
     }
 
+    if (final_chunk_bytes_per_group.size() == 1) {
+        // Fall back to topo algorithm without pipelining
+        auto group = final_chunk_bytes_per_group[0].first;
+
+        sched->set_group(group);
+        fill_op_lambda(sched, send_buf, recv_buf, count);
+
+        entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
+
+        return ccl::status::success;
+    }
+
     LOG_DEBUG("build pipe ", op_name);
 
     sched->try_enable_ze_single_list();
