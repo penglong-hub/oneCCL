@@ -140,6 +140,7 @@ static constexpr int invalid_fd = -1;
 static constexpr int invalid_mem_handle = -1;
 static constexpr int invalid_pid = -1;
 static constexpr size_t initial_count_value = 0;
+static constexpr size_t initial_handle_id_value = 0;
 static constexpr int invalid_peer_rank = -1;
 static constexpr int invalid_rank = -1;
 static constexpr int invalid_host_idx = -1;
