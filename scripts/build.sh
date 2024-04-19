@@ -4,7 +4,6 @@ set -o pipefail
 BASENAME=`basename $0 .sh`
 
 SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
-RELEASED_BUILD_DIR="/p/pdsd/scratch/Uploads/RegularTesting/CCL/"
 if [ -z "${SCRIPT_DIR}" ]
 then
     echo "ERROR: unable to define SCRIPT_DIR"
@@ -307,7 +306,9 @@ build()
     # if [[ "${compute_backend}" == "dpcpp"* ]]
     if [ "${compute_backend}" == "dpcpp" ]
     then
-        BUILD_FOLDER="build_gpu"
+        if [[ -z "${AR_SERVER_URL-}" ]]; then # Use AR_SERVER_URL as indictaion of Groovy context
+            BUILD_FOLDER="build_gpu"
+        fi
         OFI_HMEM="1"
     fi
 
@@ -391,7 +392,7 @@ post_build()
     CheckCommandExitCode $? "post build failed"
     rm -rf *.o
 
-    mkdir -p ${WORKSPACE}/build/_install/include   
+    mkdir -p ${WORKSPACE}/build/_install/include
     mv ${WORKSPACE}/build/_install/include/oneapi ${WORKSPACE}/build/_install/include
 
     if [ "$MODE" = "swf_pre_drop" ]
@@ -406,7 +407,7 @@ post_build()
         mv ${WORKSPACE}/build/_install/lib/prov ${WORKSPACE}/build/_install/lib/cpu
         mv ${WORKSPACE}/build_gpu/_install/lib/* ${WORKSPACE}/build/_install/lib/cpu_gpu_dpcpp
     fi
-    
+
     cp -r ${WORKSPACE}/examples ${WORKSPACE}/build/_install/share/doc/ccl/
 
     # Overwrite vars.sh installed by cmake
@@ -519,7 +520,7 @@ prepare_staging()
                 while read CUR_BOM_FILE
                 do
                     echo_debug "CUR_BOM_FILE = $CUR_BOM_FILE"
-                    echo "CUR_BOM_FILE = $CUR_BOM_FILE" >> ${PACKAGE_LOG}
+                    echo "CUR_BOM_FILE = $CUR_BOM_FILE" | tee -a ${PACKAGE_LOG}
                     echo "CUR_BOM_FILE = ${CUR_BOM_FILE}"
                     if [ ! -f "${BOM_DIR}/${CUR_BOM_FILE}" ]
                     then
@@ -527,7 +528,7 @@ prepare_staging()
                         exit 1
                     fi
 
-                    # there are two separate sets of files to pack: one for oneapi V2 (swf_pre_drop mode) 
+                    # there are two separate sets of files to pack: one for oneapi V2 (swf_pre_drop mode)
                     # and second for eng builds (package mode)
                     swf_pre_drop_skip_list=("l_modulefiles.txt" "l_lib_sdk.txt" "l_lib_runtime.txt")
                     if [[ "$MODE" = "swf_pre_drop" ]] &&  [[ " ${swf_pre_drop_skip_list[*]} " =~ " ${CUR_BOM_FILE} " ]]
@@ -611,7 +612,7 @@ prepare_staging()
                                         BL_SOURCE=`echo $BL_SOURCE | sed -e "s|<deliverydir>/||"`
                                         #
                                         BL_INSTALL=`echo $BL_INSTALL | sed -e "s|<installdir><l_ccl_install_path><l_ccl_platform>||" | \
-                                                                    sed -e "s|<installdir><l_ccl_install_path>||"`
+                                            sed -e "s|<installdir><l_ccl_install_path>||"`
                                         if [ $CUR_BOM_FILE == "l_license_runtime.txt" ]
                                         then
                                             BL_INSTALL=$(replace_tags $BL_INSTALL)
@@ -663,14 +664,14 @@ prepare_staging()
 
                                         if [ ! -f ${DROP_SRC_FILE} ]
                                         then
-                                            echo " NOK: ${DROP_SRC_FILE}"  >> ${PACKAGE_LOG}
+                                            echo " NOK: ${DROP_SRC_FILE}" | tee -a ${PACKAGE_LOG}
                                             RES=1
                                             continue
                                         fi
 
                                         cp ${DROP_SRC_FILE} ${TARGET_DIR}/${DROP_DEST_FILE}
                                         chmod ${BL_MODE} ${TARGET_DIR}/${DROP_DEST_FILE}
-                                        echo " OK" >> ${PACKAGE_LOG}
+                                        echo " OK" | tee -a ${PACKAGE_LOG}
                                     fi
                                     ;;
                                 "<N/A>")
@@ -699,7 +700,7 @@ prepare_staging()
                                             echo_log "ERROR: BL_LINK is empty"
                                             exit 1
                                         fi
-                                        echo_log -en "\t${BL_SOURCE}..." >> ${PACKAGE_LOG}
+                                        echo_log -en "\t${BL_SOURCE}..." | tee -a ${PACKAGE_LOG}
 
                                         DROP_DEST_FILE="${BL_INSTALL}"
                                         case "${BL_LINK}" in
@@ -717,7 +718,7 @@ prepare_staging()
                                         DROP_DEST_FILE=`basename ${DROP_DEST_FILE}`
                                         mkdir -p ${DROP_DEST_DIR}
                                         cd ${DROP_DEST_DIR} && ln -s ${DROP_SRC_FILE} ${DROP_DEST_FILE}
-                                        echo " OK" >> ${PACKAGE_LOG}
+                                        echo " OK" | tee -a ${PACKAGE_LOG}
                                     fi
                                     ;;
 
@@ -768,7 +769,7 @@ prepare_pkgconfig()
             sed -i "s/@OTHER_FLAGS@//" ${PKGCONFIG_PATH}/ccl-${i}.pc
         fi
     done
-    
+
     if  [ "${ENABLE_PRE_DROP}" = "true" ] || [ "${ENABLE_TEST_PRE_DROP}" == "yes" ]
     then
         cp ${WORKSPACE}/pkgconfig/oneapi/template.pc ${WORKSPACE}/pkgconfig/oneapi/ccl.pc
@@ -782,34 +783,34 @@ prepare_pkgconfig()
 # Make archive package
 make_package()
 {
-        echo_log "Create eng package..."
-        rm -rf ${TMP_DIR}/${CCL_PACKAGE_NAME}
-        rm -f ${TMP_DIR}/${CCL_PACKAGE_NAME}.tgz
-        mkdir -p ${TMP_DIR}/${CCL_PACKAGE_NAME}/package
-        add_copyrights
-        cp -r ${PACKAGE_ENG_DIR}/* ${TMP_DIR}/${CCL_PACKAGE_NAME}/package
+    echo_log "Create eng package..."
+    rm -rf ${TMP_DIR}/${CCL_PACKAGE_NAME}
+    rm -f ${TMP_DIR}/${CCL_PACKAGE_NAME}.tgz
+    mkdir -p ${TMP_DIR}/${CCL_PACKAGE_NAME}/package
+    add_copyrights
+    cp -r ${PACKAGE_ENG_DIR}/* ${TMP_DIR}/${CCL_PACKAGE_NAME}/package
 
-        cd ${TMP_DIR}/${CCL_PACKAGE_NAME}/package && tar czf ${TMP_DIR}/${CCL_PACKAGE_NAME}/files.tar.gz * --owner=root --group=root
-        cd ${WORKSPACE}
-        rm -rf ${TMP_DIR}/${CCL_PACKAGE_NAME}/package
-        sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${WORKSPACE}/scripts/install.sh
-        sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${PACKAGE_ENG_DIR}/lib/pkgconfig/*.pc
-        
-        if  [ "${ENABLE_PRE_DROP}" = "true" ] || [ "${ENABLE_TEST_PRE_DROP}" == "yes" ]
-        then
-            sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${WORKSPACE}/pkgconfig/oneapi/ccl.pc
-            sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${WORKSPACE}/pkgconfig/oneapi/cpu/ccl.pc
-        fi
+    cd ${TMP_DIR}/${CCL_PACKAGE_NAME}/package && tar czf ${TMP_DIR}/${CCL_PACKAGE_NAME}/files.tar.gz * --owner=root --group=root
+    cd ${WORKSPACE}
+    rm -rf ${TMP_DIR}/${CCL_PACKAGE_NAME}/package
+    sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${WORKSPACE}/scripts/install.sh
+    sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${PACKAGE_ENG_DIR}/lib/pkgconfig/*.pc
 
-        cp ${WORKSPACE}/scripts/install.sh ${TMP_DIR}/${CCL_PACKAGE_NAME}
-        cd ${TMP_DIR}/${CCL_PACKAGE_NAME} && zip -0 -r -m -P accept ${TMP_DIR}/${CCL_PACKAGE_NAME}/package.zip *
-        cp ${WORKSPACE}/doc/cclEULA.txt ${TMP_DIR}/${CCL_PACKAGE_NAME}
-        cp ${WORKSPACE}/doc/README.txt ${TMP_DIR}/${CCL_PACKAGE_NAME}
+    if  [ "${ENABLE_PRE_DROP}" = "true" ] || [ "${ENABLE_TEST_PRE_DROP}" == "yes" ]
+    then
+        sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${WORKSPACE}/pkgconfig/oneapi/ccl.pc
+        sed -i -e "s|CCL_SUBSTITUTE_OFFICIAL_VERSION|${CCL_VERSION_FORMAT}|g" ${WORKSPACE}/pkgconfig/oneapi/cpu/ccl.pc
+    fi
 
-        cd ${TMP_DIR} && tar czf ${WORKSPACE}/${CCL_PACKAGE_NAME}.tgz ${CCL_PACKAGE_NAME} --owner=root --group=root
-        CheckCommandExitCode $? "package failed"
-        echo_log "Package: ${WORKSPACE}/${CCL_PACKAGE_NAME}.tgz"
-        echo_log "Create package... DONE"
+    cp ${WORKSPACE}/scripts/install.sh ${TMP_DIR}/${CCL_PACKAGE_NAME}
+    cd ${TMP_DIR}/${CCL_PACKAGE_NAME} && zip -0 -r -m -P accept ${TMP_DIR}/${CCL_PACKAGE_NAME}/package.zip *
+    cp ${WORKSPACE}/doc/cclEULA.txt ${TMP_DIR}/${CCL_PACKAGE_NAME}
+    cp ${WORKSPACE}/doc/README.txt ${TMP_DIR}/${CCL_PACKAGE_NAME}
+
+    cd ${TMP_DIR} && tar czf ${WORKSPACE}/${CCL_PACKAGE_NAME}.tgz ${CCL_PACKAGE_NAME} --owner=root --group=root
+    CheckCommandExitCode $? "package failed"
+    echo_log "Package: ${WORKSPACE}/${CCL_PACKAGE_NAME}.tgz"
+    echo_log "Create package... DONE"
 }
 
 #==============================================================================
@@ -921,7 +922,7 @@ preparing_files()
 {
     if [[ ${ENABLE_PREPARE_FILES} = "yes" ]]
     then
-        echo_log_separator        
+        echo_log_separator
         echo_log "#\t\t\tPreparing files (public)..."
         ${SCRIPT_DIR}/prepare_files.sh ccl_public
         echo_log_separator
@@ -982,19 +983,6 @@ run_post_build()
 #==============================================================================
 #                             Packaging
 #==============================================================================
-run_copy_package_to_common_folder()
-{
-    if [ "${ENABLE_PRE_DROP}" == "true" ]
-    then
-        echo_log_separator
-        echo_log "#\t\t\tCopy package ${WORKSPACE}/${CCL_PACKAGE_NAME}.tgz to ${RELEASED_BUILD_DIR}..."
-        echo_log_separator
-        cp ${WORKSPACE}/${CCL_PACKAGE_NAME}.tgz ${RELEASED_BUILD_DIR}
-        echo_log_separator
-        echo_log "#\t\t\tCopy package to ${RELEASED_BUILD_DIR}... DONE"
-        echo_log_separator
-    fi
-}
 run_pack()
 {
     if [ "${ENABLE_PACK}" == "yes" ]
@@ -1004,7 +992,6 @@ run_pack()
         echo_log_separator
         prepare_staging package
         make_package
-        run_copy_package_to_common_folder
         echo_log_separator
         echo_log "#\t\t\tPackaging... DONE"
         echo_log_separator
@@ -1139,16 +1126,21 @@ run_swf_pre_drop()
         echo_log_separator
         echo_log "#\t\t\tSWF pre-drop..."
         echo_log_separator
-        mkdir -p ${SWF_PRE_DROP_DIR}
-        if [ "${ENABLE_NIGHTLY_DROP}" == "true" ]
-        then
-            mkdir -p ${SWF_PRE_DROP_DIR}/0000_`date +%Y-%m-%d`/SWF_Drops/
-            cp -R ${PRE_DROP_DIR}/* ${SWF_PRE_DROP_DIR}/0000_`date +%Y-%m-%d`/SWF_Drops/
+        if [[ -z "${AR_SERVER_URL-}" ]]; then
+            mkdir -p ${SWF_PRE_DROP_DIR}
+            if [ "${ENABLE_NIGHTLY_DROP}" == "true" ]
+            then
+                mkdir -p ${SWF_PRE_DROP_DIR}/0000_`date +%Y-%m-%d`/SWF_Drops/
+                cp -R ${PRE_DROP_DIR}/* ${SWF_PRE_DROP_DIR}/0000_`date +%Y-%m-%d`/SWF_Drops/
+            else
+                mkdir -p ${SWF_PRE_DROP_DIR}/`date +%Y-%m-%d`/SWF_Drops/
+                cp -R ${PRE_DROP_DIR}/* ${SWF_PRE_DROP_DIR}/`date +%Y-%m-%d`/SWF_Drops/
+            fi
+            rm -rf ${SWF_PRE_DROP_DIR}/SWF_Drops
         else
-            mkdir -p ${SWF_PRE_DROP_DIR}/`date +%Y-%m-%d`/SWF_Drops/
-            cp -R ${PRE_DROP_DIR}/* ${SWF_PRE_DROP_DIR}/`date +%Y-%m-%d`/SWF_Drops/
+            SWF_PRE_DROP_DIR=.
+            echo "Artifactory usage detected. Override SWF_PRE_DROP_DIR to ${SWF_PRE_DROP_DIR}"
         fi
-        rm -rf ${SWF_PRE_DROP_DIR}/SWF_Drops
         mkdir -p ${SWF_PRE_DROP_DIR}/SWF_Drops/
         cp -R ${PRE_DROP_DIR}/* ${SWF_PRE_DROP_DIR}/SWF_Drops/
         CheckCommandExitCode $? "predrop failed"

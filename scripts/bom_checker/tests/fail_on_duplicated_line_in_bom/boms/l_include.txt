@@ -1,0 +1,7 @@
+DeliveryName	InstallName	FileCheckSum	FileOrigin	Owner	FileFeature	FileInstallCondition	InstalledFilePermission	Redistributable	InstalledFileOwner	SymbolicLink
+<deliverydir>/file1	<installdir>file1		external	No Name		1	644	redistributable	root	<installroot>file1
+<deliverydir>/file2	<installdir>file2		external	No Name		1	644	redistributable	root	<installroot>file2
+<deliverydir>/file2	<installdir>file2		external	No Name		1	644	redistributable	root	<installroot>file2
+<deliverydir>/file3	<installdir>file3		external	No Name		1	644	redistributable	root	<installroot>file3
+<deliverydir>/file4	<installdir>file4		external	No Name		1	644	redistributable	root	<installroot>file4
+#Intel Confidential

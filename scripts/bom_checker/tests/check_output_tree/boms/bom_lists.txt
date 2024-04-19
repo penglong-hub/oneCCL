@@ -1,0 +1,3 @@
+DeliveryName	InstallName	FileCheckSum	FileOrigin	Owner
+<deliverydir>/bom_lists/bom_list.txt	<sdk_bom_list_dir>/bom_list.txt		Internal	No Name
+#Intel Confidential

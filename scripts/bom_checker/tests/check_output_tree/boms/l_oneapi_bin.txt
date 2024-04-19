@@ -1,0 +1,5 @@
+DeliveryName	InstallName	FileCheckSum	FileOrigin	Owner	FileFeature	FileInstallCondition	InstalledFilePermission	Redistributable	InstalledFileOwner	SymbolicLink
+<deliverydir>/l_oneapi_bin_sdk/file1	<installdir><tag1><tag2>/bin/file1		external	No Name		1	755	redistributable	root	<installroot>/x86_64/bin/oneapi_file1
+<deliverydir>/l_oneapi_bin_sdk/file2	<installdir><tag3><tag2>/bin/file2		external	No Name		1	755	redistributable	root	<installroot>/x86_64/bin/oneapi_file2
+<deliverydir>/l_oneapi_bin_sdk/file3	<installdir><tag3><tag1>/bin/file3		external	No Name		1	755	redistributable	root	<installroot>/x86_64/bin/oneapi_file3
+#Intel Confidential
