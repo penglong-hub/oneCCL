@@ -15,7 +15,7 @@ public:
             std::stringstream ss;
             ss << env_val;
             ss >> new_val;
-            set_value(env_name, val, new_val);
+            set_value(env_name, val, std::move(new_val));
         }
     }
 
@@ -102,7 +102,7 @@ private:
 
     // logs warning when value changes
     template <class T>
-    void set_value(std::string env_name, T& value, T const new_value) {
+    void set_value(const std::string& env_name, T& value, T const& new_value) {
         unused_check_skip.insert(env_name);
         if (value != new_value) { // warn if reset to a different value
             LOG_WARN("value of ", env_name, " changed to be ", new_value, " (default:", value, ")");
@@ -112,9 +112,9 @@ private:
 
     // logs warning when value changes
     template <class T>
-    void set_enum(std::string env_name,
+    void set_enum(const std::string& env_name,
                   T& value,
-                  T const new_value,
+                  T const& new_value,
                   std::map<T, std::string> const& value2name) {
         unused_check_skip.insert(env_name);
         if (value != new_value) {
