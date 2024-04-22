@@ -1394,9 +1394,9 @@ void topo_manager::build_host_info() {
         });
 }
 
-void topo_manager::base_init(std::shared_ptr<atl_base_comm> atl_comm,
-                             std::shared_ptr<ccl::device> device,
-                             std::shared_ptr<ccl::context> context) {
+void topo_manager::base_init(const std::shared_ptr<atl_base_comm>& atl_comm,
+                             const std::shared_ptr<ccl::device>& device,
+                             const std::shared_ptr<ccl::context>& context) {
     comm = atl_comm;
 
     int comm_rank = comm->get_rank();
@@ -1488,8 +1488,8 @@ void topo_manager::base_init(std::shared_ptr<atl_base_comm> atl_comm,
 }
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-void topo_manager::ze_base_init(std::shared_ptr<ccl::device> device,
-                                std::shared_ptr<ccl::context> context) {
+void topo_manager::ze_base_init(const std::shared_ptr<ccl::device>& device,
+                                const std::shared_ptr<ccl::context>& context) {
     CCL_THROW_IF_NOT(comm);
 
     int comm_rank = comm->get_rank();
