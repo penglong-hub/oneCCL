@@ -1125,16 +1125,29 @@ int env_data::parse_affinity(const std::string& input,
                       ", first value should be less or equal to last value");
             return 0;
         }
+        const size_t num_values_in_range = last_value - first_value + 1;
+        if (num_values_in_range > expected_output_size) {
+            LOG_ERROR("affinity list too long, a range [",
+                      first_value,
+                      "-",
+                      last_value,
+                      "] contains ",
+                      num_values_in_range,
+                      " elements, affinity list is expected to contain ",
+                      expected_output_size,
+                      " elements in total");
+            return 0;
+        }
 
         for (idx = first_value; idx <= last_value; idx++) {
             output.push_back(idx);
         }
     }
 
-    if (output.size() < expected_output_size) {
+    if (output.size() != expected_output_size) {
         LOG_ERROR("unexpected number of values in input: ",
                   input,
-                  ", expected at least ",
+                  ", expected ",
                   expected_output_size,
                   " values");
         return 0;

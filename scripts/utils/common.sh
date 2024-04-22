@@ -337,20 +337,47 @@ set_extra_proxy() {
 }
 
 proc_map_iterator() {
-    local mpiexec_env="${mpiexec_env}"
+    local mpiexec_env_init="${mpiexec_env}"
+    local mpiexec_env_final="${mpiexec_env_init}"
     local mpiexec_args="${mpiexec_args}"
     local app="${app}"
     local app_args="${app_args}"
+    local ccl_worker_affinity_args=${CCL_WORKER_AFFINITY}
     local logging="${logging}"
     rc=0
     for proc_map in $(echo ${PROC_MAPS} | tr '/' ' ')
     do
+        # proc_map is a string of the following regex form [0-9]*:[0-9]*
+        # skip the part after `:`
         n=$(echo ${proc_map%:*})
+        # skip the part before `:`
         ppns=$(echo ${proc_map#*:} | tr ',' ' ')
+        # trim worker affinity list
+        # currently, this function only handles lists without ranges
+        if [[ ${ccl_worker_affinity_args} && ${ccl_worker_affinity_args} != "auto" ]]
+        then
+            if [[ ${CCL_WORKER_COUNT} ]]
+            then
+
+                local ccl_worker_count=$CCL_WORKER_COUNT
+            else
+                local ccl_worker_count=1
+            fi
+            local required_workers=$((${n}*${ccl_worker_count}))
+            # take $required_workers first elements of a comma-delimited list
+            # 1. Convert commas to newlines
+            # 2. Take $required_workers first lines
+            # 3. Convert newlines back to commas
+            local ccl_worker_affinity=$(echo ${ccl_worker_affinity_args} | tr "," "\n" | head -n $required_workers | tr "\n" ","})
+            # skip trailing comma
+            local ccl_worker_affinity="${ccl_worker_affinity::-1}"
+            echo "[DEBUG]: n: ${n}, ppn: ${ppn}, required_workers: ${required_workers}, CCL_WORKER_AFFINITY: ${ccl_worker_affinity}"
+            mpiexec_env_final="CCL_WORKER_AFFINITY=${ccl_worker_affinity} ${mpiexec_env_init}"
+        fi
         for ppn in ${ppns}
         do
-            echo "[DEBUG]: command: ${mpiexec_env} mpiexec ${mpiexec_args} -n ${n} -ppn ${ppn} -l ${app} ${app_args} ${logging}"
-            eval "${mpiexec_env} mpiexec ${mpiexec_args} -n ${n} -ppn ${ppn} -l ${app} ${app_args} ${logging}"
+            echo "[DEBUG]: command: ${mpiexec_env_final} mpiexec ${mpiexec_args} -n ${n} -ppn ${ppn} -l ${app} ${app_args} ${logging}"
+            eval "${mpiexec_env_final} mpiexec ${mpiexec_args} -n ${n} -ppn ${ppn} -l ${app} ${app_args} ${logging}"
             rc=$((rc+$?))
         done
     done

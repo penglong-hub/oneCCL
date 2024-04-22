@@ -24,7 +24,6 @@ else
     export FI_VERBS_DEVICE_NAME=mlx
 fi
 export I_MPI_PIN_PROCESSOR_LIST=1,2
-export CCL_WORKER_AFFINITY=3-18
 
 for worker_count in ${worker_counts}
 do
@@ -37,6 +36,7 @@ do
                 export FI_PROVIDER=${ofi_prov}
                 export CCL_ATL_TRANSPORT=${transport}
                 export CCL_WORKER_COUNT=${worker_count}
+                export CCL_WORKER_AFFINITY="3-$((3-1+${worker_count}*${proc_count}))"
                 mpiexec -l -n ${proc_count} -ppn 1 ${SCRIPT_DIR}/benchmark ${bench_options} > ${TEST_LOG} 2>&1
                 rc=$?
                 if [ ${rc} -ne 0 ]

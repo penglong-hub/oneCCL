@@ -12,17 +12,19 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG}
 
 ppns="4"
 transports="mpi ofi"
+ccl_worker_count=2
 
 for ppn in ${ppns}
 do
     for transport in ${transports}
     do
+        nproc=$((${ppn}*2))
         cmd="CCL_ATL_TRANSPORT=${transport}"
-        cmd+=" CCL_WORKER_COUNT=2"
-        cmd+=" CCL_WORKER_AFFINITY=5-20"
+        cmd+=" CCL_WORKER_COUNT=${ccl_worker_count}"
+        cmd+=" CCL_WORKER_AFFINITY=5-$((5-1+${nproc}*${ccl_worker_count}))"
         cmd+=" I_MPI_PIN_PROCESSOR_LIST=1,2,3,4"
         cmd+=" CCL_LOG_LEVEL=debug"
-        cmd+=" mpiexec -l -n $((${ppn}*2)) -ppn ${ppn}"
+        cmd+=" mpiexec -l -n ${nproc} -ppn ${ppn}"
         cmd+=" ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1"
         run_cmd "${cmd}"
         check_log ${TEST_LOG}
