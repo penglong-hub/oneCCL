@@ -62,7 +62,7 @@ ccl_request* exec_single_rank_inplace_coll(const ccl_coll_param& param) {
         dummy_param.comm = param.comm;
         auto dummy_sched = ccl_sched::create(dummy_param, {});
         auto req = dummy_sched->get_request();
-        req->set_native_event(ev);
+        req->set_native_event(std::move(ev));
         return req;
     }
     return nullptr;
@@ -94,7 +94,7 @@ ccl_request* exec_single_rank_coll(const ccl_coll_param& param) {
                                         param.send_counts[0] * param.dtype.size(),
                                         events);
         event.wait();
-        req->set_native_event(event);
+        req->set_native_event(std::move(event));
 
         LOG_DEBUG("single rank: out-of-place case, coll: ", ccl_coll_type_to_str(param.ctype));
         return req;
