@@ -229,7 +229,7 @@ env_data::env_data()
           ze_device_cache_policy(ccl::ze::device_cache_policy_mode::chunk),
           ze_device_mem_disable_clear(1),
           ze_device_mem_alloc_size(2 * 1024L * 1024L * 1024L),
-          ze_device_mem_enable(1),
+          ze_device_mem_enable(0),
 
           // Note: env. vars are required when
           // functionality is completed to support bypass/cache
