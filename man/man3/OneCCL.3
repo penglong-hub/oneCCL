@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Tue Apr 16 2024" "Version 2021.13" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Mon Apr 22 2024" "Version 2021.13" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -33,6 +33,10 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "Set this environment variable to enable the OFI shared memory provider for communication between ranks in the same node of host (CPU) buffers\&. 
 .br
 \&. "
+.ti -1c
+.RI "\fBCCL_ALLGATHER\fP"
+.br
+.RI "Set allgather algorithm\&. "
 .ti -1c
 .RI "\fBCCL_ALLGATHERV\fP"
 .br
@@ -77,6 +81,10 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "\fBCCL_SEND\fP"
 .br
 .RI "Set send algorithm\&. "
+.ti -1c
+.RI "\fBCCL_ALLGATHER_SCALEOUT\fP"
+.br
+.RI "Set scaleout allgather algorithm\&. "
 .ti -1c
 .RI "\fBCCL_ALLGATHERV_SCALEOUT\fP"
 .br
@@ -183,6 +191,42 @@ OneCCLvars \- OneCCL Environment Variables
 
 .SH "Variable Documentation"
 .PP 
+.SS "CCL_ALLGATHER"
+
+.PP
+Set allgather algorithm\&. ALLGATHER algorithms
+.IP "\(bu" 2
+direct Based on MPI_Iallgather
+.IP "\(bu" 2
+naive Send to all, receive from all
+.IP "\(bu" 2
+ring Alltoall-based algorithm
+.IP "\(bu" 2
+flat Alltoall-based algorithm
+.IP "\(bu" 2
+multi_bcast Series of broadcast operations with different root ranks
+.IP "\(bu" 2
+topo Topo scaleup algorithm
+.PP
+.PP
+By-default: 'topo', if sycl and l0 are enabled, otherwise 'naive' for ofi or 'direct' for mpi; 'ring' used as fallback 
+.SS "CCL_ALLGATHER_SCALEOUT"
+
+.PP
+Set scaleout allgather algorithm\&. ALLGATHER algorithms
+.IP "\(bu" 2
+direct Based on MPI_Iallgather
+.IP "\(bu" 2
+naive Send to all, receive from all
+.IP "\(bu" 2
+ring Alltoall-based algorithm
+.IP "\(bu" 2
+flat Alltoall-based algorithm
+.IP "\(bu" 2
+multi_bcast Series of broadcast operations with different root ranks
+.PP
+.PP
+By-default: 'naive' for ofi or 'direct' for mpi; 'ring' used as fallback 
 .SS "CCL_ALLGATHERV"
 
 .PP
@@ -211,14 +255,14 @@ CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL='<value>' Arguments
 .PP
 '<value>' Description
 .IP "\(bu" 2
-1 Uses compute kernels to transfer data across GPUs for Allgather collective
+1 Uses compute kernels to transfer data across GPUs for Allgatherv collectives
 .IP "\(bu" 2
-0 Uses copy engines to transfer data across GPUs for Allgather collectives (default)
+0 Uses copy engines to transfer data across GPUs for Allgatherv collectives (default)
 .PP
 .PP
 Description
 .PP
-Set this environment variable to enable compute kernels for Allgather collectives using device (GPU) buffers
+Set this environment variable to enable compute kernels for Allgatherv collectives using device (GPU) buffers
 .PP
 By-default: '0' 
 .SS "CCL_ALLGATHERV_PIPE_CHUNK_COUNT"
@@ -828,7 +872,7 @@ By-default: '1'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Tue Apr 16 2024" "Version 2021.13" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Mon Apr 22 2024" "Version 2021.13" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
