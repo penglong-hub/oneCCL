@@ -1349,7 +1349,7 @@ void topo_manager::build_host_info() {
             std::string(all_hostnames_raw.data() + (idx * max_hostname_len), max_hostname_len);
         str.erase(std::find(str.begin(), str.end(), '\0'), str.end());
         unique_hostnames.insert(str);
-        all_hostnames[idx] = str;
+        all_hostnames[idx] = std::move(str);
     }
     CCL_THROW_IF_NOT(!unique_hostnames.empty(), "empty unique_hostnames");
 
