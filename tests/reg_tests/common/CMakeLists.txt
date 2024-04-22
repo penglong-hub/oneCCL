@@ -1,31 +1,34 @@
 cmake_minimum_required(VERSION 2.8)
 
-set(pkg_sources
-    pkgconfig_support_checker.cpp)
+# pkg-config test
+
+# only enable package tests tests if we build in standalone mode
+# as they require ccl package
+if (${CMAKE_PROJECT_NAME} STREQUAL ${PROJECT_NAME})
+    add_subdirectory(package_tests)
+endif()
 
 set(CCL_INSTALL_TESTS "${CMAKE_CURRENT_SOURCE_DIR}")
 
-find_package(PkgConfig)
+# abi-neutrality tests
+# TODO extend for whole API tests - compile benchmark/whole samples directory ?
+function (add_abi_test executable_name sources pre_abi)
+    add_executable("${executable_name}" "${sources}")
+    target_include_directories("${executable_name}" PRIVATE ${EXAMPLES_INC_DIRS})
+    target_link_libraries("${executable_name}" PRIVATE ccl)
+    target_link_libraries("${executable_name}" PUBLIC -L${I_MPI_ROOT}/lib/release/)
+    target_link_libraries("${executable_name}" PUBLIC mpi)
+    target_link_libraries("${executable_name}" PUBLIC ${COMPUTE_BACKEND_TARGET_NAME})
+    install(TARGETS "${executable_name}" RUNTIME DESTINATION ${CCL_INSTALL_TESTS} OPTIONAL)
+    string(REGEX MATCH ".*(sycl|SYCL).*" SYCL_USED "${COMPUTE_BACKEND_TARGET_NAME}")
+    if (SYCL_USED)
+        set_target_properties(${executable_name} PROPERTIES COMPILE_FLAGS "-fpreview-breaking-changes -D_GLIBCXX_USE_CXX11_ABI=${pre_abi}")
+        set_target_properties(${executable_name} PROPERTIES LINK_FLAGS "-fpreview-breaking-changes -D_GLIBCXX_USE_CXX11_ABI=${pre_abi}")
+    else ()
+        set_target_properties(${executable_name} PROPERTIES COMPILE_FLAGS "-D_GLIBCXX_USE_CXX11_ABI=${pre_abi}")
+        set_target_properties(${executable_name} PROPERTIES LINK_FLAGS "-D_GLIBCXX_USE_CXX11_ABI=${pre_abi}")
+   endif ()
+endfunction ()
 
-set(PKG_CCL_LIB "ccl-cpu")
-if ("${COMPUTE_BACKEND}" STREQUAL "dpcpp")
-    set(PKG_CCL_LIB "ccl-cpu_gpu_dpcpp")
-endif()
-
-pkg_check_modules(IMPI_PKG IMPORTED_TARGET impi)
-pkg_check_modules(CCL_PKG IMPORTED_TARGET ${PKG_CCL_LIB})
-
-if ("${IMPI_PKG_FOUND}" AND "${CCL_PKG_FOUND}")
-    message(STATUS "CCL_PKG_LDFLAGS = ${CCL_PKG_LDFLAGS}")
-    message(STATUS "CCL_PKG_CFLAGS = ${CCL_PKG_CFLAGS}")
-
-    foreach(src ${pkg_sources})
-       get_filename_component(executable ${src} NAME_WE)
-       add_executable(${executable} ${src})
-       target_link_libraries(${executable} PRIVATE ${CCL_PKG_LDFLAGS})
-       target_include_directories(${executable} PRIVATE ${CCL_PKG_CFLAGS})
-       install(TARGETS ${executable} RUNTIME DESTINATION ${CCL_INSTALL_TESTS} OPTIONAL)
-    endforeach(src ${pkg_sources})
-else()
-    message(WARNING "pkg-config not found")
-endif()
+add_abi_test(abi_test abi_tests.cpp 0)
+add_abi_test(abi_test_pre abi_tests.cpp 1)
