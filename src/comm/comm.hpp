@@ -64,7 +64,7 @@ public:
     std::string to_string() const;
 
 #ifdef CCL_ENABLE_SYCL
-    int get_enable_topo_algo() const {
+    bool get_enable_topo_algo() const {
         return enable_topo_algo;
     }
 
@@ -77,7 +77,7 @@ private:
     std::shared_ptr<ccl::device> device;
 
 #ifdef CCL_ENABLE_SYCL
-    int enable_topo_algo;
+    bool enable_topo_algo;
     ccl::ze::copy_engine_mode ze_copy_engine;
     ccl::ze::h2d_copy_engine_mode ze_h2d_copy_engine;
 

@@ -147,11 +147,11 @@ extern std::map<atl_mnic_offset_t, std::string> mnic_offset_names;
 
 typedef struct atl_attr {
     struct {
-        int enable_shm;
-        int enable_rma;
-        int enable_hmem;
-        int enable_sync_coll;
-        int enable_extra_ep;
+        bool enable_shm;
+        bool enable_rma;
+        bool enable_hmem;
+        bool enable_sync_coll;
+        bool enable_extra_ep;
         size_t ep_count;
         atl_mnic_t mnic_type;
         std::string mnic_name;
@@ -159,9 +159,9 @@ typedef struct atl_attr {
         atl_mnic_offset_t mnic_offset;
     } in;
     struct {
-        int enable_shm;
-        int enable_rma;
-        int enable_hmem;
+        bool enable_shm;
+        bool enable_rma;
+        bool enable_hmem;
         atl_mnic_t mnic_type;
         size_t mnic_count;
         size_t tag_bits;

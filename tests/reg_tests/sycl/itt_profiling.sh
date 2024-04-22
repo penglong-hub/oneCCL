@@ -16,7 +16,7 @@ bench_options="-b sycl -w 4 -i 8 -c all -l allreduce -y 1000 $(get_default_bench
 
 export CCL_ITT_LEVEL=1
 
-for worker_offload in "0 1"; do
+for worker_offload in 0 1; do
     export CCL_WORKER_OFFLOAD=${worker_offload}
     mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/benchmark ${bench_options} > ${TEST_LOG} 2>&1
     ret_val=$?

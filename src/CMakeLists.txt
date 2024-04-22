@@ -143,6 +143,7 @@ set(CCL_SRC
     common/datatype/datatype.cpp
     common/device/device.cpp
     common/env/env.cpp
+    common/env/env_parser.cpp
     common/event/ccl_event.cpp
     common/event/impls/host_event.cpp
     common/event/impls/native_event.cpp
