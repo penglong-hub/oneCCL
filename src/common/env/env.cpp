@@ -357,6 +357,7 @@ void env_data::parse() {
 
     p.env_2_type(CCL_ALGO_FALLBACK, enable_algo_fallback);
     // main algorithm selection
+    p.env_2_type(CCL_ALLGATHER, allgather_algo_raw);
     p.env_2_type(CCL_ALLGATHERV, allgatherv_algo_raw);
     p.env_2_type(CCL_ALLREDUCE, allreduce_algo_raw);
     p.env_2_type(CCL_ALLTOALL, alltoall_algo_raw);
@@ -369,6 +370,7 @@ void env_data::parse() {
     p.env_2_type(CCL_REDUCE_SCATTER, reduce_scatter_algo_raw);
     p.env_2_type(CCL_SEND, send_algo_raw);
     // scale-out selection part
+    p.env_2_type(CCL_ALLGATHER_SCALEOUT, allgather_scaleout_algo_raw);
     p.env_2_type(CCL_ALLGATHERV_SCALEOUT, allgatherv_scaleout_algo_raw);
     p.env_2_type(CCL_ALLREDUCE_SCALEOUT, allreduce_scaleout_algo_raw);
     p.env_2_type(CCL_ALLTOALL_SCALEOUT, alltoall_scaleout_algo_raw);
@@ -718,6 +720,9 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_MNIC_OFFSET, ": ", str_by_enum(mnic_offset_names, mnic_offset));
 
     LOG_INFO(CCL_ALGO_FALLBACK, ": ", enable_algo_fallback);
+    LOG_INFO(CCL_ALLGATHER,
+             ": ",
+             (allgather_algo_raw.length()) ? allgather_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_ALLGATHERV,
              ": ",
              (allgatherv_algo_raw.length()) ? allgatherv_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
@@ -745,6 +750,9 @@ void env_data::print(int rank) {
         ": ",
         (reduce_scatter_algo_raw.length()) ? reduce_scatter_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_SEND, ": ", (send_algo_raw.length()) ? send_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
+    LOG_INFO(CCL_ALLGATHER,
+             ": ",
+             (allgather_algo_raw.length()) ? allgather_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_ALLGATHERV,
              ": ",
              (allgatherv_algo_raw.length()) ? allgatherv_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
@@ -756,6 +764,10 @@ void env_data::print(int rank) {
              (alltoallv_algo_raw.length()) ? alltoallv_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(
         CCL_REDUCE, ": ", (reduce_algo_raw.length()) ? reduce_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
+    LOG_INFO(CCL_ALLGATHER_SCALEOUT,
+             ": ",
+             (allgather_scaleout_algo_raw.length()) ? allgather_scaleout_algo_raw
+                                                    : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_ALLGATHERV_SCALEOUT,
              ": ",
              (allgatherv_scaleout_algo_raw.length()) ? allgatherv_scaleout_algo_raw

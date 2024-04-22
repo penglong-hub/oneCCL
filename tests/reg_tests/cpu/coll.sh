@@ -45,7 +45,7 @@ do
                             continue
                         fi
 
-                        if [[ ${test} != "allgatherv" ]] &&
+                        if [[ ${test} != "allgatherv" ]] && [[ ${test} != "allgather" ]]
                             [[ ${in_place} = "1" ]]
                         then
                             continue

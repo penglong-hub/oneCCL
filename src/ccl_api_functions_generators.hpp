@@ -12,6 +12,36 @@ namespace v1 {
  */
 #define API_COMM_OP_PTR_EXPLICIT_INSTANTIATION(BufferType) \
 \
+    template event CCL_API allgather(const BufferType* send_buf, \
+                                     BufferType* recv_buf, \
+                                     size_t count, \
+                                     const communicator& comm, \
+                                     const stream& op_stream, \
+                                     const allgather_attr& attr, \
+                                     const vector_class<event>& deps); \
+\
+    template event CCL_API allgather(const BufferType* send_buf, \
+                                     BufferType* recv_buf, \
+                                     size_t count, \
+                                     const communicator& comm, \
+                                     const allgather_attr& attr, \
+                                     const vector_class<event>& deps); \
+\
+    template event CCL_API allgather(const BufferType* send_buf, \
+                                     vector_class<BufferType*>& recv_buf, \
+                                     size_t count, \
+                                     const communicator& comm, \
+                                     const stream& op_stream, \
+                                     const allgather_attr& attr, \
+                                     const vector_class<event>& deps); \
+\
+    template event CCL_API allgather(const BufferType* send_buf, \
+                                     vector_class<BufferType*>& recv_buf, \
+                                     size_t count, \
+                                     const communicator& comm, \
+                                     const allgather_attr& attr, \
+                                     const vector_class<event>& deps); \
+\
     template event CCL_API allgatherv(const BufferType* send_buf, \
                                       size_t send_count, \
                                       BufferType* recv_buf, \
@@ -226,6 +256,38 @@ namespace v1 {
                                 const vector_class<event>& deps);
 
 #define API_COMM_OP_REF_EXPLICIT_INSTANTIATION(BufferObjectType) \
+\
+    template event CCL_API allgather(const BufferObjectType& send_buf, \
+                                     BufferObjectType& recv_buf, \
+                                     size_t count, \
+                                     const communicator& comm, \
+                                     const stream& op_stream, \
+                                     const allgather_attr& attr, \
+                                     const vector_class<event>& deps); \
+\
+    template event CCL_API allgather(const BufferObjectType& send_buf, \
+                                     BufferObjectType& recv_buf, \
+                                     size_t count, \
+                                     const communicator& comm, \
+                                     const allgather_attr& attr, \
+                                     const vector_class<event>& deps); \
+\
+    template event CCL_API allgather( \
+        const BufferObjectType& send_buf, \
+        vector_class<reference_wrapper_class<BufferObjectType>>& recv_buf, \
+        size_t count, \
+        const communicator& comm, \
+        const stream& op_stream, \
+        const allgather_attr& attr, \
+        const vector_class<event>& deps); \
+\
+    template event CCL_API allgather( \
+        const BufferObjectType& send_buf, \
+        vector_class<reference_wrapper_class<BufferObjectType>>& recv_buf, \
+        size_t count, \
+        const communicator& comm, \
+        const allgather_attr& attr, \
+        const vector_class<event>& deps); \
 \
     template event CCL_API allgatherv(const BufferObjectType& send_buf, \
                                       size_t send_count, \

@@ -12,6 +12,16 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_param& para
 #endif // CCL_ENABLE_ITT
 
     switch (param.ctype) {
+        case ccl_coll_allgather: {
+            res = ccl_coll_build_allgather(sched,
+                                           param.send_buf,
+                                           param.recv_buf,
+                                           param.count,
+                                           param.dtype,
+                                           param.comm,
+                                           param.is_scaleout);
+            break;
+        }
         case ccl_coll_allgatherv: {
             res = ccl_coll_build_allgatherv(sched,
                                             param.send_buf,

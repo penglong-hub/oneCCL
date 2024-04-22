@@ -3,7 +3,6 @@
 #include "exec/exec.hpp"
 #include "coll/coll.hpp"
 #include "coll/attr/ccl_common_op_attrs.hpp"
-#include "coll/attr/ccl_allgather_op_attr.hpp"
 #include "comm/comm.hpp"
 #include "comm/comm_impl.hpp"
 #include "common/global/global.hpp"
@@ -392,6 +391,42 @@ ccl::event ccl_comm::barrier_impl(const ccl::stream::impl_value_t& stream,
                                   const ccl::barrier_attr& attr,
                                   const ccl::vector_class<ccl::event>& deps) {
     ccl_request* req = ccl_barrier_impl(this, stream.get(), deps);
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
+/* allgather */
+ccl::event ccl_comm::allgather_impl(const void* send_buf,
+                                    void* recv_buf,
+                                    size_t count,
+                                    ccl::datatype dtype,
+                                    const ccl::stream::impl_value_t& stream,
+                                    const ccl::allgather_attr& attr,
+                                    const ccl::vector_class<ccl::event>& deps) {
+    ccl_request* req = ccl_allgather_impl(
+        send_buf, recv_buf, count, dtype, attr, this, get_stream_ptr(stream), deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
+ccl::event ccl_comm::allgather_impl(const void* send_buf,
+                                    const ccl::vector_class<void*>& recv_buf,
+                                    size_t count,
+                                    ccl::datatype dtype,
+                                    const ccl::stream::impl_value_t& stream,
+                                    const ccl::allgather_attr& attr,
+                                    const ccl::vector_class<ccl::event>& deps) {
+    ccl_coll_attr internal_attr(attr);
+    internal_attr.is_vector_buf = 1;
+
+    ccl_request* req = ccl_allgather_impl(reinterpret_cast<const void*>(send_buf),
+                                          (void*)(recv_buf.data()),
+                                          count,
+                                          dtype,
+                                          internal_attr,
+                                          this,
+                                          get_stream_ptr(stream),
+                                          deps);
+
     return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
 }
 

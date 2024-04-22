@@ -344,6 +344,10 @@ void ccl_sched_base::get_pre_post_copy_counts(std::vector<size_t>& d2h_counts,
     reuse_buffers = false;
 
     switch (param.ctype) {
+        case ccl_coll_allgather:
+            d2h_counts.push_back(param.get_send_count());
+            h2d_counts.push_back(param.get_recv_count() * param.comm->size());
+            break;
         case ccl_coll_allgatherv:
             d2h_counts.push_back(param.get_send_count());
             if (param.recv_bufs.size() > 1) {

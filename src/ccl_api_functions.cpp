@@ -141,6 +141,135 @@ void group_end() {
         } \
     } while (0)
 
+/* allgather */
+event allgather(const void* send_buf,
+                void* recv_buf,
+                size_t count,
+                datatype dtype,
+                const communicator& comm,
+                const stream& op_stream,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, dtype, disp(op_stream), attr, deps);
+}
+
+event allgather(const void* send_buf,
+                void* recv_buf,
+                size_t count,
+                datatype dtype,
+                const communicator& comm,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(
+        send_buf, recv_buf, count, dtype, disp(default_stream), attr, deps);
+}
+
+event allgather(const void* send_buf,
+                const vector_class<void*>& recv_buf,
+                size_t count,
+                datatype dtype,
+                const communicator& comm,
+                const stream& op_stream,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, dtype, disp(op_stream), attr, deps);
+}
+
+template <class BufferType, typename T>
+event allgather(const BufferType* send_buf,
+                BufferType* recv_buf,
+                size_t count,
+                const communicator& comm,
+                const stream& op_stream,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, disp(op_stream), attr, deps);
+}
+
+template <class BufferType, typename T>
+event allgather(const BufferType* send_buf,
+                BufferType* recv_buf,
+                size_t count,
+                const communicator& comm,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, disp(default_stream), attr, deps);
+}
+
+template <class BufferType, typename T>
+event allgather(const BufferType* send_buf,
+                vector_class<BufferType*>& recv_buf,
+                size_t count,
+                const communicator& comm,
+                const stream& op_stream,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, disp(op_stream), attr, deps);
+}
+
+template <class BufferType, typename T>
+event allgather(const BufferType* send_buf,
+                vector_class<BufferType*>& recv_buf,
+                size_t count,
+                const communicator& comm,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, disp(default_stream), attr, deps);
+}
+
+template <class BufferObjectType, typename T>
+event allgather(const BufferObjectType& send_buf,
+                BufferObjectType& recv_buf,
+                size_t count,
+                const communicator& comm,
+                const stream& op_stream,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, disp(op_stream), attr, deps);
+}
+
+template <class BufferObjectType, typename T>
+event allgather(const BufferObjectType& send_buf,
+                BufferObjectType& recv_buf,
+                size_t count,
+                const communicator& comm,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, disp(default_stream), attr, deps);
+}
+
+template <class BufferObjectType, typename T>
+event allgather(const BufferObjectType& send_buf,
+                vector_class<reference_wrapper_class<BufferObjectType>>& recv_buf,
+                size_t count,
+                const communicator& comm,
+                const stream& op_stream,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, disp(op_stream), attr, deps);
+}
+
+template <class BufferObjectType, typename T>
+event allgather(const BufferObjectType& send_buf,
+                vector_class<reference_wrapper_class<BufferObjectType>>& recv_buf,
+                size_t count,
+                const communicator& comm,
+                const allgather_attr& attr,
+                const vector_class<event>& deps) {
+    impl_dispatch disp;
+    return disp(comm)->allgather(send_buf, recv_buf, count, disp(default_stream), attr, deps);
+}
+
 /* allgatherv */
 event allgatherv(const void* send_buf,
                  size_t send_count,

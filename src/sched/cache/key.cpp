@@ -29,6 +29,7 @@ void ccl_sched_key::set(const ccl_coll_param& param, const ccl_coll_attr& attr) 
     f.comm = param.comm;
 
     switch (f.ctype) {
+        case ccl_coll_allgather: f.count1 = param.get_send_count(); break;
         case ccl_coll_allgatherv:
             f.count1 = param.get_send_count();
             vec1 = param.recv_counts;
@@ -78,6 +79,7 @@ bool ccl_sched_key::check(const ccl_coll_param& param, const ccl_coll_attr& attr
                param.dtype == f.dtype || param.comm == f.comm);
 
     switch (f.ctype) {
+        case ccl_coll_allgather: result &= (param.get_send_count() == f.count1); break;
         case ccl_coll_allgatherv:
             result &= (param.get_send_count() == f.count1 && param.recv_counts == vec1);
             break;

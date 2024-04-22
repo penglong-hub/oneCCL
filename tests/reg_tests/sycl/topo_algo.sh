@@ -11,6 +11,7 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
 export CCL_YIELD=sched_yield
 
+export CCL_ALLGATHER=topo
 export CCL_ALLGATHERV=topo
 export CCL_ALLREDUCE=topo
 export CCL_ALLTOALLV=topo
@@ -26,7 +27,7 @@ then
     proc_counts="2 4"
 fi
 
-colls="allgatherv,allreduce,alltoallv,bcast,reduce,reduce_scatter"
+colls="allgather,allgatherv,allreduce,alltoallv,bcast,reduce,reduce_scatter"
 
 bidir_algo_modes="0 1"
 cache_modes="0 1"

@@ -340,13 +340,14 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
         a2av_send_bytes = a2av_send_count * dtype_size;
         a2av_recv_bytes = a2av_recv_count * dtype_size;
     }
-    else if (ctype == ccl_coll_alltoall || ctype == ccl_coll_allgatherv) {
+    else if (ctype == ccl_coll_alltoall || ctype == ccl_coll_allgatherv ||
+             ctype == ccl_coll_allgather) {
         // assume sum of send_counts and recv_counts are equal
         host_buf_size = std::accumulate(out_coll_param.recv_counts.begin(),
                                         out_coll_param.recv_counts.end(),
                                         ccl::utils::initial_count_value) *
                         dtype_size;
-        LOG_DEBUG("alltoall(v)/allgatherv scale_out host buf size: ", host_buf_size);
+        LOG_DEBUG("alltoall(v)/allgather(v) scale_out host buf size: ", host_buf_size);
     }
     else if (ctype == ccl_coll_reduce_scatter) {
         host_buf_size = out_coll_param.count * counts_size * dtype_size;
@@ -369,7 +370,7 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
                          "unexpected the size of buffer in scaleout phase");
         out_coll_param.recv_buf =
             alloc_host_buffer(sched, host_buf_size, in_coll_param.send_buf.get_ptr());
-        if (ctype == ccl_coll_allgatherv) {
+        if (ctype == ccl_coll_allgatherv || ctype == ccl_coll_allgather) {
             size_t offset =
                 std::accumulate(out_coll_param.recv_counts.begin(),
                                 out_coll_param.recv_counts.begin() + out_coll_param.comm->rank(),
@@ -410,6 +411,15 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
                                                copy_attr(copy_direction::d2h),
                                                sched,
                                                wait_events);
+    }
+    else if (ctype == ccl_coll_allgather) {
+        out_event = add_copy_entry(in_coll_param.send_buf,
+                                   out_coll_param.send_buf,
+                                   out_coll_param.count,
+                                   out_coll_param.dtype,
+                                   copy_attr(copy_direction::d2h),
+                                   sched,
+                                   wait_events);
     }
     else if (ctype == ccl_coll_allgatherv) {
         out_event = add_copy_entry(in_coll_param.send_buf,
@@ -507,7 +517,7 @@ void add_scaleout(ccl_sched* sched,
     bool do_h2d_copy =
         ((coll_param.ctype == ccl_coll_allreduce || coll_param.ctype == ccl_coll_reduce_scatter ||
           coll_param.ctype == ccl_coll_alltoallv || coll_param.ctype == ccl_coll_alltoall ||
-          coll_param.ctype == ccl_coll_allgatherv) &&
+          coll_param.ctype == ccl_coll_allgatherv || coll_param.ctype == ccl_coll_allgather) &&
          multi_node && !enable_hmem) ||
         (coll_param.ctype == ccl_coll_reduce && coll_param.comm->rank() == coll_param.root);
 
@@ -544,7 +554,7 @@ void add_scaleout(ccl_sched* sched,
     }
 
     if (coll_param.ctype == ccl_coll_alltoallv || coll_param.ctype == ccl_coll_alltoall ||
-        coll_param.ctype == ccl_coll_allgatherv) {
+        coll_param.ctype == ccl_coll_allgatherv || coll_param.ctype == ccl_coll_allgather) {
         out_event = add_copy_entry_with_offset(in_coll_param.recv_scale_out_bufs,
                                                coll_param.recv_buf,
                                                coll_param.recv_counts,

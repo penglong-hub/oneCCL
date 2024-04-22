@@ -14,6 +14,14 @@
 class ccl_sched;
 class ccl_request;
 
+ccl::status ccl_coll_build_allgather(ccl_sched* sched,
+                                     ccl_buffer send_buf,
+                                     ccl_buffer recv_buf,
+                                     size_t count,
+                                     const ccl_datatype& dtype,
+                                     ccl_comm* comm,
+                                     bool is_scaleout);
+
 ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
                                       ccl_buffer send_buf,
                                       size_t send_count,
@@ -101,6 +109,15 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
                                 const ccl_datatype& dtype,
                                 int peer,
                                 ccl_comm* comm);
+
+ccl_request* ccl_allgather_impl(const void* send_buf,
+                                void* recv_buf,
+                                size_t count,
+                                ccl::datatype dtype,
+                                const ccl_coll_attr& attr,
+                                ccl_comm* comm,
+                                const ccl_stream* stream,
+                                const std::vector<ccl::event>& deps);
 
 ccl_request* ccl_allgatherv_impl(const void* send_buf,
                                  size_t send_count,

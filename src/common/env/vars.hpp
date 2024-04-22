@@ -148,6 +148,23 @@ constexpr const char* CCL_ALGO_FALLBACK = "CCL_ALGO_FALLBACK";
  * @{
  */
 /**
+ * @brief Set allgather algorithm
+ *
+ * @details
+ * ALLGATHER algorithms
+ *  - direct    Based on MPI_Iallgather
+ *  - naive     Send to all, receive from all
+ *  - ring      Alltoall-based algorithm
+ *  - flat      Alltoall-based algorithm
+ *  - multi_bcast   Series of broadcast operations with different root ranks
+ *  - topo	     Topo scaleup algorithm
+ *
+ *
+ * By-default: "topo", if sycl and l0 are enabled,
+ *      otherwise "naive" for ofi or "direct" for mpi; "ring" used as fallback
+ */
+constexpr const char* CCL_ALLGATHER = "CCL_ALLGATHER";
+/**
  * @brief Set allgatherv algorithm
  *
  * @details
@@ -353,11 +370,26 @@ constexpr const char* CCL_UNORDERED_COLL = "CCL_UNORDERED_COLL";
  * @{
  */
 /**
- * @brief Set scaleout allgatherv algorithm
+ * @brief Set scaleout allgather algorithm
  *
  * @details
- * ALLGATHERV algorithms
- * - direct        Based on MPI_Iallgatherv
+ * ALLGATHER algorithms
+ * - direct        Based on MPI_Iallgather
+ * - naive         Send to all, receive from all
+ * - ring          Alltoall-based algorithm
+ * - flat          Alltoall-based algorithm
+ * - multi_bcast   Series of broadcast operations with different root ranks
+ * 
+ *
+ * By-default: "naive" for ofi or "direct" for mpi; "ring" used as fallback
+ */
+constexpr const char* CCL_ALLGATHER_SCALEOUT = "CCL_ALLGATHER_SCALEOUT";
+/**
+ * @brief Set scaleout allgather algorithm
+ *
+ * @details
+ * ALLGATHER algorithms
+ * - direct        Based on MPI_Iallgather
  * - naive         Send to all, receive from all
  * - ring          Alltoall-based algorithm
  * - flat          Alltoall-based algorithm
@@ -587,12 +619,12 @@ constexpr const char* CCL_ALLGATHERV_MONOLITHIC_KERNEL = "CCL_ALLGATHERV_MONOLIT
  * Arguments
  *
  * "<value>"	Description
- * 	- 1	Uses compute kernels to transfer data across GPUs for Allgather collective
- * 	- 0	Uses copy engines to transfer data across GPUs for Allgather collectives (default)
+ * 	- 1	Uses compute kernels to transfer data across GPUs for Allgather and Allgatherv collectives
+ * 	- 0	Uses copy engines to transfer data across GPUs for Allgather and Allgatherv collectives (default)
  *
  * Description
  *
- * Set this environment variable to enable compute kernels for Allgather collectives using device (GPU) buffers
+ * Set this environment variable to enable compute kernels for Allgather and Allgatherv collectives using device (GPU) buffers
  *
  * By-default: "0"
  */
@@ -628,7 +660,7 @@ constexpr const char* CCL_REDUCE_MONOLITHIC_KERNEL = "CCL_REDUCE_MONOLITHIC_KERN
  * @{
  */
 /**
- * @brief Set this environment variable to enable pipelining implementation for Allgatherv collectives using device (GPU) buffers
+ * @brief Set this environment variable to enable pipelining implementation for Allgather and Allgatherv collectives using device (GPU) buffers
  *
  * @details
  *

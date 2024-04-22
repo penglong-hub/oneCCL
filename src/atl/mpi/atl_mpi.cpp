@@ -158,6 +158,14 @@ atl_status_t atl_mpi::probe(atl_ep_t& ep,
     return ATL_MPI_RET(ret);
 }
 
+atl_status_t atl_mpi::allgather(atl_ep_t& ep,
+                                const void* send_buf,
+                                void* recv_buf,
+                                size_t len,
+                                atl_req_t& req) {
+    return ATL_STATUS_UNSUPPORTED;
+}
+
 atl_status_t atl_mpi::allgatherv(atl_ep_t& ep,
                                  const void* send_buf,
                                  size_t send_len,

@@ -8,6 +8,95 @@
 #include "coll/coll.hpp"
 #include "coll/attr/ccl_common_op_attrs.hpp"
 
+/* allgather */
+template <class buffer_type>
+ccl::event ccl_comm::allgather_impl(const buffer_type* send_buf,
+                                    buffer_type* recv_buf,
+                                    size_t count,
+                                    const ccl::stream::impl_value_t& stream,
+                                    const ccl::allgather_attr& attr,
+                                    const ccl::vector_class<ccl::event>& deps) {
+    ccl_request* req = ccl_allgather_impl(reinterpret_cast<const void*>(send_buf),
+                                          reinterpret_cast<void*>(recv_buf),
+                                          count,
+                                          ccl::native_type_info<buffer_type>::dtype,
+                                          attr,
+                                          this,
+                                          get_stream_ptr(stream),
+                                          deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
+template <class buffer_type>
+ccl::event ccl_comm::allgather_impl(const buffer_type* send_buf,
+                                    ccl::vector_class<buffer_type*>& recv_buf,
+                                    size_t count,
+                                    const ccl::stream::impl_value_t& stream,
+                                    const ccl::allgather_attr& attr,
+                                    const ccl::vector_class<ccl::event>& deps) {
+    ccl_coll_attr internal_attr(attr);
+    internal_attr.is_vector_buf = 1;
+
+    ccl_request* req = ccl_allgather_impl(reinterpret_cast<const void*>(send_buf),
+                                          (void*)(recv_buf.data()),
+                                          count,
+                                          ccl::native_type_info<buffer_type>::dtype,
+                                          internal_attr,
+                                          this,
+                                          get_stream_ptr(stream),
+                                          deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
+template <class buffer_type>
+ccl::event ccl_comm::allgather_impl(const buffer_type& send_buf,
+                                    buffer_type& recv_buf,
+                                    size_t count,
+                                    const ccl::stream::impl_value_t& stream,
+                                    const ccl::allgather_attr& attr,
+                                    const ccl::vector_class<ccl::event>& deps) {
+    ccl_coll_attr internal_attr(attr);
+#ifdef CCL_ENABLE_SYCL
+    internal_attr.is_sycl_buf = 1;
+#endif // CCL_ENABLE_SYCL
+    ccl_request* req = ccl_allgather_impl(reinterpret_cast<const void*>(&send_buf),
+                                          reinterpret_cast<void*>(&recv_buf),
+                                          count,
+                                          ccl::native_type_info<buffer_type>::dtype,
+                                          internal_attr,
+                                          this,
+                                          get_stream_ptr(stream),
+                                          deps);
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
+template <class buffer_type>
+ccl::event ccl_comm::allgather_impl(
+    const buffer_type& send_buf,
+    ccl::vector_class<ccl::reference_wrapper_class<buffer_type>>& recv_buf,
+    size_t count,
+    const ccl::stream::impl_value_t& stream,
+    const ccl::allgather_attr& attr,
+    const ccl::vector_class<ccl::event>& deps) {
+    ccl_coll_attr internal_attr(attr);
+    internal_attr.is_vector_buf = 1;
+#ifdef CCL_ENABLE_SYCL
+    internal_attr.is_sycl_buf = 1;
+#endif // CCL_ENABLE_SYCL
+    ccl_request* req = ccl_allgather_impl(reinterpret_cast<const void*>(&send_buf),
+                                          (void*)(recv_buf.data()),
+                                          count,
+                                          ccl::native_type_info<buffer_type>::dtype,
+                                          internal_attr,
+                                          this,
+                                          get_stream_ptr(stream),
+                                          deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
 /* allgatherv */
 template <class buffer_type>
 ccl::event ccl_comm::allgatherv_impl(const buffer_type* send_buf,

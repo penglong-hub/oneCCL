@@ -40,6 +40,7 @@ struct ccl_coll_attr {
     ccl_coll_attr(const ccl_coll_attr&) = default;
     ccl_coll_attr& operator=(const ccl_coll_attr&) = default;
 
+    ccl_coll_attr(const ccl::allgather_attr& attr);
     ccl_coll_attr(const ccl::allgatherv_attr& attr);
     ccl_coll_attr(const ccl::allreduce_attr& attr);
     ccl_coll_attr(const ccl::alltoall_attr& attr);
@@ -153,6 +154,14 @@ struct ccl_coll_param {
                            ccl_comm* comm,
                            const ccl_stream* stream,
                            const std::vector<ccl::event>& deps);
+    static ccl_coll_param create_allgather_param(const void* send_buf,
+                                                 void* recv_buf,
+                                                 size_t count,
+                                                 ccl::datatype dtype,
+                                                 const ccl_coll_attr& attr,
+                                                 ccl_comm* comm,
+                                                 const ccl_stream* stream,
+                                                 const std::vector<ccl::event>& deps = {});
 
     static ccl_coll_param create_allgatherv_param(const void* send_buf,
                                                   size_t send_count,

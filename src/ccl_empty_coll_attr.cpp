@@ -16,6 +16,7 @@ CCL_API attr ccl_empty_attr::create_empty() {
     return attr{ ccl_empty_attr::version };
 }
 
+CCL_API allgather_attr default_allgather_attr = ccl_empty_attr::create_empty<allgather_attr>();
 CCL_API allgatherv_attr default_allgatherv_attr = ccl_empty_attr::create_empty<allgatherv_attr>();
 CCL_API allreduce_attr default_allreduce_attr = ccl_empty_attr::create_empty<allreduce_attr>();
 CCL_API alltoall_attr default_alltoall_attr = ccl_empty_attr::create_empty<alltoall_attr>();

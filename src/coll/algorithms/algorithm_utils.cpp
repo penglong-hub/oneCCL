@@ -9,6 +9,7 @@
 const char* ccl_coll_type_to_str(ccl_coll_type type) {
     auto type_str = "undefined";
     switch (type) {
+        case ccl_coll_allgather: return "allgather";
         case ccl_coll_allgatherv: return "allgatherv";
         case ccl_coll_allreduce: return "allreduce";
         case ccl_coll_alltoall: return "alltoall";
