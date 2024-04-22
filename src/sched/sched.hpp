@@ -4,6 +4,7 @@
 #include "common/utils/sync_object.hpp"
 #include "sched/sched_base.hpp"
 #include "sched/sched_timer.hpp"
+#include "sched/sched_group.hpp"
 #include "sched/queue/flow_control.hpp"
 #include "internal_types.hpp"
 
@@ -76,6 +77,17 @@ public:
         memory.list_manager = sched->memory.list_manager;
     }
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
+
+    void set_group(std::shared_ptr<sched_group> new_group) {
+        CCL_THROW_IF_NOT(entries.empty());
+        CCL_THROW_IF_NOT(subscheds.empty());
+        CCL_THROW_IF_NOT(new_group.get() != nullptr);
+        group = new_group;
+    }
+
+    std::shared_ptr<sched_group> get_group() {
+        return group;
+    }
 
     /**
      * Reset completion counter of @b req

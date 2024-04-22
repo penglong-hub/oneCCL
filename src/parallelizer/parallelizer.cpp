@@ -406,6 +406,12 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 
     sched->deps_is_barrier = !ccl_is_device_side_algo(selector_param);
 
+    if (coll_param.get_recv_count() * dtype.size() > ccl::global_data::env().serial_chunk_size) {
+        // TODO: new async dependency wait does not support subscheds yet,
+        // so if a collective requires a split we have to disenable it.
+        sched->deps_is_barrier = true;
+    }
+
     switch (coll_type) {
         case ccl_coll_barrier:
             sched->deps_is_barrier = true;
@@ -456,6 +462,10 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             }
             break;
         case ccl_coll_reduce:
+#ifdef CCL_ENABLE_SYCL
+            sched->deps_is_barrier =
+                sched->deps_is_barrier || ccl::global_data::env().reduce_pipe_chunk_count > 0;
+#endif // CCL_ENABLE_SYCL
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_reduce;
@@ -507,6 +517,10 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
 
         case ccl_coll_allreduce: {
+#ifdef CCL_ENABLE_SYCL
+            sched->deps_is_barrier =
+                sched->deps_is_barrier || ccl::global_data::env().allreduce_pipe_chunk_count > 0;
+#endif // CCL_ENABLE_SYCL
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_allreduce;

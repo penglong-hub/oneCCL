@@ -963,11 +963,13 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
         ccl::global_data::env().reduce_scatter_pipe_chunk_count,
         "REDUCE_SCATTER",
         ccl::global_data::get().metrics_profiler->reduce_scatter_pipe,
+        comm,
         [dtype, op, comm](ccl_sched* sched, ccl_buffer send_buf, ccl_buffer recv_buf, size_t count)
             -> ccl::status {
             return ccl_coll_build_topo_reduce_scatter_fill(
                 sched, send_buf, recv_buf, count, dtype, op, comm);
-        });
+        },
+        ccl_chunking_mode::ccl_pipeline_none);
 }
 
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE

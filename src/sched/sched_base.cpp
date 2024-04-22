@@ -6,6 +6,7 @@
 #include "coll/selection/selection.hpp"
 #include "common/global/global.hpp"
 #include "comm/comm.hpp"
+#include "sched/buffer/buffer_manager.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
 #include "sched/sched_base.hpp"
 
@@ -142,6 +143,18 @@ ccl_buffer ccl_sched_base::alloc_buffer(const ccl::alloc_param& user_param) {
         param.buf_place = ccl::buffer_place::host;
     }
 
+    if (group.get() != nullptr && param.buf_place == ccl::buffer_place::device) {
+        size_t default_alignment = 8;
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+        default_alignment = ccl::global_data::env().kernel_mem_align;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+        auto ptr = group->allocate(user_param.bytes, default_alignment);
+
+        if (ptr != nullptr) {
+            return ccl_buffer(ptr, param.bytes);
+        }
+    }
+
     return ccl_buffer(memory.buffer_manager.alloc(param), param.bytes);
 }
 
@@ -153,6 +166,11 @@ void ccl_sched_base::dealloc_buffer(const ccl::dealloc_param& user_param) {
         param.stream = coll_param.stream;
     }
 #endif // CCL_ENABLE_SYCL
+
+    if (group.get() != nullptr && param.buf_type == ccl::buffer_type::ze &&
+        group->is_pointer_within_memory_context(param.ptr)) {
+        return;
+    }
 
     memory.buffer_manager.dealloc(param);
 }

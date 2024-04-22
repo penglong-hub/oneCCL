@@ -18,6 +18,8 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         sched/entry/ze/cache/ze_cache.cpp
         sched/entry/ze/cache/ze_device_cache.cpp
         sched/entry/ze/ze_call.cpp
+        sched/entry/ze/ze_cmdlist_timestamp.cpp
+        sched/entry/ze/ze_cmdlist_event_signal_entry.cpp
         sched/entry/ze/ze_command.cpp
         sched/entry/ze/ze_copy_entry.cpp
         sched/entry/ze/ze_dummy_entry.cpp
@@ -203,6 +205,7 @@ set(CCL_SRC
     sched/queue/strict_queue.cpp
     sched/sched.cpp
     sched/sched_base.cpp
+    sched/sched_group.cpp
     sched/sched_restart_manager.cpp
     sched/sched_timer.cpp
 

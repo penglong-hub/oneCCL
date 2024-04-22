@@ -116,6 +116,7 @@ env_data::env_data()
 
           chunk_count(1),
           min_chunk_size(65536),
+          serial_chunk_size(512 * 1024 * 1024),
           rs_chunk_count(1),
           rs_min_chunk_size(65536),
 
@@ -229,7 +230,7 @@ env_data::env_data()
           ze_device_cache_policy(ccl::ze::device_cache_policy_mode::chunk),
           ze_device_mem_disable_clear(1),
           ze_device_mem_alloc_size(2 * 1024L * 1024L * 1024L),
-          ze_device_mem_enable(1),
+          ze_device_mem_enable(0),
 
           // Note: env. vars are required when
           // functionality is completed to support bypass/cache
@@ -282,6 +283,7 @@ env_data::env_data()
 #ifdef CCL_ENABLE_ITT
           itt_level(0),
 #endif // CCL_ENABLE_ITT
+          debug_timestamps_level(0),
 
           bf16_impl_type(ccl_bf16_scalar),
           fp16_impl_type(ccl_fp16_no_compiler_support) {
@@ -423,6 +425,8 @@ void env_data::parse() {
     CCL_THROW_IF_NOT(chunk_count >= 1, "incorrect ", CCL_CHUNK_COUNT, " ", chunk_count);
     p.env_2_type(CCL_MIN_CHUNK_SIZE, min_chunk_size);
     CCL_THROW_IF_NOT(min_chunk_size >= 1, "incorrect ", CCL_MIN_CHUNK_SIZE, " ", min_chunk_size);
+    env_2_type(CCL_SERIAL_CHUNK_SIZE, serial_chunk_size);
+    CCL_THROW_IF_NOT(serial_chunk_size >= 1 && serial_chunk_size % 4 == 0, "incorrect ", CCL_SERIAL_CHUNK_SIZE, " ", serial_chunk_size);
 
     p.env_2_type(CCL_RS_CHUNK_COUNT, rs_chunk_count);
     CCL_THROW_IF_NOT(rs_chunk_count >= 1, "incorrect ", CCL_RS_CHUNK_COUNT, " ", rs_chunk_count);
@@ -615,6 +619,7 @@ void env_data::parse() {
 #ifdef CCL_ENABLE_ITT
     p.env_2_type(CCL_ITT_LEVEL, itt_level);
 #endif // CCL_ENABLE_ITT
+    env_2_type(CCL_DEBUG_TIMESTAMPS_LEVEL, debug_timestamps_level);
 
     auto bf16_impl_types = ccl_bf16_get_impl_types();
     bf16_impl_type = *bf16_impl_types.rbegin();
@@ -976,6 +981,7 @@ void env_data::print(int rank) {
 #ifdef CCL_ENABLE_ITT
     LOG_INFO(CCL_ITT_LEVEL, ": ", itt_level);
 #endif // CCL_ENABLE_ITT
+    LOG_INFO(CCL_DEBUG_TIMESTAMPS_LEVEL, ": ", debug_timestamps_level);
 
     LOG_INFO(CCL_BF16, ": ", str_by_enum(bf16_impl_names, bf16_impl_type));
     LOG_INFO(CCL_FP16, ": ", str_by_enum(fp16_impl_names, fp16_impl_type));

@@ -871,6 +871,12 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
 
     sched->try_enable_ze_single_list();
 
+    // Currently, the allgatherv implementation is not using any device cache,
+    // so we are safe not to allocate any `memory_context` for the group.
+    // Additionally, allgatherv is not split into serial chunks which means
+    // one group is enough for gpu submission to work correctly.
+    auto group = std::make_shared<sched_group>(sched, comm, nullptr, 0);
+
     // recalculate size of chunks based on cache alignment
     // e.g. we might need to have bigger chunks than actually calculated due to cache alignment
     // chunk_count stays the same, but some chunks might be bigger and others might be zero-sized
@@ -878,27 +884,25 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
     // count that caused pipelining should be printed => use array of bools
     std::vector<bool> is_parallelizable_chunks_idx(comm->size(), true);
     bool is_parallelizable_chunks = true; // convenience variable
-    size_t mem_align = 0;
+    size_t mem_align = ccl::global_data::env().kernel_mem_align;
     std::vector<size_t> chunked_recv_counts(comm->size(), 0);
     std::vector<ccl_buffer> chunked_recv_bufs(comm->size());
     for (size_t chunk_idx = 0; chunk_idx < chunk_count; ++chunk_idx) {
         size_t send_buffer_offset = 0;
         bool is_empty_total_size = true;
         for (int rank_idx = 0; rank_idx < comm->size(); rank_idx++) {
-            size_t main_chunk_count = 0;
-            bool pipe_possible =
-                ccl_is_pipe_enabled(recv_counts[rank_idx],
-                                    dtype.size(),
-                                    ccl::global_data::env().allgatherv_pipe_chunk_count,
-                                    main_chunk_count,
-                                    mem_align);
-            if (!pipe_possible) {
+            std::optional<size_t> main_chunk_count_opt =
+                ccl_get_pipe_size(recv_counts[rank_idx] * dtype.size(),
+                                  dtype.size(),
+                                  ccl::global_data::env().allgatherv_pipe_chunk_count);
+            if (!main_chunk_count_opt.has_value()) {
                 // only a single buffer might have issues with alignemnt, but we need to pipeline
                 // either all or none; we split the chunks, but we don't parallelize them
                 is_parallelizable_chunks = false;
                 is_parallelizable_chunks_idx[rank_idx] = false;
             }
             // more than two last chunks might have different size
+            size_t main_chunk_count = main_chunk_count_opt.value_or(0);
             size_t already_processed_buffer_size = main_chunk_count * chunk_idx;
             if (rank_idx == comm->rank()) {
                 // send_buffer is current recv_buffer
@@ -931,11 +935,13 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
         else {
             chunked_send_buf = chunked_recv_bufs[comm->rank()];
         }
+
         entry_factory::create<subsched_entry>(
             sched,
             chunk_idx,
             [sched,
              comm,
+             group,
              is_inplace,
              dtype,
              chunked_send_buf,
@@ -948,6 +954,7 @@ ccl::status ccl_coll_build_topo_allgatherv(ccl_sched* main_sched,
                 s->inherit_ze_managers_from(sched);
                 s->set_init_ze_hook_sync_obj(sync_obj);
                 s->set_ze_commands_bypass_flag(false);
+                s->set_group(group);
 
                 if (is_empty_total_size) {
                     // TODO: ccl_coll_build_topo_allgatherv_fill should be able to handle 0-sized inputs!

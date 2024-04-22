@@ -157,6 +157,7 @@ public:
 
     size_t chunk_count;
     size_t min_chunk_size;
+    size_t serial_chunk_size;
     size_t rs_chunk_count;
     size_t rs_min_chunk_size;
 
@@ -292,6 +293,7 @@ public:
 #ifdef CCL_ENABLE_ITT
     int itt_level;
 #endif // CCL_ENABLE_ITT
+    int debug_timestamps_level;
 
     ccl_bf16_impl_type bf16_impl_type;
     ccl_fp16_impl_type fp16_impl_type;
