@@ -425,7 +425,7 @@ void env_data::parse() {
     CCL_THROW_IF_NOT(chunk_count >= 1, "incorrect ", CCL_CHUNK_COUNT, " ", chunk_count);
     p.env_2_type(CCL_MIN_CHUNK_SIZE, min_chunk_size);
     CCL_THROW_IF_NOT(min_chunk_size >= 1, "incorrect ", CCL_MIN_CHUNK_SIZE, " ", min_chunk_size);
-    env_2_type(CCL_SERIAL_CHUNK_SIZE, serial_chunk_size);
+    p.env_2_type(CCL_SERIAL_CHUNK_SIZE, serial_chunk_size);
     CCL_THROW_IF_NOT(serial_chunk_size >= 1 && serial_chunk_size % 4 == 0, "incorrect ", CCL_SERIAL_CHUNK_SIZE, " ", serial_chunk_size);
 
     p.env_2_type(CCL_RS_CHUNK_COUNT, rs_chunk_count);
@@ -619,7 +619,7 @@ void env_data::parse() {
 #ifdef CCL_ENABLE_ITT
     p.env_2_type(CCL_ITT_LEVEL, itt_level);
 #endif // CCL_ENABLE_ITT
-    env_2_type(CCL_DEBUG_TIMESTAMPS_LEVEL, debug_timestamps_level);
+    p.env_2_type(CCL_DEBUG_TIMESTAMPS_LEVEL, debug_timestamps_level);
 
     auto bf16_impl_types = ccl_bf16_get_impl_types();
     bf16_impl_type = *bf16_impl_types.rbegin();
