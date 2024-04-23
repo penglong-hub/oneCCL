@@ -29,53 +29,54 @@ struct sycl_base_coll : base_coll, private strategy {
         size_t send_multiplier = coll_strategy::get_send_multiplier();
         size_t recv_multiplier = coll_strategy::get_recv_multiplier();
 
-        for (size_t rank_idx = 0; rank_idx < base_coll::get_ranks_per_proc(); rank_idx++) {
-            if (base_coll::get_sycl_mem_type() == SYCL_MEM_USM) {
-                allocators.push_back(buf_allocator<Dtype>(streams[rank_idx].get_native()));
+        if(base_coll::get_max_elem_count() > 0) {
+            for (size_t rank_idx = 0; rank_idx < base_coll::get_ranks_per_proc(); rank_idx++) {
+                if (base_coll::get_sycl_mem_type() == SYCL_MEM_USM) {
+                    allocators.push_back(buf_allocator<Dtype>(streams[rank_idx].get_native()));
 
-                auto& allocator = allocators[rank_idx];
+                    auto& allocator = allocators[rank_idx];
 
-                sycl::usm::alloc usm_alloc_type;
-                auto bench_alloc_type = base_coll::get_sycl_usm_type();
-                if (bench_alloc_type == SYCL_USM_SHARED)
-                    usm_alloc_type = usm::alloc::shared;
-                else if (bench_alloc_type == SYCL_USM_DEVICE)
-                    usm_alloc_type = usm::alloc::device;
-                else
-                    ASSERT(0, "unexpected bench_alloc_type %d", bench_alloc_type);
+                    sycl::usm::alloc usm_alloc_type;
+                    auto bench_alloc_type = base_coll::get_sycl_usm_type();
+                    if (bench_alloc_type == SYCL_USM_SHARED)
+                        usm_alloc_type = usm::alloc::shared;
+                    else if (bench_alloc_type == SYCL_USM_DEVICE)
+                        usm_alloc_type = usm::alloc::device;
+                    else
+                        ASSERT(0, "unexpected bench_alloc_type %d", bench_alloc_type);
 
-                for (size_t idx = 0; idx < base_coll::get_buf_count(); idx++) {
-                    size_t multiplier = send_multiplier;
-                    if (strcmp(coll_strategy::class_name(), "allgatherv") == 0 &&
-                        base_coll::get_inplace()) {
-                        // for allgatherv, send_multiplier = 1 and recv_multiplier = comm_size
-                        // since recv_buffer is comm_size*sizeof(send_buffer).
-                        // for inplace, send_buffer is same size as recv_buffer
-                        // TODO: create prepare_internal for allgatherv
-                        multiplier = recv_multiplier;
-                    }
-                    send_bufs[idx][rank_idx] = allocator.allocate(
-                        base_coll::get_max_elem_count() * multiplier, usm_alloc_type);
+                    for (size_t idx = 0; idx < base_coll::get_buf_count(); idx++) {
+                        size_t multiplier = send_multiplier;
+                        if (strcmp(coll_strategy::class_name(), "allgatherv") == 0 &&
+                            base_coll::get_inplace()) {
+                            // for allgatherv, send_multiplier = 1 and recv_multiplier = comm_size
+                            // since recv_buffer is comm_size*sizeof(send_buffer).
+                            // for inplace, send_buffer is same size as recv_buffer
+                            // TODO: create prepare_internal for allgatherv
+                            multiplier = recv_multiplier;
+                        }
+                        send_bufs[idx][rank_idx] = allocator.allocate(
+                            base_coll::get_max_elem_count() * multiplier, usm_alloc_type);
 
-                    if (base_coll::get_inplace()) {
-                        recv_bufs[idx][rank_idx] = send_bufs[idx][rank_idx];
-                    }
-                    else {
-                        recv_bufs[idx][rank_idx] = allocator.allocate(
-                            base_coll::get_max_elem_count() * recv_multiplier, usm_alloc_type);
+                        if (base_coll::get_inplace()) {
+                            recv_bufs[idx][rank_idx] = send_bufs[idx][rank_idx];
+                        }
+                        else {
+                            recv_bufs[idx][rank_idx] = allocator.allocate(
+                                base_coll::get_max_elem_count() * recv_multiplier, usm_alloc_type);
+                        }
                     }
                 }
-            }
-            else {
-                for (size_t idx = 0; idx < base_coll::get_buf_count(); idx++) {
-                    send_bufs[idx][rank_idx] = new cl::sycl::buffer<Dtype, 1>(
-                        base_coll::get_max_elem_count() * send_multiplier);
-                    recv_bufs[idx][rank_idx] = new cl::sycl::buffer<Dtype, 1>(
-                        base_coll::get_max_elem_count() * recv_multiplier);
+                else {
+                    for (size_t idx = 0; idx < base_coll::get_buf_count(); idx++) {
+                        send_bufs[idx][rank_idx] = new cl::sycl::buffer<Dtype, 1>(
+                            base_coll::get_max_elem_count() * send_multiplier);
+                        recv_bufs[idx][rank_idx] = new cl::sycl::buffer<Dtype, 1>(
+                            base_coll::get_max_elem_count() * recv_multiplier);
+                    }
                 }
             }
         }
-
         host_send_buf.resize(base_coll::get_max_elem_count() * send_multiplier);
         host_recv_buf.resize(base_coll::get_max_elem_count() * recv_multiplier);
     }
