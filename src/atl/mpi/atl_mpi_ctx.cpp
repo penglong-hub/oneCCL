@@ -5,7 +5,7 @@
 #include "common/global/global.hpp"
 #include "common/log/log.hpp"
 
-atl_mpi_ctx::atl_mpi_lib_attr_t atl_mpi_ctx::mpi_lib_attr{ ATL_MPI_LIB_NONE, 0 };
+atl_mpi_ctx::atl_mpi_lib_attr_t atl_mpi_ctx::mpi_lib_attr{ ATL_MPI_LIB_NONE, 0, 0, 0 };
 
 const atl_mpi_ctx::atl_mpi_lib_info_t atl_mpi_ctx::mpi_lib_infos[MPI_LIB_INFO_MAX_COUNT] = {
     { ATL_MPI_LIB_IMPI,
@@ -122,7 +122,7 @@ size_t atl_mpi_ctx::get_nic_count(const char* nic_count_key) {
 }
 
 atl_mpi_ctx::atl_mpi_lib_attr_t atl_mpi_ctx::get_lib_attr() {
-    atl_mpi_lib_attr_t lib_attr = { ATL_MPI_LIB_NONE, 0 };
+    atl_mpi_lib_attr_t lib_attr = { ATL_MPI_LIB_NONE, 0, 0, 0 };
 
     char mpi_version[MPI_MAX_LIBRARY_VERSION_STRING] = { 0 };
     int mpi_version_len = -1, i;
@@ -182,6 +182,19 @@ atl_mpi_ctx::atl_mpi_lib_attr_t atl_mpi_ctx::get_lib_attr() {
 
             int version_value = (version_substr) ? atoi(version_substr) : -1;
             LOG_DEBUG("MPI numerical version: ", version_value);
+            int sub_version_value = 0;
+            /* find sub version value for impi */
+            if (i == 0) {
+                version_substr = strstr(version_substr, ".");
+                version_substr++;
+                if (!version_substr) {
+                    LOG_DEBUG("can't find sub_version_value");
+                    sub_version_value = 0;
+                }
+                else {
+                    sub_version_value = (version_substr) ? atoi(version_substr) : 0;
+                }
+            }
 
             if (version_value < info->min_version_value) {
                 LOG_WARN("loaded MPI doesn't match with expected version, "
@@ -242,6 +255,8 @@ atl_mpi_ctx::atl_mpi_lib_attr_t atl_mpi_ctx::get_lib_attr() {
             final_info = info;
 
             lib_attr.type = info->type;
+            lib_attr.version_value = version_value;
+            lib_attr.sub_version_value = sub_version_value;
             LOG_DEBUG("set lib_attr.type = ",
                       info->name,
                       ", version ",

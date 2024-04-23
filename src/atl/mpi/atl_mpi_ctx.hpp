@@ -21,6 +21,12 @@ public:
 private:
     typedef struct {
         atl_mpi_lib_type_t type;
+
+        /* current version of library */
+        int version_value;
+        /* current sub-version of library */
+        int sub_version_value;
+
         int hmem;
     } atl_mpi_lib_attr_t;
     typedef struct {
