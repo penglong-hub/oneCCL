@@ -17,7 +17,7 @@ sched_cache_modes="0 1"
 backends="sycl host"
 algos="direct ring double_tree naive topo"
 
-bench_options="-w 2 -i 34 -j off -y 1,2,3,7,8,16,17,64,133,1077,16384,65539,131072,133073"
+bench_options="-w 2 -i 34 -j off -y 0,1,2,3,7,8,16,17,64,133,1077,16384,65539,131072,133073"
 bench_options+=" -c all -d int8,int32,float16,float32,bfloat16"
 
 for algo in ${algos}
