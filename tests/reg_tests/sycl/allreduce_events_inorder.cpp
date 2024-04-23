@@ -408,7 +408,7 @@ void deallocate_buffers(buf_allocator<T> &allocator,
 template <typename T>
 // Submitting horizontally means that we submit ONLY ONE computation
 // for all kernel pipelines. An example could be one allreduce after
-// all compute kernels. This approach requires stric synchronization
+// all compute kernels. This approach requires strict synchronization
 // both before and after the computation, i.e we must wait for all
 // previous steps across all pipelines and all pipelines must wait
 // for the single computation unit.
