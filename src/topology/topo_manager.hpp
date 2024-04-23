@@ -198,11 +198,12 @@ private:
 
     void build_host_info();
 
-    void base_init(std::shared_ptr<atl_base_comm> atl_comm,
-                   std::shared_ptr<ccl::device> device,
-                   std::shared_ptr<ccl::context> context);
+    void base_init(const std::shared_ptr<atl_base_comm>& atl_comm,
+                   const std::shared_ptr<ccl::device>& device,
+                   const std::shared_ptr<ccl::context>& context);
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    void ze_base_init(std::shared_ptr<ccl::device> device, std::shared_ptr<ccl::context> context);
+    void ze_base_init(const std::shared_ptr<ccl::device>& device,
+                      const std::shared_ptr<ccl::context>& context);
 
     bool oversubscription_detected(const ze_rank_info_vec_t& ze_rank_infos,
                                    const host_info_vec_t& host_infos);
