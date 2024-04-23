@@ -98,9 +98,6 @@ ccl::event allgatherv_small_impl(const void* send_buf,
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
 
-    // for inplace, find the right index within the send/recv_buf
-    const void* send_buf_use = (send_buf == recv_buf) ? (char*)send_buf + comm_rank * count * dsize : send_buf;
-
     auto [local_tmp_buf, remote_ptrs] = node_comm->get_all_tmp_bufs(true);
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
@@ -128,7 +125,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
                 sycl::nd_range<1>(kernel_size, wg_size),
                 [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
                     gather<T, N, VS, use_block, LB, GB>(
-                        send_buf_use, local_tmp_buf, out_ptrs, remote_ptrs, sync_ptr, barrier_data, count, it);
+                        send_buf, local_tmp_buf, out_ptrs, remote_ptrs, sync_ptr, barrier_data, count, it);
                 });
         });
         return local_event;
@@ -139,7 +136,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
         constexpr int vec_size = 4 / (sizeof(T) / sizeof(char));
         sycl::event memcpy_event = q.submit([=](sycl::handler& h) {
             h.depends_on(dep_events);
-            h.memcpy(local_tmp_buf, send_buf_use, dsize * count);
+            h.memcpy(local_tmp_buf, send_buf, dsize * count);
         });
         // invoke cpu barrier instead of kernel comm_barrier
         kernel_event = invoke_barrier(node_comm, q, { memcpy_event }, true);
@@ -164,7 +161,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
         else {
             sycl::event memcpy_event = q.submit([=](sycl::handler& h) {
                 h.depends_on(dep_events);
-                h.memcpy(local_tmp_buf, send_buf_use, dsize * count);
+                h.memcpy(local_tmp_buf, send_buf, dsize * count);
             });
 
             // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>

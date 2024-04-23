@@ -80,7 +80,6 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
     // TODO: should we remove local copy for inplace
-    bool is_inplace = send_buf == recv_buf;
     bool is_multi_tile = pair_comm->size() > 1;
     bool is_xelink_read = ccl::global_data::env().allgatherv_topo_read;
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
@@ -120,7 +119,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
             const int global_rank = even_comm->get_node_rank(r);
             const size_t offset_bytes = send_count * global_rank * dsize;
 
-            void* src = (char*)xelink_ptrs_rd[r] + (is_inplace ? offset_bytes : 0);
+            void* src = (char*)xelink_ptrs_rd[r];
             void* local = (char*)recv_buf + offset_bytes;
             void* dst = (char*)mdfi_ptr_wr + offset_bytes;
 
@@ -147,7 +146,6 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
         LOG_DEBUG("allgatherv large copy engine write");
         const int my_global_rank = node_comm->rank();
         const size_t my_offset_bytes = send_count * my_global_rank * dsize;
-        void* my_send_buf = (char*)send_buf + (is_inplace ? my_offset_bytes : 0);
 
         // TODO: can we delete this barrier
         sycl::event barrier_event0 = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
@@ -159,7 +157,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
 
             cp_events1[r] = q_lce[r].submit([=](sycl::handler& h) {
                 h.depends_on(barrier_event0);
-                h.memcpy(xelink_tgt, my_send_buf, dsize * send_count);
+                h.memcpy(xelink_tgt, send_buf, dsize * send_count);
             });
         }
         sycl::event barrier_event1 = invoke_barrier(even_comm, q, cp_events1, is_cpu_barrier);
@@ -209,12 +207,11 @@ ccl::event allgatherv_large_impl_ipc(const void* send_buf,
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
     std::array<void*, MAX_GPUS> local_peer_even_ptrs, local_local_ptrs, local_peer_pair_ptrs;
-    bool is_inplace = send_buf == recv_buf;
     for (int i = 0; i < even_comm->size(); i++) {
         // offsets for read_write kernel
         const int global_rank = even_comm->get_node_rank(i);
         const size_t offset_bytes = send_count * global_rank * dsize;
-        local_peer_even_ptrs[i] = (char*)xelink_ptrs_rd[i] + (is_inplace ? offset_bytes : 0);
+        local_peer_even_ptrs[i] = (char*)xelink_ptrs_rd[i];
         local_local_ptrs[i] = (char*)recv_buf + offset_bytes;
         local_peer_pair_ptrs[i] = (char*)mdfi_ptr_wr + offset_bytes;
     }
@@ -313,9 +310,6 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
         const size_t my_offset_count_tmp = chunk_count * comm_rank;
 
         void* my_send_buf = (char*)send_buf + my_offset_count_send * dsize;
-        if (send_buf == recv_buf) {
-            my_send_buf = (char*)recv_buf + my_offset_count * dsize;
-        }
         void* tmp_send_buf = (char*)tmp_buf_use + my_offset_count_tmp * dsize;
 
         my_send_buf_next[0] = (char*)my_send_buf + chunk_count * dsize;
