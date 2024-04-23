@@ -77,6 +77,31 @@ Description<br />
 By-default: &quot;0&quot; 
         
 
+## CCL_ALLGATHER
+
+
+Set allgather algorithm. 
+        
+
+
+ALLGATHER algorithms
+ - direct Based on MPI_Iallgather
+
+ - naive Send to all, receive from all
+
+ - ring Alltoall-based algorithm
+
+ - flat Alltoall-based algorithm
+
+ - multi_bcast Series of broadcast operations with different root ranks
+
+ - topo Topo scaleup algorithm
+
+
+
+By-default: &quot;topo&quot;, if sycl and l0 are enabled, otherwise &quot;naive&quot; for ofi or &quot;direct&quot; for mpi; &quot;ring&quot; used as fallback 
+        
+
 ## CCL_ALLGATHERV
 
 
@@ -315,6 +340,29 @@ SEND algorithms
 By-default: &quot;topo&quot; if sycl and l0 are enabled, otherwise offload for ofi/mpi transport 
         
 
+## CCL_ALLGATHER_SCALEOUT
+
+
+Set scaleout allgather algorithm. 
+        
+
+
+ALLGATHER algorithms
+ - direct Based on MPI_Iallgather
+
+ - naive Send to all, receive from all
+
+ - ring Alltoall-based algorithm
+
+ - flat Alltoall-based algorithm
+
+ - multi_bcast Series of broadcast operations with different root ranks
+
+
+
+By-default: &quot;naive&quot; for ofi or &quot;direct&quot; for mpi; &quot;ring&quot; used as fallback 
+        
+
 ## CCL_ALLGATHERV_SCALEOUT
 
 
@@ -517,14 +565,14 @@ Set this environment variable to enable compute kernels for Allgather collective
 Syntax
 CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL=&quot;&lt;value&gt;&quot; Arguments
 &quot;&lt;value&gt;&quot; Description
- - 1 Uses compute kernels to transfer data across GPUs for Allgather collective
+ - 1 Uses compute kernels to transfer data across GPUs for Allgatherv collectives
 
- - 0 Uses copy engines to transfer data across GPUs for Allgather collectives (default)
+ - 0 Uses copy engines to transfer data across GPUs for Allgatherv collectives (default)
 
 
 
 Description
-Set this environment variable to enable compute kernels for Allgather collectives using device (GPU) buffers
+Set this environment variable to enable compute kernels for Allgatherv collectives using device (GPU) buffers
 By-default: &quot;0&quot; 
         
 

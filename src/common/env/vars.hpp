@@ -385,11 +385,11 @@ constexpr const char* CCL_UNORDERED_COLL = "CCL_UNORDERED_COLL";
  */
 constexpr const char* CCL_ALLGATHER_SCALEOUT = "CCL_ALLGATHER_SCALEOUT";
 /**
- * @brief Set scaleout allgather algorithm
+ * @brief Set scaleout allgatherv algorithm
  *
  * @details
- * ALLGATHER algorithms
- * - direct        Based on MPI_Iallgather
+ * ALLGATHERV algorithms
+ * - direct        Based on MPI_Iallgatherv
  * - naive         Send to all, receive from all
  * - ring          Alltoall-based algorithm
  * - flat          Alltoall-based algorithm
@@ -619,12 +619,12 @@ constexpr const char* CCL_ALLGATHERV_MONOLITHIC_KERNEL = "CCL_ALLGATHERV_MONOLIT
  * Arguments
  *
  * "<value>"	Description
- * 	- 1	Uses compute kernels to transfer data across GPUs for Allgather and Allgatherv collectives
- * 	- 0	Uses copy engines to transfer data across GPUs for Allgather and Allgatherv collectives (default)
+ * 	- 1	Uses compute kernels to transfer data across GPUs for Allgatherv collectives
+ * 	- 0	Uses copy engines to transfer data across GPUs for Allgatherv collectives (default)
  *
  * Description
  *
- * Set this environment variable to enable compute kernels for Allgather and Allgatherv collectives using device (GPU) buffers
+ * Set this environment variable to enable compute kernels for Allgatherv collectives using device (GPU) buffers
  *
  * By-default: "0"
  */
@@ -660,7 +660,7 @@ constexpr const char* CCL_REDUCE_MONOLITHIC_KERNEL = "CCL_REDUCE_MONOLITHIC_KERN
  * @{
  */
 /**
- * @brief Set this environment variable to enable pipelining implementation for Allgather and Allgatherv collectives using device (GPU) buffers
+ * @brief Set this environment variable to enable pipelining implementation for Allgatherv collectives using device (GPU) buffers
  *
  * @details
  *
