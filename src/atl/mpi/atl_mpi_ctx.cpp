@@ -296,83 +296,103 @@ size_t atl_mpi_ctx::get_ep_count(const atl_attr_t& attr) {
 int atl_mpi_ctx::bf16_init() {
     int ret = MPI_SUCCESS;
 
-    is_bf16_native = (bool)(ccl::global_data::env().mpi_bf16_native);
-#ifndef MPIX_C_BF16
-    if (is_bf16_native) {
-        LOG_ERROR("Native MPI BF16 isn't available");
+    bool env_mpi_bf16_native = (bool)(ccl::global_data::env().mpi_bf16_native);
+#ifdef MPIX_C_BF16
+    if (mpi_lib_attr.type == atl_mpi_lib_type_t::ATL_MPI_LIB_IMPI &&
+        mpi_lib_attr.version_value >= 2021 && mpi_lib_attr.sub_version_value >= 13 &&
+        env_mpi_bf16_native) {
+        is_bf16_native = true;
+        bf16.dtype = MPIX_C_BF16;
+        bf16.sum_op = MPI_SUM;
+        bf16.prod_op = MPI_PROD;
+        bf16.min_op = MPI_MIN;
+        bf16.max_op = MPI_MAX;
+    }
+    else {
         is_bf16_native = false;
     }
+#else
+    is_bf16_native = false;
 #endif /* MPIX_C_BF16 */
-
-    // create custom MPI BF16 dtype
-    ret = MPI_Type_contiguous(2, MPI_BYTE, &bf16.dtype);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI BF16 dtype");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
+    if (env_mpi_bf16_native && !is_bf16_native) {
+        LOG_WARN("native Intel MPI BF16 is not available");
     }
-
-    ret = MPI_Type_commit(&bf16.dtype);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot commit MPI BF16 type");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
+    if (is_bf16_native) {
+        LOG_INFO("native Intel MPI BF16 is enabled");
     }
+    else {
+        // create custom MPI BF16 dtype
+        ret = MPI_Type_contiguous(2, MPI_BYTE, &bf16.dtype);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI BF16 dtype");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
 
-    // create custom MPI BF16 summation op
-    ret = MPI_Op_create(&bf16_sum_op, 1, &bf16.sum_op);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI BF16 sum op");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
-    }
+        ret = MPI_Type_commit(&bf16.dtype);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot commit MPI BF16 type");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
 
-    // create custom MPI BF16 production op
-    ret = MPI_Op_create(&bf16_prod_op, 1, &bf16.prod_op);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI BF16 prod op");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
-    }
+        // create custom MPI BF16 summation op
+        ret = MPI_Op_create(&bf16_sum_op, 1, &bf16.sum_op);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI BF16 sum op");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
 
-    // create custom MPI BF16 min op
-    ret = MPI_Op_create(&bf16_min_op, 1, &bf16.min_op);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI BF16 min op");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
-    }
+        // create custom MPI BF16 production op
+        ret = MPI_Op_create(&bf16_prod_op, 1, &bf16.prod_op);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI BF16 prod op");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
 
-    // create custom MPI BF16 max op
-    ret = MPI_Op_create(&bf16_max_op, 1, &bf16.max_op);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI BF16 max op");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
+        // create custom MPI BF16 min op
+        ret = MPI_Op_create(&bf16_min_op, 1, &bf16.min_op);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI BF16 min op");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
+
+        // create custom MPI BF16 max op
+        ret = MPI_Op_create(&bf16_max_op, 1, &bf16.max_op);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI BF16 max op");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
     }
 
     return ATL_STATUS_SUCCESS;
 }
 
 void atl_mpi_ctx::bf16_finalize() {
-    if (bf16.dtype != MPI_DATATYPE_NULL) {
-        MPI_Type_free(&bf16.dtype);
-    }
+    if (!is_bf16_native) {
+        if (bf16.dtype != MPI_DATATYPE_NULL) {
+            MPI_Type_free(&bf16.dtype);
+        }
 
-    if (bf16.sum_op != MPI_OP_NULL) {
-        MPI_Op_free(&bf16.sum_op);
-    }
+        if (bf16.sum_op != MPI_OP_NULL) {
+            MPI_Op_free(&bf16.sum_op);
+        }
 
-    if (bf16.prod_op != MPI_OP_NULL) {
-        MPI_Op_free(&bf16.prod_op);
-    }
+        if (bf16.prod_op != MPI_OP_NULL) {
+            MPI_Op_free(&bf16.prod_op);
+        }
 
-    if (bf16.min_op != MPI_OP_NULL) {
-        MPI_Op_free(&bf16.min_op);
-    }
+        if (bf16.min_op != MPI_OP_NULL) {
+            MPI_Op_free(&bf16.min_op);
+        }
 
-    if (bf16.max_op != MPI_OP_NULL) {
-        MPI_Op_free(&bf16.max_op);
+        if (bf16.max_op != MPI_OP_NULL) {
+            MPI_Op_free(&bf16.max_op);
+        }
     }
 }
 
@@ -385,59 +405,77 @@ int atl_mpi_ctx::fp16_init() {
 
     int ret = MPI_SUCCESS;
 
-    is_fp16_native = (bool)(ccl::global_data::env().mpi_fp16_native);
-#ifndef MPIX_C_FLOAT16
-    if (is_fp16_native) {
-        LOG_ERROR("Native MPI FP16 isn't available");
+    bool env_mpi_fp16_native = (bool)(ccl::global_data::env().mpi_fp16_native);
+#ifdef MPIX_C_FLOAT16
+    if (mpi_lib_attr.type == atl_mpi_lib_type_t::ATL_MPI_LIB_IMPI &&
+        mpi_lib_attr.version_value >= 2021 && mpi_lib_attr.sub_version_value >= 13 &&
+        env_mpi_fp16_native) {
+        is_fp16_native = true;
+        fp16.dtype = MPIX_C_FLOAT16;
+        fp16.sum_op = MPI_SUM;
+        fp16.prod_op = MPI_PROD;
+        fp16.min_op = MPI_MIN;
+        fp16.max_op = MPI_MAX;
+    }
+    else {
         is_fp16_native = false;
     }
-#endif /* MPIX_C_FP16 */
-
-    // create custom MPI FP16 dtype
-    ret = MPI_Type_contiguous(2, MPI_BYTE, &fp16.dtype);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI FP16 dtype");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
+#else
+    is_fp16_native = false;
+#endif /* MPIX_C_FLOAT16 */
+    if (env_mpi_fp16_native && !is_fp16_native) {
+        LOG_WARN("native Intel MPI FP16 is not available");
     }
-
-    ret = MPI_Type_commit(&fp16.dtype);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot commit MPI FP16 type");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
+    if (is_fp16_native) {
+        LOG_INFO("native Intel MPI FP16 is enabled");
     }
+    else {
+        // create custom MPI FP16 dtype
+        ret = MPI_Type_contiguous(2, MPI_BYTE, &fp16.dtype);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI FP16 dtype");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
 
-    // create custom MPI FP16 summation op
-    ret = MPI_Op_create(&fp16_sum_op, 1, &fp16.sum_op);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI FP16 sum op");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
-    }
+        ret = MPI_Type_commit(&fp16.dtype);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot commit MPI FP16 type");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
 
-    // create custom MPI FP16 production op
-    ret = MPI_Op_create(&fp16_prod_op, 1, &fp16.prod_op);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI FP16 prod op");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
-    }
+        // create custom MPI FP16 summation op
+        ret = MPI_Op_create(&fp16_sum_op, 1, &fp16.sum_op);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI FP16 sum op");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
 
-    // create custom MPI FP16 min op
-    ret = MPI_Op_create(&fp16_min_op, 1, &fp16.min_op);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI FP16 min op");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
-    }
+        // create custom MPI FP16 production op
+        ret = MPI_Op_create(&fp16_prod_op, 1, &fp16.prod_op);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI FP16 prod op");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
 
-    // create custom MPI FP16 max op
-    ret = MPI_Op_create(&fp16_max_op, 1, &fp16.max_op);
-    if (ret != MPI_SUCCESS) {
-        LOG_ERROR("cannot create MPI FP16 max op");
-        print_mpi_error(ret);
-        return ATL_STATUS_FAILURE;
+        // create custom MPI FP16 min op
+        ret = MPI_Op_create(&fp16_min_op, 1, &fp16.min_op);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI FP16 min op");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
+
+        // create custom MPI FP16 max op
+        ret = MPI_Op_create(&fp16_max_op, 1, &fp16.max_op);
+        if (ret != MPI_SUCCESS) {
+            LOG_ERROR("cannot create MPI FP16 max op");
+            print_mpi_error(ret);
+            return ATL_STATUS_FAILURE;
+        }
     }
 
 #endif // ATL_MPI_FP16
@@ -446,67 +484,47 @@ int atl_mpi_ctx::fp16_init() {
 }
 
 void atl_mpi_ctx::fp16_finalize() {
-    if (fp16.dtype != MPI_DATATYPE_NULL) {
-        MPI_Type_free(&fp16.dtype);
-    }
+    if (!is_fp16_native) {
+        if (fp16.dtype != MPI_DATATYPE_NULL) {
+            MPI_Type_free(&fp16.dtype);
+        }
 
-    if (fp16.sum_op != MPI_OP_NULL) {
-        MPI_Op_free(&fp16.sum_op);
-    }
+        if (fp16.sum_op != MPI_OP_NULL) {
+            MPI_Op_free(&fp16.sum_op);
+        }
 
-    if (fp16.prod_op != MPI_OP_NULL) {
-        MPI_Op_free(&fp16.prod_op);
-    }
+        if (fp16.prod_op != MPI_OP_NULL) {
+            MPI_Op_free(&fp16.prod_op);
+        }
 
-    if (fp16.min_op != MPI_OP_NULL) {
-        MPI_Op_free(&fp16.min_op);
-    }
+        if (fp16.min_op != MPI_OP_NULL) {
+            MPI_Op_free(&fp16.min_op);
+        }
 
-    if (fp16.max_op != MPI_OP_NULL) {
-        MPI_Op_free(&fp16.max_op);
+        if (fp16.max_op != MPI_OP_NULL) {
+            MPI_Op_free(&fp16.max_op);
+        }
     }
 }
 
 MPI_Op atl_mpi_ctx::atl2mpi_op_bf16(atl_reduction_t rtype) {
-    if (is_bf16_native) {
-        switch (rtype) {
-            case ATL_REDUCTION_SUM: return MPI_SUM;
-            case ATL_REDUCTION_PROD: return MPI_PROD;
-            case ATL_REDUCTION_MIN: return MPI_MIN;
-            case ATL_REDUCTION_MAX: return MPI_MAX;
-            default: printf("unknown reduction type: %d\n", rtype); exit(1);
-        }
-    }
-    else {
-        switch (rtype) {
-            case ATL_REDUCTION_SUM: return bf16.sum_op;
-            case ATL_REDUCTION_PROD: return bf16.prod_op;
-            case ATL_REDUCTION_MIN: return bf16.min_op;
-            case ATL_REDUCTION_MAX: return bf16.max_op;
-            default: printf("unknown reduction type: %d\n", rtype); exit(1);
-        }
+    switch (rtype) {
+        case ATL_REDUCTION_SUM: return bf16.sum_op;
+        case ATL_REDUCTION_PROD: return bf16.prod_op;
+        case ATL_REDUCTION_MIN: return bf16.min_op;
+        case ATL_REDUCTION_MAX: return bf16.max_op;
+        default: printf("unknown reduction type: %d\n", rtype); exit(1);
     }
 }
 
 #ifdef ATL_MPI_FP16
 MPI_Op atl_mpi_ctx::atl2mpi_op_fp16(atl_reduction_t rtype) {
-    if (is_fp16_native) {
-        switch (rtype) {
-            case ATL_REDUCTION_SUM: return MPI_SUM;
-            case ATL_REDUCTION_PROD: return MPI_PROD;
-            case ATL_REDUCTION_MIN: return MPI_MIN;
-            case ATL_REDUCTION_MAX: return MPI_MAX;
-            default: printf("unknown reduction type: %d\n", rtype); exit(1);
-        }
-    }
-    else {
-        switch (rtype) {
-            case ATL_REDUCTION_SUM: return fp16.sum_op;
-            case ATL_REDUCTION_PROD: return fp16.prod_op;
-            case ATL_REDUCTION_MIN: return fp16.min_op;
-            case ATL_REDUCTION_MAX: return fp16.max_op;
-            default: printf("unknown reduction type: %d\n", rtype); exit(1);
-        }
+    switch (rtype) {
+        case ATL_REDUCTION_SUM: return fp16.sum_op;
+        case ATL_REDUCTION_PROD: return fp16.prod_op;
+        case ATL_REDUCTION_MIN: return fp16.min_op;
+        case ATL_REDUCTION_MAX: return fp16.max_op;
+        default: printf("unknown reduction type: %d\n", rtype); exit(1);
     }
 }
 #endif // ATL_MPI_FP16
