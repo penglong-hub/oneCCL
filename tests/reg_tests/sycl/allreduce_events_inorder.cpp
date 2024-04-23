@@ -3,12 +3,10 @@
 #include "sycl_base.hpp"
 #include "compute.hpp"
 
-#include <numeric>
-#include <iomanip>
-#include <sstream>
-#include <iomanip>
-
 #include <getopt.h>
+#include <iomanip>
+#include <numeric>
+#include <sstream>
 
 using namespace std;
 using namespace sycl;
