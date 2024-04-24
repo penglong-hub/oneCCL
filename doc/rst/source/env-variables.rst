@@ -360,11 +360,12 @@ Available algorithms for each collective operation (``<algo_name>``):
 
    * - ``direct``
      - Based on ``MPI_Ireduce_scatter_block``
+   * - ``naive``
+     - Send to all, receive and reduce from all
    * - ``ring``
-     - Use ``CCL_RS_CHUNK_COUNT`` and ``CCL_RS_MIN_CHUNK_SIZE``
+     - Ring-based algorithm.
+       Use ``CCL_RS_CHUNK_COUNT`` and ``CCL_RS_MIN_CHUNK_SIZE``
        to control pipelining.
-
-.. note:: The ``REDUCE_SCATTER`` algorithm does not yet support the ``CCL_REDUCE_SCATTER_SCALEOUT`` environment variable. To change the algorithm for ``REDUCE_SCATTER``, use the ``CCL_REDUCE_SCATTER`` environment variable.
 
 Host (CPU) Memory Buffers
 *************************
