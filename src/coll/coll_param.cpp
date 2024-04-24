@@ -257,8 +257,6 @@ bool ccl_coll_param::is_inplace(buf_type type) const {
     }
 
     if ((ctype == ccl_coll_allgatherv || ctype == ccl_coll_allgather) && recv_bufs.size() == 1) {
-        if (ctype == ccl_coll_allgather) {
-        }
         return ccl::is_allgatherv_inplace(send_buf_ptr,
                                           get_send_count(),
                                           recv_buf_ptr,
