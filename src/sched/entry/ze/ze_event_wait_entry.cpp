@@ -32,8 +32,10 @@ void ze_event_wait_entry::update() {
             return;
         }
     }
-    for (auto& event : wait_events) {
-        ZE_CALL(zeEventHostReset, (event));
+    if (!sched->deps_is_barrier) {
+        for (auto& event : wait_events) {
+            ZE_CALL(zeEventHostReset, (event));
+        }
     }
     status = ccl_sched_entry_status_complete;
 }

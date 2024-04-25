@@ -637,8 +637,9 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             break;
         }
 
-        case ccl_coll_alltoall: sched->deps_is_barrier = true;
+        case ccl_coll_alltoall:
         case ccl_coll_alltoallv: {
+            sched->deps_is_barrier = true;
             if (algo.alltoall == ccl_coll_alltoall_naive ||
                 algo.alltoallv == ccl_coll_alltoallv_naive) {
                 ccl_coll_build_naive_alltoallv(sched, part_scheds_vector, coll_param);
