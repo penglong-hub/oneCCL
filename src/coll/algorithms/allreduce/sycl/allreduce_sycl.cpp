@@ -218,21 +218,6 @@ event allreduce_sycl(sycl::queue& q,
         return ev;
     }
 
-    if (ccl::global_data::env().sycl_esimd && !is_single_node &&
-        counts_per_rank * node_comm->size() * ccl_dtype.size() >
-            ccl::global_data::env().sycl_reduce_scatter_small_threshold &&
-        counts_per_rank * node_comm->size() * ccl_dtype.size() <=
-            ccl::global_data::env().sycl_reduce_scatter_medium_threshold &&
-        ccl::global_data::env().sycl_reduce_scatter_small_threshold !=
-            ccl::global_data::env().sycl_reduce_scatter_medium_threshold) {
-        LOG_WARN(
-            "allreduce_sycl: reduce_scatter_medium, !esimd fails for multinode! Disable medium algo by setting CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD=CCL_SYCL_REDUCE_SCATTER_SMALL_THRESHOLD, which is set to ",
-            ccl::global_data::env().sycl_reduce_scatter_small_threshold);
-        // fallback
-        done = false;
-        return ev;
-    }
-
     LOG_DEBUG("allreduce_sycl count=",
               count,
               " counts_per_rank=",
