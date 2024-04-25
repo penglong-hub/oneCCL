@@ -100,6 +100,15 @@ static bool is_reorderable_algo(const char* algo_name) {
     return false;
 }
 
+std::string to_string(ccl_chunking_mode& mode) {
+    switch (mode) {
+        case ccl_chunking_mode::ccl_pipeline_none: return "ccl_pipeline_none";
+        case ccl_chunking_mode::ccl_buffer_implicit: return "ccl_buffer_implicit";
+        case ccl_chunking_mode::ccl_offset_explicit: return "ccl_offset_explicit";
+        default: return "unknown";
+    }
+}
+
 // Reorders commands to minimize wait time
 //
 // Sample case before submission, 3-stage command split into 2 chunks:
@@ -272,9 +281,55 @@ std::optional<size_t> ccl_get_pipe_size(const size_t buf_size,
     return main_chunk_size_bytes;
 }
 
+size_t estimate_tmp_bufs_count(size_t count,
+                               size_t pair_comm_size,
+                               size_t even_comm_size,
+                               size_t comm_size) {
+    size_t base_count = count / pair_comm_size;
+    base_count += count % pair_comm_size;
+
+    size_t main_block_count = base_count / even_comm_size;
+    size_t block_count = main_block_count;
+    block_count += base_count % even_comm_size;
+
+    return block_count;
+}
+
+// Estimate count of elements needed by temporary buffers
+// to execute the operation
+size_t estimate_tmp_count(ccl_coll_type coll_type,
+                          size_t count,
+                          size_t pair_comm_size,
+                          size_t even_comm_size,
+                          size_t comm_size,
+                          bool is_scaleout) {
+    size_t result = 0;
+    size_t buf_count = 0;
+    switch (coll_type) {
+        case ccl_coll_reduce_scatter:
+            result += estimate_tmp_bufs_count(
+                          count * comm_size, pair_comm_size, even_comm_size, comm_size) *
+                      even_comm_size;
+            buf_count += even_comm_size;
+            LOG_DEBUG("|GROUPS| tmp_bufs will utilize: ", result);
+            if (is_scaleout) {
+                result += count * comm_size;
+                buf_count += 1;
+                LOG_DEBUG("|GROUPS| scaleout will utilize: ", result);
+            }
+
+            // Account for possible alignment
+            result += buf_count * ccl::global_data::env().kernel_mem_align;
+            LOG_DEBUG("|GROUPS| alignments will utilize: ", result);
+            return result;
+        default: return count;
+    }
+}
+
 using sched_group_size_vec = std::vector<std::pair<std::shared_ptr<sched_group>, size_t>>;
 
-sched_group_size_vec serialize_chunks(const sched_group_size_vec& chunks) {
+sched_group_size_vec serialize_chunks(const sched_group_size_vec& chunks,
+                                      size_t memory_scale_factor) {
     // TODO: The code seems to break collectives when outputting count that is less than comm->size()
     if (!ccl::global_data::env().enable_ze_single_list) {
         // Currently only single list mode is supported, so we do not split the collective
@@ -282,10 +337,26 @@ sched_group_size_vec serialize_chunks(const sched_group_size_vec& chunks) {
         return chunks;
     }
 
+    LOG_DEBUG("|GROUPS| Serialize operation with memory scale factor: ", memory_scale_factor);
+
     sched_group_size_vec new_serial_chunks;
     for (auto [group, bytes] : chunks) {
         size_t mem_align = ccl::global_data::env().kernel_mem_align;
-        size_t serial_chunk_bytes = ccl::global_data::env().serial_chunk_size;
+        size_t serial_chunk_bytes = ccl::global_data::env().serial_chunk_size / memory_scale_factor;
+        serial_chunk_bytes = (serial_chunk_bytes / mem_align) * mem_align;
+
+        if (serial_chunk_bytes == 0) {
+            // We were unable to align `serial_chunk_bytes` to `mem_align`.
+            // This is very unlikely, and would require user to set very low
+            // `CCL_SERIAL_CHUNK_SIZE`.
+            static bool memory_warning_issued = false;
+            if (!memory_warning_issued) {
+                LOG_WARN("Memory usage might exceed `CCL_SERIAL_CHUNK_SIZE`");
+                memory_warning_issued = true;
+            }
+            serial_chunk_bytes = mem_align;
+        }
+
         size_t half_serial_chunk_bytes = serial_chunk_bytes / 2;
         if (bytes > serial_chunk_bytes) {
             size_t bytes_left = bytes;
@@ -300,6 +371,10 @@ sched_group_size_vec serialize_chunks(const sched_group_size_vec& chunks) {
                 if (next_serial_chunk_bytes > 0 &&
                     next_serial_chunk_bytes < half_serial_chunk_bytes) {
                     new_serial_chunk_bytes = (bytes_left / 2 / mem_align) * mem_align;
+
+                    if (new_serial_chunk_bytes == 0) {
+                        new_serial_chunk_bytes = half_serial_chunk_bytes;
+                    }
                     // After the iteration `bytes_left` will be a little more than
                     // current `new_serial_chunk_bytes`
                 }
@@ -362,10 +437,14 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
     const std::string& op_name,
     ccl::profile::metrics_counter& metrics,
     ccl_comm* comm,
-    std::function<
-        ccl::status(ccl_sched* sched, ccl_buffer send_buf, ccl_buffer recv_buf, size_t count)>
-        fill_op_lambda,
-    ccl_chunking_mode mode) {
+    std::function<ccl::status(ccl_sched* sched,
+                              ccl_buffer send_buf,
+                              ccl_buffer recv_buf,
+                              size_t count,
+                              size_t offset,
+                              size_t combined_count)> fill_op_lambda,
+    ccl_chunking_mode mode,
+    ccl_coll_type coll) {
     // Allocate buffer used as `memory_context` for all `sched_groups`. This means that
     // subschedules inside one group will share allocations across the buffer and
     // other groups will reuse the same memory but with ability to allocate different buffers
@@ -417,7 +496,21 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
         sched_group_size_vec initial_chunk_bytes_per_group;
         initial_chunk_bytes_per_group.emplace_back(std::move(base_group), count * dtype_size);
 
-        auto serialized_chunks = serialize_chunks(initial_chunk_bytes_per_group);
+        const ccl::topo_manager& topo_manager = comm->get_topo_manager();
+        const bool is_scaleout = !topo_manager.is_single_node;
+
+        ccl_comm* pair_comm = comm->get_pair_comm().get();
+        ccl_comm* even_comm = comm->get_even_comm().get();
+
+        size_t estimated_tmp_count = estimate_tmp_count(
+            coll, count, pair_comm->size(), even_comm->size(), comm->size(), is_scaleout);
+
+        // Divide and round up count of temporary elements by operation count
+        size_t memory_scale_factor =
+            estimated_tmp_count / count + (estimated_tmp_count % count != 0);
+
+        auto serialized_chunks =
+            serialize_chunks(initial_chunk_bytes_per_group, memory_scale_factor);
         auto parallelized_chunks =
             parallelize_chunks(serialized_chunks, dtype_size, pipe_nof_chunks);
         final_chunk_bytes_per_group = std::move(parallelized_chunks);
@@ -432,7 +525,7 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
         auto group = final_chunk_bytes_per_group[0].first;
 
         sched->set_group(group);
-        fill_op_lambda(sched, send_buf, recv_buf, count);
+        fill_op_lambda(sched, send_buf, recv_buf, count, 0, count);
 
         entry_factory::create<ze_execute_cmdlists_on_init_entry>(sched);
 
@@ -447,14 +540,27 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
     bool is_parallelizable_chunks = true;
 
     size_t chunk_idx = 0;
+    size_t combined_recv_count = count;
     size_t offset = 0;
     size_t mem_align = ccl::global_data::env().kernel_mem_align;
 
     for (auto& [group, bytes] : final_chunk_bytes_per_group) {
-        ccl_buffer sbuf = send_buf + offset;
-        ccl_buffer rbuf = recv_buf + offset;
-        LOG_DEBUG("|GROUPS| Creating subsched with group: ", group->get_id(), ", offset: ", offset);
-        offset += bytes;
+        ccl_buffer sbuf = send_buf;
+        ccl_buffer rbuf = recv_buf;
+
+        if (mode == ccl_chunking_mode::ccl_buffer_implicit) {
+            sbuf += offset;
+            rbuf += offset;
+        }
+
+        LOG_DEBUG("|GROUPS| Creating subsched with group: ",
+                  group->get_id(),
+                  ", offset: ",
+                  offset,
+                  ", bytes: ",
+                  bytes,
+                  ", mode: ",
+                  to_string(mode));
 
         auto group_copy = group;
         group_copy->set_sync_obj(groups_sync_obj);
@@ -465,18 +571,26 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
             entry_factory::create<subsched_entry>(
                 sched,
                 chunk_idx,
-                [sched, sbuf, rbuf, this_chunk_count, sync_obj, group_copy, fill_op_lambda](
-                    ccl_sched* s) {
+                [sched,
+                 sbuf,
+                 rbuf,
+                 this_chunk_count,
+                 sync_obj,
+                 group_copy,
+                 offset,
+                 combined_recv_count,
+                 fill_op_lambda](ccl_sched* s) {
                     s->inherit_ze_managers_from(sched);
                     s->set_init_ze_hook_sync_obj(sync_obj);
                     s->set_ze_commands_bypass_flag(false);
                     s->set_group(group_copy);
 
-                    fill_op_lambda(s, sbuf, rbuf, this_chunk_count);
+                    fill_op_lambda(s, sbuf, rbuf, this_chunk_count, offset, combined_recv_count);
                 },
                 (op_name + "_PIPE" + std::to_string(chunk_idx)).c_str());
         }
 
+        offset += bytes;
         chunk_idx++;
 
         // WARNING: previous chunk has part of this chunk's first cache

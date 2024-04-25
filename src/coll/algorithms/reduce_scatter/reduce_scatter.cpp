@@ -346,6 +346,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
                                                     ccl_buffer send_buf,
                                                     ccl_buffer recv_buf,
                                                     size_t recv_count,
+                                                    size_t offset,
+                                                    size_t combined_recv_count,
                                                     const ccl_datatype& dtype,
                                                     ccl::reduction op,
                                                     ccl_comm* comm) {
@@ -538,6 +540,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
         sched, node_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
     clear_and_push_back(wait_events, out_event);
 
+    sched->group->register_chunk_start(sched);
+
     if (use_non_fallback_algo) {
         if (!is_single_node) {
             // rearrange data from send_buf to tmp_buf
@@ -549,8 +553,16 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
                     const size_t recv_bytes = recv_count * dtype.size();
                     const size_t dst_offset =
                         (node_comm_idx * r2r_comm_size + r2r_comm_idx) * recv_bytes;
-                    const size_t src_offset =
-                        (r2r_comm_idx * node_comm_size + node_comm_idx) * recv_bytes;
+                    // Send buffer contains data for ALL chunks, so we must account
+                    // them into `src_offset` by using `combined_recv_count`.
+                    //
+                    // IMPORTANT: Implementation of the collective has to take into account
+                    // that `tmp_buf` contains data ONLY for single chunk while `send_buf`
+                    // has data for all chunks together.
+                    const size_t src_offset = (r2r_comm_idx * node_comm_size + node_comm_idx) *
+                                                  (combined_recv_count * dtype.size()) +
+                                              offset;
+
                     copy_attr attr{};
                     attr.direction = copy_direction::d2d;
                     //TODO: make offset calculation more general and robust
@@ -574,12 +586,31 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
         // therefore we need to deal with even_comm_size == 1 separately
         if (even_comm_size == 1) {
             LOG_DEBUG("topo/scale_up/intra: use ze_onesided_reduce");
+            // Count of reduction performed by a r2r comm member.
+            // Each member of r2r comm is also performing reduction
+            // for peers in the comm, so scaleout reduce_scatter
+            // over r2r comm will have all data necessary for each
+            // rank.
             const size_t pair_comm_count = recv_count * r2r_comm_size;
-            const size_t pair_comm_local_offset = pair_comm_count * pair_comm->rank();
+            // For single node, offset in send_buf is based on two things:
+            //  1) Each of two ranks work on data for itself, i.e rank 0 - first half,
+            //     rank 1 - second half
+            //  2) Chunking adds additional offset and changes overall count of elements
+            //     per rank, so we must use `combined_recv_count` instead of just `pair_comm_count`.
+            //     In other words, first we must find a point where data for each rank starts
+            //     and then we add chunk offset.
+            //
+            // In scaleout, the tmp_buf does not contain data from other chunks,
+            // so we treat the send_buf as if there was no chunking.
+            const size_t pair_comm_local_send_offset =
+                is_single_node ? offset / dtype.size() +
+                                     combined_recv_count * r2r_comm_size * pair_comm->rank()
+                               : pair_comm_count * pair_comm->rank();
+
             // for single-node use send_buf and for multi-node use rearranged tmp_buf
             const ccl_buffer pair_comm_send_buf =
-                is_single_node ? send_buf + pair_comm_local_offset * dtype.size()
-                               : tmp_buf + pair_comm_local_offset * dtype.size();
+                is_single_node ? send_buf + pair_comm_local_send_offset * dtype.size()
+                               : tmp_buf + pair_comm_local_send_offset * dtype.size();
 
             // for inplace, write to tmp buffer instead of recv_buf since
             // the other rank is reading from send_buf which is same as recv_buf
@@ -587,14 +618,14 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
             auto entry = entry_factory::create<ze_onesided_reduce_entry>(
                 sched,
                 pair_comm_send_buf,
-                is_inplace || !is_single_node ? *tmp_bufs.begin() : recv_buf,
+                is_inplace || !is_single_node ? *tmp_bufs.begin() : recv_buf + offset,
                 pair_comm_count,
                 dtype,
                 op,
                 pair_comm->rank(),
                 pair_comm,
                 wait_events,
-                pair_comm_local_offset);
+                pair_comm_local_send_offset);
             clear_and_push_back(wait_events, entry->entry_event);
 
             // for single-node inplace, copy output from tmp_buf to recv_buf
@@ -611,6 +642,12 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
         else if (pair_comm_size > 1) {
             LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_read_write_entry");
 
+            // For scaleout we calculate offsets in rearranged buffer, so the send offset
+            // does not have to take other chunks into account. `combined_recv_count` is only
+            // required if the `send_buf` contains data for more than one chunk.
+            const size_t send_buf_block_count = is_single_node ? combined_recv_count : recv_count;
+            const size_t send_buf_inner_offset = is_single_node ? offset : 0;
+
             // allreduce and reduce divides whole data into two continous chunks,
             // whereas reduce_scatter divides them as even and odd chunks.
             // when using pipeline, write data to peer using xelink after mdfi reduce.
@@ -625,6 +662,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
                 tmp_bufs,
                 tmp_buf_idx_start,
                 count,
+                send_buf_block_count,
+                send_buf_inner_offset,
                 dtype,
                 op,
                 wait_events,
@@ -639,7 +678,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
         if (even_comm_size > 1 && use_reduce_scatter_pipeline) {
             LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_reduce_entry");
             // reduce from remote even_comm peer buffers or from local buffer
-            ccl_buffer dst_recv_buf = is_single_node ? recv_buf : out_tmp_buf;
+            ccl_buffer dst_recv_buf = is_single_node ? recv_buf + offset : out_tmp_buf;
             auto entry = entry_factory::create<ze_a2a_pipeline_reduce_entry>(
                 sched, comm, dst_recv_buf, tmp_bufs, count, dtype, op, wait_events);
             clear_and_push_back(wait_events, entry->entry_event);
@@ -729,7 +768,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
             ccl_coll_param coll_param{ false };
             coll_param.ctype = ccl_coll_reduce_scatter;
             coll_param.send_buf = out_tmp_buf;
-            coll_param.recv_buf = recv_buf;
+            coll_param.recv_buf = recv_buf + offset;
             coll_param.count = recv_count;
             coll_param.dtype = dtype;
             coll_param.reduction = op;
@@ -740,6 +779,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
                 clear_and_push_back(wait_events, out_event);
             }
         }
+
+        sched->group->register_chunk_end(sched, out_event);
 
         return ccl::status::success;
     }
@@ -964,12 +1005,17 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
         "REDUCE_SCATTER",
         ccl::global_data::get().metrics_profiler->reduce_scatter_pipe,
         comm,
-        [dtype, op, comm](ccl_sched* sched, ccl_buffer send_buf, ccl_buffer recv_buf, size_t count)
-            -> ccl::status {
+        [dtype, op, comm](ccl_sched* sched,
+                          ccl_buffer send_buf,
+                          ccl_buffer recv_buf,
+                          size_t count,
+                          size_t offset,
+                          size_t combined_recv_count) -> ccl::status {
             return ccl_coll_build_topo_reduce_scatter_fill(
-                sched, send_buf, recv_buf, count, dtype, op, comm);
+                sched, send_buf, recv_buf, count, offset, combined_recv_count, dtype, op, comm);
         },
-        ccl_chunking_mode::ccl_pipeline_none);
+        ccl_chunking_mode::ccl_offset_explicit,
+        ccl_coll_type::ccl_coll_reduce_scatter);
 }
 
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
