@@ -199,7 +199,7 @@ if [ "$(basename "${WORK_DIR}")" = "env" ] ; then   # assume a 2023 layout
     CPATH=$(prepend_path "${CCL_ROOT}/include" "${CPATH:-}"); export CPATH
     LIBRARY_PATH=$(prepend_path "${CCL_ROOT}/lib/${ccl_configuration_path}" "${LIBRARY_PATH:-}"); export LIBRARY_PATH
     LD_LIBRARY_PATH=$(prepend_path "${CCL_ROOT}/lib/${ccl_configuration_path}" "${LD_LIBRARY_PATH:-}"); export LD_LIBRARY_PATH
-    PKG_CONFIG_PATH=$(prepend_path "${CCL_ROOT}/lib/pkgconfig/" "${PKG_CONFIG_PATH:-}"); export PKG_CONFIG_PATH
+    PKG_CONFIG_PATH=$(prepend_path "${CCL_ROOT}/lib/pkgconfig/${ccl_configuration_path}" "${PKG_CONFIG_PATH:-}"); export PKG_CONFIG_PATH
 
 else                                                # must be a 2024 layout
     if [ -z "${SETVARS_CALL:-}" ] ; then

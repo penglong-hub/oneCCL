@@ -1,7 +1,7 @@
 DeliveryName	InstallName	FileCheckSum	FileOrigin	Owner	FileFeature	FileInstallCondition	InstalledFilePermission	Redistributable	InstalledFileOwner	SymbolicLink
 <deliverydir>/l_lib_sdk/cpu_gpu_dpcpp/libccl.a	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_cpu_gpu_dpcpp_path>/libccl.a		external	Maria1 Petrova		1	755	redistributable	root	<installroot>/lib/cpu_gpu_dpcpp/libccl.a
 <deliverydir>/l_lib_sdk/cpu/lib/libccl.a	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_cpu_path>/libccl.a		external	Maria1 Petrova		1	755	redistributable	root	<installroot>/lib/cpu/libccl.a
-<deliverydir>/l_lib_sdk/pkgconfig/ccl-cpu_gpu_dpcpp.pc	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_lib_pkgconfig>/ccl-cpu_gpu_dpcpp.pc		external	Maria1 Petrova		1	644	redistributable	root	<installroot>/lib/pkgconfig/ccl-cpu_gpu_dpcpp.pc
-<deliverydir>/l_lib_sdk/pkgconfig/ccl-cpu.pc	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_lib_pkgconfig>/ccl-cpu.pc		external	Maria1 Petrova		1	644	redistributable	root	<installroot>/lib/pkgconfig/ccl-cpu.pc
+<deliverydir>/l_lib_sdk/pkgconfig/ccl.pc	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_lib_pkgconfig>/ccl.pc		external	Maria1 Petrova		1	644	redistributable	root	<ccl_root>/pkgconfig/ccl.pc
+<deliverydir>/l_lib_sdk/pkgconfig/ccl/cpu/lib/ccl.pc	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_lib_pkgconfig>/ccl/cpu/lib/ccl.pc		external	Maria1 Petrova		1	644	redistributable	root	<ccl_root>/pkgconfig/ccl/cpu/lib/ccl.pc
 
 #Intel Confidential

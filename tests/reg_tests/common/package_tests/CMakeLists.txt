@@ -9,13 +9,10 @@ set(CCL_INSTALL_TESTS "${CMAKE_CURRENT_SOURCE_DIR}")
 
 find_package(PkgConfig)
 
-set(PKG_CCL_LIB "ccl-cpu")
-if ("${COMPUTE_BACKEND}" STREQUAL "dpcpp")
-    set(PKG_CCL_LIB "ccl-cpu_gpu_dpcpp")
-endif()
+set(PKG_CCL_LIB "ccl")
 
 pkg_check_modules(IMPI_PKG IMPORTED_TARGET impi)
-pkg_check_modules(CCL_PKG IMPORTED_TARGET ${PKG_CCL_LIB})
+pkg_check_modules(CCL_PKG IMPORTED_TARGET ccl)
 
 if ("${IMPI_PKG_FOUND}" AND "${CCL_PKG_FOUND}")
     message(STATUS "CCL_PKG_LDFLAGS = ${CCL_PKG_LDFLAGS}")
