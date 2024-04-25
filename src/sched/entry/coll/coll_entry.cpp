@@ -31,7 +31,8 @@ ccl::status coll_entry::build_sched(ccl_sched* sched, const ccl_coll_param& para
                                             param.recv_scale_out_bufs,
                                             param.dtype,
                                             param.comm,
-                                            param.is_scaleout);
+                                            param.is_scaleout,
+                                            param.is_hmem_enabled);
             break;
         }
         case ccl_coll_allreduce: {

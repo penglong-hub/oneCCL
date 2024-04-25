@@ -343,7 +343,8 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
                                       const std::vector<ccl_buffer>& recv_device_bufs,
                                       const ccl_datatype& dtype,
                                       ccl_comm* comm,
-                                      bool is_scaleout) {
+                                      bool is_scaleout,
+                                      bool is_hmem_enabled) {
     ccl::status status = ccl::status::success;
 
     ccl_selector_param selector_param;
@@ -366,13 +367,17 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
     auto get_coll_param = [&]() {
         ccl_coll_param coll_param{};
         coll_param.ctype = ccl_coll_allgatherv, coll_param.send_bufs.push_back(send_buf.get_ptr()),
-        coll_param.send_counts.push_back(send_count),
-        coll_param.recv_bufs.push_back(recv_buf.get_ptr()),
+        coll_param.send_counts.push_back(send_count), coll_param.send_count = send_count;
+        if (is_hmem_enabled && is_scaleout)
+            coll_param.recv_scale_out_bufs.assign(recv_device_bufs.begin(), recv_device_bufs.end());
+        else
+            coll_param.recv_bufs.push_back(recv_buf.get_ptr());
         coll_param.recv_counts.reserve(comm->size()),
-        coll_param.recv_counts.insert(
-            coll_param.recv_counts.end(), recv_counts, recv_counts + comm->size()),
-        coll_param.dtype = dtype, coll_param.comm = comm,
-        coll_param.stream = sched->coll_param.stream;
+            coll_param.recv_counts.insert(
+                coll_param.recv_counts.end(), recv_counts, recv_counts + comm->size()),
+            coll_param.dtype = dtype, coll_param.comm = comm,
+            coll_param.is_hmem_enabled = is_hmem_enabled, coll_param.is_scaleout = is_scaleout,
+            coll_param.stream = sched->coll_param.stream;
         return coll_param;
     };
     std::vector<ccl_sched*> part_scheds = { sched };
@@ -390,8 +395,15 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
                 ccl_coll_build_multi_bcast_allgatherv(nullptr, part_scheds, get_coll_param(), 1));
             break;
         case ccl_coll_allgatherv_naive:
-            CCL_CALL(ccl_coll_build_naive_allgatherv(
-                sched, send_buf, send_count, recv_buf, recv_counts, dtype, comm));
+            CCL_CALL(ccl_coll_build_naive_allgatherv(sched,
+                                                     send_buf,
+                                                     send_count,
+                                                     recv_buf,
+                                                     recv_counts,
+                                                     recv_device_bufs,
+                                                     dtype,
+                                                     comm,
+                                                     is_scaleout));
             break;
         case ccl_coll_allgatherv_ring:
             CCL_CALL(ccl_coll_build_ring_allgatherv(nullptr,
@@ -402,7 +414,8 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
                                                     recv_counts,
                                                     recv_device_bufs,
                                                     dtype,
-                                                    comm));
+                                                    comm,
+                                                    is_scaleout));
             break;
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
         case ccl_coll_allgatherv_topo:

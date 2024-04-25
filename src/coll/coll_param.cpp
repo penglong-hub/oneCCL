@@ -111,6 +111,7 @@ void ccl_coll_param::copy(const ccl_coll_param& other) {
     stream = other.stream;
     peer_rank = other.peer_rank;
     is_scaleout = other.is_scaleout;
+    is_hmem_enabled = other.is_hmem_enabled;
     is_validate = other.is_validate;
     is_pt2pt = other.is_pt2pt;
     copy_deps(other.deps);
@@ -129,6 +130,7 @@ ccl_coll_param::ccl_coll_param(bool in_is_validate) {
     stream = nullptr;
     comm = nullptr;
     is_scaleout = false;
+    is_hmem_enabled = false;
     is_validate = in_is_validate;
     is_pt2pt = false;
 }
@@ -247,16 +249,22 @@ bool ccl_coll_param::is_inplace(buf_type type) const {
         send_buf_ptr = get_send_buf(0, type);
     }
 
-    if ((ctype == ccl_coll_allgather || ctype == ccl_coll_allgatherv ||
-         ctype == ccl_coll_alltoall || ctype == ccl_coll_alltoallv) &&
-        (recv_bufs.size() > 1)) {
+    bool scaleout_hmem_enabled = is_scaleout && is_hmem_enabled && ctype == ccl_coll_allgatherv;
+
+    if (scaleout_hmem_enabled && recv_scale_out_bufs.size() > 1) {
+        recv_buf_ptr = recv_scale_out_bufs[comm->rank()].get_ptr();
+    }
+    else if ((ctype == ccl_coll_allgather || ctype == ccl_coll_allgatherv ||
+              ctype == ccl_coll_alltoall || ctype == ccl_coll_alltoallv) &&
+             (recv_bufs.size() > 1)) {
         recv_buf_ptr = get_recv_buf(comm->rank(), type);
     }
     else {
         recv_buf_ptr = get_recv_buf(0, type);
     }
 
-    if ((ctype == ccl_coll_allgatherv || ctype == ccl_coll_allgather) && recv_bufs.size() == 1) {
+    if ((scaleout_hmem_enabled && recv_scale_out_bufs.size() == 1) ||
+        ((ctype == ccl_coll_allgatherv || ctype == ccl_coll_allgather) && recv_bufs.size() == 1)) {
         return ccl::is_allgatherv_inplace(send_buf_ptr,
                                           get_send_count(),
                                           recv_buf_ptr,
