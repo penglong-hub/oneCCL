@@ -25,6 +25,7 @@ class ccl_algorithm_selector_wrapper;
 namespace ccl {
 
 class buffer_cache;
+class recycle_storage;
 
 struct os_information {
     std::string sysname;
@@ -61,6 +62,7 @@ public:
     std::unique_ptr<ccl_datatype_storage> dtypes;
     std::unique_ptr<ccl_executor> executor;
     std::unique_ptr<ccl_sched_cache> sched_cache;
+    std::unique_ptr<ccl::recycle_storage> recycle_storage;
     std::unique_ptr<ccl::buffer_cache> buffer_cache;
     std::unique_ptr<ccl_parallelizer> parallelizer;
     std::unique_ptr<ccl_fusion_manager> fusion_manager;

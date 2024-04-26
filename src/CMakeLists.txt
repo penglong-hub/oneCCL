@@ -198,6 +198,7 @@ set(CCL_SRC
     sched/buffer/buffer_manager.cpp
     sched/cache/cache.cpp
     sched/cache/key.cpp
+    sched/cache/recycle_storage.cpp
     sched/entry/coll/coll_entry.cpp
     sched/entry/copy/copy_entry.cpp
     sched/entry/copy/copy_helper.cpp
