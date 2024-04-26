@@ -117,6 +117,7 @@ enum ccl_coll_reduce_scatter_algo {
     ccl_coll_reduce_scatter_undefined = 0,
 
     ccl_coll_reduce_scatter_direct,
+    ccl_coll_reduce_scatter_naive,
     ccl_coll_reduce_scatter_ring,
     ccl_coll_reduce_scatter_topo
 };

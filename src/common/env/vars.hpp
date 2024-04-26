@@ -294,10 +294,12 @@ constexpr const char* CCL_REDUCE = "CCL_REDUCE";
  * @details
  * REDUCE_SCATTER algorithms
  *  - direct    Based on MPI_Ireduce_scatter_block
- *  - ring      Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining.
+ *  - naive     Send to all, receive and reduce from all
+ *  - ring      Ring-based algorithm. Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining.
  *  - topo      Topo algorithm (available if sycl and l0 are enabled, scaleup only)
  *
- * By-default: "direct"
+ * By-default: "topo" if sycl and l0 are enabled,
+ *      otherwise naive for ofi transport or direct for mpi
  */
 constexpr const char* CCL_REDUCE_SCATTER = "CCL_REDUCE_SCATTER";
 
@@ -463,9 +465,10 @@ constexpr const char* CCL_REDUCE_SCALEOUT = "CCL_REDUCE_SCALEOUT";
  * @details
  * REDUCE_SCATTER algorithms
  * - direct    Based on MPI_Ireduce_scatter_block
- * - ring      Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining.
+ * - naive     Send to all, receive and reduce from all
+ * - ring      Ring-based algorithm. Use CCL_RS_CHUNK_COUNT and CCL_RS_MIN_CHUNK_SIZE to control pipelining.
  *
- * By-default: "ring"
+ * By-default: "naive"
  */
 constexpr const char* CCL_REDUCE_SCATTER_SCALEOUT = "CCL_REDUCE_SCATTER_SCALEOUT";
 /** @} */

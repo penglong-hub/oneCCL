@@ -31,13 +31,13 @@ ccl::status ccl_coll_build_direct_reduce_scatter(ccl_sched* sched,
     return ccl::status::success;
 }
 
-ccl::status ccl_coll_build_ring_reduce_scatter_block(ccl_sched* sched,
-                                                     ccl_buffer send_buf,
-                                                     ccl_buffer recv_buf,
-                                                     size_t recv_count,
-                                                     const ccl_datatype& dtype,
-                                                     ccl::reduction op,
-                                                     ccl_comm* comm) {
+ccl::status ccl_coll_build_naive_reduce_scatter(ccl_sched* sched,
+                                                ccl_buffer send_buf,
+                                                ccl_buffer recv_buf,
+                                                size_t recv_count,
+                                                const ccl_datatype& dtype,
+                                                ccl::reduction op,
+                                                ccl_comm* comm) {
     if (recv_count == 0) {
         return ccl::status::success;
     }
@@ -51,7 +51,7 @@ ccl::status ccl_coll_build_ring_reduce_scatter_block(ccl_sched* sched,
                      recv_buf);
 
     int inplace = (send_buf == recv_buf) ? 1 : 0;
-    LOG_DEBUG("build ring reduce_scatter_block: ", inplace ? "in-place" : "out-of-place");
+    LOG_DEBUG("build naive reduce_scatter: ", inplace ? "in-place" : "out-of-place");
 
     ccl::status status = ccl::status::success;
     int comm_size, rank, idx;
@@ -117,7 +117,6 @@ ccl::status ccl_coll_build_ring_reduce_scatter_block(ccl_sched* sched,
     return status;
 }
 
-/* behaves like reduce_scatter_block but last block may contain more elements */
 ccl::status ccl_coll_build_ring_reduce_scatter(ccl_sched* sched,
                                                ccl_buffer send_buf,
                                                ccl_buffer recv_buf,
@@ -125,7 +124,61 @@ ccl::status ccl_coll_build_ring_reduce_scatter(ccl_sched* sched,
                                                const ccl_datatype& dtype,
                                                ccl::reduction op,
                                                ccl_comm* comm) {
-    LOG_DEBUG("build ring reduce_scatter");
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
+    if (recv_count == 0) {
+        return ccl::status::success;
+    }
+
+    CCL_THROW_IF_NOT(sched && send_buf && recv_buf,
+                     "incorrect values, sched ",
+                     sched,
+                     ", send ",
+                     send_buf,
+                     " recv ",
+                     recv_buf);
+
+    int inplace = (send_buf == recv_buf) ? 1 : 0;
+    LOG_DEBUG("build ring reduce_scatter: ", inplace ? "in-place" : "out-of-place");
+
+    size_t dtype_size = dtype.size();
+    int comm_size = comm->size();
+    int rank = comm->rank();
+
+    ccl_buffer recv_local_buf = recv_buf;
+    if (!inplace) {
+        // Due to the implementation specifics of reduce_scatter_block,
+        // receive buffer has to be the same size as send buffer
+        recv_local_buf = sched->alloc_buffer({ recv_count * comm_size * dtype_size, recv_buf });
+    }
+
+    ccl_coll_build_reduce_scatter_block(
+        sched, send_buf, recv_local_buf, recv_count * comm_size, dtype, op, comm);
+
+    // Due to the implementation specifics of reduce_scatter_block
+    // (originally designed to be the part of allreduce/reduce collectives,
+    // where recv/send buffers are equal in size) the data block
+    // has to be moved from rank index location to the beginning of recv_buf.
+    // For inplace case on rank 0, the data is already in the right place.
+    if (!inplace || (rank != 0)) {
+        entry_factory::create<copy_entry>(
+            sched, recv_local_buf + rank * recv_count * dtype_size, recv_buf, recv_count, dtype);
+    }
+    return ccl::status::success;
+}
+
+/* A building block for other collectives (used as a part of allreduce, reduce, reduce_scatter).
+ * Implemented with "ring" algorithm, chunking/pipelining is supported.
+ * Last block may contain more elements. */
+ccl::status ccl_coll_build_reduce_scatter_block(ccl_sched* sched,
+                                                ccl_buffer send_buf,
+                                                ccl_buffer recv_buf,
+                                                size_t recv_count,
+                                                const ccl_datatype& dtype,
+                                                ccl::reduction op,
+                                                ccl_comm* comm) {
+    LOG_DEBUG("build reduce_scatter block (ring)");
 
     CCL_THROW_IF_NOT(sched && send_buf && recv_buf,
                      "incorrect values, sched ",
@@ -169,7 +222,7 @@ ccl::status ccl_coll_build_ring_reduce_scatter(ccl_sched* sched,
     }
 
     int inplace = (send_buf == recv_buf) ? 1 : 0;
-    LOG_DEBUG("build ring reduce_scatter: ",
+    LOG_DEBUG("build reduce_scatter block (ring): ",
               inplace ? "in-place" : "out-of-place",
               ", chunk_count ",
               chunk_count);

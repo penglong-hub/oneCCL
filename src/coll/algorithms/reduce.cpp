@@ -375,7 +375,7 @@ ccl::status ccl_coll_build_ring_reduce(ccl_sched* sched,
                      " recv ",
                      recv_buf);
 
-    ccl_coll_build_ring_reduce_scatter(sched, send_buf, recv_buf, count, dtype, reduction, comm);
+    ccl_coll_build_reduce_scatter_block(sched, send_buf, recv_buf, count, dtype, reduction, comm);
     sched->add_barrier();
 
     size_t main_block_count = count / comm_size;
