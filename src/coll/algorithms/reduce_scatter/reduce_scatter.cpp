@@ -780,6 +780,14 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
             }
         }
 
+        if (count != combined_recv_count) {
+            // This barrier is required to avoid race condition
+            // across ranks trying to read from the XeLink buffers
+            ccl::add_comm_barrier(
+                sched, even_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
+            clear_and_push_back(wait_events, out_event);
+        }
+
         sched->group->register_chunk_end(sched, out_event);
 
         return ccl::status::success;
