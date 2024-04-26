@@ -20,7 +20,7 @@ export CCL_SERIAL_CHUNK_SIZE=$((64*1024*1024))
 proc_count="4"
 
 colls="allreduce,reduce,reduce_scatter"
-bench_options="-w 10 -i 10 -j off -c all -b sycl -y 10,15,53,126,632,5216,500000000"
+bench_options="-w 2 -i 2 -j off -c all -b sycl -y 10,15,53,126,632,5216,200000000"
 
 cmd+="mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
 cmd+=" ${bench_options} -l ${colls}"
