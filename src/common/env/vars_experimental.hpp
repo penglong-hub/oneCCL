@@ -266,9 +266,14 @@ constexpr const char* CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD = "CCL_SYCL_REDUC
 /** @} */
 /** @} */
 
-constexpr const char* CCL_ALLGATHERV_CHUNK_SIZE = "CCL_ALLGATHERV_CHUNK_SIZE";
-
-constexpr const char* CCL_USE_CCL_BARRIER = "CCL_USE_CCL_BARRIER";
-constexpr const char* CCL_USE_SYCL_BARRIER = "CCL_USE_SYCL_BARRIER";
+constexpr const char* CCL_SYCL_CCL_BARRIER = "CCL_SYCL_CCL_BARRIER";
+constexpr const char* CCL_SYCL_SINGLE_NODE_ALGORITHM = "CCL_SYCL_SINGLE_NODE_ALGORITHM";
+constexpr const char* CCL_SYCL_AUTO_USE_TMP_BUF = "CCL_SYCL_AUTO_USE_TMP_BUF";
+constexpr const char* CCL_SYCL_COPY_ENGINE = "CCL_SYCL_COPY_ENGINE";
+constexpr const char* CCL_SYCL_KERNEL_COPY = "CCL_SYCL_KERNEL_COPY";
+constexpr const char* CCL_SYCL_ESIMD = "CCL_SYCL_ESIMD";
+constexpr const char* CCL_SYCL_TMP_BUF_SIZE = "CCL_SYCL_TMP_BUF_SIZE";
+constexpr const char* CCL_SYCL_SCALEOUT_HOST_BUF_SIZE = "CCL_SYCL_SCALEOUT_HOST_BUF_SIZE";
+constexpr const char* CCL_SYCL_KERNELS_LINE_SIZE = "CCL_SYCL_KERNELS_LINE_SIZE";
 
 #endif // CCL_ENABLE_SYCL

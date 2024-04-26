@@ -403,7 +403,7 @@ public:
         size_per_buffer = 0;
     }
 
-    void init(sycl::queue &queue, ccl_comm *comm, ccl_stream *stream, uint32_t rank_in, uint32_t world_in) {
+    void init(sycl::queue &queue, ccl_comm *comm_in, ccl_stream *stream, uint32_t rank_in, uint32_t world_in) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
         rank = rank_in;
@@ -418,7 +418,7 @@ public:
         e.wait();
 
         this->exchange_peer_ipc_mem(queue,
-                                    comm,
+                                    comm_in,
                                     stream,
                                     local_triple_buffer,
                                     NULL,
@@ -435,8 +435,8 @@ public:
         this->initialized = true;
 
         global_stream = stream;
-        global_comm = comm;
-        even_comm = global_comm->get_even_comm().get();
+        comm = comm_in->get_node_comm().get();
+        even_comm = comm_in->get_even_comm().get();
     }
 
     ccl::event allgatherv(sycl::queue &queue,
@@ -494,7 +494,7 @@ private:
         int even_ranks[max_rank];
         int myrank;
         for (int i = 0; i < world / 2; i++) {
-            even_ranks[i] = even_comm->get_global_rank(i);
+            even_ranks[i] = even_comm->get_node_rank(i);
             if (even_ranks[i] == (int)temp_rank)
                 myrank = i;
             //printf("even rank %d: %d neighbor: %d\n", i, even_ranks[i], even_ranks[i] ^ 1);
@@ -880,7 +880,7 @@ private:
         int even_ranks[max_rank];
         int myrank;
         for (int i = 0; i < world / 2; i++) {
-            even_ranks[i] = even_comm->get_global_rank(i);
+            even_ranks[i] = even_comm->get_node_rank(i);
             if (even_ranks[i] == (int)temp_rank)
                 myrank = i;
             //printf("[%d] even rank %d: %d neighbor: %d\n", temp_rank, i, even_ranks[i], even_ranks[i] ^ 1);
@@ -891,7 +891,7 @@ private:
         LOG_DEBUG("No-copy kernel calling exchange_peer_ipc_mem");
         //printf("[%d] before exchange: %p %p \n", rank, send_buf, recv_buf);
         this->exchange_peer_ipc_mem(queue,
-                                    global_comm,
+                                    comm,
                                     global_stream,
                                     (void **)send_buf,
                                     recv_buf,
@@ -1052,7 +1052,7 @@ private:
 
     //sync all the ranks here before consuming the results.
     // offset = size_per_buffer_for_sync_kernel * buffer_index_kernel
-    sycl::event global_sync(sycl::queue queue,
+    sycl::event global_sync(sycl::queue &queue,
                             int temp_rank,
                             uint32_t temp_world,
                             int offset,
@@ -1241,6 +1241,6 @@ private:
     int max_count_per_rank{ ccl::utils::initial_count_value };
     int data_size_per_buffer{ ccl::utils::invalid_bytes_value };
     ccl_stream *global_stream{};
-    ccl_comm *global_comm{};
+    ccl_comm *comm{};
     ccl_comm *even_comm{};
 };

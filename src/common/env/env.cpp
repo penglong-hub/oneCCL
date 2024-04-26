@@ -153,7 +153,6 @@ env_data::env_data()
           sycl_reduce_scatter_medium_threshold(67108864),
 
           sycl_allgatherv_tmp_buf(0),
-          allgatherv_chunk_size(16777216),
           sycl_allgatherv_small_threshold(131072),
           sycl_allgatherv_medium_threshold(2097152),
 #ifdef ENABLE_DEBUG //TODO: MLSL-2664
@@ -162,8 +161,15 @@ env_data::env_data()
           enable_sycl_kernels(0),
 #endif // ENABLE_DEBUG
 
-          use_ccl_barrier(0),
-          use_sycl_barrier(0),
+          sycl_ccl_barrier(0),
+          sycl_single_node_algorithm(1),
+          sycl_auto_use_tmp_buf(1),
+          sycl_copy_engine(0),
+          sycl_kernel_copy(1),
+          sycl_esimd(0),
+          sycl_tmp_buf_size(3 * 128 * 1024 * 1024),
+          sycl_scaleout_host_buf_size(1024 * 1024 * 1024),
+          sycl_kernels_line_size(128),
 #endif // CCL_ENABLE_SYCL
 
           allreduce_nreduce_buffering(0),
@@ -464,13 +470,20 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD, sycl_reduce_scatter_medium_threshold);
 
     p.env_2_type(CCL_SYCL_ALLGATHERV_TMP_BUF, sycl_allgatherv_tmp_buf);
-    p.env_2_type(CCL_ALLGATHERV_CHUNK_SIZE, allgatherv_chunk_size);
     p.env_2_type(CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD, sycl_allgatherv_small_threshold);
     p.env_2_type(CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD, sycl_allgatherv_medium_threshold);
 
     p.env_2_type(CCL_ENABLE_SYCL_KERNELS, enable_sycl_kernels);
-    p.env_2_type(CCL_USE_CCL_BARRIER, use_ccl_barrier);
-    p.env_2_type(CCL_USE_SYCL_BARRIER, use_sycl_barrier);
+
+    p.env_2_type(CCL_SYCL_CCL_BARRIER, sycl_ccl_barrier);
+    p.env_2_type(CCL_SYCL_SINGLE_NODE_ALGORITHM, sycl_single_node_algorithm);
+    p.env_2_type(CCL_SYCL_AUTO_USE_TMP_BUF, sycl_auto_use_tmp_buf);
+    p.env_2_type(CCL_SYCL_COPY_ENGINE, sycl_copy_engine);
+    p.env_2_type(CCL_SYCL_KERNEL_COPY, sycl_kernel_copy);
+    p.env_2_type(CCL_SYCL_ESIMD, sycl_esimd);
+    p.env_2_type(CCL_SYCL_TMP_BUF_SIZE, sycl_tmp_buf_size);
+    p.env_2_type(CCL_SYCL_SCALEOUT_HOST_BUF_SIZE, sycl_scaleout_host_buf_size);
+    p.env_2_type(CCL_SYCL_KERNELS_LINE_SIZE, sycl_kernels_line_size);
 #endif // CCL_ENABLE_SYCL
 
     p.env_2_type(CCL_ALLREDUCE_NREDUCE_BUFFERING, allreduce_nreduce_buffering);
@@ -850,13 +863,20 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD, ": ", sycl_reduce_scatter_medium_threshold);
 
     LOG_INFO(CCL_SYCL_ALLGATHERV_TMP_BUF, ": ", sycl_allgatherv_tmp_buf);
-    LOG_INFO(CCL_ALLGATHERV_CHUNK_SIZE, ": ", allgatherv_chunk_size);
     LOG_INFO(CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD, ": ", sycl_allgatherv_small_threshold);
     LOG_INFO(CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD, ": ", sycl_allgatherv_medium_threshold);
 
     LOG_INFO(CCL_ENABLE_SYCL_KERNELS, ": ", enable_sycl_kernels);
-    LOG_INFO(CCL_USE_CCL_BARRIER, ": ", use_ccl_barrier);
-    LOG_INFO(CCL_USE_SYCL_BARRIER, ": ", use_sycl_barrier);
+
+    LOG_INFO(CCL_SYCL_CCL_BARRIER, ": ", sycl_ccl_barrier);
+    LOG_INFO(CCL_SYCL_SINGLE_NODE_ALGORITHM, ": ", sycl_single_node_algorithm);
+    LOG_INFO(CCL_SYCL_AUTO_USE_TMP_BUF, ": ", sycl_auto_use_tmp_buf);
+    LOG_INFO(CCL_SYCL_COPY_ENGINE, ": ", sycl_copy_engine);
+    LOG_INFO(CCL_SYCL_KERNEL_COPY, ": ", sycl_kernel_copy);
+    LOG_INFO(CCL_SYCL_ESIMD, ": ", sycl_esimd);
+    LOG_INFO(CCL_SYCL_TMP_BUF_SIZE, ": ", sycl_tmp_buf_size);
+    LOG_INFO(CCL_SYCL_SCALEOUT_HOST_BUF_SIZE, ": ", sycl_scaleout_host_buf_size);
+    LOG_INFO(CCL_SYCL_KERNELS_LINE_SIZE, ": ", sycl_kernels_line_size);
 #endif // CCL_ENABLE_SYCL
 
     LOG_INFO(CCL_ALLREDUCE_NREDUCE_BUFFERING, ": ", allreduce_nreduce_buffering);

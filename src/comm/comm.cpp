@@ -73,7 +73,12 @@ ccl_internal_comm::ccl_internal_comm(int comm_id,
                                      int rank,
                                      int size,
                                      std::shared_ptr<atl_base_comm> comm)
-        : m_dtree(size, rank) {
+        : m_dtree(size, rank)
+#ifdef CCL_ENABLE_SYCL
+          ,
+          m_barrier_data(rank, size)
+#endif // CCL_ENABLE_SYCL
+{
     atl_comm = atl_comm_manager::create_with_id(comm, comm_id);
     reset(rank, size);
 
@@ -320,6 +325,7 @@ int ccl_comm::get_rank_from_global(int global_rank) const {
 
     int rank = ccl_comm::invalid_rank;
 
+    // TODO: Add reverse map to speed this up
     for (size_t i = 0; i < local2global_map.size(); ++i) {
         if (local2global_map[i] == global_rank) {
             rank = static_cast<int>(i);
@@ -346,6 +352,20 @@ bool ccl_comm::try_get_rank_from_global(int global_rank) const {
     }
 
     return ret;
+}
+
+int ccl_comm::get_node_rank(int rank) const {
+    if (this == get_node_comm().get()) {
+        CCL_THROW("untested get_node_rank() on node_comm");
+        // This is the node_comm, mapping is direct
+        return rank;
+    }
+
+    // First, get global_rank from rank
+    int global_rank = get_global_rank(rank);
+
+    // Then, map global_rank to node_comm's rank
+    return get_node_comm()->get_rank_from_global(global_rank);
 }
 
 ccl_sched_id_t ccl_comm::get_sched_id(bool use_internal_space, bool is_pt2pt) {
@@ -379,6 +399,45 @@ ccl_sched_id_t ccl_comm::get_sched_id(bool use_internal_space, bool is_pt2pt) {
 
     return id;
 }
+
+#ifdef CCL_ENABLE_SYCL
+void* ccl_scaleout_host_bufs::get_scaleout_host_buf() {
+    if (!host_bufs[index]) {
+        CCL_THROW_IF_NOT(get_scaleout_host_buf_size() > 0,
+                         "CCL_SCALEOUT_HOST_BUF_SIZE must be greater than zero");
+
+        int numa_node_os_idx = 0; // TODO: determine which hbm_node_os_idx to set;
+        host_bufs[index] = ccl::global_data::get().hwloc_wrapper->alloc_memory(
+            CCL_REG_MSG_ALIGNMENT, buf_size, numa_node_os_idx);
+
+        if (ccl::global_data::get().ze_data->external_pointer_registration_enabled) {
+            ccl::global_data::get().ze_data->import_external_pointer(host_bufs[index], buf_size);
+        }
+    }
+
+    auto old_index = index;
+    index = (index + 1) % 3;
+    return host_bufs[old_index];
+}
+
+size_t ccl_scaleout_host_bufs::get_scaleout_host_buf_size() {
+    if (buf_size == 0) {
+        buf_size = ccl::global_data::env().sycl_scaleout_host_buf_size;
+    }
+    return buf_size;
+}
+
+ccl_scaleout_host_bufs::~ccl_scaleout_host_bufs() {
+    for (int i = 0; i < buf_count; ++i) {
+        if (host_bufs[i] != nullptr) {
+            if (ccl::global_data::get().ze_data->external_pointer_registration_enabled) {
+                ccl::global_data::get().ze_data->release_imported_pointer(host_bufs[i]);
+            }
+            ccl::global_data::get().hwloc_wrapper->dealloc_memory(host_bufs[i]);
+        }
+    }
+}
+#endif // CCL_ENABLE_SYCL
 
 /* barrier */
 ccl::event ccl_comm::barrier(const ccl::stream::impl_value_t& stream,

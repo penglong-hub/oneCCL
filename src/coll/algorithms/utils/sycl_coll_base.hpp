@@ -18,6 +18,7 @@
 #include "ccl_api_functions_generators.hpp"
 #include "common/global/global.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
+#include "coll/algorithms/utils/sycl_kernels.hpp"
 
 // TODO: timers can re used, but place in more general place
 class timer {
@@ -205,3 +206,128 @@ protected:
     bool initialized;
     ccl_sched *sched;
 };
+
+std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *comm,
+                                                                   ccl_stream *stream,
+                                                                   std::vector<void *> ptrs);
+
+void coll_init(ccl_comm *comm, ccl_stream *stream);
+
+size_t *get_sync_ptr(bool is_next);
+
+void *get_tmp_buf(int index);
+
+std::array<void *, MAX_NODE_RANKS> get_remote_node_tmp_buf(int index);
+
+std::array<void *, MAX_GPUS> get_remote_even_tmp_buf(int index);
+
+std::array<void *, MAX_TILES> get_remote_pair_tmp_buf(int index);
+
+size_t get_tmp_buf_size_per_rank();
+
+std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &deps);
+
+sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
+                           sycl::queue q,
+                           const std::vector<sycl::event> &dep_events,
+                           bool use_cpu);
+
+int get_num_lce();
+
+sycl::queue get_mce_queue(sycl::queue q);
+
+sycl::queue get_lce_queue(sycl::queue q, int index);
+
+void copy_data(const int dsize,
+               const int N,
+               std::array<void *, MAX_GPUS> dst,
+               std::array<void *, MAX_GPUS> src,
+               const size_t count,
+               sycl::queue q,
+               std::vector<sycl::event> deps,
+               std::vector<sycl::event> &out);
+
+static sycl::queue q_use_default;
+
+template <typename T, int N>
+std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
+                                const int handle_index,
+                                void *local_ptr,
+                                ccl_sched *sched,
+                                sycl::queue q = q_use_default,
+                                bool dummy_copy = false) {
+    std::array<T *, N> remote_ptrs;
+
+    const int rank = comm->rank();
+    const int size = comm->size();
+    remote_ptrs[rank] = (T *)local_ptr;
+
+    for (int i = 1; i < size; i++) {
+        int peer_rank = (rank + i) % size;
+        ccl_buffer tmp_ccl_buf;
+        sched->get_memory().handle_manager.get(peer_rank, handle_index, tmp_ccl_buf, comm.get());
+        CCL_THROW_IF_NOT(tmp_ccl_buf.get_ptr(), "null IPC buffer is received");
+        remote_ptrs[peer_rank] = (T *)tmp_ccl_buf.get_ptr();
+        if (dummy_copy) {
+            q.memcpy(remote_ptrs[rank], remote_ptrs[peer_rank], 1);
+        }
+    }
+    return remote_ptrs;
+}
+
+template <int NE, int NP, typename L>
+ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
+    ccl::event e;
+    switch (dtype) {
+        case ccl::datatype::int16: e = lambda.template operator()<short, NE, NP>(); break;
+        case ccl::datatype::float16: e = lambda.template operator()<sycl::half, NE, NP>(); break;
+        case ccl::datatype::bfloat16:
+            e = lambda.template operator()<sycl::ext::oneapi::bfloat16, NE, NP>();
+            break;
+        case ccl::datatype::float32: e = lambda.template operator()<float, NE, NP>(); break;
+        case ccl::datatype::int32: e = lambda.template operator()<int, NE, NP>(); break;
+        default: CCL_THROW("unsupported datatype ", dtype); break;
+    }
+    return e;
+}
+
+template <int NP, typename L>
+ccl::event invoke_collective_size(L lambda, int even_comm_size, ccl::datatype dtype) {
+    ccl::event e;
+    switch (even_comm_size) {
+        case 1: e = invoke_collective_type<1, NP>(lambda, dtype); break;
+        case 2: e = invoke_collective_type<2, NP>(lambda, dtype); break;
+        case 3: e = invoke_collective_type<3, NP>(lambda, dtype); break;
+        case 4: e = invoke_collective_type<4, NP>(lambda, dtype); break;
+        case 5: e = invoke_collective_type<5, NP>(lambda, dtype); break;
+        case 6: e = invoke_collective_type<6, NP>(lambda, dtype); break;
+        case 7: e = invoke_collective_type<7, NP>(lambda, dtype); break;
+        case 8: e = invoke_collective_type<8, NP>(lambda, dtype); break;
+        default: CCL_THROW("unsupported even_comm size ", even_comm_size); break;
+    }
+    return e;
+}
+
+template <typename L>
+ccl::event invoke_collective(L lambda, ccl_comm *global_comm, ccl::datatype dtype) {
+    std::shared_ptr<ccl_comm> pair_comm = global_comm->get_pair_comm();
+    std::shared_ptr<ccl_comm> even_comm = global_comm->get_even_comm();
+
+    ccl::event e;
+    switch (pair_comm->size()) {
+        case 1: e = invoke_collective_size<1>(lambda, even_comm->size(), dtype); break;
+        case 2: e = invoke_collective_size<2>(lambda, even_comm->size(), dtype); break;
+        default: CCL_THROW("unsupported pair_comm size ", pair_comm->size()); break;
+    }
+    return e;
+}
+
+template <typename T>
+T *ptr_offset(T *ptr, size_t offset) {
+    return static_cast<char *>(ptr) + offset;
+}
+
+template <typename T>
+const T *ptr_offset(const T *ptr, size_t offset) {
+    return static_cast<const char *>(ptr) + offset;
+}

@@ -725,7 +725,7 @@ public:
         buffer_index = 0;
     }
 
-    void init(sycl::queue &queue, ccl_comm *comm, ccl_stream *stream, uint32_t rank_in, uint32_t world_in) {
+    void init(sycl::queue &queue, ccl_comm *comm_in, ccl_stream *stream, uint32_t rank_in, uint32_t world_in) {
         //using namespace __ESIMD_NS;
         //using namespace __ESIMD_ENS;
 
@@ -753,7 +753,7 @@ public:
 
         // XXX: gain access to remote pointers
         this->exchange_peer_ipc_mem(queue,
-                                    comm,
+                                    comm_in,
                                     stream,
                                     local_buffer,
                                     NULL,
@@ -770,8 +770,8 @@ public:
         this->initialized = true;
 
         global_stream = stream;
-        global_comm = comm;
-        even_comm = global_comm->get_even_comm().get();
+        this->comm = comm_in;
+        even_comm = comm_in->get_even_comm().get();
     }
 
     ccl::event reduce_scatter(sycl::queue &queue,
@@ -818,7 +818,7 @@ private:
         int even_ranks[max_rank];
         int my_rank_index = -1;
         for (int i = 0; i < world / 2; i++) {
-            even_ranks[i] = even_comm->get_global_rank(i);
+            even_ranks[i] = even_comm->get_node_rank(i);
             if (even_ranks[i] == (int)temp_rank)
                 my_rank_index = i;
             //printf("even rank %d: %d neighbor: %d\n", i, even_ranks[i], even_ranks[i] ^ 1);
@@ -1346,7 +1346,7 @@ private:
         int even_ranks[max_rank];
         int my_rank_index = -1;
         for (int i = 0; i < world / 2; i++) {
-            even_ranks[i] = even_comm->get_global_rank(i);
+            even_ranks[i] = even_comm->get_node_rank(i);
             if (even_ranks[i] == (int)temp_rank)
                 my_rank_index = i;
             //printf("even rank %d: %d neighbor: %d\n", i, even_ranks[i], even_ranks[i] ^ 1);
@@ -1387,7 +1387,7 @@ private:
         //ctimer.start(0);
         void *in_buffers[max_rank];
         this->exchange_peer_ipc_mem(queue,
-                                    global_comm,
+                                    comm,
                                     global_stream,
                                     (void **)send_buf,
                                     NULL,
@@ -1700,7 +1700,7 @@ private:
     uint32_t max_count_per_rank{ 0 };
     int buffer_index{ ccl::utils::invalid_err_code };
     ccl_stream *global_stream{};
-    ccl_comm *global_comm{};
+    ccl_comm *comm{};
     ccl_comm *even_comm{};
 };
 
@@ -1718,7 +1718,7 @@ private:
     } \
 \
     ccl::event run_reduce_scatter_large_##TYPE(ccl::datatype dtype, \
-                                               sycl::queue queue, \
+                                               sycl::queue &queue, \
                                                const void *send_buf, \
                                                void *recv_buf, \
                                                size_t recv_count, \

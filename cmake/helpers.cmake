@@ -298,6 +298,8 @@ function(set_compute_backend COMMON_CMAKE_DIR)
         set(CCL_ENABLE_ZE ON PARENT_SCOPE)
         message(STATUS "Enable CCL Level Zero support")
 
+        set (CMAKE_CXX_FLAGS "-Wno-c++20-extensions" PARENT_SCOPE)
+
         execute_process(COMMAND icpx -v
             OUTPUT_VARIABLE ICPX_VERSION
             ERROR_VARIABLE ICPX_VERSION

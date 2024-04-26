@@ -733,7 +733,7 @@ public:
     }
 
     void init(sycl::queue &queue,
-              ccl_comm *comm,
+              ccl_comm *comm_in,
               ccl_stream *stream,
               uint32_t rank_in,
               uint32_t world_in) {
@@ -754,7 +754,7 @@ public:
 
             // XXX: gain access to remote pointers
             this->exchange_peer_ipc_mem(queue,
-                                        comm,
+                                        comm_in,
                                         stream,
                                         allreduce_medium_buffer,
                                         NULL,
@@ -773,8 +773,8 @@ public:
         this->initialized = true;
 
         global_stream = stream;
-        global_comm = comm;
-        even_comm = global_comm->get_even_comm().get();
+        this->comm = comm_in;
+        even_comm = comm_in->get_even_comm().get();
     }
 
     ccl::event allreduce(sycl::queue &queue,
@@ -821,7 +821,7 @@ private:
         int even_ranks[max_rank];
         int myrank;
         for (int i = 0; i < world / 2; i++) {
-            even_ranks[i] = even_comm->get_global_rank(i);
+            even_ranks[i] = even_comm->get_node_rank(i);
             if (even_ranks[i] == (int)temp_rank)
                 myrank = i;
             //printf("even rank %d: %d neighbor: %d\n", i, even_ranks[i], even_ranks[i] ^ 1);
@@ -1511,7 +1511,7 @@ private:
         int even_ranks[max_rank];
         int myrank;
         for (int i = 0; i < world / 2; i++) {
-            even_ranks[i] = even_comm->get_global_rank(i);
+            even_ranks[i] = even_comm->get_node_rank(i);
             if (even_ranks[i] == (int)temp_rank) {
                 myrank = i;
             }
@@ -1520,7 +1520,7 @@ private:
         void *in_buffers[max_rank];
         void *out_buffers[max_rank];
         this->exchange_peer_ipc_mem(queue,
-                                    global_comm,
+                                    comm,
                                     global_stream,
                                     (void **)in_buffer,
                                     out_buffer,
@@ -1976,7 +1976,7 @@ private:
         void *in_buffers[2];
         void *out_buffers[2];
         this->exchange_peer_ipc_mem(queue,
-                                    global_comm,
+                                    comm,
                                     global_stream,
                                     (void **)in_buffer,
                                     out_buffer,
@@ -2061,7 +2061,7 @@ private:
     }
 
     //sync all the ranks here before consuming the results.
-    sycl::event global_sync(sycl::queue queue,
+    sycl::event global_sync(sycl::queue &queue,
                             int temp_rank,
                             uint32_t temp_world,
                             int offset,
@@ -2143,7 +2143,7 @@ private:
     }
 
     // sync tiles in a GPU
-    sycl::event local_sync(sycl::queue queue,
+    sycl::event local_sync(sycl::queue &queue,
                            int temp_rank,
                            uint32_t temp_world,
                            int offset,
@@ -2230,7 +2230,7 @@ private:
     int size_per_buffer{ ccl::utils::invalid_bytes_value };
     int data_size_per_buffer{ ccl::utils::invalid_bytes_value };
     ccl_stream *global_stream{};
-    ccl_comm *global_comm{};
+    ccl_comm *comm{};
     ccl_comm *even_comm{};
 };
 
@@ -2247,7 +2247,10 @@ private:
         } \
     } \
 \
-    ccl::event run_allreduce_medium_##TYPE( \
-        ccl::datatype dtype, sycl::queue queue, const void *in_buf, void *out_buf, size_t count) { \
+    ccl::event run_allreduce_medium_##TYPE(ccl::datatype dtype, \
+                                           sycl::queue &queue, \
+                                           const void *in_buf, \
+                                           void *out_buf, \
+                                           size_t count) { \
         return ar_medium_##TYPE.allreduce(queue, in_buf, out_buf, count); \
     }
