@@ -269,6 +269,7 @@ public:
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     bool is_deps_barrier();
+    void set_deps_is_barrier(bool is_barrier);
     bool has_deps_entry();
 
 private:
