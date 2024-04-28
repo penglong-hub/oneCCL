@@ -1187,9 +1187,12 @@ event reduce_scatter(const void* send_buf,
         (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
          dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32);
 
-    if (ccl::global_data::env().enable_sycl_kernels && is_single_node && q.is_in_order() &&
-        !is_oversubscription && comm.size() == ccl::global_data::get().get_local_proc_count() &&
-        is_datatype_supported_sycl && reduction == ccl::reduction::sum) {
+    //printf("is_datatype_supported_sycl: %d skip:%d is_oversubscription:%d %d %d %d\n", is_datatype_supported_sycl, ccl::global_data::env().enable_sycl_kernels, is_oversubscription, is_single_node, global_comm->get_node_comm()->size(), ccl::global_data::get().get_local_proc_count());
+    if (ccl::global_data::env().enable_sycl_kernels && !is_oversubscription && q.is_in_order() &&
+        reduction == ccl::reduction::sum && is_datatype_supported_sycl &&
+        ((is_single_node && comm.size() == ccl::global_data::get().get_local_proc_count()) ||
+         (!is_single_node && global_comm->get_node_comm()->size() ==
+                                 ccl::global_data::get().get_local_proc_count()))) {
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects sycl-kernels recv_count: ",
                   recv_count,
                   ", datatype: ",
