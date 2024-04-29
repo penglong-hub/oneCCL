@@ -29,6 +29,9 @@ struct sycl_base_coll : base_coll, private strategy {
         size_t send_multiplier = coll_strategy::get_send_multiplier();
         size_t recv_multiplier = coll_strategy::get_recv_multiplier();
 
+        if (base_coll::get_max_elem_count() == 0) {
+            return;
+        }
         for (size_t rank_idx = 0; rank_idx < base_coll::get_ranks_per_proc(); rank_idx++) {
             if (base_coll::get_sycl_mem_type() == SYCL_MEM_USM) {
                 allocators.push_back(buf_allocator<Dtype>(streams[rank_idx].get_native()));
@@ -79,7 +82,6 @@ struct sycl_base_coll : base_coll, private strategy {
                 }
             }
         }
-
         host_send_buf.resize(base_coll::get_max_elem_count() * send_multiplier);
         host_recv_buf.resize(base_coll::get_max_elem_count() * recv_multiplier);
     }
