@@ -258,6 +258,7 @@ endif()
 
 set_lp_env()
 set_avx_env()
+set_sycl_env()
 
 set(CCL_BUILD_DIR ${CMAKE_CURRENT_BINARY_DIR}/src)
 

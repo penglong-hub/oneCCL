@@ -122,6 +122,28 @@ function(set_lp_env)
 
 endfunction(set_lp_env)
 
+function(set_sycl_env)
+    set(ICX_SYCL_VEC_BF16_MIN_SUPPORTED "2024.2.0")
+
+    if (CCL_ENABLE_SYCL
+    AND ${CMAKE_C_COMPILER_ID} STREQUAL "IntelLLVM"
+    AND NOT ${CMAKE_C_COMPILER_VERSION} VERSION_LESS ${ICX_SYCL_VEC_BF16_MIN_SUPPORTED})
+        add_definitions(-DCCL_SYCL_VEC_SUPPORT_BF16)
+	set(CCL_SYCL_VEC_SUPPORT_BF16 ON)
+    else()
+        set(CCL_SYCL_VEC_SUPPORT_BF16 OFF)
+    endif()
+
+    if (CCL_ENABLE_SYCL
+    AND ${CMAKE_C_COMPILER_ID} STREQUAL "Clang")
+        set(CCL_SYCL_VEC_SUPPORT_FP16 OFF)
+    else()
+        add_definitions(-DCCL_SYCL_VEC_SUPPORT_FP16)
+	set(CCL_SYCL_VEC_SUPPORT_FP16 ON)
+    endif()
+
+endfunction(set_sycl_env)
+
 function(set_avx_env)
 
     set(GCC_AVX_MIN_SUPPORTED "4.9.0")
