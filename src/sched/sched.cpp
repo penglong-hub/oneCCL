@@ -393,6 +393,16 @@ bool ccl_sched::is_deps_barrier() {
     return deps_is_barrier;
 }
 
+void ccl_sched::set_deps_is_barrier(bool is_barrier) {
+    deps_is_barrier = is_barrier;
+    if (subsched_entry_parent_sched) {
+        subsched_entry_parent_sched->deps_is_barrier = is_barrier;
+    }
+    if (parent_sched) {
+        parent_sched->deps_is_barrier = is_barrier;
+    }
+}
+
 bool ccl_sched::has_deps_entry() {
     if ((subsched_entry_parent_sched && subsched_entry_parent_sched->entries.size() > 0 &&
          subsched_entry_parent_sched->entries[0]->is_deps()) ||

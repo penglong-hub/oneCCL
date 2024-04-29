@@ -32,7 +32,7 @@ void ze_event_wait_entry::update() {
             return;
         }
     }
-    if (!sched->deps_is_barrier) {
+    if (!sched->is_deps_barrier()) {
         for (auto& event : wait_events) {
             ZE_CALL(zeEventHostReset, (event));
         }
