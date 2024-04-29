@@ -1004,6 +1004,19 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                                                const ccl_datatype& dtype,
                                                ccl::reduction op,
                                                ccl_comm* comm) {
+    ccl_comm* pair_comm = comm->get_pair_comm().get();
+    const int pair_comm_size = pair_comm->size();
+
+    const bool use_reduce_scatter_pipeline =
+        ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel && pair_comm_size > 1 &&
+        dtype != ccl::datatype::int8 && ccl::global_data::env().enable_ze_bidir_algo;
+
+    const bool use_non_fallback_algo = !ccl::global_data::env().reduce_scatter_fallback_algo &&
+                                       ccl::global_data::env().enable_ze_bidir_algo;
+
+    // Currently chunking is only enabled for the default `reduce_scatter` algorithm
+    const bool chunking_enabled = use_reduce_scatter_pipeline && use_non_fallback_algo;
+
     return ccl_build_topo_uniform_buff_size_op(
         sched,
         send_buf,
@@ -1023,7 +1036,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
             return ccl_coll_build_topo_reduce_scatter_fill(
                 sched, send_buf, recv_buf, count, offset, combined_recv_count, dtype, op, comm);
         },
-        ccl_chunking_mode::ccl_offset_explicit,
+        chunking_enabled ? ccl_chunking_mode::ccl_offset_explicit
+                         : ccl_chunking_mode::ccl_pipeline_none,
         ccl_coll_type::ccl_coll_reduce_scatter);
 }
 
