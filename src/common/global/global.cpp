@@ -8,6 +8,7 @@
 #include "parallelizer/parallelizer.hpp"
 #include "sched/buffer/buffer_cache.hpp"
 #include "sched/cache/cache.hpp"
+#include "sched/cache/recycle_storage.hpp"
 
 #include <sys/utsname.h>
 
@@ -39,6 +40,8 @@ global_data::global_data() {
 }
 
 global_data::~global_data() {
+    recycle_storage->recycle_events();
+    recycle_storage->recycle_requests();
     reset();
 }
 
@@ -90,6 +93,8 @@ ccl::status global_data::init() {
     if (os_info.release.find("WSL2") != std::string::npos) {
         env_object.enable_topo_algo = 0;
     }
+
+    recycle_storage.reset(new ccl::recycle_storage());
 
     init_resize_dependent_objects();
     init_resize_independent_objects();
