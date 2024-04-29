@@ -413,6 +413,7 @@ ccl::status ccl_coll_build_nreduce_allreduce(ccl_sched* sched,
                                                      elem_counts[comm_rank],
                                                      seg_recv_buf,
                                                      elem_counts.data(),
+                                                     std::vector<ccl_buffer>{},
                                                      dtype,
                                                      comm));
         }

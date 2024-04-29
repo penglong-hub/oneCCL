@@ -159,7 +159,7 @@ ze_event_handle_t add_coll(ccl_sched* sched,
     if (sched->use_single_list) {
         ccl::add_wait_events(sched, wait_events);
     }
-    if (ccl::global_data::env().ze_multi_workers) {
+    if (ccl::global_data::env().ze_multi_workers && !param.is_hmem_enabled) {
         ccl_coll_attr attr{};
         ccl_coll_param coll_param;
         switch (param.ctype) {
@@ -498,6 +498,30 @@ bool is_copy_overlap_enabled(ccl_sched* sched, const ccl_coll_param& coll_param,
     return false;
 }
 
+bool use_hmem_with_algo(ccl_sched* sched, const ccl_coll_param& coll_param) {
+    ccl_selector_param selector_param;
+    selector_param.ctype = coll_param.ctype;
+    selector_param.count = coll_param.send_count;
+    selector_param.recv_counts =
+        const_cast<size_t*>(reinterpret_cast<const size_t*>(coll_param.recv_counts.data()));
+    selector_param.hint_algo = coll_param.hint_algo;
+    selector_param.dtype = coll_param.dtype;
+    selector_param.comm = coll_param.comm;
+    selector_param.stream = coll_param.stream;
+    selector_param.buf =
+        (coll_param.send_buf) ? coll_param.send_buf.get_ptr() : coll_param.recv_buf.get_ptr();
+    selector_param.is_vector_buf = sched->coll_attr.is_vector_buf;
+#ifdef CCL_ENABLE_SYCL
+    selector_param.is_sycl_buf = sched->coll_attr.is_sycl_buf;
+#endif // CCL_ENABLE_SYCL
+    selector_param.is_scaleout = coll_param.is_scaleout;
+
+    if (ccl_is_direct_algo(selector_param))
+        return false;
+
+    return true;
+}
+
 void add_scaleout(ccl_sched* sched,
                   const ccl_coll_param& in_coll_param,
                   const bool is_single_node,
@@ -514,6 +538,11 @@ void add_scaleout(ccl_sched* sched,
     bool multi_node =
         (!is_single_node && (coll_param.count != 0 || coll_param.recv_counts.size() != 0));
     bool enable_hmem = (ccl::global_data::env().use_hmem && atl_base_comm::attr.out.enable_hmem);
+    if (enable_hmem && in_coll_param.ctype == ccl_coll_allgatherv &&
+        ccl::global_data::env().atl_transport == ccl_atl_mpi) {
+        enable_hmem = use_hmem_with_algo(sched, in_coll_param);
+    }
+
     bool do_h2d_copy =
         ((coll_param.ctype == ccl_coll_allreduce || coll_param.ctype == ccl_coll_reduce_scatter ||
           coll_param.ctype == ccl_coll_alltoallv || coll_param.ctype == ccl_coll_alltoall ||
@@ -536,7 +565,9 @@ void add_scaleout(ccl_sched* sched,
         }
         // pass the scale-out selection param directly
         coll_param.is_scaleout = true;
+        coll_param.is_hmem_enabled = enable_hmem;
         // do inplace collective
+
         out_event = ccl::add_coll(sched, coll_param, wait_events);
         utils::clear_and_push_back(wait_events, out_event);
     }

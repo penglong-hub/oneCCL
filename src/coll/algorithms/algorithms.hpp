@@ -33,8 +33,10 @@ ccl::status ccl_coll_build_naive_allgatherv(ccl_sched* sched,
                                             size_t send_count,
                                             ccl_buffer recv_buf,
                                             const size_t* recv_counts,
+                                            const std::vector<ccl_buffer>& recv_device_bufs,
                                             const ccl_datatype& dtype,
-                                            ccl_comm* comm);
+                                            ccl_comm* comm,
+                                            bool is_scaleout = false);
 ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
                                            std::vector<ccl_sched*>& scheds,
                                            ccl_buffer send_buf,
@@ -43,7 +45,8 @@ ccl::status ccl_coll_build_ring_allgatherv(ccl_sched* main_sched,
                                            const size_t* recv_counts,
                                            const std::vector<ccl_buffer>& recv_device_bufs,
                                            const ccl_datatype& dtype,
-                                           ccl_comm* comm);
+                                           ccl_comm* comm,
+                                           bool is_scaleout = false);
 ccl::status ccl_coll_build_flat_allgatherv(ccl_sched* main_sched,
                                            std::vector<ccl_sched*>& scheds,
                                            const ccl_coll_param& coll_param);

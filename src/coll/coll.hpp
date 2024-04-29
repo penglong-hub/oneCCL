@@ -30,7 +30,8 @@ ccl::status ccl_coll_build_allgatherv(ccl_sched* sched,
                                       const std::vector<ccl_buffer>& recv_device_bufs,
                                       const ccl_datatype& dtype,
                                       ccl_comm* comm,
-                                      bool is_scaleout);
+                                      bool is_scaleout,
+                                      bool is_hmem_enabled = false);
 
 // TODO: pack this arguments in ccl_coll_build parameters structure
 ccl::status ccl_coll_build_allreduce(ccl_sched* sched,

@@ -562,6 +562,8 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                 param.comm = comm;
                 param.stream = coll_param.stream;
                 param.is_scaleout = coll_param.is_scaleout;
+                param.recv_scale_out_bufs.assign(coll_param.recv_scale_out_bufs.begin(),
+                                                 coll_param.recv_scale_out_bufs.end());
                 ccl::add_coll_entry(part_scheds[idx].get(), param);
             }
             break;
@@ -594,12 +596,21 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                 else {
                     param.send_count = coll_param.get_send_count();
                     param.recv_counts = coll_param.recv_counts;
+
+                    if (algo.allgatherv == ccl_coll_allgatherv_naive && coll_param.is_scaleout &&
+                        coll_param.is_hmem_enabled && !coll_param.recv_scale_out_bufs.empty()) {
+                        param.recv_scale_out_bufs.assign(coll_param.recv_scale_out_bufs.begin(),
+                                                         coll_param.recv_scale_out_bufs.end());
+                    }
                 }
                 ccl::add_coll_entry(part_scheds[0].get(), param);
             }
             else {
                 if (algo.allgather == ccl_coll_allgather_ring ||
                     algo.allgatherv == ccl_coll_allgatherv_ring) {
+                    bool is_scaleout_hmem = algo.allgatherv == ccl_coll_allgatherv_ring &&
+                                            coll_param.is_scaleout && coll_param.is_hmem_enabled;
+
                     ccl_buffer send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
                                                      coll_param.get_send_count() * dtype_size,
                                                      ccl_buffer_type::INDIRECT);
@@ -611,9 +622,11 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                                                    coll_param.get_send_count(),
                                                    recv_buf,
                                                    coll_param.recv_counts.data(),
-                                                   std::vector<ccl_buffer>{},
+                                                   is_scaleout_hmem ? coll_param.recv_scale_out_bufs
+                                                                    : std::vector<ccl_buffer>{},
                                                    dtype,
-                                                   comm);
+                                                   comm,
+                                                   coll_param.is_scaleout);
                 }
                 else if (algo.allgather == ccl_coll_allgather_flat ||
                          algo.allgatherv == ccl_coll_allgatherv_flat) {
