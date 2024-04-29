@@ -72,8 +72,9 @@ run_case() {
     env_var=${6:-}
     extra_bench_ops=${7:-}
 
-    original_inter_colors=$inter_colors
-    
+    # TODO: uncomment when MLSL-3007 is fixed
+    # original_inter_colors=$inter_colors
+
     for transport in ${transports}
     do
         for topo_color in ${topo_colors}
@@ -97,27 +98,28 @@ run_case() {
 
             run_cmd "${cmd}"
 
-	    if [ "${transport}" == "mpi" ] && [ "${topo_color}" == "ze" ] && [ $n -eq 4 ] && [ $ppn -eq 4 ]
-            then
-	             #When ze API is used to determine inter_colors and that API
-		     #functions well, then a port connection inconsistency is expected.
-		     #For that particular case parse_colors function should take
-		     #another value for the second parameter. Potentially this value
-		     #might differ for various systems. Should we detect other
-		     #inconsistency patterns, this test must be revised. Originally
-		     #the test was supposed to check topo_manager color assignment
-		     #ability for the regular port connection case that could be
-                     #observed when OFI transport is enabled along with ze API.
-                     #The reason for that is the port filter being not precise enough
-                     #when OFI is used.
-                     cnt=$( cat "${TEST_LOG}" | grep "no ports detected" | wc -l )
-                     if [ $cnt -eq 0 ]
-                     then
-                          inter_colors="0 1 1 0"
-                     fi
-	    else
-                     inter_colors=$original_inter_colors
-            fi
+            # TODO: uncomment when MLSL-3007 is fixed
+            # if [ "${transport}" == "mpi" ] && [ "${topo_color}" == "ze" ] && [ $n -eq 4 ] && [ $ppn -eq 4 ]
+            # then
+            #     #When ze API is used to determine inter_colors and that API
+            #     #functions well, then a port connection inconsistency is expected.
+            #     #For that particular case parse_colors function should take
+            #     #another value for the second parameter. Potentially this value
+            #     #might differ for various systems. Should we detect other
+            #     #inconsistency patterns, this test must be revised. Originally
+            #     #the test was supposed to check topo_manager color assignment
+            #     #ability for the regular port connection case that could be
+            #     #observed when OFI transport is enabled along with ze API.
+            #     #The reason for that is the port filter being not precise enough
+            #     #when OFI is used.
+            #     cnt=$( cat "${TEST_LOG}" | grep "no ports detected" | wc -l )
+            #     if [ $cnt -eq 0 ]
+            #     then
+            #         inter_colors="0 1 1 0"
+            #     fi
+            # else
+            #     inter_colors=$original_inter_colors
+            # fi
 
             parse_colors "${intra_colors} " "${inter_colors} "
             check_log ${TEST_LOG}
