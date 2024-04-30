@@ -1025,6 +1025,11 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     if (use_reduce_scatter_pipeline) {
         LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_read_write_entry");
 
+        // Read block size used to offset send buffer.
+        const size_t read_block_count = count / pair_comm->size() / even_comm->size();
+        // Offset inside a read block.
+        const size_t read_block_inner_offset = 0;
+
         ze_a2a_pipeline_read_write_entry::attr attrs{ .use_continous_data = true,
                                                       .use_remote_target = true };
         auto reduce_entry =
@@ -1034,6 +1039,8 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
                                                                     tmp_bufs,
                                                                     tmp_buf_idx_start,
                                                                     count,
+                                                                    read_block_count,
+                                                                    read_block_inner_offset,
                                                                     dtype,
                                                                     op,
                                                                     wait_events,
@@ -1354,12 +1361,17 @@ ccl::status ccl_coll_build_topo_allreduce(ccl_sched* sched,
         "ALLREDUCE",
         ccl::global_data::get().metrics_profiler->allreduce_pipe,
         comm,
-        [dtype, op, comm](ccl_sched* sched, ccl_buffer send_buf, ccl_buffer recv_buf, size_t count)
-            -> ccl::status {
+        [dtype, op, comm](ccl_sched* sched,
+                          ccl_buffer send_buf,
+                          ccl_buffer recv_buf,
+                          size_t count,
+                          size_t offset,
+                          size_t combined_count) -> ccl::status {
             return ccl_coll_build_topo_allreduce_fill(
                 sched, send_buf, recv_buf, count, dtype, op, comm);
         },
-        ccl_chunking_mode::ccl_pipeline_parallel);
+        ccl_chunking_mode::ccl_buffer_implicit,
+        ccl_coll_type::ccl_coll_allreduce);
 }
 
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE

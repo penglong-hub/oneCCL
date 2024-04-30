@@ -172,7 +172,24 @@ enum ccl_coll_type {
     ccl_coll_last_value
 };
 
-enum ccl_chunking_mode { ccl_pipeline_none = 0, ccl_pipeline_parallel };
+/*
+ * Chunking mode describes how an operation should be divided into smaller parts
+ * to achieve either better performance through parallel execution or to limit
+ * used resources by executing smaller parts sequentially.
+ * 
+ * Currently available chunking modes:
+ *  1) `ccl_pipeline_none` - operation is NON divisible and no chunking should happen
+ *  2) `ccl_buffer_implicit` - operation can be ran in multiple chunks, the operation
+ *                             is built the same way as without chunking by providing
+ *                             `send_buf` and `recv_buf` with appropriate offsets.
+ *  3) `ccl_offset_explicit` - operation can be ran in multiple chunks, each chunk of
+ *                             the operation receives the SAME `send_buf` and `recv_buf`,
+ *                             so implementation of building function has to take into
+ *                             account supplied `recv_buf` offset and other parameters.
+ *  
+*/
+enum ccl_chunking_mode { ccl_pipeline_none = 0, ccl_buffer_implicit, ccl_offset_explicit };
+std::string to_string(ccl_chunking_mode& mode);
 
 const char* ccl_coll_type_to_str(ccl_coll_type type);
 
@@ -200,9 +217,13 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
     const std::string& op_name,
     ccl::profile::metrics_counter& metrics,
     ccl_comm* comm,
-    std::function<
-        ccl::status(ccl_sched* sched, ccl_buffer send_buf, ccl_buffer recv_buf, size_t count)>
-        fill_op_lambda,
-    ccl_chunking_mode mode);
+    std::function<ccl::status(ccl_sched* sched,
+                              ccl_buffer send_buf,
+                              ccl_buffer recv_buf,
+                              size_t count,
+                              size_t offset,
+                              size_t combined_count)> fill_op_lambda,
+    ccl_chunking_mode mode,
+    ccl_coll_type coll);
 uint32_t ccl_submit_ze_commands_in_subsched_entries(ccl_sched* sched);
 #endif // CCL_ENABLE_ZE && CCL_ENABLE_SYCL
