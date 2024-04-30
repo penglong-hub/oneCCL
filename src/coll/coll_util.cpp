@@ -368,6 +368,14 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
         out_coll_param.send_buf = sched->alloc_buffer(a2av_send_alloc_param);
         out_coll_param.recv_buf = sched->alloc_buffer(a2av_recv_alloc_param);
     }
+    else if (ctype == ccl_coll_reduce_scatter) {
+        CCL_THROW_IF_NOT(host_buf_size != invalid_host_buf_size,
+                         "unexpected the size of buffer in scaleout phase");
+        out_coll_param.send_buf =
+            alloc_host_buffer(sched, host_buf_size, in_coll_param.send_buf.get_ptr());
+        out_coll_param.recv_buf = out_coll_param.send_buf +
+                                  out_coll_param.comm->rank() * out_coll_param.count * dtype_size;
+    }
     else {
         if (host_buf_size == 0) {
             return out_event;
@@ -574,7 +582,6 @@ void add_scaleout(ccl_sched* sched,
         coll_param.is_scaleout = true;
         coll_param.is_hmem_enabled = enable_hmem;
         // do inplace collective
-
         out_event = ccl::add_coll(sched, coll_param, wait_events);
         utils::clear_and_push_back(wait_events, out_event);
     }
@@ -686,9 +693,65 @@ bool is_allgatherv_inplace(const void* send_buf,
         ss_send << send_buf;
         ss_recv << recv_buf;
 
-        std::string warning_msg("using allgatherv with a sendbuf that is not in-place"
+        std::string warning_msg("using allgatherv with a send_buf that is not in-place"
                                 " but that overlaps with recv_buf! Did you mean to place your"
                                 " send_buf in the appropriate location within recv_buf?");
+        LOG_DEBUG("CAUTION: ", warning_msg);
+        LOG_DEBUG("   send_buf ", ss_send.str());
+        LOG_DEBUG("   recv_buf ", ss_recv.str());
+        if (ccl::global_data::env().check_inplace_aliasing) {
+            CCL_THROW("ERROR: " + warning_msg + ".\n" +
+                      "Set CCL_CHECK_INPLACE_ALIASING=0 to disable this check.");
+        }
+    }
+
+    return inplace;
+}
+
+bool is_reduce_scatter_inplace(const void* send_buf,
+                               const void* recv_buf,
+                               const size_t recv_count,
+                               const size_t dtype_size,
+                               const size_t rank,
+                               const size_t comm_size) {
+    // Contrary to MPI, oneCCL defines "in-place" semantics differently.
+    // For reduce-scatter, in-place operations are done when
+    // the per-rank recv pointer is located at the rank offset
+    // of the global send buffer.
+
+    // It is the responsibility of the user to use "in place" option correctly
+    // in *all* processes that call ccl::reduce_scatter,
+    // as specified in the comment above.
+
+    size_t recv_buf_size = recv_count * dtype_size;
+    size_t send_buf_size = recv_buf_size * comm_size;
+
+    const char* send_buf_start_ptr = reinterpret_cast<const char*>(send_buf);
+    const char* send_buf_end_ptr = send_buf_start_ptr + send_buf_size;
+    const char* recv_buf_ptr = reinterpret_cast<const char*>(recv_buf);
+
+    bool address_aliasing =
+        (recv_buf_ptr >= send_buf_start_ptr) && (recv_buf_ptr < send_buf_end_ptr);
+
+    const char* curr_send_buf = send_buf_start_ptr + rank * recv_buf_size;
+    bool inplace = recv_buf_ptr == curr_send_buf;
+
+    LOG_DEBUG("recv_count: ",
+              recv_count,
+              ", inplace: ",
+              inplace,
+              ", send_buf: ",
+              send_buf,
+              ", recv_buf: ",
+              recv_buf);
+    if (address_aliasing && !inplace) {
+        std::stringstream ss_send, ss_recv;
+        ss_send << send_buf;
+        ss_recv << recv_buf;
+
+        std::string warning_msg("using reduce_scatter with a recv_buf that is not in-place"
+                                " but that overlaps with send_buf! Did you mean to place your"
+                                " recv_buf in the appropriate location within send_buf?");
         LOG_DEBUG("CAUTION: ", warning_msg);
         LOG_DEBUG("   send_buf ", ss_send.str());
         LOG_DEBUG("   recv_buf ", ss_recv.str());

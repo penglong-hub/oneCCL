@@ -274,6 +274,11 @@ bool ccl_coll_param::is_inplace(buf_type type) const {
                                           comm->size());
     }
 
+    if (ctype == ccl_coll_reduce_scatter) {
+        return ccl::is_reduce_scatter_inplace(
+            send_buf_ptr, recv_buf_ptr, get_recv_count(), dtype.size(), comm->rank(), comm->size());
+    }
+
     return (send_buf_ptr && (send_buf_ptr == recv_buf_ptr)) ? true : false;
 }
 

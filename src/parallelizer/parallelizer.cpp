@@ -59,7 +59,6 @@ ccl::status ccl_parallelizer::process_pre_post_copies(ccl_sched* sched) {
     ccl_coll_param& coll_param = sched->coll_param;
     const ccl_datatype& dtype = coll_param.dtype;
     size_t dtype_size = dtype.size();
-    size_t device_in_buf_offset = 0;
 
     std::vector<size_t> d2h_counts;
     std::vector<size_t> h2d_counts;
@@ -94,7 +93,7 @@ ccl::status ccl_parallelizer::process_pre_post_copies(ccl_sched* sched) {
                 ccl_buffer(coll_param.get_send_buf(idx), bytes),
                 count,
                 dtype,
-                copy_attr(copy_direction::d2h, device_in_buf_offset));
+                copy_attr(copy_direction::d2h, 0));
         }
     }
 
@@ -516,18 +515,14 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
                 param.ctype = ccl_coll_reduce_scatter;
-
-                bool inplace = coll_param.is_inplace();
-                size_t recv_buf_size = coll_param.get_recv_count() * dtype_size;
-                if (inplace)
-                    recv_buf_size *= comm_size;
-
+                // TODO: passing offset for send_buf is case of partitioning
+                // needs to be reviewed
                 param.send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
                                             coll_param.get_send_count() * dtype_size,
                                             offsets[idx],
                                             ccl_buffer_type::INDIRECT);
                 param.recv_buf = ccl_buffer(coll_param.get_recv_buf_ptr(),
-                                            recv_buf_size,
+                                            coll_param.get_recv_count() * dtype_size,
                                             offsets[idx],
                                             ccl_buffer_type::INDIRECT);
                 param.count = counts[idx];
