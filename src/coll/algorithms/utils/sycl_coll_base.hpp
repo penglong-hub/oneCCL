@@ -280,9 +280,21 @@ ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
     ccl::event e;
     switch (dtype) {
         case ccl::datatype::int16: e = lambda.template operator()<short, NE, NP>(); break;
-        case ccl::datatype::float16: e = lambda.template operator()<sycl::half, NE, NP>(); break;
+        case ccl::datatype::float16:
+#ifdef CCL_SYCL_VEC_SUPPORT_FP16
+            e = lambda.template operator()<sycl::half, NE, NP>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
+#endif
+            break;
         case ccl::datatype::bfloat16:
+#ifdef CCL_SYCL_VEC_SUPPORT_BF16
             e = lambda.template operator()<sycl::ext::oneapi::bfloat16, NE, NP>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
+#endif
             break;
         case ccl::datatype::float32: e = lambda.template operator()<float, NE, NP>(); break;
         case ccl::datatype::int32: e = lambda.template operator()<int, NE, NP>(); break;
