@@ -191,6 +191,8 @@ public:
     bool sycl_reduce_scatter_tmp_buf;
     size_t sycl_reduce_scatter_small_threshold;
     size_t sycl_reduce_scatter_medium_threshold;
+    size_t sycl_reduce_scatter_scaleout_threshold;
+    bool sycl_reduce_scatter_scaleout_direct;
 
     bool sycl_allgatherv_tmp_buf;
     size_t sycl_allgatherv_small_threshold;
@@ -208,6 +210,9 @@ public:
     size_t sycl_scaleout_host_buf_size;
     size_t sycl_scaleout_device_buf_size;
     size_t sycl_kernels_line_size;
+    size_t sycl_pipeline_chunk_size;
+    bool sycl_enable_pipeline_gpu_rdma;
+    bool sycl_enable_direct_gpu_rdma;
     ccl::utils::alloc_mode sycl_scaleout_buf_alloc_mode;
 #endif // CCL_ENABLE_SYCL
 

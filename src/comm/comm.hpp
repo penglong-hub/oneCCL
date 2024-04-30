@@ -189,19 +189,42 @@ private:
     int index = 0;
 };
 
-class ccl_scaleout_device_bufs {
+class alignas(CACHELINE_SIZE) ccl_scaleout_device_bufs {
 public:
     ~ccl_scaleout_device_bufs();
-    void* get_scaleout_device_buf(sycl::queue &q);
-    void put_scaleout_device_buf(void *buf);
+    void* get_scaleout_device_buf(sycl::queue& q);
+    void put_scaleout_device_buf(void* buf);
     size_t get_scaleout_device_buf_size();
 
 private:
     static constexpr int buf_count = 2;
     size_t buf_size = 0;
-    void* device_bufs[buf_count] = { nullptr, nullptr};
+    void* device_bufs[buf_count] = { nullptr, nullptr };
     int index = 0;
-    sycl::queue *queue = nullptr;
+    sycl::device device;
+};
+
+class alignas(CACHELINE_SIZE) ccl_scaleout_pipeline_bufs {
+public:
+    ~ccl_scaleout_pipeline_bufs();
+    void** get_scaleout_send_pipeline_bufs(int num_bufs) {
+        allocate_pipe_chunks(num_bufs);
+        return (void**)send_pipe_chunks;
+    }
+
+    void** get_scaleout_recv_pipeline_bufs(int num_bufs) {
+        allocate_pipe_chunks(num_bufs);
+        return (void**)recv_pipe_chunks;
+    }
+
+private:
+    void allocate_pipe_chunks(int num_bufs);
+
+    static constexpr int num_chunk_buffs = 3;
+    void* send_pipe_buffer = NULL;
+    void* send_pipe_chunks[num_chunk_buffs] = { NULL };
+    void* recv_pipe_buffer = NULL;
+    void* recv_pipe_chunks[num_chunk_buffs] = { NULL };
 };
 #endif // CCL_ENABLE_SYCL
 
@@ -268,16 +291,40 @@ public:
         return m_scaleout_host_bufs.get_scaleout_host_buf_size();
     }
 
-    void* get_scaleout_device_buf(sycl::queue &q) {
+    void* get_scaleout_device_buf(sycl::queue& q) {
         return m_scaleout_device_bufs.get_scaleout_device_buf(q);
     }
 
-    void put_scaleout_device_buf(void *buf) {
+    void put_scaleout_device_buf(void* buf) {
         return m_scaleout_device_bufs.put_scaleout_device_buf(buf);
     }
 
     size_t get_scaleout_device_buf_size() {
         return m_scaleout_device_bufs.get_scaleout_device_buf_size();
+    }
+
+    void** get_scaleout_send_pipeline_bufs(int num_bufs) {
+        return m_scaleout_pipeline_bufs.get_scaleout_send_pipeline_bufs(num_bufs);
+    }
+
+    void** get_scaleout_recv_pipeline_bufs(int num_bufs) {
+        return m_scaleout_pipeline_bufs.get_scaleout_recv_pipeline_bufs(num_bufs);
+    }
+
+    atl_req_t get_pipeline_send_req() {
+        return pipeline_send_req;
+    }
+
+    atl_req_t get_pipeline_recv_req() {
+        return pipeline_recv_req;
+    }
+
+    void set_pipeline_send_req(const atl_req_t& s) {
+        pipeline_send_req = s;
+    }
+
+    void set_pipeline_recv_req(const atl_req_t& s) {
+        pipeline_recv_req = s;
     }
 #endif // CCL_ENABLE_SYCL
 
@@ -295,6 +342,9 @@ private:
     ccl_tmp_bufs m_tmp_buf;
     ccl_scaleout_host_bufs m_scaleout_host_bufs;
     ccl_scaleout_device_bufs m_scaleout_device_bufs;
+    // for sycl pipeline sendrecv
+    ccl_scaleout_pipeline_bufs m_scaleout_pipeline_bufs;
+    atl_req_t pipeline_send_req, pipeline_recv_req;
 #endif // CCL_ENABLE_SYCL
 };
 
@@ -516,14 +566,39 @@ public:
         return comm_impl->get_scaleout_host_buf_size();
     }
 
-    void* get_scaleout_device_buf(sycl::queue &q) {
+    void* get_scaleout_device_buf(sycl::queue& q) {
         return comm_impl->get_scaleout_device_buf(q);
     }
-    void put_scaleout_device_buf(void *buf) {
+    void put_scaleout_device_buf(void* buf) {
         return comm_impl->put_scaleout_device_buf(buf);
     }
     size_t get_scaleout_device_buf_size() {
         return comm_impl->get_scaleout_device_buf_size();
+    }
+
+    // for sycl pipeline sendrecv
+    void** get_scaleout_send_pipeline_bufs(int num_bufs) {
+        return comm_impl->get_scaleout_send_pipeline_bufs(num_bufs);
+    }
+
+    void** get_scaleout_recv_pipeline_bufs(int num_bufs) {
+        return comm_impl->get_scaleout_recv_pipeline_bufs(num_bufs);
+    }
+
+    atl_req_t get_pipeline_send_req() {
+        return comm_impl->get_pipeline_send_req();
+    }
+
+    atl_req_t get_pipeline_recv_req() {
+        return comm_impl->get_pipeline_recv_req();
+    }
+
+    void set_pipeline_send_req(const atl_req_t& s) {
+        return comm_impl->set_pipeline_send_req(s);
+    }
+
+    void set_pipeline_recv_req(const atl_req_t& s) {
+        return comm_impl->set_pipeline_recv_req(s);
     }
 #endif // CCL_ENABLE_SYCL
 

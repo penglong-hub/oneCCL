@@ -52,7 +52,7 @@ ccl::event reduce_scatter_scaleout_sycl(sycl::queue& q,
                                         ccl_comm* comm,
                                         const ccl::vector_class<ccl::event>& deps,
                                         bool& done,
-                                        bool copy_to_host = true,
+                                        bool direct = false,
                                         bool is_cpu_buffers = false);
 
 ccl::event reduce_scatter_small(const void* send_buf,

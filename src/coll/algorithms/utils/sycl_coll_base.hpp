@@ -207,6 +207,23 @@ protected:
     ccl_sched *sched;
 };
 
+void pipe_prep(size_t min_msg_count, size_t max_msg_count, int dsize, size_t &nchunks);
+
+sycl::event pipe_sendrecv(sycl::queue &q,
+                          const void *send_buf,
+                          size_t send_count,
+                          int dest,
+                          int sendtag,
+                          void *recv_buf,
+                          size_t recv_count,
+                          int src,
+                          int recvtag,
+                          ccl::datatype dtype,
+                          size_t nchunks,
+                          ccl_comm *comm,
+                          const ccl::vector_class<sycl::event> &deps,
+                          bool use_rdma = false);
+
 std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *comm,
                                                                    ccl_stream *stream,
                                                                    std::vector<void *> ptrs);
@@ -330,6 +347,34 @@ ccl::event invoke_collective(L lambda, ccl_comm *global_comm, ccl::datatype dtyp
         case 1: e = invoke_collective_size<1>(lambda, even_comm->size(), dtype); break;
         case 2: e = invoke_collective_size<2>(lambda, even_comm->size(), dtype); break;
         default: CCL_THROW("unsupported pair_comm size ", pair_comm->size()); break;
+    }
+    return e;
+}
+
+template <typename L>
+sycl::event invoke_scaleout(L lambda, ccl::datatype dtype) {
+    sycl::event e;
+    switch (dtype) {
+        case ccl::datatype::int16: e = lambda.template operator()<short>(); break;
+        case ccl::datatype::float16:
+#ifdef CCL_SYCL_VEC_SUPPORT_FP16
+            e = lambda.template operator()<sycl::half>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
+#endif
+            break;
+        case ccl::datatype::bfloat16:
+#ifdef CCL_SYCL_VEC_SUPPORT_BF16
+            e = lambda.template operator()<sycl::ext::oneapi::bfloat16>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
+#endif
+            break;
+        case ccl::datatype::float32: e = lambda.template operator()<float>(); break;
+        case ccl::datatype::int32: e = lambda.template operator()<int>(); break;
+        default: CCL_THROW("unsupported datatype ", dtype); break;
     }
     return e;
 }

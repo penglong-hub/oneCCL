@@ -73,6 +73,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_scaleout_sycl.cpp
 
         coll/algorithms/utils/sycl_coll_base.cpp
+        coll/algorithms/utils/sycl_pipe_send.cpp
         )
 endif(CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
 
