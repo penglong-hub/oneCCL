@@ -898,6 +898,8 @@ constexpr const char* CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK = "CCL_TOPO_FABRIC
 
 #ifdef CCL_ENABLE_MPI
 constexpr const char* CCL_MPI_LIBRARY_PATH = "CCL_MPI_LIBRARY_PATH";
+constexpr const char* CCL_ATL_MPI_BF16 = "CCL_ATL_MPI_BF16";
+constexpr const char* CCL_ATL_MPI_FP16 = "CCL_ATL_MPI_FP16";
 #endif // CCL_ENABLE_MPI
 constexpr const char* CCL_OFI_LIBRARY_PATH = "CCL_OFI_LIBRARY_PATH";
 

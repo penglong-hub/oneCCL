@@ -231,6 +231,8 @@ public:
 
 #ifdef CCL_ENABLE_MPI
     std::string mpi_lib_path;
+    bool mpi_bf16_native;
+    bool mpi_fp16_native;
 #endif // CCL_ENABLE_MPI
     std::string ofi_lib_path;
 
