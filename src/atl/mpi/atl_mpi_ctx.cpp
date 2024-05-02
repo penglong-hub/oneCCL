@@ -182,17 +182,19 @@ atl_mpi_ctx::atl_mpi_lib_attr_t atl_mpi_ctx::get_lib_attr() {
 
             int version_value = (version_substr) ? atoi(version_substr) : -1;
             LOG_DEBUG("MPI numerical version: ", version_value);
-            int sub_version_value = 0;
+            int sub_version_value = -1;
             /* find sub version value for impi */
             if (i == 0) {
                 version_substr = strstr(version_substr, ".");
-                version_substr++;
-                if (!version_substr) {
+                if (version_substr) {
+                    version_substr++;
+                    if (version_substr && !version_substr[0]) {
+                        sub_version_value = atoi(version_substr);
+                    }
+                }
+                if (sub_version_value == -1) {
                     LOG_DEBUG("can't find sub_version_value");
                     sub_version_value = 0;
-                }
-                else {
-                    sub_version_value = (version_substr) ? atoi(version_substr) : 0;
                 }
             }
 
