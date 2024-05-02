@@ -75,7 +75,9 @@ host_event_impl::~host_event_impl() {
         if (pool_it == pools.end()) {
             LOG_ERROR("pool must be initialized for the context");
         }
-        recycle_storage->store_events(&(pool_it->second), sync_event, native_event);
+        else {
+            recycle_storage->store_events(&(pool_it->second), sync_event, native_event);
+        }
     }
 #endif // CCL_ENABLE_SYCL
 }
