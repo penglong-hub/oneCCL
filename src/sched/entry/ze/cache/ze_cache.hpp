@@ -148,7 +148,8 @@ public:
         handle_desc(ze_context_handle_t remote_context,
                     const ze_ipc_mem_handle_t& handle,
                     const void* ptr,
-                    size_t handle_id);
+                    size_t handle_id,
+                    uint64_t remote_mem_alloc_id);
         handle_desc(const handle_desc&) = delete;
         handle_desc& operator=(const handle_desc&) = delete;
         ~handle_desc();
@@ -160,6 +161,7 @@ public:
         const ze_context_handle_t remote_context;
         const ze_ipc_mem_handle_t handle;
         const void* ptr{};
+        uint64_t remote_mem_alloc_id;
         size_t handle_id;
 
         void close_handle() const;

@@ -149,8 +149,21 @@ void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_de
             }
         }
         int handle_idx = get_handle_idx(sched->coll_param.ctype, rank);
-        handles[handle_idx][buf_idx] = { ipc_handle, mem_info.second, mem_info.first,
-                                         mem_type,   handle_id,       mem_handle };
+        auto& this_handle = handles[handle_idx][buf_idx];
+
+        this_handle.ipc_handle = ipc_handle;
+        this_handle.mem_offset = mem_info.second; // offset  of this buffer on the allocation
+        this_handle.mem_ptr = nullptr;
+        this_handle.remote_ptr = mem_info.first; // base_ptr of this buffer on the allocation
+        this_handle.mem_type = mem_type;
+        this_handle.handle_id = handle_id;
+        this_handle.mem_handle = mem_handle;
+        this_handle.remote_pid = ccl::utils::invalid_pid;
+        this_handle.remote_context_id = ccl::utils::invalid_context_id;
+        this_handle.remote_mem_alloc_id = 0;
+        this_handle.remote_device_id = ccl::utils::invalid_device_id;
+        this_handle.device_fd = ccl::utils::invalid_fd;
+
         LOG_DEBUG("set IPC handle: { rank: ",
                   rank,
                   ", buf_idx: ",
@@ -191,23 +204,26 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload,
                                             const std::vector<mem_desc_t>& bufs,
                                             size_t buf_idx) {
     int handle_idx = get_handle_idx(sched->coll_param.ctype, rank);
-    payload.mem_handle = handles[handle_idx][buf_idx].mem_handle;
-    payload.mem_type = handles[handle_idx][buf_idx].mem_type;
-    payload.mem_offset = handles[handle_idx][buf_idx].mem_offset;
-    payload.handle_id = handles[handle_idx][buf_idx].handle_id;
+    auto& this_handle = handles[handle_idx][buf_idx];
+
+    payload.mem_handle = this_handle.mem_handle;
+    payload.mem_type = this_handle.mem_type;
+    payload.mem_offset = this_handle.mem_offset;
+    payload.handle_id = this_handle.handle_id;
     payload.remote_pid = getpid();
-    const void* ptr = bufs[buf_idx].first;
-    if (ptr == nullptr) {
+    payload.remote_ptr = this_handle.remote_ptr;
+
+    auto mem_ptr = bufs[buf_idx].first;
+    if (mem_ptr == nullptr) {
         return;
     }
-    payload.remote_ptr = (void*)ptr;
 
     ze_context_handle_t remote_context{};
     ze_device_handle_t remote_device{};
     ze_memory_allocation_properties_t mem_alloc_props{};
 
     if (!ccl::ze::get_buffer_context_and_device(
-            ptr, &remote_context, &remote_device, &mem_alloc_props)) {
+            mem_ptr, &remote_context, &remote_device, &mem_alloc_props)) {
         CCL_THROW("unable to get context from ptr\n");
     }
     ssize_t remote_context_id{ ccl::utils::invalid_context_id };
@@ -219,6 +235,7 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload,
         CCL_THROW("unable to get global id for device\n");
     }
 
+    payload.remote_mem_alloc_id = mem_alloc_props.id;
     payload.remote_context_id = remote_context_id;
     payload.remote_device_id = remote_device_id;
 }
@@ -227,12 +244,21 @@ void ze_handle_exchange_entry::fill_remote_handle(const payload_t& payload,
                                                   ze_ipc_mem_handle_t ipc_handle,
                                                   const size_t idx,
                                                   const size_t buf_idx) {
-    handles[idx][buf_idx] = { ipc_handle,       payload.mem_offset, payload.remote_ptr,
-                              payload.mem_type, payload.handle_id,  payload.mem_handle };
-    handles[idx][buf_idx].remote_context_id = payload.remote_context_id;
-    handles[idx][buf_idx].remote_pid = payload.remote_pid;
-    handles[idx][buf_idx].remote_device_id = payload.remote_device_id;
-    handles[idx][buf_idx].device_fd = payload.device_fd;
+    auto& this_handle = handles[idx][buf_idx];
+
+    this_handle.ipc_handle = ipc_handle;
+    this_handle.mem_offset = payload.mem_offset;
+    this_handle.mem_ptr = nullptr;
+    this_handle.remote_ptr = payload.remote_ptr;
+    this_handle.mem_type = payload.mem_type;
+    this_handle.handle_id = payload.handle_id;
+    this_handle.mem_handle = payload.mem_handle;
+    this_handle.remote_pid = payload.remote_pid;
+    this_handle.remote_context_id = payload.remote_context_id;
+    this_handle.remote_device_id = payload.remote_device_id;
+    this_handle.device_fd = payload.device_fd;
+    this_handle.remote_mem_alloc_id = payload.remote_mem_alloc_id;
+
     LOG_DEBUG("get IPC handle: { peer: ",
               idx,
               ", buf_idx: ",
