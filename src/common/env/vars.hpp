@@ -520,10 +520,6 @@ constexpr const char* CCL_MIN_CHUNK_SIZE = "CCL_MIN_CHUNK_SIZE";
 constexpr const char* CCL_SERIAL_CHUNK_SIZE = "CCL_SERIAL_CHUNK_SIZE";
 
 /**
- * @addtogroup OneCCLvars
- * @{
- */
-/**
  * @brief Set to specify maximum number
  * of chunks for reduce_scatter phase in ring allreduce
  *
