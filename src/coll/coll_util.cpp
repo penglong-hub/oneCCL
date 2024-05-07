@@ -339,6 +339,9 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
                                                  ccl::utils::initial_count_value);
         a2av_send_bytes = a2av_send_count * dtype_size;
         a2av_recv_bytes = a2av_recv_count * dtype_size;
+        if (a2av_send_bytes == 0 || a2av_recv_count == 0) {
+            return out_event;
+        }
     }
     else if (ctype == ccl_coll_alltoall || ctype == ccl_coll_allgatherv ||
              ctype == ccl_coll_allgather) {
@@ -366,8 +369,10 @@ ze_event_handle_t fill_scaleout_coll_param(const ccl_coll_param& in_coll_param,
         out_coll_param.recv_buf = sched->alloc_buffer(a2av_recv_alloc_param);
     }
     else {
-        CCL_THROW_IF_NOT(host_buf_size != invalid_host_buf_size,
-                         "unexpected the size of buffer in scaleout phase");
+        if (host_buf_size == 0) {
+            return out_event;
+        }
+
         out_coll_param.recv_buf =
             alloc_host_buffer(sched, host_buf_size, in_coll_param.send_buf.get_ptr());
         if (ctype == ccl_coll_allgatherv || ctype == ccl_coll_allgather) {
@@ -556,7 +561,9 @@ void add_scaleout(ccl_sched* sched,
 
             // mostly initialize contiguous send/recv buffers from array of input buffers
             out_event = fill_scaleout_coll_param(in_coll_param, coll_param, sched, wait_events);
-            utils::clear_and_push_back(wait_events, out_event);
+            if (out_event) {
+                utils::clear_and_push_back(wait_events, out_event);
+            }
             sched->add_barrier();
 
             LOG_DEBUG("topo/scale_out: ze_copy_entry of D2H for ",
