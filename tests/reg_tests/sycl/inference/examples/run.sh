@@ -34,7 +34,7 @@ do
                         for single_node_algo in ${single_node_algos}
                         do
                             TEST_LOG="${exec_name}_transport_${transport}_N_${N}.log"
-                            cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport CCL_USE_ESIMD=$esimd_mode CCL_USE_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order $size > ${TEST_LOG} 2>&1"
+                            cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport CCL_SYCL_ESIMD=$esimd_mode CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order $size > ${TEST_LOG} 2>&1"
                             run_cmd "${cmd}"
                             check_log ${TEST_LOG}
                         done
@@ -49,7 +49,7 @@ do
                     for single_node_algo in ${single_node_algos}
                     do
                         TEST_LOG="benchmark_transport_${transport}_N_${N}.log"
-                        cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport CCL_USE_ESIMD=$esimd_mode CCL_USE_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./benchmark --check last --backend sycl --coll allgatherv,allreduce,reduce_scatter -y 1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387,262140,262148,3145724,3145732,16777212,16777220 --buf_count 1 --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 -q $place > ${TEST_LOG} 2>&1"
+                        cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport CCL_SYCL_ESIMD=$esimd_mode CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./benchmark --check last --backend sycl --coll allgatherv,allreduce,reduce_scatter -y 1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387,262140,262148,3145724,3145732,16777212,16777220 --buf_count 1 --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 -q $place > ${TEST_LOG} 2>&1"
                         run_cmd "${cmd}"
                         check_log ${TEST_LOG}
                     done
