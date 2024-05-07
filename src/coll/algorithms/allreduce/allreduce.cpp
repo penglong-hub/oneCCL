@@ -1008,11 +1008,8 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
     if (barrier_1s_handle_exchange) {
         ccl::add_comm_barrier(
             sched, pair_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
-        CCL_THROW_IF_NOT(ipc_event_count <= max_ipc_event_count,
-                         "unexpected ipc_event_count ",
-                         ipc_event_count,
-                         ", expected max ",
-                         max_ipc_event_count);
+        ipc_event_pool_manager::check_ipc_event_count(
+            sched->coll_param.ctype, ipc_event_count, max_ipc_event_count);
         return ccl::status::success;
     }
 
@@ -1334,13 +1331,8 @@ ccl::status ccl_coll_build_topo_allreduce_fill(ccl_sched* sched,
         sched, pair_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
 
     sched->group->register_chunk_end(sched, out_event);
-
-    CCL_THROW_IF_NOT(ipc_event_count <= max_ipc_event_count,
-                     "unexpected ipc_event_count ",
-                     ipc_event_count,
-                     ", expected max ",
-                     max_ipc_event_count);
-
+    ipc_event_pool_manager::check_ipc_event_count(
+        sched->coll_param.ctype, ipc_event_count, max_ipc_event_count);
     return ccl::status::success;
 }
 

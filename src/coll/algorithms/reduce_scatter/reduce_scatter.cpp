@@ -855,12 +855,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
         pair_comm->rank() != ccl::global_data::env().kernel_1s_lead) {
         ccl::add_comm_barrier(
             sched, pair_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
-
-        CCL_THROW_IF_NOT(ipc_event_count <= max_ipc_event_count,
-                         "unexpected ipc_event_count ",
-                         ipc_event_count,
-                         ", expected max ",
-                         max_ipc_event_count);
+        ipc_event_pool_manager::check_ipc_event_count(
+            sched->coll_param.ctype, ipc_event_count, max_ipc_event_count);
         return ccl::status::success;
     }
     const ccl_buffer tmp_recv_buf = tmp_bufs.front();
@@ -1022,11 +1018,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
         sched, pair_comm, wait_events, out_event, ipc_event_pool, ipc_event_count++);
     clear_and_push_back(wait_events, out_event);
 
-    CCL_THROW_IF_NOT(ipc_event_count <= max_ipc_event_count,
-                     "unexpected ipc_event_count ",
-                     ipc_event_count,
-                     ", expected max ",
-                     max_ipc_event_count);
+    ipc_event_pool_manager::check_ipc_event_count(
+        sched->coll_param.ctype, ipc_event_count, max_ipc_event_count);
 
     // note: end section common with allreduce topo
 
