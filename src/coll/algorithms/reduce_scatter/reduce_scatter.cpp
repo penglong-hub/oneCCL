@@ -698,8 +698,11 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
             // For scaleout we calculate offsets in rearranged buffer, so the send offset
             // does not have to take other chunks into account. `combined_recv_count` is only
             // required if the `send_buf` contains data for more than one chunk.
+            // Send buffer block count of elements for scaleout is equal
+            // to `recv_count` of each rank times `r2r_comm_size`, so the reduction is performed
+            // locally for data needed by ranks in r2r communicator
             const size_t send_buf_block_count =
-                is_single_node ? combined_recv_count : recv_count / pair_comm_size / even_comm_size;
+                is_single_node ? combined_recv_count : count / pair_comm_size / even_comm_size;
             const size_t send_buf_inner_offset = is_single_node ? offset : 0;
 
             // allreduce and reduce divides whole data into two continous chunks,
@@ -834,7 +837,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
             }
         }
 
-        if (count != combined_recv_count) {
+        if (recv_count != combined_recv_count) {
             // This barrier is required to avoid race condition
             // across ranks trying to read from the XeLink buffers
             ccl::add_comm_barrier(
