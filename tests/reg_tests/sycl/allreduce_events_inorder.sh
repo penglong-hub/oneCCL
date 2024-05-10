@@ -56,9 +56,9 @@ function single_test_run() {
 
     if [[ $allreduce_mode == "single" ]]
     then
-        cmd_args+=" -b 0"
+        cmd_args+=" --mode single_allreduce"
     else
-        cmd_args+=" -b 1"
+        cmd_args+=" --mode multi_allreduce"
     fi
 
     cmd_args+=" -s $skip_iter_count"
@@ -93,7 +93,7 @@ function test_run() {
     proc_counts="1 2 4"
     imm_cmd_lists="0 1"
     env_funcs="common_env common_env_with_async_barrier"
-    queue_types="0 1"
+    queue_types="in_order out_of_order"
 
 
     rm -rf ${TEST_LOG}
