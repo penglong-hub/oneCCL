@@ -188,7 +188,7 @@ atl_mpi_ctx::atl_mpi_lib_attr_t atl_mpi_ctx::get_lib_attr() {
                 version_substr = strstr(version_substr, ".");
                 if (version_substr) {
                     version_substr++;
-                    if (version_substr && !version_substr[0]) {
+                    if (version_substr && version_substr[0] != '\0') {
                         sub_version_value = atoi(version_substr);
                     }
                 }
