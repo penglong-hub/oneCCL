@@ -675,7 +675,7 @@ static void ccl_allreduce_2d_add_allreduce_allgather(ccl_sched* sched,
     // with different order on different ranks
     sched->hint_algo.allgatherv = ccl_coll_allgatherv_ring;
     ccl_coll_build_allgatherv(sched,
-                              rbuf + comm->rank() * main_block_count * dtype_size,
+                              rbuf + first_dim_comm->rank() * main_block_count * dtype_size,
                               ar_count,
                               rbuf,
                               ag_recv_counts.data(),
