@@ -387,6 +387,11 @@ sched_group_size_vec serialize_chunks(const sched_group_size_vec& chunks,
             }
         }
         else {
+            // Operation size is smaller than chunk size, so there will
+            // be only one sequential chunk. Since there's only one chunk
+            // we do not need barrier after GPU entries from the chunk.
+            group->disable_last_chunk_barrier();
+
             new_serial_chunks.emplace_back(group, bytes);
             LOG_DEBUG("|GROUPS| New serial chunk: ", bytes);
         }
@@ -604,7 +609,7 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
         is_parallelizable_chunks &=
             ccl_is_ptr_aligned(reinterpret_cast<uintptr_t>(rbuf.get_ptr()), mem_align);
         if (!is_parallelizable_chunks) {
-            group->disenable_parallel_execution();
+            group->disable_parallel_execution();
         }
     }
 

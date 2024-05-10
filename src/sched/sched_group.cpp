@@ -88,8 +88,12 @@ void sched_group::set_sync_obj(std::shared_ptr<sync_object> new_sync) {
     sync = new_sync;
 }
 
-void sched_group::disenable_parallel_execution() {
+void sched_group::disable_parallel_execution() {
     is_parallel = false;
+}
+
+void sched_group::disable_last_chunk_barrier() {
+    last_chunk_barrier_enabled = false;
 }
 
 void sched_group::increase_chunk_count() {
@@ -124,7 +128,7 @@ void sched_group::register_chunk_end(ccl_sched* subsched, ze_event_handle_t even
         entry_factory::create<sync_entry>(subsched, sync);
     }
 
-    if (submitted_chunks == chunks_count) {
+    if (submitted_chunks == chunks_count && last_chunk_barrier_enabled) {
         LOG_DEBUG("|GROUPS| Group[", id, "] building complete, synchronizing commandlist");
         ze_event_handle_t chunk_completion_event = subsched->get_memory().event_manager->create();
         std::vector<ze_event_handle_t> dependencies = { event };

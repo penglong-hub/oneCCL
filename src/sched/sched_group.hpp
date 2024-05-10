@@ -20,6 +20,7 @@ private:
     ccl_comm* comm = nullptr;
 
     bool is_parallel = true;
+    bool last_chunk_barrier_enabled = true;
 
     size_t alloc_count = 0;
     void* memory_context = nullptr;
@@ -51,7 +52,8 @@ public:
     bool parallelizable();
     bool is_pointer_within_memory_context(void* ptr) const;
     void set_sync_obj(std::shared_ptr<sync_object>);
-    void disenable_parallel_execution();
+    void disable_parallel_execution();
+    void disable_last_chunk_barrier();
     void increase_chunk_count();
     void register_chunk_start(ccl_sched* subsched);
     void register_chunk_end(ccl_sched* subsched);
