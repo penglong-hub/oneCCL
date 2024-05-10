@@ -247,7 +247,6 @@ public:
     bool kernel_1s_lead;
     bool enable_kernel_1s_copy_ops;
     bool enable_kernel_1s_ipc_wa;
-    bool enable_kernel_single_reduce_peers;
     bool enable_close_fd_wa;
 
     bool enable_sycl_output_event;

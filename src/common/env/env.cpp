@@ -221,7 +221,6 @@ env_data::env_data()
           kernel_1s_lead(0),
           enable_kernel_1s_copy_ops(0),
           enable_kernel_1s_ipc_wa(0),
-          enable_kernel_single_reduce_peers(1),
           enable_close_fd_wa(1),
 
           enable_sycl_output_event(1),
@@ -554,7 +553,6 @@ void env_data::parse() {
     p.env_2_type(CCL_KERNEL_1S_LEAD, kernel_1s_lead);
     p.env_2_type(CCL_KERNEL_1S_USE_COPY_OPS, enable_kernel_1s_copy_ops);
     p.env_2_type(CCL_KERNEL_1S_IPC_WA, enable_kernel_1s_ipc_wa);
-    p.env_2_type(CCL_KERNEL_SINGLE_REDUCE_PEERS, enable_kernel_single_reduce_peers);
     p.env_2_type(CCL_KERNEL_CLOSE_FD_WA, enable_close_fd_wa);
 
     p.env_2_type(CCL_SYCL_OUTPUT_EVENT, enable_sycl_output_event);
@@ -947,7 +945,6 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_KERNEL_1S_LEAD, ": ", kernel_1s_lead);
     LOG_INFO(CCL_KERNEL_1S_USE_COPY_OPS, ": ", enable_kernel_1s_copy_ops);
     LOG_INFO(CCL_KERNEL_1S_IPC_WA, ": ", enable_kernel_1s_ipc_wa);
-    LOG_INFO(CCL_KERNEL_SINGLE_REDUCE_PEERS, ": ", enable_kernel_single_reduce_peers);
     LOG_INFO(CCL_KERNEL_CLOSE_FD_WA, ": ", enable_close_fd_wa);
 
     LOG_INFO(CCL_SYCL_OUTPUT_EVENT, ": ", enable_sycl_output_event);
