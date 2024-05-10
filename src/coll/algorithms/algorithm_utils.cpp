@@ -609,7 +609,7 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
         is_parallelizable_chunks &=
             ccl_is_ptr_aligned(reinterpret_cast<uintptr_t>(rbuf.get_ptr()), mem_align);
         if (!is_parallelizable_chunks) {
-            group->disenable_parallel_execution();
+            group->disable_parallel_execution();
         }
     }
 

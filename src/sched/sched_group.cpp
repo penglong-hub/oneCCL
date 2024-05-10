@@ -88,7 +88,7 @@ void sched_group::set_sync_obj(std::shared_ptr<sync_object> new_sync) {
     sync = new_sync;
 }
 
-void sched_group::disenable_parallel_execution() {
+void sched_group::disable_parallel_execution() {
     is_parallel = false;
 }
 
