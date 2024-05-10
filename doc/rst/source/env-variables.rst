@@ -6,7 +6,10 @@ Environment Variables
 
 Collective Algorithms Selection
 ###############################
-oneCCL supports collective operations for the host (CPU) memory buffers and device (GPU) memory buffers. Below you can see how to select the collective algorithm depending on the type of buffer being utilized.
+
+oneCCL supports collective operations for the host (CPU) memory buffers and
+device (GPU) memory buffers. Below you can see how to select the collective
+algorithm depending on the type of buffer being utilized.
 
 Device (GPU) Memory Buffers
 ***************************
@@ -167,9 +170,12 @@ CCL_SKIP_SCHEDULER
 
 **Description**
 
-Set this environment variable to ``1`` to enable the SYCL kernel-based implementation for ``ALLGATHERV``, ``ALLREDUCE``, and ``REDUCE_SCATTER``.
-This new optimization enhances all message sizes and supports the ``int32``, ``fp32``, ``fp16``, and ``bf16`` data types, sum operations, and single nodes.
-oneCCL falls back to other implementations when the support is unavailable with SYCL kernels. Therefore, you can safely set this environment variable.
+Set this environment variable to ``1`` to enable the SYCL kernel-based
+implementation for ``ALLGATHERV``, ``ALLREDUCE``, and ``REDUCE_SCATTER``. This
+new optimization enhances all message sizes and supports the ``int32``,
+``fp32``, ``fp16``, and ``bf16`` data types, sum operations, and single nodes.
+oneCCL falls back to other implementations when the support is unavailable with
+SYCL kernels. Therefore, you can safely set this environment variable.
 
 SCALEOUT
 ++++++++
@@ -450,7 +456,9 @@ CCL_RS_MIN_CHUNK_SIZE
 
 **Description**
 
-Set this environment variable to specify minimum number of bytes in chunk for reduce_scatter phase in ring allreduce. Affects actual value of ``CCL_RS_CHUNK_COUNT``.
+Set this environment variable to specify minimum number of bytes in chunk for
+reduce_scatter phase in ring allreduce. Affects actual value of
+``CCL_RS_CHUNK_COUNT``.
 
 
 
@@ -638,8 +646,9 @@ CCL_ATL_SHM
 
 **Description**
 
-Set this environment variable to enable the OFI shared memory provider to communicate between ranks in the same node of the host (CPU) buffers.
-This capability requires OFI as the transport (``CCL_ATL_TRANSPORT=ofi``).
+Set this environment variable to enable the OFI shared memory provider to
+communicate between ranks in the same node of the host (CPU) buffers. This
+capability requires OFI as the transport (``CCL_ATL_TRANSPORT=ofi``).
 
 The OFI/SHM provider has support to utilize the `Intel(R) Data Streaming Accelerator* (DSA) <https://01.org/blogs/2019/introducing-intel-data-streaming-accelerator>`_.
 To run it with DSA*, you need:
@@ -653,7 +662,9 @@ To enable DSA, set the following environment variables:
     FI_SHM_DISABLE_CMA=1
     FI_SHM_USE_DSA_SAR=1
 
-Refer to Libfabric* Programmer's Manual for the additional details about DSA* support in the SHM provider: https://ofiwg.github.io/libfabric/main/man/fi_shm.7.html.
+Refer to Libfabric* Programmer's Manual for the additional details about DSA*
+support in the SHM provider:
+https://ofiwg.github.io/libfabric/main/man/fi_shm.7.html.
 
 CCL_PROCESS_LAUNCHER
 ********************
@@ -830,8 +841,75 @@ CCL_MNIC_COUNT
 
 **Description**
 
-Set this environment variable to specify the maximum number of NICs to be selected.
-The actual number of NICs selected may be smaller due to limitations on transport level or system configuration.
+Set this environment variable to specify the maximum number of NICs to be
+selected. The actual number of NICs selected may be smaller due to limitations
+on transport level or system configuration.
+
+Inter Process Communication (IPC)
+#################################
+
+CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD
+***************************************
+
+**Syntax**
+
+::
+
+  CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD=<value>
+
+.. list-table::
+   :widths: 25 50
+   :header-rows: 1
+   :align: left
+
+   * - <value>
+     - Description
+   * - ``N``
+     - The number IPC handles in the receiver cache. Default is 1000.
+
+**Description**
+
+Use this environment variable to change the number of IPC
+handles opened with ``zeMemOpenIpcHandle()`` that oneCCL maintains in its receiving
+cache. IPC handles refer to `Level Zero Memory IPCs
+<https://spec.oneapi.io/level-zero/latest/core/PROG.html#memory-1>`_.
+
+The IPC handles opened with ``zeMemOpenIpcHandle()`` are stored by oneCCL in
+the receiving cache. However, when the number of opened IPC handles exceeds the
+specified threshold, the cache will evict a handle using a LRU (Last Recently
+Used) policy. The default value starting with version 2021.10 is 1000.
+
+
+CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD
+**************************************
+
+**Syntax**
+
+::
+
+  CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD=<value>
+
+.. list-table::
+   :widths: 25 50
+   :header-rows: 1
+   :align: left
+
+   * - <value>
+     - Description
+   * - ``N``
+     -	The number IPC handles in the receiver cache. Default is 1000
+
+**Description**
+
+Use this environment variable to change the number of IPC handles obtained with
+``zeMemGetIpcHandle()`` that oneCCL maintains in its sender cache. IPC handles
+refer to `Level Zero Memory IPCs <https://spec.oneapi.io/level-zero/latest/core/PROG.html#memory-1>`_.
+
+The IPC handles obtained with ``zeMemGetIpcHandle()`` are stored by oneCCL in the
+sender cache. However, when the number of get IPC handles exceeds the specified
+threshold, the cache will evict a handle using a LRU (Last Recently Used)
+policy. The default value is 1000.
+
 
 .. _low-precision-datatypes:
 
