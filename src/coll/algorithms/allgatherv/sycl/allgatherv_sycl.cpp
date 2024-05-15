@@ -50,14 +50,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
             ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
             LOG_DEBUG("|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype);
-            e = allgatherv_small(send_buf,
-                                 send_count,
-                                 recv_buf,
-                                 recv_counts,
-                                 dtype,
-                                 comm->get_node_comm().get(),
-                                 global_stream,
-                                 deps);
+            e = allgatherv_small(send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
             LOG_DEBUG(
                 "|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
@@ -70,14 +63,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
             ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
             LOG_DEBUG("|CCL_SYCL| invoking large allgatherv: count: ", send_count, " datatype: ", dtype);
-            e = allgatherv_large(send_buf,
-                                 send_count,
-                                 recv_buf,
-                                 recv_counts,
-                                 dtype,
-                                 comm->get_node_comm().get(),
-                                 global_stream,
-                                 deps);
+            e = allgatherv_large(send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
             LOG_DEBUG(
                 "|CCL_SYCL| allgatherv selects large kernel: count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
@@ -129,14 +115,8 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
                 CCL_THROW("Not implemented");
             }
             else {
-                e = allgatherv_large(send_buf,
-                                     send_count,
-                                     recv_buf,
-                                     recv_counts,
-                                     dtype,
-                                     comm->get_node_comm().get(),
-                                     global_stream,
-                                     deps);
+                e = allgatherv_large(
+                    send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
             }
             LOG_DEBUG(
                 "|CCL_SYCL| allgatherv selects large kernel: count: ", send_count, " datatype: ", dtype, " done");
