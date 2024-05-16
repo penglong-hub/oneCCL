@@ -88,7 +88,7 @@ private:
         int device_fd{ ccl::utils::invalid_fd };
     };
 
-    void fill_payload(payload_t& payload, const std::vector<mem_desc_t>& bufs, size_t buf_idx);
+    void fill_payload(payload_t& payload, size_t buf_idx);
     void fill_remote_handle(const payload_t& payload,
                             ze_ipc_mem_handle_t ipc_handle,
                             const size_t idx,
@@ -97,7 +97,7 @@ private:
     int ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_handle,
                           const int dev_id = ccl::utils::invalid_device_id);
 
-    void create_local_ipc_handles(const std::vector<mem_desc_t>& bufs);
+    void create_local_ipc_handles();
     int sockets_mode_exchange();
     void common_fd_mode_exchange();
     void pt2pt_fd_mode_exchange();

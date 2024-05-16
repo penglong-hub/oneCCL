@@ -45,7 +45,7 @@ ze_handle_exchange_entry::ze_handle_exchange_entry(
             "/tmp/ccl-handle-" + std::to_string((rank + 1) % comm_size) + "-" + unique_tag;
         left_peer_socket_name = "/tmp/ccl-handle-" + std::to_string(rank) + "-" + unique_tag;
     }
-    create_local_ipc_handles(in_buffers);
+    create_local_ipc_handles();
     LOG_DEBUG("init completed");
 }
 
@@ -79,7 +79,7 @@ uint32_t ze_handle_exchange_entry::get_remote_device_id(ccl::ze::device_info& in
     return static_cast<uint32_t>(idx);
 }
 
-void ze_handle_exchange_entry::create_local_ipc_handles(const std::vector<mem_desc_t>& bufs) {
+void ze_handle_exchange_entry::create_local_ipc_handles() {
     if (comm_size == 1) {
         this->skip_rank = rank;
     }
@@ -200,9 +200,7 @@ int ze_handle_exchange_entry::ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_h
     return mem_handle;
 }
 
-void ze_handle_exchange_entry::fill_payload(payload_t& payload,
-                                            const std::vector<mem_desc_t>& bufs,
-                                            size_t buf_idx) {
+void ze_handle_exchange_entry::fill_payload(payload_t& payload, size_t buf_idx) {
     int handle_idx = get_handle_idx(sched->coll_param.ctype, rank);
     auto& this_handle = handles[handle_idx][buf_idx];
 
@@ -213,7 +211,7 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload,
     payload.remote_pid = getpid();
     payload.remote_ptr = this_handle.remote_ptr;
 
-    auto mem_ptr = bufs[buf_idx].first;
+    auto mem_ptr = in_buffers[buf_idx].first;
     if (mem_ptr == nullptr) {
         return;
     }
@@ -298,7 +296,7 @@ void ze_handle_exchange_entry::common_fd_mode_exchange() {
 
     for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
         payload_t payload{};
-        fill_payload(payload, in_buffers, buf_idx);
+        fill_payload(payload, buf_idx);
         local_payloads[buf_idx] = payload;
     }
 
@@ -349,7 +347,7 @@ void ze_handle_exchange_entry::pt2pt_fd_mode_exchange() {
     for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
         std::vector<payload_t> payloads(1);
         payload_t payload{};
-        fill_payload(payload, in_buffers, buf_idx);
+        fill_payload(payload, buf_idx);
 
         if (pt2pt_info.role == ccl::utils::pt2pt_handle_exchange_role::sender) {
             ccl::utils::send(
@@ -450,7 +448,7 @@ int ze_handle_exchange_entry::sockets_mode_exchange() {
                 // send own handle to right peer
                 int send_fd = ccl::ze::get_fd_from_handle(handles[rank][buf_idx].ipc_handle);
                 payload_t payload{};
-                fill_payload(payload, in_buffers, buf_idx);
+                fill_payload(payload, buf_idx);
                 ccl::utils::sendmsg_call(
                     right_peer_socket, send_fd, &payload, sizeof(payload_t), rank);
                 skip_first_send = true;
