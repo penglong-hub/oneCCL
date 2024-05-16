@@ -98,9 +98,9 @@ private:
                           const int dev_id = ccl::utils::invalid_device_id);
 
     void create_local_ipc_handles(const std::vector<mem_desc_t>& bufs);
-    int sockets_mode_exchange(const std::vector<mem_desc_t>& bufs);
-    void common_fd_mode_exchange(const std::vector<mem_desc_t>& bufs);
-    void pt2pt_fd_mode_exchange(const std::vector<mem_desc_t>& bufs);
+    int sockets_mode_exchange();
+    void common_fd_mode_exchange();
+    void pt2pt_fd_mode_exchange();
 
     bool is_created{};
     bool is_connected{};

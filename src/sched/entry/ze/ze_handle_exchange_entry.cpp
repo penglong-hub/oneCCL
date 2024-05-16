@@ -292,20 +292,20 @@ int ze_handle_exchange_entry::get_remote_physical_device_fd(const ssize_t remote
     return ret;
 }
 
-void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_desc_t>& bufs) {
-    std::vector<payload_t> all_payloads(comm_size * bufs.size());
-    std::vector<payload_t> local_payloads(bufs.size());
+void ze_handle_exchange_entry::common_fd_mode_exchange() {
+    std::vector<payload_t> all_payloads(comm_size * in_buffers.size());
+    std::vector<payload_t> local_payloads(in_buffers.size());
 
-    for (size_t buf_idx = 0; buf_idx < bufs.size(); buf_idx++) {
+    for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
         payload_t payload{};
-        fill_payload(payload, bufs, buf_idx);
+        fill_payload(payload, in_buffers, buf_idx);
         local_payloads[buf_idx] = payload;
     }
 
     if (!(ccl::utils::allgather(comm->get_atl_comm(),
                                 local_payloads.data(),
                                 all_payloads.data(),
-                                sizeof(payload_t) * bufs.size()))) {
+                                sizeof(payload_t) * in_buffers.size()))) {
         CCL_THROW("allgather exchange is failed");
     }
 
@@ -313,8 +313,8 @@ void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_des
         if (comm->rank() == rank_idx) {
             continue;
         }
-        for (size_t buf_idx = 0; buf_idx < bufs.size(); buf_idx++) {
-            int payload_idx = rank_idx * bufs.size() + buf_idx;
+        for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
+            int payload_idx = rank_idx * in_buffers.size() + buf_idx;
             if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
                 all_payloads[payload_idx].device_fd =
                     get_remote_physical_device_fd(all_payloads[payload_idx].remote_device_id);
@@ -332,24 +332,24 @@ void ze_handle_exchange_entry::common_fd_mode_exchange(const std::vector<mem_des
               " mode completed, handles size: ",
               handles.size(),
               ", in_buffers size: ",
-              bufs.size());
+              in_buffers.size());
     sched->get_memory().handle_manager.set(handles);
 }
 
-void ze_handle_exchange_entry::pt2pt_fd_mode_exchange(const std::vector<mem_desc_t>& bufs) {
+void ze_handle_exchange_entry::pt2pt_fd_mode_exchange() {
     int peer_rank = pt2pt_info.peer_rank;
     int pt2pt_sched_id = comm->get_atl_comm()->tag_creator->get_pt2pt_sched_id();
 
-    LOG_DEBUG("pt2pt_fd_mode_exchange is chosen: bufs size: ",
-              bufs.size(),
+    LOG_DEBUG("pt2pt_fd_mode_exchange is chosen: in_buffers size: ",
+              in_buffers.size(),
               ", rank: ",
               rank,
               ", peer_rank: ",
               peer_rank);
-    for (size_t buf_idx = 0; buf_idx < bufs.size(); buf_idx++) {
+    for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
         std::vector<payload_t> payloads(1);
         payload_t payload{};
-        fill_payload(payload, bufs, buf_idx);
+        fill_payload(payload, in_buffers, buf_idx);
 
         if (pt2pt_info.role == ccl::utils::pt2pt_handle_exchange_role::sender) {
             ccl::utils::send(
@@ -401,7 +401,7 @@ void ze_handle_exchange_entry::pt2pt_fd_mode_exchange(const std::vector<mem_desc
     sched->get_memory().handle_manager.set(handles, true);
 }
 
-int ze_handle_exchange_entry::sockets_mode_exchange(const std::vector<mem_desc_t>& bufs) {
+int ze_handle_exchange_entry::sockets_mode_exchange() {
     if (!is_created) {
         // server
         left_peer_connect_socket =
@@ -534,17 +534,17 @@ void ze_handle_exchange_entry::update() {
                 "sockets ipc_exchange_mode is not supported for pt2pt operations, use drmfd or pidfd");
         }
 
-        if (sockets_mode_exchange(in_buffers)) {
+        if (sockets_mode_exchange()) {
             return;
         }
     }
     else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd ||
              ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
         if (sched->coll_param.ctype == ccl_coll_send || sched->coll_param.ctype == ccl_coll_recv) {
-            pt2pt_fd_mode_exchange(in_buffers);
+            pt2pt_fd_mode_exchange();
         }
         else {
-            common_fd_mode_exchange(in_buffers);
+            common_fd_mode_exchange();
         }
     }
     else {
