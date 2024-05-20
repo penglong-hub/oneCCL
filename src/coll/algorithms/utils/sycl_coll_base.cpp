@@ -231,11 +231,12 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         delete exchange_entry;
         delete sched;
 
-        q.submit([=](sycl::handler &h) {
+        auto evt = q.submit([=](sycl::handler &h) {
             h.host_task([node_comm]() {
                 comm_barrier(node_comm);
             });
         });
+        evt.wait();
     }
 }
 

@@ -14,6 +14,11 @@ then
     exit 1
 fi
 
+CMAKE_PATH=${CMAKE_PATH:-/p/pdsd/scratch/Uploads/IMPI/other/software/cmake/cmake-3.27.3-linux-x86_64}
+export PATH=${CMAKE_PATH}/bin:$PATH
+echo "INFO: CMAKE version:"
+cmake --version
+
 BASENAME=`basename $0 .sh`
 if [[ -z ${CURRENT_WORK_DIR} ]]
 then
