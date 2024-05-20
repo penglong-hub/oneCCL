@@ -24,8 +24,10 @@ do
 		cmd+=" CCL_WORKER_COUNT=${worker_count}"
 		cmd+=" CCL_ZE_MULTI_WORKERS=1"
 		cmd+=" CCL_MNIC=${mnic}"
+		# each rank gets 6 cores group, the core groups are spread across the sockets
+		cmd+=" I_MPI_PIN_CELL=core I_MPI_PIN_ORDER=bunch I_MPI_PIN_DOMAIN=6"
 		cmd+=" mpiexec -l -n $((2*ppn)) -ppn ${ppn}"
-		cmd+=" -bind-to user:1,2,3,4,5,6,52,53,54,55,56,57 ${SCRIPT_DIR}/${BINFILE}"
+		cmd+=" ${SCRIPT_DIR}/${BINFILE}"
 		cmd+=" > ${TEST_LOG} 2>&1"
 		run_cmd "${cmd}"
 		check_log ${TEST_LOG}
