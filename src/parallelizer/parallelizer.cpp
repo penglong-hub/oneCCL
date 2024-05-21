@@ -428,7 +428,11 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
         default: CCL_FATAL("unexpected coll_type ", coll_type); break;
     }
 
-    sched->set_deps_is_barrier(!ccl_is_device_side_algo(selector_param));
+    sched->set_deps_is_barrier(true);
+#ifdef CCL_ENABLE_SYCL
+    sched->set_deps_is_barrier(!ccl_is_device_side_algo(selector_param) ||
+                               ccl::global_data::env().sync_deps);
+#endif // CCL_ENABLE_SYCL
 
     if (coll_param.get_recv_count() * dtype.size() > ccl::global_data::env().serial_chunk_size) {
         // TODO: new async dependency wait does not support subscheds yet,
