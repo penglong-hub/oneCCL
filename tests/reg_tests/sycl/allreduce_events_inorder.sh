@@ -22,14 +22,14 @@ function common_env() {
     export CCL_SYCL_OUTPUT_EVENT=1
     export CCL_ZE_CLOSE_IPC_WA=1
     export EnableDirectSubmission=1
-    export CCL_DEPENDENCIES_SYNC=1
+    export CCL_ZE_DEPS_SYNC=1
 }
 
 function common_env_with_async_deps() {
     export CCL_SYCL_OUTPUT_EVENT=1
     export CCL_ZE_CLOSE_IPC_WA=1
     export EnableDirectSubmission=1
-    export CCL_DEPENDENCIES_SYNC=0
+    export CCL_ZE_DEPS_SYNC=0
 }
 
 function run_cmd() {

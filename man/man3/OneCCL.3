@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Mon May 6 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Thu May 23 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -125,6 +125,10 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "\fBCCL_REDUCE_SCATTER_TOPO_READ\fP"
 .br
 .RI "Set this environment variable to select read or write based device-to-device data copy during the reduce_scatter stage of Allreduce, Reduce, and Reduce-Scatter collectives using device (GPU) buffers\&. "
+.ti -1c
+.RI "\fBCCL_ZE_DEPS_SYNC\fP"
+.br
+.RI "Set this environment variable to 1 to enable synchronous dependencies processing for oneCCL operations\&. "
 .ti -1c
 .RI "\fBCCL_REDUCE_SCATTER_MONOLITHIC_KERNEL\fP"
 .br
@@ -878,6 +882,25 @@ SIZE The threshold value for caching open IPC handles\&.
 .PP
 .PP
 By-default: '1000' 
+.SS "CCL_ZE_DEPS_SYNC"
+
+.PP
+Set this environment variable to 1 to enable synchronous dependencies processing for oneCCL operations\&. Syntax CCL_ZE_DEPS_SYNC='<value>'
+.PP
+Arguments
+.PP
+'<value>' Description
+.IP "\(bu" 2
+1 Dependencies of oneCCL operations are processed synchronously\&.
+.IP "\(bu" 2
+0 Dependencies of oneCCL operations are processed asynchronously (default), meaning that further L0 submissions are being done while dependencies are in progress\&. Dependencies are signaling when processed\&.
+.PP
+.PP
+Description
+.PP
+Set this environment variable to 1 to make oneCCL block the thread while previous sycl/L0 submissions are not finished\&.
+.PP
+By-default: '0' 
 .SS "CCL_ZE_ENABLE_OVERSUBSCRIPTION_FALLBACK"
 
 .PP
@@ -897,7 +920,7 @@ By-default: '1'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Mon May 6 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Thu May 23 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
