@@ -20,6 +20,8 @@ enum class ipc_mem_type : int { unknown = 0, memory, pool };
 
 std::string to_string(ipc_mem_type type);
 
+std::string to_string(const ze_ipc_mem_handle_t& handle);
+
 struct ipc_get_handle_desc {
     void* ptr{ nullptr };
     uint64_t mem_id{};
@@ -35,18 +37,13 @@ struct ipc_handle_desc {
     int mem_handle{ ccl::utils::invalid_mem_handle };
     pid_t remote_pid{ ccl::utils::invalid_pid };
     ssize_t remote_context_id{ ccl::utils::invalid_context_id };
+    uint64_t remote_mem_alloc_id{};
     ssize_t remote_device_id{ ccl::utils::invalid_device_id };
     int device_fd{ ccl::utils::invalid_fd };
 
     bool is_cached = false;
 
     ipc_handle_desc();
-    ipc_handle_desc(const ze_ipc_mem_handle_t& ipc_handle,
-                    size_t offset,
-                    void* remote_ptr,
-                    ipc_mem_type type,
-                    size_t handle_id,
-                    int mem_handle = ccl::utils::invalid_mem_handle);
     ipc_handle_desc(const ipc_handle_desc&) = default;
     ipc_handle_desc& operator=(const ipc_handle_desc&) = default;
 

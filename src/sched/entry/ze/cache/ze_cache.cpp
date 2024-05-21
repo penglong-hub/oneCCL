@@ -354,9 +354,9 @@ void mem_handle_cache::get(ze_context_handle_t context,
     // key_t should uniquely identify opened IPC handle for the memory buffer from the remote process.
     // Furthermore, there are two possible situations we should check in advance if keys are matched:
     // * the remote buffer is freed and a new buffer is allocated to the same memory address.
-    // * the handle for the remote buffer is closed with zePutIpchandle(). A new handle_id is created
-    //   everytime a call to zeGetIpcHandle() is done, to guarantee that the handle_id is unique
-    // If it is the same we re-use entry from the cache. Otherwise, we remote the entry from the cache and create a new one.
+    // * the handle for the remote buffer is closed with zeMemPutIpcHandle(). A new handle_id is created
+    //   everytime a call to zeMemGetIpcHandle() is done, to guarantee that the handle_id is unique
+    // If it is the same we re-use entry from the cache. Otherwise, we remove the entry from the cache and create a new one.
     key_t key(info.remote_pid,
               info.remote_ptr,
               info.remote_context_id,
@@ -369,7 +369,10 @@ void mem_handle_cache::get(ze_context_handle_t context,
         const auto& handle_from_cache = value->handle;
         int fd = get_fd_from_handle(handle_from_cache);
 
-        if (value->handle_id == info.handle_id) {
+        // We need to check that our value in the cache matches the handle_id/mem_alloc_id that
+        // is being requested. If it does not match, flush the entry from the cache.
+        if ((value->handle_id == info.handle_id) &&
+            (value->remote_mem_alloc_id == info.remote_mem_alloc_id)) {
             if (fd_is_valid(fd)) {
                 cache_list.splice(cache_list.begin(), cache_list, key_value->second);
                 *out_value = value;
@@ -383,10 +386,14 @@ void mem_handle_cache::get(ze_context_handle_t context,
             }
         }
         else {
-            LOG_DEBUG("handle with different current handle_id, ",
+            LOG_DEBUG("handle with different current handle_id: ",
                       info.handle_id,
                       ", found handle_id: ",
-                      value->handle_id);
+                      value->handle_id,
+                      ", current remote_mem_alloc_id: ",
+                      info.remote_mem_alloc_id,
+                      ", found remote_mem_alloc_id: ",
+                      value->remote_mem_alloc_id);
             cache_list.erase(key_value->second);
             cache.erase(key_value);
             found = false;
@@ -411,7 +418,8 @@ void mem_handle_cache::push(ze_device_handle_t device,
     void* ptr{};
     ze_ipc_mem_handle_t handle = info.mem_to_ipc_handle();
     ZE_CALL(zeMemOpenIpcHandle, (remote_context, device, handle, {}, &ptr));
-    *out_value = std::make_shared<const handle_desc>(remote_context, handle, ptr, info.handle_id);
+    *out_value = std::make_shared<const handle_desc>(
+        remote_context, handle, ptr, info.handle_id, info.remote_mem_alloc_id);
     cache_list.push_front(std::make_pair(key, *out_value));
     cache.insert(std::make_pair(key, cache_list.begin()));
 }
@@ -423,11 +431,13 @@ bool mem_handle_cache::fd_is_valid(int fd) {
 mem_handle_cache::handle_desc::handle_desc(ze_context_handle_t remote_context,
                                            const ze_ipc_mem_handle_t& handle,
                                            const void* ptr,
-                                           size_t handle_id)
+                                           size_t handle_id,
+                                           uint64_t remote_mem_alloc_id)
         : remote_context(remote_context),
           handle(handle),
           ptr(ptr),
-          handle_id(handle_id) {}
+          handle_id(handle_id),
+          remote_mem_alloc_id(remote_mem_alloc_id) {}
 
 const void* mem_handle_cache::handle_desc::get_ptr() const {
     return ptr;
@@ -526,7 +536,12 @@ void ipc_handle_cache::push(ze_context_handle_t context,
             ZE_CALL(zeMemGetAllocProperties, (context, lru_key, &alloc_props, &device));
             if (alloc_props.type != ZE_MEMORY_TYPE_UNKNOWN &&
                 lru_iter->second.mem_id == alloc_props.id) {
-                zeMemPutIpcHandle(context, lru_iter->second.handle);
+                ZE_CALL(zeMemPutIpcHandle, (context, lru_iter->second.handle));
+            }
+            else {
+                LOG_WARN(
+                    "ipc_handle_cache: handle type is unexpected. Not calling zeMemPutIpcHandle, mem_id: ",
+                    lru_iter->second.mem_id);
             }
             lru_order.pop_back();
             cache.erase(lru_iter);

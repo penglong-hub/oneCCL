@@ -241,6 +241,8 @@ std::string to_hex(T integer) {
     return ss.str();
 }
 
+std::string to_hex(const char* data, size_t size);
+
 void close_fd(int fd);
 
 } // namespace utils

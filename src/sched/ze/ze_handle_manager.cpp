@@ -21,23 +21,14 @@ std::string to_string(ipc_mem_type mem_type) {
     }
 }
 
+std::string to_string(const ze_ipc_mem_handle_t& handle) {
+    return ccl::utils::to_hex(handle.data, ZE_MAX_IPC_HANDLE_SIZE);
+}
+
 // ipc_handle_desc
 ipc_handle_desc::ipc_handle_desc() {
     memset(&ipc_handle, 0, sizeof(ipc_handle));
 }
-
-ipc_handle_desc::ipc_handle_desc(const ze_ipc_mem_handle_t& ipc_handle,
-                                 size_t mem_offset,
-                                 void* remote_ptr,
-                                 ipc_mem_type mem_type,
-                                 size_t handle_id,
-                                 int mem_handle)
-        : ipc_handle(ipc_handle),
-          mem_offset(mem_offset),
-          remote_ptr(remote_ptr),
-          mem_type(mem_type),
-          handle_id(handle_id),
-          mem_handle(mem_handle) {}
 
 ze_ipc_mem_handle_t ipc_handle_desc::mem_to_ipc_handle() const {
     if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::sockets) {
