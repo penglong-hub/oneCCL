@@ -21,9 +21,6 @@ public:
     void recycle_requests(size_t threshold = 0, size_t limit = 0);
 
 #ifdef CCL_ENABLE_SYCL
-    void can_recycle_sync_event(std::shared_ptr<sycl::event> event);
-    void can_recycle_output_event(std::shared_ptr<sycl::event> event);
-
     void store_events(ze::dynamic_event_pool* pool,
                       const std::shared_ptr<sycl::event>& sync_event,
                       const std::shared_ptr<sycl::event>& output_event);
@@ -37,6 +34,8 @@ private:
     std::list<std::shared_ptr<sycl::event>> output_sycl_events;
     std::list<ccl_request*> requests;
     const size_t critical_threshold = 1000;
+    std::mutex lock_events;
+    std::mutex lock_requests;
 #endif // CCL_ENABLE_SYCL
 };
 

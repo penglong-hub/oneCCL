@@ -7,6 +7,7 @@ namespace ccl {
 
 void recycle_storage::recycle_events(size_t threshold, size_t limit) {
 #ifdef CCL_ENABLE_SYCL
+    std::lock_guard<std::mutex> lg(lock_events);
     if (output_sycl_events.size() > critical_threshold) {
         limit = 0;
     }
@@ -75,6 +76,7 @@ void recycle_storage::recycle_events(size_t threshold, size_t limit) {
 
 void recycle_storage::recycle_requests(size_t threshold, size_t limit) {
 #ifdef CCL_ENABLE_SYCL
+    std::lock_guard<std::mutex> lg(lock_requests);
     if (requests.size() > threshold) {
         LOG_DEBUG("recycle storage has more than ",
                   threshold,
@@ -105,12 +107,14 @@ void recycle_storage::recycle_requests(size_t threshold, size_t limit) {
 void recycle_storage::store_events(ze::dynamic_event_pool* pool,
                                    const std::shared_ptr<sycl::event>& sync_event,
                                    const std::shared_ptr<sycl::event>& output_event) {
+    std::lock_guard<std::mutex> lg(lock_events);
     ze_pools.push_back(pool);
     sync_sycl_events.push_back(sync_event);
     output_sycl_events.push_back(output_event);
 }
 
 void recycle_storage::store_request(ccl_request* request) {
+    std::lock_guard<std::mutex> lg(lock_requests);
     requests.push_back(request);
 }
 #endif // CCL_ENABLE_SYCL
