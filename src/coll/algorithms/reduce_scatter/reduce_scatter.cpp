@@ -23,11 +23,39 @@ ccl::status ccl_coll_build_direct_reduce_scatter(ccl_sched* sched,
                                                  ccl_comm* comm) {
     LOG_DEBUG("build direct reduce_scatter");
 
-    if (recv_count == 0)
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
+    if (recv_count == 0) {
         return ccl::status::success;
+    }
+
+    const bool inplace = ccl::is_reduce_scatter_inplace(send_buf.get_ptr(),
+                                                        recv_buf.get_ptr(),
+                                                        recv_count,
+                                                        dtype.size(),
+                                                        comm->rank(),
+                                                        comm->size());
+
+    // MPI "in-place" semantics described in 4.1 standard is different
+    // from oneCCL/NCCL semantics. It expects "recv_buf == send_buf".
+    // Therefore, for correctness, allocate additional buffer to mimic
+    // "non-inplace" case and copy the data to the required destination afterwards.
+    ccl_buffer recv_local_buf = recv_buf;
+    if (inplace) {
+        recv_local_buf = sched->alloc_buffer({ recv_count * dtype.size(), recv_buf });
+    }
 
     entry_factory::create<reduce_scatter_entry>(
-        sched, send_buf, recv_buf, recv_count, dtype, reduction, comm);
+        sched, send_buf, recv_local_buf, recv_count, dtype, reduction, comm);
+
+    if (inplace) {
+        // MPI reduce-scatter direct has to be completed
+        // before we start to do the copy. That is why the barrier is needed.
+        sched->add_barrier();
+        entry_factory::create<copy_entry>(sched, recv_local_buf, recv_buf, recv_count, dtype);
+    }
+
     return ccl::status::success;
 }
 
@@ -38,6 +66,9 @@ ccl::status ccl_coll_build_naive_reduce_scatter(ccl_sched* sched,
                                                 const ccl_datatype& dtype,
                                                 ccl::reduction op,
                                                 ccl_comm* comm) {
+    // count is the same for all ranks
+    // if one rank skips mpi collectives, all ranks skip
+    // this means we can safely skip all operations with zero count
     if (recv_count == 0) {
         return ccl::status::success;
     }
@@ -50,18 +81,18 @@ ccl::status ccl_coll_build_naive_reduce_scatter(ccl_sched* sched,
                      " recv ",
                      recv_buf);
 
-    int inplace = (send_buf == recv_buf) ? 1 : 0;
+    ccl::status status = ccl::status::success;
+
+    const int comm_size = comm->size();
+    const int rank = comm->rank();
+    const size_t dtype_size = dtype.size();
+
+    const bool inplace = ccl::is_reduce_scatter_inplace(
+        send_buf.get_ptr(), recv_buf.get_ptr(), recv_count, dtype.size(), rank, comm_size);
     LOG_DEBUG("build naive reduce_scatter: ", inplace ? "in-place" : "out-of-place");
 
-    ccl::status status = ccl::status::success;
-    int comm_size, rank, idx;
-    size_t dtype_size = dtype.size();
-
-    int src, dst;
-
-    comm_size = comm->size();
-    rank = comm->rank();
-
+    // NOTE: Initial copy can be avoided if there is an entry which accepts 3 buffers:
+    // tmp, send_buf as a reduction parameters, and recv_buff as an output buffer.
     if (!inplace) {
         /* copy local data into recv_buf */
         entry_factory::create<copy_entry>(
@@ -70,48 +101,23 @@ ccl::status ccl_coll_build_naive_reduce_scatter(ccl_sched* sched,
 
     /* allocate temporary buffer to store incoming data */
     ccl_buffer tmp_buf = sched->alloc_buffer({ recv_count * dtype_size, recv_buf });
+    int idx, src, dst;
 
     for (idx = 1; idx < comm_size; idx++) {
         src = (comm_size + rank - idx) % comm_size;
         dst = (rank + idx) % comm_size;
 
         /* send the data that dst needs. recv data that this process
-         * needs from src into tmp_recvbuf */
-        if (!inplace) {
-            entry_factory::create<send_entry>(
-                sched, send_buf + dst * recv_count * dtype_size, recv_count, dtype, dst, comm);
+         * needs from src into tmp_buf */
+        entry_factory::create<send_entry>(
+            sched, send_buf + dst * recv_count * dtype_size, recv_count, dtype, dst, comm);
 
-            entry_factory::create<recv_entry>(sched, tmp_buf, recv_count, dtype, src, comm);
-        }
-        else {
-            entry_factory::create<send_entry>(
-                sched, recv_buf + dst * recv_count * dtype_size, recv_count, dtype, dst, comm);
-
-            entry_factory::create<recv_entry>(sched, tmp_buf, recv_count, dtype, src, comm);
-        }
+        entry_factory::create<recv_entry>(sched, tmp_buf, recv_count, dtype, src, comm);
 
         sched->add_barrier();
 
-        if (!inplace) {
-            entry_factory::create<reduce_local_entry>(
-                sched, tmp_buf, recv_count, recv_buf, nullptr, dtype, op);
-        }
-        else {
-            entry_factory::create<reduce_local_entry>(sched,
-                                                      tmp_buf,
-                                                      recv_count,
-                                                      recv_buf + rank * recv_count * dtype_size,
-                                                      nullptr,
-                                                      dtype,
-                                                      op);
-        }
-    }
-
-    /* if inplace, move output data to the beginning of
-     * recv_buf. already done for rank 0 */
-    if (inplace && (rank != 0)) {
-        entry_factory::create<copy_entry>(
-            sched, recv_buf + rank * recv_count * dtype_size, recv_buf, recv_count, dtype);
+        entry_factory::create<reduce_local_entry>(
+            sched, tmp_buf, recv_count, recv_buf, nullptr, dtype, op);
     }
 
     return status;
@@ -139,32 +145,29 @@ ccl::status ccl_coll_build_ring_reduce_scatter(ccl_sched* sched,
                      " recv ",
                      recv_buf);
 
-    int inplace = (send_buf == recv_buf) ? 1 : 0;
-    LOG_DEBUG("build ring reduce_scatter: ", inplace ? "in-place" : "out-of-place");
+    // Note: current algorithm does not require the checking for in-place
+    // case, because the temporary recv buffer has to be allocatd either way,
+    // if we use a ccl_coll_build_reduce_scatter_block implementation.
+    LOG_DEBUG("build ring reduce_scatter");
 
-    size_t dtype_size = dtype.size();
-    int comm_size = comm->size();
-    int rank = comm->rank();
+    const size_t dtype_size = dtype.size();
+    const int comm_size = comm->size();
+    const int rank = comm->rank();
 
-    ccl_buffer recv_local_buf = recv_buf;
-    if (!inplace) {
-        // Due to the implementation specifics of reduce_scatter_block,
-        // receive buffer has to be the same size as send buffer
-        recv_local_buf = sched->alloc_buffer({ recv_count * comm_size * dtype_size, recv_buf });
-    }
+    // Due to the implementation specifics of reduce_scatter_block,
+    // receive buffer has to be the same size as send buffer.
+    // TODO: in-place case modifies the send buffer, which is also not applicable if the reduce_scatter
+    // is called from the user code. It is better to implement a separate ring algo for reduce_scatter.
+    ccl_buffer recv_local_buf =
+        sched->alloc_buffer({ recv_count * comm_size * dtype_size, recv_buf });
 
     ccl_coll_build_reduce_scatter_block(
         sched, send_buf, recv_local_buf, recv_count * comm_size, dtype, op, comm);
 
-    // Due to the implementation specifics of reduce_scatter_block
-    // (originally designed to be the part of allreduce/reduce collectives,
-    // where recv/send buffers are equal in size) the data block
-    // has to be moved from rank index location to the beginning of recv_buf.
-    // For inplace case on rank 0, the data is already in the right place.
-    if (!inplace || (rank != 0)) {
-        entry_factory::create<copy_entry>(
-            sched, recv_local_buf + rank * recv_count * dtype_size, recv_buf, recv_count, dtype);
-    }
+    // Copy the data to the user provided receive buffer
+    entry_factory::create<copy_entry>(
+        sched, recv_local_buf + rank * recv_count * dtype_size, recv_buf, recv_count, dtype);
+
     return ccl::status::success;
 }
 
@@ -221,6 +224,12 @@ ccl::status ccl_coll_build_reduce_scatter_block(ccl_sched* sched,
         chunk_count = 1;
     }
 
+    // Note: this is not a correct way to detect in-place case
+    // (see ccl::is_reduce_scatter_inplace). However, this algo
+    // used only as a part of other collectives, thus never called as a top
+    // level function, where this requirement is mandatory. Also, other collectives
+    // like allreduce have different in-place semantics, therefore
+    // general send == recv case is supported here.
     int inplace = (send_buf == recv_buf) ? 1 : 0;
     LOG_DEBUG("build reduce_scatter block (ring): ",
               inplace ? "in-place" : "out-of-place",
@@ -401,6 +410,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
                                                     size_t recv_count,
                                                     size_t offset,
                                                     size_t combined_recv_count,
+                                                    bool inplace,
                                                     const ccl_datatype& dtype,
                                                     ccl::reduction op,
                                                     ccl_comm* comm) {
@@ -414,6 +424,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
     ccl_comm* node_comm = comm->get_node_comm().get();
     ccl_comm* r2r_comm = comm->get_r2r_comm().get();
 
+    const int comm_rank = comm->rank();
     const int comm_size = comm->size();
     const int pair_comm_size = pair_comm->size();
     const int even_comm_size = even_comm->size();
@@ -445,13 +456,12 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
                                        ccl::global_data::env().enable_ze_bidir_algo;
     LOG_DEBUG("topo/reduce_scatter fallback algo ", !use_non_fallback_algo);
 
-    const bool is_inplace = send_buf == recv_buf;
-    LOG_DEBUG("topo/reduce_scatter is_inplace ", is_inplace);
+    LOG_DEBUG("topo/reduce_scatter inplace ", inplace);
 
     // temporary buffer is used for scaleout, fallback algorithm and inplace.
     // for non fallback version, temp buffer is not used for single card and single plane
     const bool use_tmp_buf = !is_single_node || !use_non_fallback_algo || !is_single_card ||
-                             pair_comm_size > 1 || is_inplace;
+                             pair_comm_size > 1 || inplace;
 
     bool is_rs_write = !ccl::global_data::env().reduce_scatter_topo_read &&
                        !use_reduce_scatter_pipeline && use_non_fallback_algo &&
@@ -665,13 +675,11 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
                 is_single_node ? send_buf + pair_comm_local_send_offset * dtype.size()
                                : tmp_buf + pair_comm_local_send_offset * dtype.size();
 
-            // for inplace, write to tmp buffer instead of recv_buf since
-            // the other rank is reading from send_buf which is same as recv_buf
             // for multi-node, write to tmp_buf that will be later used for scaleout
             auto entry = entry_factory::create<ze_onesided_reduce_entry>(
                 sched,
                 pair_comm_send_buf,
-                is_inplace || !is_single_node ? *tmp_bufs.begin() : recv_buf + offset,
+                !is_single_node ? *tmp_bufs.begin() : recv_buf + offset,
                 pair_comm_count,
                 dtype,
                 op,
@@ -680,17 +688,6 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
                 wait_events,
                 pair_comm_local_send_offset);
             clear_and_push_back(wait_events, entry->entry_event);
-
-            // for single-node inplace, copy output from tmp_buf to recv_buf
-            if (is_inplace && is_single_node) {
-                ccl::add_comm_barrier(sched, pair_comm, wait_events, out_event);
-                clear_and_push_back(wait_events, out_event);
-                copy_attr attr{};
-                attr.direction = copy_direction::d2d;
-                auto copy_entry = entry_factory::create<ze_copy_entry>(
-                    sched, *tmp_bufs.begin(), recv_buf, recv_count, dtype, attr, wait_events);
-                clear_and_push_back(wait_events, copy_entry->entry_event);
-            }
         }
         else if (pair_comm_size > 1) {
             LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_read_write_entry");
@@ -876,6 +873,7 @@ ccl::status ccl_coll_build_topo_reduce_scatter_fill(ccl_sched* sched,
               ", pair_comm_offset: ",
               pair_comm_offset);
     if (is_single_card) {
+        LOG_DEBUG("topo/scale_up/intra: use ze_onesided_allreduce");
         auto entry = entry_factory::create<ze_onesided_allreduce_entry>(sched,
                                                                         pair_comm_send_buf,
                                                                         pair_comm_recv_buf,
@@ -1055,6 +1053,8 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
                                                ccl_comm* comm) {
     ccl_comm* pair_comm = comm->get_pair_comm().get();
     const int pair_comm_size = pair_comm->size();
+    const int comm_rank = comm->rank();
+    const int comm_size = comm->size();
 
     const bool use_reduce_scatter_pipeline =
         ccl::global_data::env().reduce_scatter_monolithic_pipeline_kernel && pair_comm_size > 1 &&
@@ -1066,6 +1066,15 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
     // Currently chunking is only enabled for the default `reduce_scatter` algorithm
     const bool chunking_enabled = use_reduce_scatter_pipeline && use_non_fallback_algo;
 
+    // Checking in-placeness semantics before the chunking
+    const bool inplace = ccl::is_reduce_scatter_inplace(
+        send_buf.get_ptr(), recv_buf.get_ptr(), count, dtype.size(), comm_rank, comm_size);
+
+    // TODO: enable when MLSL-3066 is fixed
+    if (ccl::global_data::env().reduce_scatter_fallback_algo && inplace) {
+        CCL_THROW("CCL_REDUCE_SCATTER_FALLBACK_ALGO=1 is incompatible with in-place semantics.");
+    }
+
     return ccl_build_topo_uniform_buff_size_op(
         sched,
         send_buf,
@@ -1076,14 +1085,22 @@ ccl::status ccl_coll_build_topo_reduce_scatter(ccl_sched* sched,
         "REDUCE_SCATTER",
         ccl::global_data::get().metrics_profiler->reduce_scatter_pipe,
         comm,
-        [dtype, op, comm](ccl_sched* sched,
-                          ccl_buffer send_buf,
-                          ccl_buffer recv_buf,
-                          size_t count,
-                          size_t offset,
-                          size_t combined_recv_count) -> ccl::status {
-            return ccl_coll_build_topo_reduce_scatter_fill(
-                sched, send_buf, recv_buf, count, offset, combined_recv_count, dtype, op, comm);
+        [dtype, op, comm, inplace](ccl_sched* sched,
+                                   ccl_buffer send_buf,
+                                   ccl_buffer recv_buf,
+                                   size_t count,
+                                   size_t offset,
+                                   size_t combined_recv_count) -> ccl::status {
+            return ccl_coll_build_topo_reduce_scatter_fill(sched,
+                                                           send_buf,
+                                                           recv_buf,
+                                                           count,
+                                                           offset,
+                                                           combined_recv_count,
+                                                           inplace,
+                                                           dtype,
+                                                           op,
+                                                           comm);
         },
         chunking_enabled ? ccl_chunking_mode::ccl_offset_explicit
                          : ccl_chunking_mode::ccl_pipeline_none,

@@ -45,8 +45,8 @@ do
                             continue
                         fi
 
-                        if [[ ${test} != "allgatherv" ]] && [[ ${test} != "allgather" ]]
-                            [[ ${in_place} = "1" ]]
+                        if [[ ${test} != "allgatherv" ]] && [[ ${test} != "allgather" ]] &&
+                            [[ ${test} != "reduce_scatter" ]] && [[ ${in_place} = "1" ]]
                         then
                             continue
                         fi

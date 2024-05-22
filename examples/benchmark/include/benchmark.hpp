@@ -742,12 +742,12 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
     }
 
     if (options.inplace) {
-        //TODO: "allgatherv", "reduce_scatter" it'd pass with sycl kernels
-        // they must be checked with schedule architicture
+        // TODO: "allgatherv", "reduce_scatter" it'd pass with sycl kernels
+        // they must be checked with schedule architicture.
+        // TODO: enable "reduce_scatter" when MLSL-3026 is fixed.
         std::initializer_list<std::string> supported_colls = { "allgather", "allgatherv",
                                                                "allreduce", "alltoall",
-                                                               "alltoallv", "reduce_scatter",
-                                                               "bcastExt" };
+                                                               "alltoallv", "bcastExt" };
         for (auto name : options.coll_names) {
             if (!is_inplace_supported(name, supported_colls)) {
                 PRINT("inplace is not supported for %s yet", name.c_str());

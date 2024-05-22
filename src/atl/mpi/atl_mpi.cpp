@@ -494,24 +494,30 @@ atl_status_t atl_mpi::reduce_scatter(atl_ep_t& ep,
 
     init_req(req);
 
+    // From MPI 4.1: The “in place” option for intra-communicators
+    // is specified by passing MPI_IN_PLACE in the sendbuf argument
+    // on all MPI processes.
+    // In this case, the input data is taken from the receive buffer.
+    // Note that, it is different from the current oneCCL/NCCL semantics,
+    // where in-place operation will happen if "recv_buf == send_buf + rank * recv_len".
+    bool inplace = send_buf == recv_buf;
+
     if (ctx.sync_coll) {
-        ret = MPI_Reduce_scatter_block_c(
-            (send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-            recv_buf,
-            recv_len,
-            mpi_dtype,
-            mpi_op,
-            mpi_ep->mpi_comm);
+        ret = MPI_Reduce_scatter_block_c((send_buf && (inplace)) ? MPI_IN_PLACE : send_buf,
+                                         recv_buf,
+                                         recv_len,
+                                         mpi_dtype,
+                                         mpi_op,
+                                         mpi_ep->mpi_comm);
     }
     else {
-        ret = MPI_Ireduce_scatter_block_c(
-            (send_buf && (send_buf == recv_buf)) ? MPI_IN_PLACE : send_buf,
-            recv_buf,
-            recv_len,
-            mpi_dtype,
-            mpi_op,
-            mpi_ep->mpi_comm,
-            &mpi_req->native_req);
+        ret = MPI_Ireduce_scatter_block_c((send_buf && (inplace)) ? MPI_IN_PLACE : send_buf,
+                                          recv_buf,
+                                          recv_len,
+                                          mpi_dtype,
+                                          mpi_op,
+                                          mpi_ep->mpi_comm,
+                                          &mpi_req->native_req);
     }
 
     check_ep(ep);

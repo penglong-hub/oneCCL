@@ -58,5 +58,11 @@ bool is_allgatherv_inplace(const void* send_buf,
                            const size_t dtype_size,
                            const size_t rank,
                            const size_t comm_size);
+bool is_reduce_scatter_inplace(const void* send_buf,
+                               const void* recv_buf,
+                               const size_t recv_count,
+                               const size_t dtype_size,
+                               const size_t rank,
+                               const size_t comm_size);
 
 } // namespace ccl

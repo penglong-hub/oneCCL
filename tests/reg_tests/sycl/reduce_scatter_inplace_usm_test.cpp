@@ -56,18 +56,33 @@ int main(int argc, char *argv[]) {
 
     /* create buffers */
     auto send_buf = allocator.allocate(count * size, usm_alloc_type);
-    auto recv_buf = send_buf;
+    auto recv_buf = send_buf + rank * count;
 
     buffer<int> expected_buf(count);
     buffer<int> check_buf(count);
 
     /* open buffers and modify them on the device side */
+    /* Example of send/recv/expected reduce_scatter initial data and results.
+     * The values in brackets/blocks are particular rank integer send values.
+     * The expected value is calculated as an arithmetic sequence sum formula.
+     * RANK 0:
+     * * SEND -> (0) (1) (2) (3) - initial data
+     * * RECV/EXPECTED -> (6) - pointed to 0 block
+     * RANK 1:
+     * * SEND -> (1) (2) (3) (4) - initial data
+     * * RECV/EXPECTED -> (10) - pointed to 1 block
+     * RANK 2:
+     * * SEND -> (2) (3) (4) (5) - initial data
+     * * RECV/EXPECTED -> (14) - pointed to 2 block
+     * RANK 3:
+     * * SEND -> (3) (4) (5) (6) - initial data
+     * * RECV/EXPECTED -> (18) - pointed to 3 block */
     auto e = q.submit([&](auto &h) {
         accessor expected_buf_acc(expected_buf, h, write_only);
         h.parallel_for(count, [=](auto id) {
-            expected_buf_acc[id] = size * (size - 1) / 2;
+            expected_buf_acc[id] = (size * (rank + (rank + size - 1))) / 2;
             for (int i = 0; i < size; i++) {
-                send_buf[i * count + id] = rank;
+                send_buf[i * count + id] = rank + i;
             }
         });
     });
