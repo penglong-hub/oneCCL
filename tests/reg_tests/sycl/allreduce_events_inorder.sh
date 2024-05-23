@@ -22,14 +22,14 @@ function common_env() {
     export CCL_SYCL_OUTPUT_EVENT=1
     export CCL_ZE_CLOSE_IPC_WA=1
     export EnableDirectSubmission=1
-    export CCL_BARRIER_SYNC=1
+    export CCL_DEPENDENCIES_SYNC=1
 }
 
-function common_env_with_async_barrier() {
+function common_env_with_async_deps() {
     export CCL_SYCL_OUTPUT_EVENT=1
     export CCL_ZE_CLOSE_IPC_WA=1
     export EnableDirectSubmission=1
-    export CCL_BARRIER_SYNC=0
+    export CCL_DEPENDENCIES_SYNC=0
 }
 
 function run_cmd() {
@@ -92,7 +92,7 @@ function test_run() {
     iter_counts="200"
     proc_counts="1 2 4"
     imm_cmd_lists="0 1"
-    env_funcs="common_env common_env_with_async_barrier"
+    env_funcs="common_env common_env_with_async_deps"
     queue_types="in_order out_of_order"
 
 
@@ -144,7 +144,7 @@ function run_cmd_no_log() {
 
 function perf_run() {
     echo "Running in perf mode"
-    env_funcs="common_env common_env_with_external_queue_enabled"
+    env_funcs="common_env common_env_with_async_deps"
 
     # strip perf arg from the list and use it for the binary
     args=$(echo $@ | sed 's/perf//g')

@@ -253,6 +253,7 @@ public:
     bool use_hmem;
 
     bool sync_barrier;
+    bool sync_deps;
 
     bool enable_ze_barrier;
     bool enable_ze_bidir_algo;
