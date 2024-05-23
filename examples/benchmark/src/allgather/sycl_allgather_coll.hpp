@@ -25,16 +25,18 @@ struct sycl_allgather_coll : sycl_base_coll<Dtype, allgather_strategy_impl> {
         size_t send_bytes = elem_count * base_coll::get_dtype_size();
         size_t recv_bytes = comm_size * elem_count * base_coll::get_dtype_size();
 
+        auto event = submit_barrier(stream.get_native());
+
         for (size_t b_idx = 0; b_idx < base_coll::get_buf_count(); b_idx++) {
             if (base_coll::get_sycl_mem_type() == SYCL_MEM_USM) {
                 if (!base_coll::get_inplace()) {
                     stream.get_native()
-                        .memcpy(host_send_buf.data(), send_bufs[b_idx][rank_idx], send_bytes)
+                        .memcpy(host_send_buf.data(), send_bufs[b_idx][rank_idx], send_bytes, event)
                         .wait();
                 }
 
                 stream.get_native()
-                    .memcpy(host_recv_buf.data(), recv_bufs[b_idx][rank_idx], recv_bytes)
+                    .memcpy(host_recv_buf.data(), recv_bufs[b_idx][rank_idx], recv_bytes, event)
                     .wait();
             }
             else {
@@ -45,12 +47,12 @@ struct sycl_allgather_coll : sycl_base_coll<Dtype, allgather_strategy_impl> {
 
                 if (!base_coll::get_inplace()) {
                     stream.get_native()
-                        .memcpy(host_send_buf.data(), send_buf_acc.get_pointer(), send_bytes)
+                        .memcpy(host_send_buf.data(), send_buf_acc.get_pointer(), send_bytes, event)
                         .wait();
                 }
 
                 stream.get_native()
-                    .memcpy(host_recv_buf.data(), recv_buf_acc.get_pointer(), recv_bytes)
+                    .memcpy(host_recv_buf.data(), recv_buf_acc.get_pointer(), recv_bytes, event)
                     .wait();
             }
 

@@ -43,6 +43,12 @@
 #error "Unsupported compiler"
 #endif
 
+#ifdef SYCL_LANGUAGE_VERSION
+#define ICPX_VERSION __clang_major__ * 10000 + __clang_minor__ * 100 + __clang_patchlevel__
+#else // SYCL_LANGUAGE_VERSION
+#define ICPX_VERSION 0
+#endif // SYCL_LANGUAGE_VERSION
+
 using namespace std;
 using namespace sycl;
 using namespace sycl::access;
@@ -534,3 +540,11 @@ struct buf_allocator {
     queue q;
     set<T*> memory_storage;
 };
+
+inline sycl::event submit_barrier(sycl::queue queue) {
+#if ICPX_VERSION >= 140000
+    return queue.ext_oneapi_submit_barrier();
+#elif ICPX_VERSION < 140000
+    return queue.submit_barrier();
+#endif // ICPX_VERSION
+}
