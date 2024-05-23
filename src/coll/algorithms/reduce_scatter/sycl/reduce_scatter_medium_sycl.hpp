@@ -170,7 +170,8 @@ void reduce_read_write(int *even_ranks,
                        int outer_iter,
                        int size_per_buffer_kernel,
                        int buffer_index_kernel,
-                       uint32_t threads_needed_per_chunk) {
+                       uint32_t threads_needed_per_chunk,
+                       int in_place) {
     using namespace __ESIMD_NS;
     using namespace __ESIMD_ENS;
 
@@ -231,7 +232,7 @@ void reduce_read_write(int *even_ranks,
     }
 
     //store the result to the first half of the buffer
-    if (TEMP_WORLD > 2) {
+    if (TEMP_WORLD > 2 || in_place) {
         //#pragma unroll
         for (uint32_t r = 0; r < TEMP_WORLD / 2; r++) {
             int rr = even_ranks[r];
@@ -437,6 +438,7 @@ private:
             return ccl::event::create_from_native(e);
         }
 
+        int in_place = ((char *)send_buf + rank * recv_size * sizeof(data_type) == out_buffer);
         int even_ranks[max_rank];
         int my_rank_index = -1;
         for (int i = 0; i < world / 2; i++) {
@@ -651,7 +653,8 @@ private:
                                                                     outer_iter,
                                                                     size_per_buffer_kernel,
                                                                     buffer_index_kernel,
-                                                                    threads_needed_per_chunk);
+                                                                    threads_needed_per_chunk,
+                                                                    in_place);
                                     break;
                                 case 4:
                                     reduce_read_write<4, data_type>((int *)even_ranks,
@@ -666,7 +669,8 @@ private:
                                                                     outer_iter,
                                                                     size_per_buffer_kernel,
                                                                     buffer_index_kernel,
-                                                                    threads_needed_per_chunk);
+                                                                    threads_needed_per_chunk,
+                                                                    in_place);
                                     break;
                                 case 6:
                                     reduce_read_write<6, data_type>((int *)even_ranks,
@@ -681,7 +685,8 @@ private:
                                                                     outer_iter,
                                                                     size_per_buffer_kernel,
                                                                     buffer_index_kernel,
-                                                                    threads_needed_per_chunk);
+                                                                    threads_needed_per_chunk,
+                                                                    in_place);
                                     break;
                                 case 8:
                                     reduce_read_write<8, data_type>((int *)even_ranks,
@@ -696,7 +701,8 @@ private:
                                                                     outer_iter,
                                                                     size_per_buffer_kernel,
                                                                     buffer_index_kernel,
-                                                                    threads_needed_per_chunk);
+                                                                    threads_needed_per_chunk,
+                                                                    in_place);
                                     break;
                                 case 10:
                                     reduce_read_write<10, data_type>((int *)even_ranks,
@@ -711,7 +717,8 @@ private:
                                                                      outer_iter,
                                                                      size_per_buffer_kernel,
                                                                      buffer_index_kernel,
-                                                                     threads_needed_per_chunk);
+                                                                     threads_needed_per_chunk,
+                                                                     in_place);
                                     break;
                                 case 12:
                                     reduce_read_write<12, data_type>((int *)even_ranks,
@@ -726,7 +733,8 @@ private:
                                                                      outer_iter,
                                                                      size_per_buffer_kernel,
                                                                      buffer_index_kernel,
-                                                                     threads_needed_per_chunk);
+                                                                     threads_needed_per_chunk,
+                                                                     in_place);
                                     break;
                                 case 14:
                                     reduce_read_write<14, data_type>((int *)even_ranks,
@@ -741,7 +749,8 @@ private:
                                                                      outer_iter,
                                                                      size_per_buffer_kernel,
                                                                      buffer_index_kernel,
-                                                                     threads_needed_per_chunk);
+                                                                     threads_needed_per_chunk,
+                                                                     in_place);
                                     break;
                                 case 16:
                                     reduce_read_write<16, data_type>((int *)even_ranks,
@@ -756,7 +765,8 @@ private:
                                                                      outer_iter,
                                                                      size_per_buffer_kernel,
                                                                      buffer_index_kernel,
-                                                                     threads_needed_per_chunk);
+                                                                     threads_needed_per_chunk,
+                                                                     in_place);
                                     break;
                                 default: break;
                             }
@@ -771,7 +781,7 @@ private:
             //printf("kernel3\n");
 #endif
 #if KERNEL_EXEC_MAP & 16
-            if (temp_world > 2) {
+            if (temp_world > 2 || in_place) {
                 int innerloop_local_sum_iter_count __attribute__((unused)) =
                     (threads_needed_per_chunk + HW_THREAD_COUNT - 1) / HW_THREAD_COUNT;
                 uint32_t persist_local_sum_threads_needed = threads_needed_per_chunk;

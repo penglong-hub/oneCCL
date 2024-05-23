@@ -158,7 +158,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
         constexpr bool subgroup_api = false;
         // for 16 bit types with odd count, use 4 byte vectors instead of 8 bytes
-        constexpr int vec_size = 8 / (sizeof(T) / sizeof(char));
+        constexpr int vec_size_tmp = is_odd ? 4 : 8;
+        constexpr int vec_size = vec_size_tmp / (sizeof(T) / sizeof(char));
         constexpr int vec_size_cp = is_odd ? 1 : vec_size;
         const size_t work_group_size = 16;
         const size_t work_group_size_cp = is_odd ? 32 : work_group_size;

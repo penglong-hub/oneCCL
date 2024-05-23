@@ -57,11 +57,19 @@ struct sycl_base_coll : base_coll, private strategy {
                     else {
                         bool is_allgatherv = strcmp(coll_strategy::class_name(), "allgatherv") == 0;
                         bool is_allgather = strcmp(coll_strategy::class_name(), "allgather") == 0;
+                        bool is_reduce_scatter =
+                            strcmp(coll_strategy::class_name(), "reduce_scatter") == 0;
                         if (is_allgatherv || is_allgather) {
                             recv_bufs[idx][rank_idx] = allocator.allocate(
                                 base_coll::get_max_elem_count() * recv_multiplier, usm_alloc_type);
                             send_bufs[idx][rank_idx] =
                                 nullptr; // This will be set when the count is known, since the offset is unknown at this point.
+                        }
+                        else if (is_reduce_scatter) {
+                            send_bufs[idx][rank_idx] = allocator.allocate(
+                                base_coll::get_max_elem_count() * send_multiplier, usm_alloc_type);
+                            // recv_buf will be set when the count is known, since the offset is unknown at this point.
+                            recv_bufs[idx][rank_idx] = nullptr;
                         }
                         else {
                             send_bufs[idx][rank_idx] =

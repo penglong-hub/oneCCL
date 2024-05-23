@@ -27,10 +27,16 @@ struct cpu_base_coll : base_coll, protected strategy {
                 if (base_coll::get_inplace()) {
                     bool is_allgatherv = strcmp(coll_strategy::class_name(), "allgatherv") == 0;
                     bool is_allgather = strcmp(coll_strategy::class_name(), "allgather") == 0;
+                    bool is_reduce_scatter =
+                        strcmp(coll_strategy::class_name(), "reduce_scatter") == 0;
                     if (is_allgatherv || is_allgather) {
                         recv_bufs[idx][rank_idx] = send_bufs[idx][rank_idx];
                         send_bufs[idx][rank_idx] =
                             nullptr; // This will be set when the count is known, since the offset is unknown at this point.
+                    }
+                    else if (is_reduce_scatter) {
+                        // recv_buf will be set when the count is known, since the offset is unknown at this point.
+                        recv_bufs[idx][rank_idx] = nullptr;
                     }
                     else {
                         recv_bufs[idx][rank_idx] = send_bufs[idx][rank_idx];
