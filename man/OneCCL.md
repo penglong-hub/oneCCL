@@ -557,6 +557,27 @@ Set this environment variable to select read or write based device-to-device dat
 By-default: &quot;1&quot; 
         
 
+## CCL_ZE_DEPS_SYNC
+
+
+Set this environment variable to 1 to enable synchronous dependencies processing for oneCCL operations. 
+        
+
+
+Syntax CCL_ZE_DEPS_SYNC=&quot;&lt;value&gt;&quot;
+Arguments
+&quot;&lt;value&gt;&quot; Description
+ - 1 Dependencies of oneCCL operations are processed synchronously.
+
+ - 0 Dependencies of oneCCL operations are processed asynchronously (default), meaning that further L0 submissions are being done while dependencies are in progress. Dependencies are signaling when processed.
+
+
+
+Description
+Set this environment variable to 1 to make oneCCL block the thread while previous sycl/L0 submissions are not finished.
+By-default: &quot;0&quot; 
+        
+
 ## CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL
 
 

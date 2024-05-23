@@ -575,36 +575,29 @@ constexpr const char* CCL_ALLTOALLV_TOPO_READ = "CCL_ALLTOALLV_TOPO_READ";
  * By-default: "1"
  */
 constexpr const char* CCL_REDUCE_SCATTER_TOPO_READ = "CCL_REDUCE_SCATTER_TOPO_READ";
+
 /**
- * @addtogroup OneCCLvars
- * @{
- */
-/**
- * @brief Set this environment variable to 1 to make oneCCL block the thread while previous sycl/L0 submissions are not finished.
+ * @brief Set this environment variable to 1 to enable synchronous dependencies processing for oneCCL operations.
  *
  * @details
  *
  * Syntax
- * CCL_DEPENDENCIES_SYNC="<value>"
+ * CCL_ZE_DEPS_SYNC="<value>"
  *
  * Arguments
  *
  * "<value>"	Description
- * 	- 1	Dependencies of oneCCL operations are processed synchronously (default).
- * 	- 0	Dependencies of oneCCL operations are processed asynchronously, meaning that further L0 submissions are being done while dependencies are in progress. Dependencies are signaling when processed.
+ * 	- 1	Dependencies of oneCCL operations are processed synchronously.
+ * 	- 0	Dependencies of oneCCL operations are processed asynchronously (default), meaning that further L0 submissions are being done while dependencies are in progress. Dependencies are signaling when processed.
  *
  * Description
  *
- * Set this environment variable to 0 to enable asynchronous dependencies processing for oneCCL operations.
+ * Set this environment variable to 1 to make oneCCL block the thread while previous sycl/L0 submissions are not finished.
  *
- * By-default: "1"
+ * By-default: "0"
  */
-constexpr const char* CCL_DEPENDENCIES_SYNC = "CCL_DEPENDENCIES_SYNC";
-/** @} */
-/**
- * @addtogroup OneCCLvars
- * @{
- */
+constexpr const char* CCL_ZE_DEPS_SYNC = "CCL_ZE_DEPS_SYNC";
+
 /**
  * @brief Set this environment variable to enable compute kernels for Allreduce, Reduce, and Reduce-Scatter collectives using device (GPU) buffers
  *
