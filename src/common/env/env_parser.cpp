@@ -8,7 +8,7 @@ namespace ccl {
 
 static bool is_run_with_mpi() {
     return (getenv("MPI_LOCALRANKID") || getenv("MPI_LOCALNRANKS") || getenv("PMI_RANK") ||
-            getenv("PMI_SIZE"))
+            getenv("PMI_SIZE") || getenv("PMIX_RANK"))
                ? true
                : false;
 }
