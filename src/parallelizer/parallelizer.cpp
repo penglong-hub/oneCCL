@@ -384,15 +384,13 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
             if (coll_type == ccl_coll_allgather) {
                 coll_param.recv_counts.resize(comm_size, coll_param.get_send_count());
             }
-            if (algo.allgather == ccl_coll_allgather_direct ||
-                algo.allgatherv == ccl_coll_allgatherv_direct ||
-                algo.allgather == ccl_coll_allgather_naive ||
-                algo.allgatherv == ccl_coll_allgatherv_naive ||
-                algo.allgather == ccl_coll_allgather_ring ||
-                algo.allgatherv == ccl_coll_allgatherv_ring ||
-                ccl_is_device_side_algo(selector_param)) {
-            }
-            else {
+            if (!(algo.allgather == ccl_coll_allgather_direct ||
+                  algo.allgatherv == ccl_coll_allgatherv_direct ||
+                  algo.allgather == ccl_coll_allgather_naive ||
+                  algo.allgatherv == ccl_coll_allgatherv_naive ||
+                  algo.allgather == ccl_coll_allgather_ring ||
+                  algo.allgatherv == ccl_coll_allgatherv_ring ||
+                  ccl_is_device_side_algo(selector_param))) {
                 for (idx = 1; idx < comm_size; idx++) {
                     counts[idx] = coll_param.get_recv_count(idx);
                     offsets[idx] = offsets[idx - 1] + counts[idx - 1] * dtype_size;
