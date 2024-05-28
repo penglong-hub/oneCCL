@@ -110,7 +110,7 @@ OneCCLvars \- OneCCL Environment Variables
 .br
 .RI "Set reduce-scatter scaleout algorithm\&. "
 .ti -1c
-.RI "\fBCCL_SERIAL_CHUNK_SIZE\fP"
+.RI "\CCL_ZE_TMP_BUF_SIZE\fP"
 .br
 .RI "Specifies the size of the intermediate buffer used by oneCCL for collective operations\&. "
 .ti -1c
@@ -781,14 +781,14 @@ offload Using device buffers directly into mpi/ofi layer skipping prepost copies
 .PP
 .PP
 By-default: 'topo' if sycl and l0 are enabled, otherwise offload for ofi/mpi transport 
-.SS "CCL_SERIAL_CHUNK_SIZE"
+.SS "CCL_ZE_TMP_BUF_SIZE"
 
 .PP
-Specifies the size of the intermediate buffer used by oneCCL for collective operations\&. The CCL_SERIAL_CHUNK_SIZE environment variable controls the size of the buffer that is used for temporary buffers of collective operations in 'topo' algorithms\&. It has no effect on other algorithms or the ReduceScatter operation\&. Smaller values can reduce memory usage at the expense of performance for 'topo' algorithms\&.
+Specifies the size of the intermediate buffer used by oneCCL for collective operations\&. The CCL_ZE_TMP_BUF_SIZE environment variable controls the size of the buffer that is used for temporary buffers of collective operations in 'topo' algorithms\&. It has no effect on other algorithms or\&. Smaller values can reduce memory usage at the expense of performance for 'topo' algorithms\&.
 .PP
 Syntax
 .PP
-CCL_SERIAL_CHUNK_SIZE='<value>'
+CCL_ZE_TMP_BUF_SIZE='<value>'
 .PP
 Arguments
 .PP

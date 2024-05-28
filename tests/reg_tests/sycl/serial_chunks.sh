@@ -15,7 +15,7 @@ export CCL_REDUCE_SCATTER=topo
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
 # Intentionally use small chunk size to expose possible races
-export CCL_SERIAL_CHUNK_SIZE=$((64*1024*1024))
+export CCL_ZE_TMP_BUF_SIZE=$((64*1024*1024))
 
 proc_count="4"
 

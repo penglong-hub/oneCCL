@@ -342,16 +342,16 @@ sched_group_size_vec serialize_chunks(const sched_group_size_vec& chunks,
     sched_group_size_vec new_serial_chunks;
     for (auto [group, bytes] : chunks) {
         size_t mem_align = ccl::global_data::env().kernel_mem_align;
-        size_t serial_chunk_bytes = ccl::global_data::env().serial_chunk_size / memory_scale_factor;
+        size_t serial_chunk_bytes = ccl::global_data::env().ze_tmp_buf_size / memory_scale_factor;
         serial_chunk_bytes = (serial_chunk_bytes / mem_align) * mem_align;
 
         if (serial_chunk_bytes == 0) {
             // We were unable to align `serial_chunk_bytes` to `mem_align`.
             // This is very unlikely, and would require user to set very low
-            // `CCL_SERIAL_CHUNK_SIZE`.
+            // `CCL_ZE_TMP_BUF_SIZE`.
             static bool memory_warning_issued = false;
             if (!memory_warning_issued) {
-                LOG_WARN("Memory usage might exceed `CCL_SERIAL_CHUNK_SIZE`");
+                LOG_WARN("Memory usage might exceed `CCL_ZE_TMP_BUF_SIZE`");
                 memory_warning_issued = true;
             }
             serial_chunk_bytes = mem_align;
@@ -479,7 +479,7 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
         auto device = stream->get_ze_device();
         device_allocate(context,
                         ccl::ze::default_device_mem_alloc_desc,
-                        ccl::global_data::env().serial_chunk_size,
+                        ccl::global_data::env().ze_tmp_buf_size,
                         ccl::global_data::env().kernel_mem_align,
                         device,
                         &memory_context_ptr);
@@ -488,7 +488,7 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
     // This is an initial `sched_group` that is used to group execution of
     // serial chunks and provide them shared resources.
     auto base_group = std::make_shared<sched_group>(
-        sched, comm, memory_context_ptr, ccl::global_data::env().serial_chunk_size);
+        sched, comm, memory_context_ptr, ccl::global_data::env().ze_tmp_buf_size);
 
     sched_group_size_vec final_chunk_bytes_per_group;
 
