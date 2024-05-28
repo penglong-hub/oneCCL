@@ -141,10 +141,19 @@ void ccl_sched::set_ze_commands_bypass_flag(bool bypass) {
 }
 
 ze_event_handle_t ccl_sched::get_related_deps_out_event() {
-    CCL_THROW_IF_NOT(subsched_entry_parent_sched, "subsched_entry_parent_sched not available");
-    CCL_THROW_IF_NOT(subsched_entry_parent_sched->entries.size(),
-                     "subsched_entry_parent_sched is empty");
-    auto out_event = ((deps_entry*)(subsched_entry_parent_sched->entries[0].get()))->out_event;
+    ze_event_handle_t out_event = nullptr;
+    if (subsched_entry_parent_sched) {
+        CCL_THROW_IF_NOT(subsched_entry_parent_sched->entries.size(),
+                         "subsched_entry_parent_sched is empty");
+        CCL_THROW_IF_NOT(subsched_entry_parent_sched->entries[0]->is_deps(),
+                         "subsched_entry_parent_sched first entry is not deps");
+        out_event = ((deps_entry*)(subsched_entry_parent_sched->entries[0].get()))->out_event;
+    }
+    else {
+        CCL_THROW_IF_NOT(entries.size(), "sched is empty");
+        CCL_THROW_IF_NOT(entries[0]->is_deps(), "first sched entry is not deps");
+        out_event = ((deps_entry*)(entries[0].get()))->out_event;
+    }
     CCL_THROW_IF_NOT(out_event, "dependencies out event is not initialized");
     return out_event;
 }

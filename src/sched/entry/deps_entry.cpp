@@ -13,6 +13,9 @@ void deps_entry::start() {
         if (!out_event) {
             out_event = sched->get_memory().event_manager->create();
         }
+        else {
+            ZE_CALL(zeEventHostReset, (out_event));
+        }
         CCL_THROW_IF_NOT(out_event);
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
