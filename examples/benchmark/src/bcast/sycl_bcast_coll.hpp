@@ -22,16 +22,18 @@ struct sycl_bcast_coll : sycl_base_coll<Dtype, bcast_strategy_impl> {
         size_t count = elem_count;
         size_t bytes = count * base_coll::get_dtype_size();
 
+        auto event = submit_barrier(stream.get_native());
+
         for (size_t b_idx = 0; b_idx < base_coll::get_buf_count(); b_idx++) {
             host_recv_buf = base_coll::get_initial_values<Dtype>(count, static_cast<int>(b_idx));
 
             if (base_coll::get_sycl_mem_type() == SYCL_MEM_USM) {
                 if (comm_rank == COLL_ROOT)
                     stream.get_native()
-                        .memcpy(recv_bufs[b_idx][rank_idx], host_recv_buf.data(), bytes)
+                        .memcpy(recv_bufs[b_idx][rank_idx], host_recv_buf.data(), bytes, event)
                         .wait();
                 else
-                    stream.get_native().memset(recv_bufs[b_idx][rank_idx], 0, bytes).wait();
+                    stream.get_native().memset(recv_bufs[b_idx][rank_idx], 0, bytes, event).wait();
             }
             else {
                 stream.get_native()

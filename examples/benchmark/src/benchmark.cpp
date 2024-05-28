@@ -23,8 +23,10 @@ inline void prepare_coll(const user_options_t& options,
 }
 
 inline void finalize_coll(const user_options_t& options,
+                          ccl::communicator& service_comm,
                           std::shared_ptr<base_coll> coll,
                           const size_t elem_count) {
+    ccl::barrier(service_comm);
     coll->finalize(elem_count);
 }
 
@@ -149,7 +151,7 @@ void run(ccl::communicator& service_comm,
                             }
 
                             if (options.check_values == CHECK_ALL_ITERS) {
-                                finalize_coll(options, coll, count);
+                                finalize_coll(options, service_comm, coll, count);
                             }
                         }
 
@@ -176,7 +178,7 @@ void run(ccl::communicator& service_comm,
                             }
                             reqs.clear();
 
-                            finalize_coll(options, coll, count);
+                            finalize_coll(options, service_comm, coll, count);
                         }
                     }
 
