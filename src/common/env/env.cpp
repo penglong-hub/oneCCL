@@ -116,7 +116,7 @@ env_data::env_data()
 
           chunk_count(1),
           min_chunk_size(65536),
-          serial_chunk_size(512 * 1024 * 1024),
+          ze_tmp_buf_size(512 * 1024 * 1024),
           rs_chunk_count(1),
           rs_min_chunk_size(65536),
 
@@ -435,8 +435,8 @@ void env_data::parse() {
     CCL_THROW_IF_NOT(chunk_count >= 1, "incorrect ", CCL_CHUNK_COUNT, " ", chunk_count);
     p.env_2_type(CCL_MIN_CHUNK_SIZE, min_chunk_size);
     CCL_THROW_IF_NOT(min_chunk_size >= 1, "incorrect ", CCL_MIN_CHUNK_SIZE, " ", min_chunk_size);
-    p.env_2_type(CCL_SERIAL_CHUNK_SIZE, serial_chunk_size);
-    CCL_THROW_IF_NOT(serial_chunk_size >= 1 && serial_chunk_size % 4 == 0, "incorrect ", CCL_SERIAL_CHUNK_SIZE, " ", serial_chunk_size);
+    p.env_2_type(CCL_ZE_TMP_BUF_SIZE, ze_tmp_buf_size);
+    CCL_THROW_IF_NOT(ze_tmp_buf_size >= 1 && ze_tmp_buf_size % 4 == 0, "incorrect ", CCL_ZE_TMP_BUF_SIZE, " ", ze_tmp_buf_size);
 
     p.env_2_type(CCL_RS_CHUNK_COUNT, rs_chunk_count);
     CCL_THROW_IF_NOT(rs_chunk_count >= 1, "incorrect ", CCL_RS_CHUNK_COUNT, " ", rs_chunk_count);

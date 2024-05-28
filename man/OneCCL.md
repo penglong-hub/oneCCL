@@ -495,16 +495,16 @@ REDUCE_SCATTER algorithms
 By-default: &quot;naive&quot; 
         
 
-## CCL_SERIAL_CHUNK_SIZE
+## CCL_ZE_TMP_BUF_SIZE
 
 
 Specifies the size of the intermediate buffer used by oneCCL for collective operations. 
         
 
 
-The CCL_SERIAL_CHUNK_SIZE environment variable controls the size of the buffer that is used for temporary buffers of collective operations in 'topo' algorithms. It has no effect on other algorithms or the ReduceScatter operation. Smaller values can reduce memory usage at the expense of performance for 'topo' algorithms.
+The CCL_ZE_TMP_BUF_SIZE environment variable controls the size of the buffer that is used for temporary buffers of collective operations in 'topo' algorithms. It has no effect on other algorithms. Smaller values can reduce memory usage at the expense of performance for 'topo' algorithms.
 Syntax
-CCL_SERIAL_CHUNK_SIZE=&quot;&lt;value&gt;&quot;
+CCL_ZE_TMP_BUF_SIZE=&quot;&lt;value&gt;&quot;
 Arguments
 &quot;&lt;value&gt;&quot; Description
  - SIZE The size of the buffer in bytes.

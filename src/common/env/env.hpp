@@ -159,7 +159,7 @@ public:
 
     size_t chunk_count;
     size_t min_chunk_size;
-    size_t serial_chunk_size;
+    size_t ze_tmp_buf_size;
     size_t rs_chunk_count;
     size_t rs_min_chunk_size;
 

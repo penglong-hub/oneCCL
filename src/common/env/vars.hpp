@@ -501,14 +501,14 @@ constexpr const char* CCL_MIN_CHUNK_SIZE = "CCL_MIN_CHUNK_SIZE";
 /**
  * @brief Specifies the size of the intermediate buffer used by oneCCL for collective operations.
  *
- * @details The CCL_SERIAL_CHUNK_SIZE environment variable controls the size of the buffer that is used 
+ * @details The CCL_ZE_TMP_BUF_SIZE environment variable controls the size of the buffer that is used 
  * for temporary buffers of collective operations in 'topo' algorithms. It has no effect on other 
- * algorithms or the ReduceScatter operation. Smaller values can reduce memory usage at the 
+ * algorithms. Smaller values can reduce memory usage at the 
  * expense of performance for 'topo' algorithms.
  *
  * Syntax
  *
- * CCL_SERIAL_CHUNK_SIZE="<value>"
+ * CCL_ZE_TMP_BUF_SIZE="<value>"
  *
  * Arguments
  *
@@ -517,7 +517,7 @@ constexpr const char* CCL_MIN_CHUNK_SIZE = "CCL_MIN_CHUNK_SIZE";
  * 
  * By-default: "536870912"
  */
-constexpr const char* CCL_SERIAL_CHUNK_SIZE = "CCL_SERIAL_CHUNK_SIZE";
+constexpr const char* CCL_ZE_TMP_BUF_SIZE = "CCL_ZE_TMP_BUF_SIZE";
 
 /**
  * @brief Set to specify maximum number

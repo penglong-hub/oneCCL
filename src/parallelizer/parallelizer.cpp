@@ -433,7 +433,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                                ccl::global_data::env().sync_deps);
 #endif // CCL_ENABLE_SYCL
 
-    if (coll_param.get_recv_count() * dtype.size() > ccl::global_data::env().serial_chunk_size) {
+    if (coll_param.get_recv_count() * dtype.size() > ccl::global_data::env().ze_tmp_buf_size) {
         // TODO: new async dependency wait does not support subscheds yet,
         // so if a collective requires a split we have to disenable it.
         sched->set_deps_is_barrier(true);
