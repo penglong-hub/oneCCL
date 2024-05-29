@@ -13,6 +13,8 @@
 
 #define ATL_MPI_RANK_STR_SIZE 8
 
+#define ATL_MPI_ROOT_RANK_KEY "ROOT_RANK"
+
 #define MPI_BFLOAT16 \
     ({ \
         CCL_THROW_IF_NOT(ctx.bf16.dtype != MPI_DATATYPE_NULL, \
@@ -26,6 +28,10 @@
                          "unsupported datatype: ATL_DTYPE_FP16"); \
         ctx.fp16.dtype; \
     })
+
+// MLSL-3103
+#define KVS_MPI_TAG_TO_ROOT   222
+#define KVS_MPI_TAG_FROM_ROOT 223
 
 typedef enum { ATL_MPI_COMP_POSTED, ATL_MPI_COMP_COMPLETED } atl_mpi_comp_state_t;
 
@@ -222,6 +228,12 @@ public:
     std::string to_string() override;
 
     atl_status_t finalize(int global_idx = 0) override;
+
+    static void get_mpi_ranks(const int rank,
+                              const int size,
+                              const int root_rank,
+                              MPI_Comm comm,
+                              std::vector<int>& mpi_ranks);
 
     atl_status_t comm_create(int comm_size,
                              const std::vector<int>& comm_ranks,

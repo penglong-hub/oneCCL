@@ -82,6 +82,10 @@ public:
     static const int CCL_IP_LEN = 128;
     static const char SCOPE_ID_DELIM = '%';
 
+    int get_root_rank() const {
+        return root_rank;
+    }
+
 private:
     kvs_status_t init_main_server_by_string(const char* main_addr);
     kvs_status_t init_main_server_by_env();
@@ -90,6 +94,8 @@ private:
     bool is_inited{ false };
 
     pthread_t kvs_thread = 0;
+
+    int root_rank = 0;
 
     char main_host_ip[CCL_IP_LEN];
     std::list<std::string> local_host_ips;

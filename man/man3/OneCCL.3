@@ -1,8 +1,8 @@
-.TH "OneCCLvars" 3 "Thu May 23 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Tue May 28 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
-OneCCLvars \- OneCCL Environment Variables
+OneCCLvars
 .SH SYNOPSIS
 .br
 .PP
@@ -27,6 +27,10 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "Set to specify memory affinity for oneCCL worker threads\&. 
 .br
 \&. "
+.ti -1c
+.RI "\fBCCL_KVS_MODE\fP"
+.br
+.RI "Select the mechanism to collect ranks while creating a communicator\&. "
 .ti -1c
 .RI "\fBCCL_ATL_SHM\fP"
 .br
@@ -528,6 +532,18 @@ naive Send to all from root rank
 Note: BCAST algorithm does not support yet the CCL_BCAST_SCALEOUT environment variable\&. To change the algorithm for BCAST, use CCL_BCAST\&.
 .PP
 By-default: 'direct' 
+.SS "CCL_KVS_MODE"
+
+.PP
+Select the mechanism to collect ranks while creating a communicator\&. '<value>': 
+.br
+'0' - use default implementation using sockets 
+.br
+'1' - use mpi 
+.br
+KVS implemention with sockets is used to collect the rank information while creating communicator by default\&. 
+.br
+ By-default: '0' 
 .SS "CCL_LOCAL_RANK"
 
 .PP
@@ -920,13 +936,11 @@ By-default: '1'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Thu May 23 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Tue May 28 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
-ExpOneCCLvars \- Experimental OneCCL Environment Variables
-.PP
- \- Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed\&.  
+ExpOneCCLvars \- Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed\&.  
 
 .SH SYNOPSIS
 .br

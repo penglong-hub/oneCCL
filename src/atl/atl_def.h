@@ -219,3 +219,11 @@ std::string to_string(atl_mnic_offset_t offset);
 std::string to_string(atl_proc_coord_t& coord);
 std::string to_string(atl_attr_t& attr);
 std::ostream& operator<<(std::ostream& str, const atl_req_t& req);
+
+namespace ccl {
+enum class kvs_mode : int { pmi, mpi };
+static std::map<kvs_mode, std::string> kvs_mode_names = {
+    std::make_pair(kvs_mode::pmi, "pmi"),
+    std::make_pair(kvs_mode::mpi, "mpi"),
+};
+} // namespace ccl
