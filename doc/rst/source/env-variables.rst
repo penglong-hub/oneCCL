@@ -1319,3 +1319,34 @@ CCL_SEND
      - Uses XeLinks across GPUs in a multi-GPU node. Default for GPU buffers.
    * - ``offload``
      - Based on the MPI*/OFI* transport layer and GPU RDMA when supported by the hardware.
+
+
+CCL_ZE_TMP_BUF_SIZE
+#####################
+
+**Syntax**
+
+::
+
+  CCL_SERIAL_CHUNK_SIZE=<value> 
+
+**Arguments**
+
+.. list-table::
+   :widths: 25 50
+   :header-rows: 1
+   :align: left
+
+   * - <value>
+     - Description
+   * - ``N``
+     - Size of the temporary buffer (in bytes) oneCCL uses to perform collective operations with topo algorithm and Level Zero path. Default is 536870912, that is, 512 MBs.
+
+
+**Description**
+
+Set this environment variable to change the size of the temporary buffer used by the topo algorithm in the Level Zero path. The value is specified in bytes; the default value is 536870912.  
+Tune the value of this variable depending on the system memory available, the memory the application requires, and the message size of the collectives used. 
+With larger values, oneCCL consumes more memory but can provide higher performance. Similarly, small values will reduce memory utilization but can degrade performance.  
+
+
