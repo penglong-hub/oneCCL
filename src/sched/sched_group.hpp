@@ -39,6 +39,7 @@ public:
     sched_group(ccl_sched* sched, ccl_comm* comm, void* memory_context, size_t memory_context_size);
 
     // Delete copy assignment operator
+    sched_group operator=(const sched_group) = delete;
     sched_group& operator=(const sched_group&) = delete;
 
     // Delete move copy constructor and move assignment operator
@@ -46,6 +47,8 @@ public:
     sched_group& operator=(sched_group&&) = delete;
 
     bool operator==(const sched_group& other) const;
+
+    ~sched_group() {}
 
     size_t get_id() const;
     void* allocate(size_t bytes, size_t alignment);
