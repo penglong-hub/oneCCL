@@ -85,7 +85,7 @@ bool sched_group::is_pointer_within_memory_context(void* ptr) const {
 }
 
 void sched_group::set_sync_obj(std::shared_ptr<sync_object> new_sync) {
-    sync = new_sync;
+    sync = std::move(new_sync);
 }
 
 void sched_group::disable_parallel_execution() {

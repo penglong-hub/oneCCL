@@ -588,7 +588,7 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
                     s->inherit_ze_managers_from(sched);
                     s->set_init_ze_hook_sync_obj(sync_obj);
                     s->set_ze_commands_bypass_flag(false);
-                    s->set_group(group_copy);
+                    s->set_group(std::move(group_copy));
 
                     fill_op_lambda(s, sbuf, rbuf, this_chunk_count, offset, combined_recv_count);
                 },
