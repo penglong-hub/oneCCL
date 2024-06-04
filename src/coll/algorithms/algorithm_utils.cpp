@@ -381,6 +381,10 @@ sched_group_size_vec serialize_chunks(const sched_group_size_vec& chunks,
 
                 bytes_left -= new_serial_chunk_bytes;
                 new_serial_chunks.emplace_back(cur_group, new_serial_chunk_bytes);
+
+                // Create new `sched_group` with the same
+                // `memory_context`, but with ability to create
+                // different allocations across the same buffer.
                 cur_group = std::make_shared<sched_group>(*cur_group);
 
                 LOG_DEBUG("|GROUPS| New serial chunk: ", new_serial_chunk_bytes);
