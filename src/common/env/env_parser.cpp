@@ -17,8 +17,10 @@ static bool is_run_with_mpi() {
 
 env_parser::env_parser()
         : // skip variables not parsed_internally
-          unused_check_skip({ "CCL_ROOT",
-                              "CCL_CONFIGURATION",
+          unused_check_skip({ "CCL_ROOT", // set by vars.sh
+                              "CCL_CONFIGURATION", // set by vars.sh
+                              "CCL_CONFIGURATION_PATH", // set by vars.sh
+                              "CCL_PLATFORM_INFO_HIDE", // used to hide platform info in benchmarks
                               CCL_WORKER_OFFLOAD,
                               CCL_WORKER_AFFINITY,
                               CCL_WORKER_MEM_AFFINITY }) {}
