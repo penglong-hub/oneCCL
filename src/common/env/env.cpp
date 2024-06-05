@@ -210,7 +210,7 @@ env_data::env_data()
 #ifdef CCL_ENABLE_SYCL
           kernel_path(),
           kernel_debug(0),
-          kernel_module_cache(1),
+          kernel_module_cache(0),
 
           // 32 is more generic constant value
           // for gpus to avoid imbalance issue
