@@ -249,6 +249,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             l_recv_ptr_prev,
                                                             nullptr,
                                                             l_work_ptrs_prev,
+                                                            l_work_ptrs_prev,
                                                             nullptr,
                                                             barrier_data,
                                                             data_count_prev,
@@ -300,8 +301,15 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
-                        reduce_sum<T, N, vec_size, 1, 0, 0>(
-                            nullptr, l_recv_ptr, nullptr, l_work_ptrs, nullptr, barrier_data, data_count, it);
+                        reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
+                                                            l_recv_ptr,
+                                                            nullptr,
+                                                            l_work_ptrs,
+                                                            l_work_ptrs,
+                                                            nullptr,
+                                                            barrier_data,
+                                                            data_count,
+                                                            it);
                     });
             });
         }

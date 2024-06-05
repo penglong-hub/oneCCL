@@ -58,8 +58,15 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, wg_size),
                 [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
-                    reduce_sum<T, N, VS, use_block, LB, GB, 1, N>(
-                        send_buf, recv_buf, local_tmp_buf, remote_ptrs_offset, sync_ptr, barrier_data, count, it);
+                    reduce_sum<T, N, VS, use_block, LB, GB, 1, N>(send_buf,
+                                                                  recv_buf,
+                                                                  local_tmp_buf,
+                                                                  remote_ptrs_offset,
+                                                                  remote_ptrs_offset,
+                                                                  sync_ptr,
+                                                                  barrier_data,
+                                                                  count,
+                                                                  it);
                 });
         });
         return local_event;

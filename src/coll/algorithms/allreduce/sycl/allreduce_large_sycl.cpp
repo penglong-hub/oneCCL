@@ -84,9 +84,9 @@ ccl::event allreduce_large(const void *send_buf,
 
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
-    std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
 
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
+
     if (!is_use_tmp) {
         std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
         auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
@@ -114,6 +114,7 @@ ccl::event allreduce_large(const void *send_buf,
         // 1 index is used to copy input data
         // 2 index is used to copy output data
         xelink_ptrs_rd = get_remote_even_tmp_buf(1);
+        xelink_ptrs_wr = get_remote_even_tmp_buf(2);
         if (pair_comm->size() > 1) {
             assert(pair_comm->size() == MAX_TILES);
             int peer_pair_rank = pair_comm->rank() ? 0 : 1;

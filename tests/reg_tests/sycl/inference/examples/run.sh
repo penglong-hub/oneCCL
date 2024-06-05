@@ -20,6 +20,8 @@ places="0 1"
 esimd_modes="0 1"
 #TODO enable 0 back in single_node_algos
 single_node_algos="1"
+# single GPU, single PLANE
+affinity_masks="0,1 0,2"
 
 for tmp_buf in ${tmp_bufs}
 do
@@ -35,12 +37,19 @@ do
                     do
                         for single_node_algo in ${single_node_algos}
                         do
-                            TEST_LOG="${exec_name}_transport_${transport}_N_${N}.log"
-                            cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf"
-                            cmd+=" CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport CCL_SYCL_ESIMD=$esimd_mode"
-                            cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order $size > ${TEST_LOG} 2>&1"
-                            run_cmd "${cmd}"
-                            check_log ${TEST_LOG}
+                            for affinity_mask in ${affinity_masks}
+                            do
+                                TEST_LOG="${exec_name}_transport_${transport}_N_${N}.log"
+                                cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf"
+                                cmd+=" CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport CCL_SYCL_ESIMD=$esimd_mode"
+                                if [ "$N" == "2" ]
+                                then
+                                    cmd+=" ZES_ENABLE_SYSMAN=1 ZE_AFFINITY_MASK=${affinity_mask}"
+                                fi
+                                cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order $size > ${TEST_LOG} 2>&1"
+                                run_cmd "${cmd}"
+                                check_log ${TEST_LOG}
+                            done
                         done
                     done
                 done

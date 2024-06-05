@@ -6,7 +6,10 @@
 #include "coll/algorithms/allreduce/sycl/allreduce_small_sycl_rw_kernel.hpp"
 
 template <typename T, int N, int read_all>
-inline void reduce_kernel(void *recv, std::array<void *, MAX_NODE_RANKS> in, size_t idx) {
+inline void reduce_kernel(void *recv,
+                          std::array<void *, MAX_NODE_RANKS> in,
+                          std::array<void *, MAX_NODE_RANKS> out,
+                          size_t idx) {
     T tmp_arr[N];
     // copy from remote to local array
     T sum = ((T *)in[0])[idx];
@@ -28,7 +31,7 @@ inline void reduce_kernel(void *recv, std::array<void *, MAX_NODE_RANKS> in, siz
     else {
 #pragma unroll
         for (int i = 0; i < N; i++) {
-            ((T *)in[i])[idx] = sum;
+            ((T *)out[i])[idx] = sum;
         }
     }
 }
@@ -45,6 +48,7 @@ void inline reduce_sum(const void *send,
                        void *recv,
                        void *tmp,
                        std::array<void *, MAX_NODE_RANKS> in,
+                       std::array<void *, MAX_NODE_RANKS> out,
                        size_t *sync_ptr,
                        const ccl_barrier_data barrier_data,
                        const size_t count,
@@ -83,12 +87,12 @@ void inline reduce_sum(const void *send,
     }
 
     if (use_block && idx < packed_count) {
-        reduce_kernel<AT, N, read_all>(recv, in, idx);
+        reduce_kernel<AT, N, read_all>(recv, in, out, idx);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            reduce_kernel<T, N, read_all>(recv, in, new_idx);
+            reduce_kernel<T, N, read_all>(recv, in, out, new_idx);
         }
     }
 }
@@ -142,6 +146,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                         reduce_sum<T, N, VS, use_block, LB, GB>(send_buf,
                                                                 recv_buf,
                                                                 local_tmp_buf,
+                                                                remote_ptrs,
                                                                 remote_ptrs,
                                                                 sync_ptr,
                                                                 barrier_data,
@@ -220,6 +225,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                         reduce_sum_general<T, N, vec_size, 1, 1, 1, 0, N>(send_buf,
                                                                           recv_buf,
                                                                           local_tmp_buf,
+                                                                          remote_ptrs_rank,
                                                                           remote_ptrs_rank,
                                                                           sync_ptr,
                                                                           barrier_data,

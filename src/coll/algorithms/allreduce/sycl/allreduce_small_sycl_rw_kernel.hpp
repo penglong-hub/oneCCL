@@ -1,5 +1,8 @@
 template <typename T, int N, int read_all>
-inline void reduce_kernel(void *recv, std::array<void *, MAX_NODE_RANKS> in, size_t idx);
+inline void reduce_kernel(void *recv,
+                          std::array<void *, MAX_NODE_RANKS> in,
+                          std::array<void *, MAX_NODE_RANKS> out,
+                          size_t idx);
 
 // copy data from src to dst
 template <typename T, int vec_size, int M>
@@ -34,6 +37,7 @@ void inline reduce_sum_general(const void *send,
                                void *recv,
                                void *tmp,
                                std::array<void *, MAX_NODE_RANKS> in,
+                               std::array<void *, MAX_NODE_RANKS> out,
                                size_t *sync_ptr,
                                const ccl_barrier_data barrier_data,
                                const size_t count_cp,
@@ -64,12 +68,12 @@ void inline reduce_sum_general(const void *send,
 
     // reduce data from all ranks
     if (idx < packed_count) {
-        reduce_kernel<AT, N, read_all>(recv, in, idx);
+        reduce_kernel<AT, N, read_all>(recv, in, out, idx);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count_red) {
-            reduce_kernel<T, N, read_all>(recv, in, new_idx);
+            reduce_kernel<T, N, read_all>(recv, in, out, new_idx);
         }
     }
 }
