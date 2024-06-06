@@ -29,29 +29,34 @@ do
     do
         for allgatherv_monolithic_mode in ${allgatherv_monolithic_modes}
         do
-            for allgatherv_read_mode in ${allgatherv_read_modes}
-            do
-                for reduce_scatter_read_mode in ${reduce_scatter_read_modes}
-                do
-                    # CCL_ALLGATHERV_MONOLITHIC_KERNEL & CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL are not used 
-                    # when CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL=1 and CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL=1
-                    # so we need to run this case separately
-                    cmd=" CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL=0"
-                    cmd+=" CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL=0"
-                    cmd+=" CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL=${reduce_scatter_mode}"
-                    cmd+=" CCL_ALLGATHERV_MONOLITHIC_KERNEL=${allgatherv_monolithic_mode}"
-                    cmd+=" CCL_ALLGATHERV_TOPO_READ=${allgatherv_read_mode}"
-                    cmd+=" CCL_REDUCE_SCATTER_TOPO_READ=${reduce_scatter_read_mode}"
-                    cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/benchmark ${bench_options} -q ${inplace_mode}"
-                    cmd+=" > ${TEST_LOG} 2>&1"
-                    run_cmd "${cmd}"
-                    check_log ${TEST_LOG}
-                done
-            done
+            cmd=" CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL=0"
+            cmd+=" CCL_ALLGATHERV_MONOLITHIC_PIPELINE_KERNEL=0"
+            cmd+=" CCL_REDUCE_SCATTER_MONOLITHIC_KERNEL=${reduce_scatter_mode}"
+            cmd+=" CCL_ALLGATHERV_MONOLITHIC_KERNEL=${allgatherv_monolithic_mode}"
+            cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/benchmark ${bench_options} -q ${inplace_mode}"
+            cmd+=" > ${TEST_LOG} 2>&1"
+            run_cmd "${cmd}"
+            check_log ${TEST_LOG}
         done
     done
 done
 
+
+for inplace_mode in ${inplace_modes}
+do
+    for allgatherv_read_mode in ${allgatherv_read_modes}
+    do
+        for reduce_scatter_read_mode in ${reduce_scatter_read_modes}
+        do
+            cmd="CCL_ALLGATHERV_TOPO_READ=${allgatherv_read_mode}"
+            cmd+=" CCL_REDUCE_SCATTER_TOPO_READ=${reduce_scatter_read_mode}"
+            cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/benchmark ${bench_options} -q ${inplace_mode}"
+            cmd+=" > ${TEST_LOG} 2>&1"
+            run_cmd "${cmd}"
+            check_log ${TEST_LOG}
+        done
+    done
+done
 
 for inplace_mode in ${inplace_modes}
 do
