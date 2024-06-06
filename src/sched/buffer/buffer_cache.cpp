@@ -83,7 +83,8 @@ void regular_buffer_cache::get(size_t bytes, void** pptr) {
     }
     *pptr = CCL_MALLOC(bytes, "buffer");
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    if (global_data::get().ze_data->external_pointer_registration_enabled) {
+    if (global_data::get().ze_data->external_pointer_registration_enabled &&
+        bytes < global_data::env().ze_pointer_registration_threshold) {
         global_data::get().ze_data->import_external_pointer(*pptr, bytes);
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
@@ -98,7 +99,8 @@ void regular_buffer_cache::push(size_t bytes, void* ptr) {
         return;
     }
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    if (global_data::get().ze_data->external_pointer_registration_enabled) {
+    if (global_data::get().ze_data->external_pointer_registration_enabled &&
+        bytes < global_data::env().ze_pointer_registration_threshold) {
         global_data::get().ze_data->release_imported_pointer(ptr);
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
