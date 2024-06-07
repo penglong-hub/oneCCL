@@ -44,7 +44,7 @@ public:
     ~global_data_desc();
 
     void init_external_pointer_registration();
-    bool external_pointer_registration_enabled = false;
+    bool external_pointer_registration_enabled{ false };
     void import_external_pointer(void* ptr, size_t size);
     void release_imported_pointer(void* ptr);
 

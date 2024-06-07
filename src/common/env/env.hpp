@@ -266,6 +266,7 @@ public:
     bool ze_device_mem_disable_clear;
     long ze_device_mem_alloc_size;
     size_t ze_device_mem_enable;
+    size_t ze_pointer_registration_threshold;
     bool enable_ze_cache_cmdlists;
     bool enable_ze_cache_cmdqueues;
     bool enable_ze_cache_event_pools;

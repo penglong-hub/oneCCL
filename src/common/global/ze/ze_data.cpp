@@ -102,7 +102,7 @@ global_data_desc::~global_data_desc() {
 }
 
 void global_data_desc::init_external_pointer_registration() {
-    if (drivers.empty()) {
+    if (!global_data::env().enable_buffer_cache || drivers.empty()) {
         external_pointer_registration_enabled = false;
         return;
     }
