@@ -188,6 +188,21 @@ private:
     void* host_bufs[buf_count] = { nullptr, nullptr, nullptr };
     int index = 0;
 };
+
+class ccl_scaleout_device_bufs {
+public:
+    ~ccl_scaleout_device_bufs();
+    void* get_scaleout_device_buf(sycl::queue &q);
+    void put_scaleout_device_buf(void *buf);
+    size_t get_scaleout_device_buf_size();
+
+private:
+    static constexpr int buf_count = 2;
+    size_t buf_size = 0;
+    void* device_bufs[buf_count] = { nullptr, nullptr};
+    int index = 0;
+    sycl::queue *queue = nullptr;
+};
 #endif // CCL_ENABLE_SYCL
 
 // the main purpose of internal comm is to hold
@@ -252,6 +267,18 @@ public:
     size_t get_scaleout_host_buf_size() {
         return m_scaleout_host_bufs.get_scaleout_host_buf_size();
     }
+
+    void* get_scaleout_device_buf(sycl::queue &q) {
+        return m_scaleout_device_bufs.get_scaleout_device_buf(q);
+    }
+
+    void put_scaleout_device_buf(void *buf) {
+        return m_scaleout_device_bufs.put_scaleout_device_buf(buf);
+    }
+
+    size_t get_scaleout_device_buf_size() {
+        return m_scaleout_device_bufs.get_scaleout_device_buf_size();
+    }
 #endif // CCL_ENABLE_SYCL
 
     std::shared_ptr<atl_base_comm> atl_comm;
@@ -267,6 +294,7 @@ private:
     ccl_barrier_data m_barrier_data;
     ccl_tmp_bufs m_tmp_buf;
     ccl_scaleout_host_bufs m_scaleout_host_bufs;
+    ccl_scaleout_device_bufs m_scaleout_device_bufs;
 #endif // CCL_ENABLE_SYCL
 };
 
@@ -486,6 +514,16 @@ public:
     }
     size_t get_scaleout_host_buf_size() {
         return comm_impl->get_scaleout_host_buf_size();
+    }
+
+    void* get_scaleout_device_buf(sycl::queue &q) {
+        return comm_impl->get_scaleout_device_buf(q);
+    }
+    void put_scaleout_device_buf(void *buf) {
+        return comm_impl->put_scaleout_device_buf(buf);
+    }
+    size_t get_scaleout_device_buf_size() {
+        return comm_impl->get_scaleout_device_buf_size();
     }
 #endif // CCL_ENABLE_SYCL
 

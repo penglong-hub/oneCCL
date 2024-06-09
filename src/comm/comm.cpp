@@ -478,6 +478,41 @@ ccl_scaleout_host_bufs::~ccl_scaleout_host_bufs() {
         LOG_WARN("exception caught in the destructor of scaleout host buffers: ", e.what());
     }
 }
+
+void* ccl_scaleout_device_bufs::get_scaleout_device_buf(sycl::queue &q) {
+    if (!device_bufs[index]) {
+        CCL_THROW_IF_NOT(get_scaleout_device_buf_size() > 0,
+                         "CCL_SCALEOUT_HOST_BUF_SIZE must be greater than zero");
+
+        device_bufs[index] = sycl::malloc_device(buf_size, q);
+        queue = &q;
+    }
+    auto old_index = index;
+    index = (index + 1) % 2;
+    return device_bufs[old_index];
+}
+
+void ccl_scaleout_device_bufs::put_scaleout_device_buf(void *buf) {
+    int old_index = (index - 1 + 2) % 2;
+    CCL_THROW_IF_NOT(device_bufs[old_index] == buf,
+                     "put_scaleout_device_buf in wrong order");
+    index = old_index;
+}
+
+size_t ccl_scaleout_device_bufs::get_scaleout_device_buf_size() {
+    if (buf_size == 0) {
+        buf_size = ccl::global_data::env().sycl_scaleout_device_buf_size;
+    }
+    return buf_size;
+}
+
+ccl_scaleout_device_bufs::~ccl_scaleout_device_bufs() {
+    for (int i = 0; i < buf_count; ++i) {
+        if (device_bufs[i] != nullptr) {
+            sycl::free(device_bufs[i], *queue);
+        }
+    }
+}
 #endif // CCL_ENABLE_SYCL
 
 /* barrier */
