@@ -53,3 +53,4 @@ tests/reg_tests/sycl/multi_comms
 tests/reg_tests/sycl/reduce_root
 tests/reg_tests/sycl/send_recv_gpu
 summary.junit.xml*
+*.swp

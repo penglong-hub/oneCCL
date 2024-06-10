@@ -1,4 +1,5 @@
 #!/bin/bash
+set -ex -o pipefail
 
 BASENAME=`basename $0 .sh`
 SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
@@ -151,12 +152,9 @@ prepare_ccl()
     echo_log "### Preparing oneCCL..."
     mkdir -p ${PACKAGE_DIR}/ccl/lib
     pushd ${PACKAGE_DIR}/ccl/lib
-    cp -R ${CCL_ARTEFACTS}/l_ccl_release_*/lib/cpu* .
-    cp -R ${CCL_ARTEFACTS}/l_ccl_release_*/lib/ccl/kernels .
-    cp ${CCL_ARTEFACTS}/build_gpu_release.tgz .
-    mkdir ./build_gpu_release && tar xfz build_gpu_release.tgz -C ./build_gpu_release
-    cp ./build_gpu_release/build_gpu/examples/benchmark/benchmark ${PACKAGE_DIR}
-    rm -rf ./build_gpu_release*
+        cp -R ${CCL_ARTEFACTS}/lib/lib* .
+        cp -R ${CCL_ARTEFACTS}/lib/ccl .
+        cp ${CCL_ARTEFACTS}/benchmark ${PACKAGE_DIR}
     popd
     echo_log "### Preparing oneCCL...DONE"
 }
@@ -166,9 +164,9 @@ prepare_mpi()
     echo_log "### Preparing IMPI..."
     mkdir ${PACKAGE_DIR}/mpi_lib
     pushd ${PACKAGE_DIR}/mpi_lib
-    cp -R ${PATH_TO_IMPI}/lib/release/ .
-    cp -R ${PATH_TO_IMPI}/libfabric/ .
-    cp -R ${PATH_TO_IMPI}/bin/ .
+        cp -R ${PATH_TO_IMPI}/lib .
+        cp -R ${PATH_TO_IMPI}/libfabric/ .
+        cp -R ${PATH_TO_IMPI}/bin .
     popd
     echo_log "### Preparing IMPI...DONE"
 }
@@ -176,12 +174,8 @@ prepare_mpi()
 prepare_compiler() 
 {
     echo_log "### Preparing compiler..."
-    mkdir ${PACKAGE_DIR}/compiler_lib
-    pushd ${PACKAGE_DIR}/compiler_lib
-    cp -R ${PATH_TO_COMPILER}/linux/lib/clang .
-    cp -R ${PATH_TO_COMPILER}/linux/lib/x64 .
-    cp -R ${PATH_TO_COMPILER}/linux/compiler/lib/intel64_lin .
-    cp ${PATH_TO_COMPILER}/linux/lib/* .
+    pushd ${PACKAGE_DIR}
+        cp -R ${PATH_TO_COMPILER}/lib ./compiler_lib
     popd
     echo_log "### Preparing compiler...DONE"
 }
@@ -191,15 +185,16 @@ create_package()
     if [[ ${ENABLE_CREATE_PACKAGE} = "1" ]]; then
         echo_log "### Creating zip..."
         mkdir ${PACKAGE_DIR}
-        pushd ${PACKAGE_DIR}
+
         prepare_ccl
         prepare_mpi
         prepare_compiler
-        
-        cp ${SCRIPT_DIR}/benchmark.sh .
-        cp ${SCRIPT_DIR}/abn_metadata.json .
 
+        pushd ${PACKAGE_DIR}
+            cp ${SCRIPT_DIR}/benchmark.sh .
+            cp ${SCRIPT_DIR}/abn_metadata.json .
         popd
+        find ${PACKAGE_DIR:-just_a_dummy_name} -type l -exec test ! -e {} \; -delete
         echo_log "### Creating zip...DONE"
     fi
 }
@@ -209,17 +204,15 @@ run_tests()
     if [[ ${ENABLE_TESTING} = "1" ]]; then
         echo_log "### Run tests..."
         pushd ${PACKAGE_DIR}
-
-        cp ${SCRIPT_DIR}/abn-linux-settings.json .
-        sed -i "s|%PACKAGE_DIR%|${PACKAGE_DIR}|" ${PACKAGE_DIR}/abn-linux-settings.json
-        for bench in $(grep -E -o "oneCCLBench([^\"]+)" abn_metadata.json);
-        do
-            python3 ${PATH_TO_ABN}/src/abn_cmd.py -t "DynamicTest" -s ${bench} --settings-file ${PACKAGE_DIR}/abn-linux-settings.json --working_path ${SCRIPT_DIR}/tmp
-            CheckCommandExitCode $? "${bench} failed"
-        done
-        rm -rf ${PACKAGE_DIR}/results/
-        rm ${PACKAGE_DIR}/abn-linux-settings.json   
-
+            cp ${SCRIPT_DIR}/abn-linux-settings.json .
+            sed -i "s|%PACKAGE_DIR%|${PACKAGE_DIR}|" ${PACKAGE_DIR}/abn-linux-settings.json
+            for bench in $(grep -E -o "oneCCLBench([^\"]+)" abn_metadata.json);
+            do
+                python3 ${PATH_TO_ABN}/src/abn_cmd.py -t "DynamicTest" -s ${bench} --settings-file ${PACKAGE_DIR}/abn-linux-settings.json --working_path ${SCRIPT_DIR}/tmp
+                CheckCommandExitCode $? "${bench} failed"
+            done
+            rm -rf ${PACKAGE_DIR}/results/
+            rm ${PACKAGE_DIR}/abn-linux-settings.json
         popd
         echo_log "### Run tests...DONE"
     fi
