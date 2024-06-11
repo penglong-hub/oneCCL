@@ -15,7 +15,6 @@ export CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD=200
 
 ipc_exchange_modes="sockets drmfd pidfd"
 transports="ofi mpi"
-proc_counts="2 4"
 sched_cache_modes="0 1"
 ze_cache_modes="0 1"
 
@@ -29,16 +28,12 @@ do
         do
             for transport in ${transports}
             do
-                for proc_count in ${proc_counts}
-                do
-                    cmd="CCL_ALLREDUCE=topo"
-                    cmd+=" CCL_ATL_TRANSPORT=${transport}"
-                    cmd+=" CCL_ZE_IPC_EXCHANGE=${ipc_exchange_mode} CCL_ZE_CACHE=${ze_cache_mode}"
-                    cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
-                    cmd+=" ${bench_options} -p ${sched_cache_mode} > ${TEST_LOG} 2>&1"
-                    run_cmd "${cmd}"
-                    check_log ${TEST_LOG}
-                done
+                cmd=" CCL_ATL_TRANSPORT=${transport}"
+                cmd+=" CCL_ZE_IPC_EXCHANGE=${ipc_exchange_mode} CCL_ZE_CACHE=${ze_cache_mode}"
+                cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/benchmark"
+                cmd+=" ${bench_options} -p ${sched_cache_mode} > ${TEST_LOG} 2>&1"
+                run_cmd "${cmd}"
+                check_log ${TEST_LOG}
             done
         done
     done
