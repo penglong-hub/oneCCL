@@ -8,7 +8,7 @@ BASENAME=`basename $0 .sh`
 unsupported_platforms="dg2 ats-m ats-m1 ats-m3 gen12"
 
 # we need to use only appropriate ifaces, with this env variable we can exclude docker iface
-export CCL_MNIC_NAME="eno,enp,eth,hfi,mlx,autoselect,^unknown"
+export CCL_MNIC_NAME="eno,enp,ens7f0np0,eth,hfi,mlx,autoselect,^unknown"
 
 create_logs_dir()
 {
