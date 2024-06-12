@@ -137,17 +137,17 @@ ccl::status ccl_parallelizer::process_output_event(ccl_sched* sched) {
         !ccl::is_queue_in_order(sched->coll_param.stream)) {
         return ccl::status::success;
     }
+    else if (sched->coll_param.comm->get_env()->get_enable_topo_algo()) {
+        auto& part_scheds = sched->get_subscheds();
+        size_t sched_count = part_scheds.size();
 
-    auto& part_scheds = sched->get_subscheds();
-    size_t sched_count = part_scheds.size();
+        for (size_t idx = 0; idx < sched_count; idx++) {
+            part_scheds[idx]->set_add_mode(ccl_sched_add_back);
+        }
+        sched->sync_subscheds();
 
-    for (size_t idx = 0; idx < sched_count; idx++) {
-        part_scheds[idx]->set_add_mode(ccl_sched_add_back);
+        entry_factory::create<ze_event_signal_entry>(part_scheds[0].get(), sched);
     }
-    sched->sync_subscheds();
-
-    entry_factory::create<ze_event_signal_entry>(part_scheds[0].get(), sched);
-
     return ccl::status::success;
 }
 #endif // CCL_ENABLE_SYCL

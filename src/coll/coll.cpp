@@ -265,13 +265,15 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         CCL_THROW_IF_NOT(wait_result != ccl_wait_result_completed_released,
                          "internal error, valid request was released");
 #ifdef CCL_ENABLE_SYCL
-        if (ccl::utils::should_use_sycl_output_event(param.stream) || is_queue_in_order) {
+        if ((ccl::utils::should_use_sycl_output_event(param.stream) || is_queue_in_order) &&
+            sched->coll_param.comm->get_env()->get_enable_topo_algo()) {
             request->set_native_event(request->get_sync_event());
         }
 #endif // CCL_ENABLE_SYCL
     }
 #ifdef CCL_ENABLE_SYCL
-    else if (ccl::utils::should_use_sycl_output_event(param.stream) || is_queue_in_order) {
+    else if ((ccl::utils::should_use_sycl_output_event(param.stream) || is_queue_in_order) &&
+             sched->coll_param.comm->get_env()->get_enable_topo_algo()) {
         LOG_DEBUG("waiting for sched ", sched, " to be submitted_to_gpu");
         while (!sched->is_submitted_to_gpu() && !request->is_completed()) {
             data.executor.get()->do_work();
