@@ -143,6 +143,16 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         }
     }
 
+    const char* ze_serialize_str = std::getenv("ZE_SERIALIZE");
+    if (ze_serialize_str != nullptr) {
+        int ze_serialize_value = std::stoi(ze_serialize_str);
+        if (is_queue_in_order && ze_serialize_value == 2) {
+            CCL_THROW("in-order SYCL queue hangs with ZE_SERIALIZE: ",
+                      ze_serialize_value,
+                      " mode. Blocking ZE calls, where in enqueue commands are supported");
+        }
+    }
+
     if (ccl::global_data::env().enable_op_sync)
         attr.synchronous = 1;
 
