@@ -23,6 +23,12 @@ ccl::status ccl_parallelizer::process(ccl_sched* sched, bool update_sched_id) {
         process_pre_post_copies(sched);
     }
     process_output_event(sched);
+
+    if ((sched->coll_param.ctype == ccl_coll_allgather ||
+         sched->coll_param.ctype == ccl_coll_allgatherv) &&
+        !sched->is_deps_barrier()) {
+        return ccl::status::success;
+    }
 #endif // CCL_ENABLE_SYCL
 
     /* should be the last call in the sequence of process_* calls
