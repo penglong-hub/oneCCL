@@ -275,11 +275,7 @@ env_data::env_data()
           ze_fini_wa(0),
           ze_multi_workers(0),
           enable_ze_auto_tune_ports(1),
-#ifdef CCL_ENABLE_DRM
-          ze_ipc_exchange(ccl::ze::ipc_exchange_mode::drmfd),
-#else // CCL_ENABLE_DRM
-          ze_ipc_exchange(ccl::ze::ipc_exchange_mode::sockets),
-#endif // CCL_ENABLE_DRM
+          ze_ipc_exchange(ccl::ze::ipc_exchange_mode::pidfd),
 #ifdef ZE_PCI_PROPERTIES_EXT_NAME
           ze_drm_bdf_support(1),
 #else // ZE_PCI_PROPERTIES_EXT_NAME
