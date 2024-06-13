@@ -11,6 +11,26 @@ rST syntax guidelines:
 
 Styles
 
+Keeping consistent styles enables Sphinx to be able to create a proper hierarchy of headings in output files such as PDFs and HTML. Use the styles below when editing your ReST files.
+
+.. code-block::
+
+   Document title
+   ##############
+
+   Heading 1
+   **********
+
+
+   Heading 2
+   =========
+
+   Heading 3
+   ---------
+
+   Heading 4
+   ^^^^^^^^^
+
 Cross references (internal links)
 To create a cross reference from one page of this document to another page,
 ensure that an explicit target is used so that the cross reference is pointing to a unique identifier, rather than a heading that could be repeated somewhere else in the document.
