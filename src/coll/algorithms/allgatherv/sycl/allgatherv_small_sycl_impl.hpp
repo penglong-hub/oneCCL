@@ -144,7 +144,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
         // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
         kernel_event = gather_invoke.template operator()<vec_size, 32, 0, 0>(dep_events);
     }
-    else if (count % 2 == 0 || dsize >= sizeof(int)) {
+    else if ((count % 2 == 0 || dsize >= sizeof(int)) && (size_t)send_buf % 4 == 0 && (size_t)recv_buf % 4 == 0) {
         constexpr int vec_size = 8 / (sizeof(T) / sizeof(char));
         // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
         kernel_event = gather_invoke.template operator()<vec_size, 32, 1, 1>(dep_events);
