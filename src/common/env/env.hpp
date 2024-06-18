@@ -206,6 +206,7 @@ public:
     size_t sycl_tmp_buf_size;
     size_t sycl_scaleout_host_buf_size;
     size_t sycl_kernels_line_size;
+    ccl::utils::alloc_mode sycl_scaleout_buf_alloc_mode;
 #endif // CCL_ENABLE_SYCL
 
     bool allreduce_nreduce_buffering;
