@@ -349,6 +349,8 @@ function set_pvc_environment()
     # in order to avoid fallback to copy in/out, the check is disabled for pvc only
     # since it works on other system in our CI.
     export CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK=0
+    # enable module caching to prevent CI slowdown
+    export CCL_KERNEL_MODULE_CACHE=1
 }
 
 function set_aurora_environment()
