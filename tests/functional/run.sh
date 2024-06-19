@@ -1,5 +1,5 @@
 #!/bin/bash
-set -ex -o pipefail
+set -e -o pipefail
 
 BASENAME=`basename $0 .sh`
 SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`

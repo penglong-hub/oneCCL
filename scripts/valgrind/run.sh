@@ -83,17 +83,6 @@ EOT
 check_environment()
 {
     export I_MPI_JOB_TIMEOUT=600
-
-    if [[ -z ${CCL_ROOT} ]]
-    then
-        if [[ ${node_label} == "ccl_test_cpu" && ${site} == "an" ]]; then
-            CCL_ROOT=$(find ${JFCST_DEV_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID} -name "l_ccl_${build_type}*" -type d)
-        else
-            CCL_ROOT=$(find ${ARTEFACT_DIR} -name "l_ccl_${build_type}*" -type d)
-        fi
-        echo "CCL_ROOT='${CCL_ROOT}'"; export CCL_ROOT
-    fi
-
     export PATH="${VALGRIND_DIR}/bin:${PATH}"
     export VALGRIND_LIB="${VALGRIND_DIR}/libexec/valgrind/"
 
