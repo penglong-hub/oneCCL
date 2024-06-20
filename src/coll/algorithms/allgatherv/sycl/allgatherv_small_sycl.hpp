@@ -21,7 +21,6 @@
 template <uint32_t TEMP_WORLD, typename data_type>
 ESIMD_INLINE void gather_write(int offset,
                                const void *send_buf,
-                               int myoffset,
                                void *recv_buf,
                                uint32_t send_count,
                                void *temp_buffer[],
@@ -31,9 +30,11 @@ ESIMD_INLINE void gather_write(int offset,
     using namespace __ESIMD_NS;
     using namespace __ESIMD_ENS;
 
+    int in_place = (char *)recv_buf + temp_rank * send_count * sizeof(data_type) == send_buf;
+
     simd<data_type, SIMD * UNROLL_SIZE * TEMP_WORLD> buffer;
     for (uint32_t r = 0; r < TEMP_WORLD; r++) {
-        if (r == temp_rank && send_buf == recv_buf)
+        if (r == temp_rank && in_place)
             continue;
         data_type *peer_ptr = (data_type *)temp_buffer[r] + (buffer_index_kernel * size_per_buffer_kernel);
 #pragma unroll
@@ -48,7 +49,7 @@ ESIMD_INLINE void gather_write(int offset,
     }
 
     for (uint32_t r = 0; r < TEMP_WORLD; r++) {
-        if (r == temp_rank && send_buf == recv_buf)
+        if (r == temp_rank && in_place)
             continue;
         uint32_t r_offset = send_count * r + offset;
 #pragma unroll
@@ -107,15 +108,6 @@ public:
                                     NULL /* mmap_buffers */,
                                     false /* to_cache */);
         this->initialized = true;
-
-        int wg_size = 1;
-        //dummy kernel to avoid hang. The hang happens when there is no dummy kernel and allreduce() is called right after init().
-        e = queue.submit([&](sycl::handler &cgh) {
-            cgh.parallel_for(sycl::nd_range<1>({ 1 }, wg_size), [=](sycl::nd_item<1> idx) SYCL_ESIMD_KERNEL {
-
-            });
-        });
-        e.wait();
     }
 
     ccl::event allgatherv(sycl::queue &queue,
@@ -138,19 +130,15 @@ public:
         }
 
         done = true;
-        if (send_count * world <= MAX_THREAD) {
+        if (send_count * world <= MAX_THREAD || (size_t)send_buf % 4 || (size_t)recv_buf % 4 == 0 ||
+            (send_count * sizeof(data_type)) % 4) {
             if (send_count * world < 3000)
                 e = allgatherv_scalar<8>(queue, send_buf, send_count, recv_buf, recv_counts);
             else
                 e = allgatherv_scalar<16>(queue, send_buf, send_count, recv_buf, recv_counts);
         }
         else {
-            if ((send_count * sizeof(data_type)) % 4 == 0) {
-                e = allgatherv_esimd(queue, send_buf, send_count, recv_buf, recv_counts);
-            }
-            else {
-                done = false;
-            }
+            e = allgatherv_esimd(queue, send_buf, send_count, recv_buf, recv_counts);
         }
 
         return ccl::event::create_from_native(e);
@@ -176,10 +164,6 @@ public:
         for (int i = 0; i < world; i++) {
             temp_sync_buffer[i] = sync_buffer[i];
         }
-
-        uint32_t myoffset = 0;
-        if (send_buf == recv_buf)
-            myoffset = send_count * temp_rank;
 
         int size_per_buffer_kernel = size_per_buffer / sizeof(data_type);
         int size_per_buffer_for_sync_kernel = size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
@@ -220,7 +204,7 @@ public:
 
                     //process the input only if the thread is useful
                     if (idx < total_threads_needed) {
-                    //do copy from input buffer to temp buffer.
+                    // copy from input buffer to temp buffer.
 #pragma unroll
                         for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
                             buffer_small.template select<SIMD, 1>(unroll_i * SIMD) =
@@ -228,7 +212,7 @@ public:
                                                SIMD,
                                                lsc_data_size::default_size,
                                                cache_hint::cached,
-                                               cache_hint::cached>((data_type *)send_buf + myoffset + offset +
+                                               cache_hint::cached>((data_type *)send_buf + offset +
                                                                    unroll_i * SIMD);
                         }
 
@@ -242,7 +226,7 @@ public:
                                 local_temp_ptr + offset + unroll_i * SIMD,
                                 buffer_small.template select<SIMD, 1>(unroll_i * SIMD));
                         }
-                        //lsc_fence<lsc_memory_kind::untyped_global, lsc_fence_op::none, lsc_scope::gpus>();
+                        //fence<memory_kind::global, fence_flush_op::none, fence_scope::gpus>();
 
                         //since each threads are copying small chunks of data to temp buffer, all the threads needs to sync globally using atomics within this rank
                     }
@@ -318,7 +302,7 @@ public:
                         return;
 
                     //once all the local TGs are sync, do fence so that other GPU can see.
-                    //lsc_fence<lsc_memory_kind::untyped_global, lsc_fence_op::none, lsc_scope::gpus>();
+                    //fence<memory_kind::global, fence_flush_op::invalidate, fence_scope::gpus>();
 
                     //wait for completion of the atomic sync
                     status0 = lsc_atomic_update<atomic_op::load,
@@ -361,7 +345,6 @@ public:
                             case 2:
                                 gather_write<2, data_type>(offset,
                                                            send_buf,
-                                                           myoffset,
                                                            recv_buf,
                                                            send_count,
                                                            (void **)temp_buffer,
@@ -372,7 +355,6 @@ public:
                             case 4:
                                 gather_write<4, data_type>(offset,
                                                            send_buf,
-                                                           myoffset,
                                                            recv_buf,
                                                            send_count,
                                                            (void **)temp_buffer,
@@ -383,7 +365,6 @@ public:
                             case 6:
                                 gather_write<6, data_type>(offset,
                                                            send_buf,
-                                                           myoffset,
                                                            recv_buf,
                                                            send_count,
                                                            (void **)temp_buffer,
@@ -394,7 +375,6 @@ public:
                             case 8:
                                 gather_write<8, data_type>(offset,
                                                            send_buf,
-                                                           myoffset,
                                                            recv_buf,
                                                            send_count,
                                                            (void **)temp_buffer,
@@ -405,7 +385,6 @@ public:
                             case 10:
                                 gather_write<10, data_type>(offset,
                                                             send_buf,
-                                                            myoffset,
                                                             recv_buf,
                                                             send_count,
                                                             (void **)temp_buffer,
@@ -416,7 +395,6 @@ public:
                             case 12:
                                 gather_write<12, data_type>(offset,
                                                             send_buf,
-                                                            myoffset,
                                                             recv_buf,
                                                             send_count,
                                                             (void **)temp_buffer,
@@ -427,7 +405,6 @@ public:
                             case 14:
                                 gather_write<14, data_type>(offset,
                                                             send_buf,
-                                                            myoffset,
                                                             recv_buf,
                                                             send_count,
                                                             (void **)temp_buffer,
@@ -438,7 +415,6 @@ public:
                             case 16:
                                 gather_write<16, data_type>(offset,
                                                             send_buf,
-                                                            myoffset,
                                                             recv_buf,
                                                             send_count,
                                                             (void **)temp_buffer,
@@ -450,11 +426,16 @@ public:
                         }
                     }
                     else {
+                        int count =
+                            offset + SIMD * UNROLL_SIZE < send_count ? offset + SIMD * UNROLL_SIZE : send_count;
                         for (uint32_t r = 0; r < temp_world; r++) {
+                            if (r == temp_rank &&
+                                (char *)recv_buf + temp_rank * send_count * sizeof(data_type) == send_buf)
+                                continue;
                             data_type *src_ptr = (data_type *)temp_buffer[r] +
                                                  buffer_index_kernel * size_per_buffer_kernel + offset;
                             data_type *dest_ptr = (data_type *)recv_buf + send_count * r + offset;
-                            for (size_t i = offset; i < send_count; i++) {
+                            for (size_t i = offset; i < count; i++) {
                                 *dest_ptr = *src_ptr;
                                 src_ptr++;
                                 dest_ptr++;
@@ -486,10 +467,6 @@ public:
             temp_sync_buffer[i] = sync_buffer[i];
         }
 
-        uint32_t myoffset = 0;
-        if (send_buf == recv_buf)
-            myoffset = send_count * temp_rank;
-
         int size_per_buffer_kernel = size_per_buffer / sizeof(data_type);
         int size_per_buffer_for_sync_kernel = size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
 
@@ -520,7 +497,7 @@ public:
                 //process the input only if the thread is useful
                 //if (idx < total_threads_needed)
                 if (idx < total_threads_needed_copy) {
-                    local_temp_ptr[idx] = *((data_type *)send_buf + myoffset + idx);
+                    local_temp_ptr[idx] = *((data_type *)send_buf + idx);
                 }
 
                 //since each threads are copying small chunks of data to temp buffer, all the threads needs to sync globally using atomics within this rank
