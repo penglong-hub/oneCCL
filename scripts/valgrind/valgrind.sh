@@ -5,12 +5,7 @@ exec | tee ./main_ouput.txt
 
 BASENAME=`basename $0 .sh`
 
-if [[ ${node_label} == "ccl_test_cpu" && ${site} == "an" ]]
-then
-    VALGRIND_DIR="/home/sys_oneccl/prog/valgrind/last"
-else
-    VALGRIND_DIR="/home/sys_oneccl/prog/valgrind/last"
-fi
+VALGRIND_DIR="/p/pdsd/opt/tools/valgrind/last"
 SCRIPT_DIR=$(cd $(dirname "$BASH_SOURCE") && pwd -P)
 EXAMPLE_WORK_DIR=${SCRIPT_DIR}/../../examples/build
 
