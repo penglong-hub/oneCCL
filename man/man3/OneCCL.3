@@ -1,8 +1,8 @@
-.TH "OneCCLvars" 3 "Tue May 28 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Fri Jun 21 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
-OneCCLvars
+OneCCLvars \- OneCCL Environment Variables
 .SH SYNOPSIS
 .br
 .PP
@@ -114,7 +114,7 @@ OneCCLvars
 .br
 .RI "Set reduce-scatter scaleout algorithm\&. "
 .ti -1c
-.RI "\CCL_ZE_TMP_BUF_SIZE\fP"
+.RI "\fBCCL_ZE_TMP_BUF_SIZE\fP"
 .br
 .RI "Specifies the size of the intermediate buffer used by oneCCL for collective operations\&. "
 .ti -1c
@@ -289,9 +289,9 @@ CCL_ALLGATHERV_PIPE_CHUNK_COUNT='<value>' Arguments
 0: (default) Bypasses the chunking/pipelining code and directly calls the topology-aware code
 .IP "\(bu" 2
 1: Calls the pipelining code with a single chunk\&. Effectively, it has identical behavior and performance as with '0', but exercises the chunking code path with a single chunk\&.
-.PP
-.PP
+.IP "\(bu" 2
 2 or higher: Divides the message into as many logical parts, or chunks, as specified\&. Then, it executes the collective with each logical chunk\&. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource\&. Effectively, this should increase performance\&.
+.PP
 .PP
 Description
 .PP
@@ -350,9 +350,9 @@ CCL_ALLREDUCE_PIPE_CHUNK_COUNT='<value>' Arguments
 0: (default) Bypasses the chunking/pipelining code and directly calls the topology-aware code
 .IP "\(bu" 2
 1: Calls the pipelining code with a single chunk\&. Effectively, it has identical behavior and performance as with '0', but exercises the chunking code path with a single chunk\&.
-.PP
-.PP
+.IP "\(bu" 2
 2 or higher: Divides the message into as many logical parts, or chunks, as specified\&. Then, it executes the collective with each logical chunk\&. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource\&. Effectively, this should increase performance\&.
+.PP
 .PP
 Description
 .PP
@@ -659,9 +659,9 @@ CCL_REDUCE_PIPE_CHUNK_COUNT='<value>' Arguments
 0: (default) Bypasses the chunking/pipelining code and directly calls the topology-aware code
 .IP "\(bu" 2
 1: Calls the pipelining code with a single chunk\&. Effectively, it has identical behavior and performance as with '0', but exercises the chunking code path with a single chunk\&.
-.PP
-.PP
+.IP "\(bu" 2
 2 or higher: Divides the message into as many logical parts, or chunks, as specified\&. Then, it executes the collective with each logical chunk\&. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource\&. Effectively, this should increase performance\&.
+.PP
 .PP
 Description
 .PP
@@ -731,9 +731,9 @@ CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT='<value>' Arguments
 0: (default) Bypasses the chunking/pipelining code and directly calls the topology-aware code
 .IP "\(bu" 2
 1: Calls the pipelining code with a single chunk\&. Effectively, it has identical behavior and performance as with '0', but exercises the chunking code path with a single chunk\&.
-.PP
-.PP
+.IP "\(bu" 2
 2 or higher: Divides the message into as many logical parts, or chunks, as specified\&. Then, it executes the collective with each logical chunk\&. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource\&. Effectively, this should increase performance\&.
+.PP
 .PP
 Description
 .PP
@@ -797,23 +797,6 @@ offload Using device buffers directly into mpi/ofi layer skipping prepost copies
 .PP
 .PP
 By-default: 'topo' if sycl and l0 are enabled, otherwise offload for ofi/mpi transport 
-.SS "CCL_ZE_TMP_BUF_SIZE"
-
-.PP
-Specifies the size of the intermediate buffer used by oneCCL for collective operations\&. The CCL_ZE_TMP_BUF_SIZE environment variable controls the size of the buffer that is used for temporary buffers of collective operations in 'topo' algorithms\&. It has no effect on other algorithms or\&. Smaller values can reduce memory usage at the expense of performance for 'topo' algorithms\&.
-.PP
-Syntax
-.PP
-CCL_ZE_TMP_BUF_SIZE='<value>'
-.PP
-Arguments
-.PP
-'<value>' Description
-.IP "\(bu" 2
-SIZE The size of the buffer in bytes\&.
-.PP
-.PP
-By-default: '536870912' 
 .SS "CCL_WORKER_AFFINITY"
 
 .PP
@@ -933,14 +916,33 @@ Set to enable oversubscription throw for all collectives\&. This enviroment vari
 '<value>' : '0', '1'
 .PP
 By-default: '1' 
+.SS "CCL_ZE_TMP_BUF_SIZE"
+
+.PP
+Specifies the size of the intermediate buffer used by oneCCL for collective operations\&. The CCL_ZE_TMP_BUF_SIZE environment variable controls the size of the buffer that is used for temporary buffers of collective operations in 'topo' algorithms\&. It has no effect on other algorithms\&. Smaller values can reduce memory usage at the expense of performance for 'topo' algorithms\&.
+.PP
+Syntax
+.PP
+CCL_ZE_TMP_BUF_SIZE='<value>'
+.PP
+Arguments
+.PP
+'<value>' Description
+.IP "\(bu" 2
+SIZE The size of the buffer in bytes\&.
+.PP
+.PP
+By-default: '536870912' 
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Tue May 28 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Fri Jun 21 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
-ExpOneCCLvars \- Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed\&.  
+ExpOneCCLvars \- Experimental OneCCL Environment Variables
+.PP
+ \- Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed\&.  
 
 .SH SYNOPSIS
 .br

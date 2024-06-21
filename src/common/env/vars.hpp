@@ -711,7 +711,7 @@ constexpr const char* CCL_REDUCE_MONOLITHIC_KERNEL = "CCL_REDUCE_MONOLITHIC_KERN
  * 	- 1:    Calls the pipelining code with a single chunk. Effectively, it has
  *          identical behavior and performance as with "0", but exercises the
  *          chunking code path with a single chunk.
- *  - 2 or higher:  Divides the message into as many logical parts, or chunks,
+ * 	- 2 or higher:  Divides the message into as many logical parts, or chunks,
  *          as specified. Then, it executes the collective with each logical
  *          chunk. This should allow for several phases of the algorithm to
  *          run in parallel, as long as they don't use the same physical
@@ -742,7 +742,7 @@ constexpr const char* CCL_ALLGATHERV_PIPE_CHUNK_COUNT = "CCL_ALLGATHERV_PIPE_CHU
  * 	- 1:    Calls the pipelining code with a single chunk. Effectively, it has
  *          identical behavior and performance as with "0", but exercises the
  *          chunking code path with a single chunk.
- *  - 2 or higher:  Divides the message into as many logical parts, or chunks,
+ * 	- 2 or higher:  Divides the message into as many logical parts, or chunks,
  *          as specified. Then, it executes the collective with each logical
  *          chunk. This should allow for several phases of the algorithm to
  *          run in parallel, as long as they don't use the same physical
@@ -773,7 +773,7 @@ constexpr const char* CCL_ALLREDUCE_PIPE_CHUNK_COUNT = "CCL_ALLREDUCE_PIPE_CHUNK
  * 	- 1:    Calls the pipelining code with a single chunk. Effectively, it has
  *          identical behavior and performance as with "0", but exercises the
  *          chunking code path with a single chunk.
- *  - 2 or higher:  Divides the message into as many logical parts, or chunks,
+ * 	- 2 or higher:  Divides the message into as many logical parts, or chunks,
  *          as specified. Then, it executes the collective with each logical
  *          chunk. This should allow for several phases of the algorithm to
  *          run in parallel, as long as they don't use the same physical
@@ -804,7 +804,7 @@ constexpr const char* CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT = "CCL_REDUCE_SCATTER_
  * 	- 1:    Calls the pipelining code with a single chunk. Effectively, it has
  *          identical behavior and performance as with "0", but exercises the
  *          chunking code path with a single chunk.
- *  - 2 or higher:  Divides the message into as many logical parts, or chunks,
+ * 	- 2 or higher:  Divides the message into as many logical parts, or chunks,
  *          as specified. Then, it executes the collective with each logical
  *          chunk. This should allow for several phases of the algorithm to
  *          run in parallel, as long as they don't use the same physical
