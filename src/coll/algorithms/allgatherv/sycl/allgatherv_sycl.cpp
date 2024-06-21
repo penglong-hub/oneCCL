@@ -74,6 +74,9 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         return e;
     }
 
+    // ESIMD
+    bool is_aligned =
+        (send_count * ccl_dtype.size()) % 4 == 0 && (size_t)send_buf % 4 == 0 && (size_t)recv_buf % 4 == 0;
     if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_small_threshold &&
         has_all_vertices_connected) {
         init_allgatherv_small(dtype, q, comm, global_stream, rank, world);
@@ -92,40 +95,37 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
     }
     else if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_medium_threshold &&
              !is_single_tile) {
-        init_allgatherv_medium(dtype, q, comm, global_stream, rank, world);
+        if (is_aligned) {
+            init_allgatherv_medium(dtype, q, comm, global_stream, rank, world);
 
 #ifdef CCL_ENABLE_ITT
-        __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLGATHERV_MEDIUM");
+            __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLGATHERV_MEDIUM");
+            ccl::profile::itt::event_start(coll_create_itt_event);
+#endif // CCL_ENABLE_ITT
+            LOG_DEBUG("|CCL_SYCL| allgatherv selects medium kernel: count: ", send_count, " datatype: ", dtype);
+            e = run_allgatherv_medium(dtype, q, send_buf, send_count, recv_buf, recv_counts, done);
+            LOG_DEBUG(
+                "|CCL_SYCL| allgatherv selects medium kernel: count: ", send_count, " datatype: ", dtype, " done");
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::event_end(coll_create_itt_event);
+#endif // CCL_ENABLE_ITT
+        }
+        else {
+            done = false;
+        }
+    }
+    else if (is_aligned) {
+#ifdef CCL_ENABLE_ITT
+        __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLGATHERV_LARGE");
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-        LOG_DEBUG("|CCL_SYCL| allgatherv selects medium kernel: count: ", send_count, " datatype: ", dtype);
-        e = run_allgatherv_medium(dtype, q, send_buf, send_count, recv_buf, recv_counts, done);
+        LOG_DEBUG("|CCL_SYCL| invoking large allgatherv: count: ", send_count, " datatype: ", dtype);
+        e = allgatherv_large(send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
         LOG_DEBUG(
-            "|CCL_SYCL| allgatherv selects medium kernel: count: ", send_count, " datatype: ", dtype, " done");
+            "|CCL_SYCL| allgatherv selects large kernel: count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-    }
-    else if (!is_single_tile) {
-        if (send_count % 2 == 0 || ccl_dtype.size() >= 4) {
-            // TODO: rewrite comments in way small
-            LOG_DEBUG("|CCL_SYCL| invoking large allgatherv: count: ", send_count, " datatype: ", dtype);
-            if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_small_threshold) {
-                // TODO: implement
-                CCL_THROW("Not implemented");
-            }
-            else {
-                e = allgatherv_large(
-                    send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
-            }
-            LOG_DEBUG(
-                "|CCL_SYCL| allgatherv selects large kernel: count: ", send_count, " datatype: ", dtype, " done");
-        }
-        else {
-            LOG_DEBUG(
-                "[", rank, "] allgatherv selects ccl scheduler send_count: ", send_count, ", datatype: ", dtype);
-            done = false;
-        }
     }
     else {
         done = false;

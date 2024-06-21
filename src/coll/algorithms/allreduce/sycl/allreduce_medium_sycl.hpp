@@ -780,7 +780,9 @@ public:
     ccl::event allreduce(sycl::queue &queue,
                          const void *in_buffer,
                          void *out_buffer,
-                         uint32_t size) {
+                         uint32_t size,
+                         bool &done) {
+        done = true;
         if (ccl::global_data::env().sycl_allreduce_tmp_buf) {
             return allreduce_copy(queue, in_buffer, out_buffer, size);
         }
@@ -2251,6 +2253,7 @@ private:
                                            sycl::queue &queue, \
                                            const void *in_buf, \
                                            void *out_buf, \
-                                           size_t count) { \
-        return ar_medium_##TYPE.allreduce(queue, in_buf, out_buf, count); \
+                                           size_t count, \
+                                           bool &done) { \
+        return ar_medium_##TYPE.allreduce(queue, in_buf, out_buf, count, done); \
     }

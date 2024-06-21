@@ -34,9 +34,8 @@ extern ze_ipc_mem_handle_t allreduce_small_ipc_handle[MAX_RANK];
 extern int allreduce_small_buffer_index;
 
 const int kernel_inner_loop = 1;
-const int kernel_inner_loop_scalar = 4;
 
-template <typename data_type, uint32_t N>
+template <typename data_type, uint32_t N, int kernel_inner_loop_scalar>
 ESIMD_INLINE void reduce_kernel(void **temp_buffer,
                                 int buf_offset,
                                 int offset,
@@ -59,7 +58,7 @@ ESIMD_INLINE void reduce_kernel(void **temp_buffer,
 
 template <typename dtype>
 class Allreduce_small_kernel;
-template <typename dtype>
+template <typename dtype, int kernel_inner_loop_scalar>
 class Allreduce_small_kernel_scalar;
 
 template <typename data_type, uint32_t max_rank = MAX_RANK, uint32_t max_buffer = 1024 /*KB*/>
@@ -132,20 +131,49 @@ public:
                          const void *in_buffer,
                          void *out_buffer,
                          ccl::datatype dtype,
-                         uint32_t size) {
+                         size_t size,
+                         bool &done) {
+        sycl::event e;
+        assert(this->initialized == true);
+
+        done = true;
+        //if (size * sizeof(data_type) <= 4096) {
+        if (size * sizeof(data_type) <= 65536 || (size_t)in_buffer % 4 || (size_t)out_buffer % 4) {
+            if (size <= 131072) {
+                e = allreduce_scalar<4>(queue, in_buffer, out_buffer, size);
+            }
+            else {
+                // checking oversubscription of hardware threads
+                ze_device_handle_t ze_dev =
+                    sycl::get_native<sycl::backend::ext_oneapi_level_zero>(queue.get_device());
+                ssize_t dev_id{ ccl::utils::invalid_device_id };
+                if (!ccl::ze::get_device_global_id(ze_dev, &dev_id)) {
+                    CCL_THROW("unable to get global id for device\n");
+                }
+                if (size / 16 >
+                    ccl::global_data::get().ze_data->devices[dev_id].total_threads * 8) {
+                    done = false;
+                    return ccl::event::create_from_native(e);
+                }
+                e = allreduce_scalar<16>(queue, in_buffer, out_buffer, size);
+            }
+        }
+        else {
+            e = allreduce_esimd(queue, in_buffer, out_buffer, size);
+        }
+        return ccl::event::create_from_native(e);
+    }
+
+    sycl::event allreduce_esimd(sycl::queue &queue,
+                                const void *in_buffer,
+                                void *out_buffer,
+                                size_t size) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
 
         sycl::event e;
         uint32_t temp_rank = rank;
         uint32_t temp_world = world;
-        assert(this->initialized == true);
-
-        //if (size * sizeof(data_type) <= 4096) {
-        if (size * sizeof(data_type) <= 65536) {
-            e = allreduce_scalar(queue, in_buffer, out_buffer, size);
-            return ccl::event::create_from_native(e);
-        }
 
         void *temp_buffer[max_rank];
         for (int i = 0; i < world; i++) {
@@ -968,19 +996,20 @@ public:
         });
         //e.wait();
 
-        return ccl::event::create_from_native(e);
+        return e;
     }
 
 private:
+    template <int kernel_inner_loop_scalar>
     sycl::event allreduce_scalar(sycl::queue &queue,
                                  const void *in_buffer,
                                  void *out_buffer,
-                                 uint32_t size) {
+                                 size_t size) {
         sycl::event e;
 
         uint32_t temp_rank = rank;
         uint32_t temp_world = world;
-        assert(this->initialized == true);
+
         void *temp_buffer[max_rank];
         for (int i = 0; i < world; i++) {
             temp_buffer[i] = allreduce_small_buffers[i];
@@ -1010,7 +1039,7 @@ private:
 
         // pure scalar kernel
         e = queue.submit([&](sycl::handler &cgh) {
-                cgh.parallel_for<class Allreduce_small_kernel_scalar<data_type>>(
+                cgh.parallel_for<class Allreduce_small_kernel_scalar<data_type, kernel_inner_loop_scalar>>(
                     sycl::nd_range<1>( total_threads_dispatched, wg_size), [=](sycl::nd_item<1> idx2) [[intel::reqd_sub_group_size(wg_size)]] {
                     uint32_t idx = idx2.get_global_id();
                     uint32_t offset __attribute__((unused)) = idx * kernel_inner_loop_scalar;
@@ -1125,56 +1154,56 @@ private:
                     //at this point, all the threads are done copying data from input buffer to temp buffer, do All reduce
                     switch (temp_world) {
                         case 2:
-                            reduce_kernel<data_type, 2>(
+                            reduce_kernel<data_type, 2, kernel_inner_loop_scalar>(
                                 (void **)temp_buffer,
                                 buffer_index_kernel * size_per_buffer_kernel,
                                 offset,
                                 (data_type *)out_buffer + offset);
                             break;
                         case 4:
-                            reduce_kernel<data_type, 4>(
+                            reduce_kernel<data_type, 4, kernel_inner_loop_scalar>(
                                 (void **)temp_buffer,
                                 buffer_index_kernel * size_per_buffer_kernel,
                                 offset,
                                 (data_type *)out_buffer + offset);
                             break;
                         case 6:
-                            reduce_kernel<data_type, 6>(
+                            reduce_kernel<data_type, 6, kernel_inner_loop_scalar>(
                                 (void **)temp_buffer,
                                 buffer_index_kernel * size_per_buffer_kernel,
                                 offset,
                                 (data_type *)out_buffer + offset);
                             break;
                         case 8:
-                            reduce_kernel<data_type, 8>(
+                            reduce_kernel<data_type, 8, kernel_inner_loop_scalar>(
                                 (void **)temp_buffer,
                                 buffer_index_kernel * size_per_buffer_kernel,
                                 offset,
                                 (data_type *)out_buffer + offset);
                             break;
                         case 10:
-                            reduce_kernel<data_type, 10>(
+                            reduce_kernel<data_type, 10, kernel_inner_loop_scalar>(
                                 (void **)temp_buffer,
                                 buffer_index_kernel * size_per_buffer_kernel,
                                 offset,
                                 (data_type *)out_buffer + offset);
                             break;
                         case 12:
-                            reduce_kernel<data_type, 12>(
+                            reduce_kernel<data_type, 12, kernel_inner_loop_scalar>(
                                 (void **)temp_buffer,
                                 buffer_index_kernel * size_per_buffer_kernel,
                                 offset,
                                 (data_type *)out_buffer + offset);
                             break;
                         case 14:
-                            reduce_kernel<data_type, 14>(
+                            reduce_kernel<data_type, 14, kernel_inner_loop_scalar>(
                                 (void **)temp_buffer,
                                 buffer_index_kernel * size_per_buffer_kernel,
                                 offset,
                                 (data_type *)out_buffer + offset);
                             break;
                         case 16:
-                            reduce_kernel<data_type, 16>(
+                            reduce_kernel<data_type, 16, kernel_inner_loop_scalar>(
                                 (void **)temp_buffer,
                                 buffer_index_kernel * size_per_buffer_kernel,
                                 offset,

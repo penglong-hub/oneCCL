@@ -15,7 +15,6 @@
 #define MAX_THREAD            (EU_COUNT * THREADS_PER_EU)
 #define MAX_KERNEL_LOOP_COUNT 4
 #define MAX_COUNT             (SIMD * UNROLL_SIZE * MAX_KERNEL_LOOP_COUNT * MAX_THREAD)
-#define LOOP_COUNT_LIMIT      (1000000)
 
 template <typename data_type, uint32_t N, int kernel_inner_loop_scalar>
 ESIMD_INLINE void reduce_kernel(void **temp_buffer, int buf_offset, int offset, data_type result[]) {
@@ -24,9 +23,23 @@ ESIMD_INLINE void reduce_kernel(void **temp_buffer, int buf_offset, int offset, 
 #pragma unroll
     for (uint32_t r = 0; r < N; r++) {
         data_type *peer_ptr = (data_type *)(temp_buffer[r]) + buf_offset + offset;
-        gpu_kernel_copy((char *)peer[r], (const char *)peer_ptr, kernel_inner_loop_scalar * sizeof(data_type));
+        if ((size_t)peer_ptr % 4 == 0 && kernel_inner_loop_scalar > 1) {
+            gpu_kernel_copy((char *)peer[r], (const char *)peer_ptr, kernel_inner_loop_scalar * sizeof(data_type));
+        }
+        else {
+            for (int i = 0; i < kernel_inner_loop_scalar; i++) {
+                peer[r][i] = peer_ptr[i];
+            }
+        }
     }
-    gpu_kernel_copy((char *)result, (const char *)peer[0], kernel_inner_loop_scalar * sizeof(data_type));
+    if ((size_t)result % 4 == 0 && kernel_inner_loop_scalar > 1) {
+        gpu_kernel_copy((char *)result, (const char *)peer[0], kernel_inner_loop_scalar * sizeof(data_type));
+    }
+    else {
+        for (int i = 0; i < kernel_inner_loop_scalar; i++) {
+            result[i] = peer[0][i];
+        }
+    }
 #pragma unroll
     for (uint32_t r = 1; r < N; r++) {
         for (int j = 0; j < kernel_inner_loop_scalar; j++)
@@ -36,7 +49,7 @@ ESIMD_INLINE void reduce_kernel(void **temp_buffer, int buf_offset, int offset, 
 
 template <typename dtype, int kernel_inner_loop>
 class Reduce_scatter_small_kernel;
-template <typename dtype, int kernel_inner_loop_scalar>
+template <typename dtype, int kernel_inner_loop_scalar, int wg_size>
 class Reduce_scatter_small_kernel_scalar;
 
 template <typename data_type, uint32_t max_rank = MAX_RANK, uint32_t max_buffer = 1024 /*KB*/>
@@ -87,33 +100,49 @@ public:
                               const void *send_buf,
                               void *out_buffer,
                               ccl::datatype dtype,
-                              uint32_t recv_size,
+                              size_t recv_size,
                               bool &done) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
 
         sycl::event e;
         assert(this->initialized == true);
+        done = false;
 
-        uint32_t total_count = recv_size * world;
+        size_t total_count = recv_size * world;
         if (total_count > MAX_COUNT) {
             done = false;
             return ccl::event::create_from_native(e);
         }
 
-        if (total_count * sizeof(data_type) <= 8192) {
-            e = reduce_scatter_scalar<4>(queue, send_buf, out_buffer, dtype, recv_size, done);
+        if (total_count * sizeof(data_type) <= 8192 || (size_t)send_buf % 4 || (size_t)out_buffer % 4 ||
+            (recv_size * sizeof(data_type)) % 4) {
+            if (total_count * sizeof(data_type) <= 8192) {
+                e = reduce_scatter_scalar<1, 16>(queue, send_buf, out_buffer, dtype, recv_size, done);
+            }
+            else {
+                e = reduce_scatter_scalar<1, 32>(queue, send_buf, out_buffer, dtype, recv_size, done);
+            }
+            if (!done) {
+                e = reduce_scatter_scalar<4, 32>(queue, send_buf, out_buffer, dtype, recv_size, done);
+            }
         }
         else if (total_count * sizeof(data_type) <= 524288) {
             e = reduce_scatter_esimd<1>(queue, send_buf, out_buffer, dtype, recv_size, done);
             if (!done) {
                 e = reduce_scatter_esimd<2>(queue, send_buf, out_buffer, dtype, recv_size, done);
             }
+            if (!done) {
+                e = reduce_scatter_esimd<4>(queue, send_buf, out_buffer, dtype, recv_size, done);
+            }
         }
         else {
             e = reduce_scatter_esimd<2>(queue, send_buf, out_buffer, dtype, recv_size, done);
             if (!done) {
                 e = reduce_scatter_esimd<3>(queue, send_buf, out_buffer, dtype, recv_size, done);
+            }
+            if (!done) {
+                e = reduce_scatter_esimd<4>(queue, send_buf, out_buffer, dtype, recv_size, done);
             }
         }
         return ccl::event::create_from_native(e);
@@ -124,7 +153,7 @@ public:
                                      const void *send_buf,
                                      void *out_buffer,
                                      ccl::datatype dtype,
-                                     uint32_t recv_size,
+                                     size_t recv_size,
                                      bool &done) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
@@ -133,11 +162,7 @@ public:
         uint32_t temp_rank = rank;
         uint32_t temp_world = world;
 
-        uint32_t total_count = recv_size * world;
-        if (total_count > MAX_COUNT) {
-            done = false;
-            return e;
-        }
+        size_t total_count = recv_size * world;
 
         done = true;
 
@@ -174,7 +199,7 @@ public:
             CCL_THROW("unable to get global id for device\n");
         }
         if (total_threads_dispatched > ccl::global_data::get().ze_data->devices[dev_id].total_threads) {
-            done = 0;
+            done = false;
             return e;
         }
 
@@ -700,12 +725,12 @@ public:
         return e;
     }
 
-    template <int kernel_inner_loop_scalar>
+    template <int kernel_inner_loop_scalar, int wg_size>
     sycl::event reduce_scatter_scalar(sycl::queue &queue,
                                       const void *send_buf,
                                       void *out_buffer,
                                       ccl::datatype dtype,
-                                      uint32_t recv_size,
+                                      size_t recv_size,
                                       bool &done) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
@@ -716,7 +741,7 @@ public:
 
         assert(this->initialized == true);
 
-        uint32_t total_count = recv_size * world;
+        size_t total_count = recv_size * world;
 
         done = true;
 
@@ -732,13 +757,11 @@ public:
         int size_per_buffer_kernel = size_per_buffer / sizeof(data_type);
         int size_per_buffer_for_sync_kernel = size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
 
-        const int wg_size = 16;
-
         uint32_t total_threads_needed_for_reduce =
             (recv_size + kernel_inner_loop_scalar - 1) / kernel_inner_loop_scalar;
         uint32_t total_threads_needed;
         uint32_t copy_count;
-        if (total_threads_needed_for_reduce > MAX_THREAD) {
+        if (total_threads_needed_for_reduce > MAX_THREAD && kernel_inner_loop_scalar == 1) {
             total_threads_needed = total_threads_needed_for_reduce;
             copy_count = temp_world;
         }
@@ -749,12 +772,23 @@ public:
         uint32_t total_threads_dispatched = (total_threads_needed + wg_size - 1) / wg_size * wg_size;
         uint32_t total_wg_count = total_threads_dispatched / wg_size;
 
+        // checking oversubscription of hardware threads
+        ze_device_handle_t ze_dev = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(queue.get_device());
+        ssize_t dev_id{ ccl::utils::invalid_device_id };
+        if (!ccl::ze::get_device_global_id(ze_dev, &dev_id)) {
+            CCL_THROW("unable to get global id for device\n");
+        }
+        if (total_threads_dispatched > ccl::global_data::get().ze_data->devices[dev_id].total_threads * 8) {
+            done = false;
+            return e;
+        }
+
         int buffer_index_kernel = buffer_index;
         buffer_index++;
         buffer_index %= TRIPLE_BUFFER;
 
         e = queue.submit([&](sycl::handler &cgh) {
-            cgh.parallel_for<Reduce_scatter_small_kernel_scalar<data_type, kernel_inner_loop_scalar>>(
+            cgh.parallel_for<Reduce_scatter_small_kernel_scalar<data_type, kernel_inner_loop_scalar, wg_size>>(
                 sycl::nd_range<1>({ total_threads_dispatched }, wg_size),
                 [=](sycl::nd_item<1> idx2) [[intel::reqd_sub_group_size(wg_size)]] {
                     //slm_init(1024);
@@ -771,18 +805,17 @@ public:
 
                     //process the input only if the thread is useful
                     if (idx < total_threads_needed) {
-                        uint32_t offset __attribute__((unused)) = idx * kernel_inner_loop_scalar * copy_count;
-                        //*(local_temp_ptr + idx) = *((data_type *)send_buf + idx);
-                        if (offset + kernel_inner_loop_scalar * copy_count <= total_count) {
+                        uint32_t offset = idx * kernel_inner_loop_scalar * copy_count;
+                        if ((size_t)((data_type *)send_buf + offset) % 4 == 0 &&
+                            kernel_inner_loop_scalar * copy_count > 1) {
                             gpu_kernel_copy((char *)(local_temp_ptr + offset),
                                             (const char *)((data_type *)send_buf + offset),
                                             kernel_inner_loop_scalar * copy_count * sizeof(data_type));
                         }
                         else {
-                            int count = total_count - offset;
-                            gpu_kernel_copy((char *)(local_temp_ptr + offset),
-                                            (const char *)((data_type *)send_buf + offset),
-                                            count * sizeof(data_type));
+                            for (int i = 0; i < kernel_inner_loop_scalar * copy_count; i++) {
+                                (local_temp_ptr + offset)[i] = ((data_type *)send_buf + offset)[i];
+                            }
                         }
                     }
 
