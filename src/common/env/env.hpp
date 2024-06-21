@@ -93,6 +93,7 @@ public:
 
     ccl_atl_transport atl_transport;
     kvs_mode kvs_init_mode;
+    int kvs_connection_timeout;
     bool enable_shm;
     bool enable_rma;
     bool enable_hmem;
