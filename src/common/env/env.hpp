@@ -216,6 +216,8 @@ public:
     size_t allreduce_2d_min_chunk_size;
     bool allreduce_2d_switch_dims;
 
+    ssize_t dtree_partition_count;
+
     bool check_inplace_aliasing;
 
     ssize_t alltoall_scatter_max_ops;

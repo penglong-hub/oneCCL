@@ -130,6 +130,10 @@ ccl::status ccl_coll_build_double_tree_op(ccl_sched* sched,
 
     //todo: evaluate/configure k param;
     size_t parts = 1;
+    if (ccl::global_data::env().dtree_partition_count != CCL_ENV_SIZET_NOT_SPECIFIED) {
+        parts = ccl::global_data::env().dtree_partition_count;
+    }
+    LOG_DEBUG("double tree partition (k) count: ", parts);
 
     size_t t1_part_count = t1_count / parts;
     size_t t2_part_count = t2_count / parts;
