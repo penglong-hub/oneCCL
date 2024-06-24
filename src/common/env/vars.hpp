@@ -1063,8 +1063,32 @@ constexpr const char* CCL_ZE_ENABLE = "CCL_ZE_ENABLE";
 constexpr const char* CCL_ZE_FINI_WA = "CCL_ZE_FINI_WA";
 constexpr const char* CCL_ZE_MULTI_WORKERS = "CCL_ZE_MULTI_WORKERS";
 #ifdef CCL_ENABLE_DRM
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+
+/**
+ * @brief Set the directory path for DRM render devices.
+ *
+ * @details This environment variable specifies the directory path where DRM render devices are located.
+ *
+ * Example value: "/custom/path/to/devices/"
+ *
+ * By-default: "/dev/dri/by-path/"
+ */
 constexpr const char* CCL_DRMFD_DEV_RENDER_DIR_PATH = "CCL_DRMFD_DEV_RENDER_DIR_PATH";
+/**
+ * @brief Set the suffix for DRM render device names.
+ *
+ * @details This environment variable specifies the suffix to be used when searching for DRM render device names.
+ *
+ * Example value: "-customsuffix"
+ *
+ * By-default: "-render"
+ */
 constexpr const char* CCL_DRMFD_DEV_RENDER_SUFFIX = "CCL_DRMFD_DEV_RENDER_SUFFIX";
+/** @} */
 #endif // CCL_ENABLE_DRM
 #endif // CCL_ENABLE_SYCL
 

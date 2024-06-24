@@ -910,6 +910,30 @@ This enviroment variable enables or disables the oversubscription throw check
 By-default: &quot;1&quot; 
         
 
+## CCL_DRMFD_DEV_RENDER_DIR_PATH
+
+
+Set the directory path for DRM render devices. 
+        
+
+
+This environment variable specifies the directory path where DRM render devices are located.
+Example value: &quot;/custom/path/to/devices/&quot;
+By-default: &quot;/dev/dri/by-path/&quot; 
+        
+
+## CCL_DRMFD_DEV_RENDER_SUFFIX
+
+
+Set the suffix for DRM render device names. 
+        
+
+
+This environment variable specifies the suffix to be used when searching for DRM render device names.
+Example value: &quot;-customsuffix&quot;
+By-default: &quot;-render&quot; 
+        
+
 
     
 

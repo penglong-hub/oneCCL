@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Fri Jun 21 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Mon Jun 24 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -197,6 +197,14 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "\fBCCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW\fP"
 .br
 .RI "Set to enable oversubscription throw for all collectives\&. "
+.ti -1c
+.RI "\fBCCL_DRMFD_DEV_RENDER_DIR_PATH\fP"
+.br
+.RI "Set the directory path for DRM render devices\&. "
+.ti -1c
+.RI "\fBCCL_DRMFD_DEV_RENDER_SUFFIX\fP"
+.br
+.RI "Set the suffix for DRM render device names\&. "
 .in -1c
 .SH "Detailed Description"
 .PP 
@@ -532,6 +540,22 @@ naive Send to all from root rank
 Note: BCAST algorithm does not support yet the CCL_BCAST_SCALEOUT environment variable\&. To change the algorithm for BCAST, use CCL_BCAST\&.
 .PP
 By-default: 'direct' 
+.SS "CCL_DRMFD_DEV_RENDER_DIR_PATH"
+
+.PP
+Set the directory path for DRM render devices\&. This environment variable specifies the directory path where DRM render devices are located\&.
+.PP
+Example value: '/custom/path/to/devices/'
+.PP
+By-default: '/dev/dri/by-path/' 
+.SS "CCL_DRMFD_DEV_RENDER_SUFFIX"
+
+.PP
+Set the suffix for DRM render device names\&. This environment variable specifies the suffix to be used when searching for DRM render device names\&.
+.PP
+Example value: '-customsuffix'
+.PP
+By-default: '-render' 
 .SS "CCL_KVS_MODE"
 
 .PP
@@ -936,7 +960,7 @@ By-default: '536870912'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Fri Jun 21 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Mon Jun 24 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
