@@ -206,6 +206,7 @@ public:
     bool sycl_copy_engine;
     bool sycl_kernel_copy;
     bool sycl_esimd;
+    bool sycl_full_vector;
     size_t sycl_tmp_buf_size;
     size_t sycl_scaleout_host_buf_size;
     size_t sycl_scaleout_device_buf_size;

@@ -207,7 +207,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
 
 // NE is the number of ranks in even_comm and
 // NP is the number of ranks in pair_comm
-template <typename T, int NE, int NP>
+template <typename T, int NE, int NP, bool use_full_vector>
 ccl::event allreduce_large_impl(const void *send_buf,
                                 void *recv_buf,
                                 size_t count,
@@ -241,7 +241,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
     constexpr int pipeline_size = 2;
     constexpr bool subgroup_api = false;
-    constexpr int vec_size = 8 / (sizeof(T) / sizeof(char));
+    constexpr int vec_size = (use_full_vector ? 8 : 4) / (sizeof(T) / sizeof(char));
     const size_t work_group_size = 16;
 
     // single plane/gpu case optimizations

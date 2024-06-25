@@ -32,8 +32,15 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
 
     if (world == 1) {
         sycl::event sycl_e;
+        std::vector<sycl::event> dep_events = get_sycl_events(deps);
         if (send_buf != recv_buf) {
-            sycl_e = q.memcpy(recv_buf, send_buf, count * ccl_dtype.size());
+            sycl_e = q.submit([=](sycl::handler& h) {
+                h.depends_on(dep_events);
+                h.memcpy(recv_buf, send_buf, count * ccl_dtype.size());
+            });
+        }
+        else {
+            sycl_e = submit_wait_on_events(q, dep_events);
         }
         return ccl::event::create_from_native(sycl_e);
     }

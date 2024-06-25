@@ -421,6 +421,14 @@ inline bool all_aligned(void **ptrs, int count, size_t size, size_t alignment) {
     return true;
 }
 
+inline bool can_use_full_vector(const void *send_buf,
+                                const void *recv_buf,
+                                const size_t size,
+                                const int alignment = 4) {
+    return is_aligned(send_buf, recv_buf, size, alignment) &&
+           ccl::global_data::env().sycl_full_vector;
+}
+
 inline sycl::event submit_wait_on_events(sycl::queue q, const std::vector<sycl::event> &deps) {
     return q.submit([=](sycl::handler &h) {
         h.depends_on(deps);
