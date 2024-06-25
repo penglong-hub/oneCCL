@@ -182,6 +182,8 @@ env_data::env_data()
           allreduce_2d_min_chunk_size(65536),
           allreduce_2d_switch_dims(0),
 
+          dtree_partition_count(CCL_ENV_SIZET_NOT_SPECIFIED),
+
           check_inplace_aliasing(1),
 
           alltoall_scatter_max_ops(CCL_ENV_SIZET_NOT_SPECIFIED),
@@ -493,6 +495,8 @@ void env_data::parse() {
 
     p.env_2_type(CCL_ALLREDUCE_NREDUCE_BUFFERING, allreduce_nreduce_buffering);
     p.env_2_type(CCL_ALLREDUCE_NREDUCE_SEGMENT_SIZE, (size_t&)allreduce_nreduce_segment_size);
+
+    p.env_2_type(CCL_DTREE_PARTITION_COUNT, (size_t&)dtree_partition_count);
 
     p.env_2_type(CCL_ALLREDUCE_2D_CHUNK_COUNT, allreduce_2d_chunk_count);
     CCL_THROW_IF_NOT(allreduce_2d_chunk_count >= 1,
@@ -877,6 +881,12 @@ void env_data::print(int rank) {
              ": ",
              (allreduce_nreduce_segment_size != CCL_ENV_SIZET_NOT_SPECIFIED)
                  ? std::to_string(allreduce_nreduce_segment_size)
+                 : CCL_ENV_STR_NOT_SPECIFIED);
+
+    LOG_INFO(CCL_DTREE_PARTITION_COUNT,
+             ": ",
+             (dtree_partition_count != CCL_ENV_SIZET_NOT_SPECIFIED)
+                 ? std::to_string(dtree_partition_count)
                  : CCL_ENV_STR_NOT_SPECIFIED);
 
     LOG_INFO(CCL_ALLREDUCE_2D_CHUNK_COUNT, ": ", allreduce_2d_chunk_count);
