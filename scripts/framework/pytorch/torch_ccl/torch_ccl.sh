@@ -1,4 +1,5 @@
 #!/bin/bash
+set -x -o pipefail
 
 BASENAME=$(basename $0 .sh)
 SCRIPT_DIR=$(cd $(dirname "$BASH_SOURCE") && pwd -P)
@@ -37,8 +38,8 @@ DEFAULT_IMAGENET="${HOME}/datasets/imagenet"
 ONECCL_BRANCH="master"
 ONECCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl.git"
 
-CONDA_LINK="https://repo.anaconda.com/miniconda/Miniconda3-py39_4.11.0-Linux-x86_64.sh"
-CONDA_PACKAGES="cmake python=3.9 hypothesis pytest"
+CONDA_ONSHARE_DIR="/p/pdsd/scratch/Software/miniforge"
+CONDA_PACKAGES="cmake python=3.9 hypothesis pytest=8.1.2 setuptools=58.5.3"
 
 DEFAULT_DOWNLOAD_CONDA="0"
 DEFAULT_CREATE_CONDA="0"
@@ -70,7 +71,7 @@ DEFAULT_PROC_MAPS="2:2"
 DEFAULT_PATH_TO_TOKEN_FILE_1S=""
 DEFAULT_USERNAME_1S=""
 
-DEFAULT_PROXY="http://proxy-us.intel.com:912"
+DEFAULT_PROXY="http://proxy-dmz.intel.com:912"
 DEFAULT_EXTRA_PROXY=0
 DEFAULT_TRANSPORT="mpi"
 
@@ -86,7 +87,6 @@ set_run_env() {
     export CCL_ZE_IPC_EXCHANGE=sockets
     export CCL_SEND=direct # MLSL-3054
     export CCL_RECV=direct # MLSL-3054
-    source "$(python -c 'import oneccl_bindings_for_pytorch; print(oneccl_bindings_for_pytorch.cwd)')/env/setvars.sh"
 
     # OFI
     export FI_PROVIDER=tcp
@@ -105,7 +105,6 @@ CheckCommandExitCode() {
     then
         echo_log "ERROR: ${2}" 1>&2
         deactivate_conda
-        remove_conda
         echo_log "TEST FAILED"
         exit $1
     fi
@@ -380,7 +379,6 @@ parse_arguments() {
         RUN_DEMO="1"
         RUN_RN50="1"
 
-        remove_conda
         if [[ -d ${SCRIPT_WORK_DIR} ]]
         then
             rm -rf ${SCRIPT_WORK_DIR}
@@ -485,7 +483,7 @@ download_torch_ccl() {
 
 install_torch_ccl() {
     pushd "${SCRIPT_WORK_DIR}/torch_ccl" || exit 1
-    COMPUTE_BACKEND=dpcpp python setup.py install
+        COMPUTE_BACKEND=dpcpp pip install .
     popd
 }
 
@@ -510,7 +508,7 @@ install_fw() {
     if [[ ${INSTALL_PT} == "1" ]]
     then
         echo_log "\n=== upgrade numpy ===\n"
-        pip install numpy --upgrade
+        pip install numpy==1.26.4
         echo_log "\n=== install expecttest ===\n"
         pip install expecttest==0.1.6
         if [[ -f ${TORCH_PATH} ]]
@@ -519,7 +517,7 @@ install_fw() {
         else
             install_name=$(realpath ${TORCH_NAME})
         fi
-        python -m pip install ${TORCH_NAME}
+        pip install ${TORCH_NAME}
     fi
 
     if [[ ${INSTALL_IPEX} == "1" ]]
@@ -530,7 +528,7 @@ install_fw() {
         else
             install_name=$(realpath ${IPEX_NAME})
         fi
-        python -m pip install ${IPEX_NAME}
+        pip install ${IPEX_NAME}
     fi
 
     if [[ ${INSTALL_TORCH_CCL} == "1" ]]
@@ -567,8 +565,8 @@ download_models() {
     clone_repo "GPU models" "https://${USERNAME_1S}${MODELS_BASE_LINK}" "${MODELS_BRANCH}" \
         "${SCRIPT_WORK_DIR}/models" "GIT_ASKPASS=${PATH_TO_TOKEN_FILE_1S}"
 
-    python -m pip install --no-cache-dir -I pillow
-    python -m pip install torchvision==0.14 --no-deps
+    pip install pillow
+    pip install torchvision==0.14 --no-deps
 }
 
 run_torch_ccl_ut() {
@@ -665,7 +663,6 @@ main() {
 
     set_extra_proxy
 
-    download_conda
     create_conda ${CONDA_PACKAGES}
     activate_conda
 
@@ -681,7 +678,6 @@ main() {
 
     download_models
     run_torch_ccl_rn50
-
 }
 
 main $@

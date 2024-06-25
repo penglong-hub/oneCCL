@@ -1,14 +1,9 @@
 #!/bin/bash
 
+set -x -o pipefail
+
 BASENAME=`basename $0 .sh`
 SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
-if [ -z ${SCRIPT_DIR} ]
-then
-    echo "ERROR: unable to define SCRIPT_DIR"
-    exit 1
-else
-    echo "SCRIPT_DIR: ${SCRIPT_DIR}"
-fi
 
 current_date=`date "+%Y%m%d%H%M%S"`
 LOG_FILE="${SCRIPT_DIR}/log_${current_date}.txt"
@@ -76,11 +71,8 @@ set_run_env() {
     # export SYCL_PI_LEVEL_ZERO_TRACK_INDIRECT_ACCESS_MEMORY=1 # not needed since CCL commit 5141eaf70630b364c708cae9eb664511db51dc05
 }
 
-CONDA_LINK="https://repo.anaconda.com/miniconda/Miniconda3-py39_4.11.0-Linux-x86_64.sh"
-CONDA_INSTALL_DIR=""
-
-CONDA_PACKAGES="python=3.9"
-CONDA_FILENAME="conda.sh"
+CONDA_ONSHARE_DIR="/p/pdsd/scratch/Software/miniforge"
+CONDA_PACKAGES="python=3.9 setuptools=58.5.3"
 
 CCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl"
 HOROVOD_BASE_LINK="github.com/intel-innersource/frameworks.ai.horovod.git"
@@ -173,7 +165,7 @@ DEFAULT_ITER_COUNT="40"
 DEFAULT_PROC_MAPS="2:2"
 DEFAULT_PATH_TO_TOKEN_FILE_1S=""
 DEFAULT_USERNAME_1S=""
-DEFAULT_PROXY="http://proxy-us.intel.com:912"
+DEFAULT_PROXY="http://proxy-dmz.intel.com:912"
 DEFAULT_EXTRA_PROXY=0
 
 CheckCommandExitCode() {
@@ -181,7 +173,6 @@ CheckCommandExitCode() {
     then
         echo_log "ERROR: ${2}" 1>&2
         deactivate_conda
-        remove_conda
         echo_log "TEST FAILED"
         exit $1
     fi
@@ -625,7 +616,6 @@ parse_arguments() {
         DOWNLOAD_HVD="1"
         INSTALL_HVD="1"
 
-        remove_conda
         if [[ -d ${SCRIPT_WORK_DIR} ]]
         then
             rm -rf ${SCRIPT_WORK_DIR}
@@ -972,10 +962,10 @@ install_fw() {
         pip install pybind11
 
         echo_log "\n=== install pillow ===\n"
-        pip install --no-cache-dir -I pillow
+        pip install pillow
 
         echo_log "\n=== upgrade numpy ===\n"
-        pip install numpy --upgrade
+        pip install numpy==1.26.4
 
         echo_log "\n=== install mpi4py ===\n"
         pip install mpi4py --no-deps
@@ -1256,7 +1246,6 @@ check_base_env
 download_ccl
 install_ccl
 
-download_conda
 create_conda ${CONDA_PACKAGES}
 activate_conda
 
@@ -1280,6 +1269,5 @@ download_model_pt
 run_model_pt
 
 deactivate_conda
-remove_conda
 
 echo_log "TEST PASSED"

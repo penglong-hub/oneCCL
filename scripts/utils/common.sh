@@ -212,48 +212,25 @@ function clone_repo()
     popd
 }
 
-download_conda() {
-    if [[ ${DOWNLOAD_CONDA} != "1" ]]
-    then
-        return
-    fi
-
-    pushd "${SCRIPT_WORK_DIR}"
-    CONDA_FILENAME="conda.sh"
-    wget -nv -O ${CONDA_FILENAME} ${CONDA_LINK}
-    chmod +x ${CONDA_FILENAME}
-    ./${CONDA_FILENAME} -b -p ${CONDA_INSTALL_DIR}
-    export CONDA_ENVS_PATH="${CONDA_INSTALL_DIR}/envs"
-    export CONDA_PKGS_DIRS="${CONDA_INSTALL_DIR}/pkgs"
-    export PIP_CACHE_DIR="${CONDA_INSTALL_DIR}/pip"
-    mkdir -p "${PIP_CACHE_DIR}"
-    popd
-}
-
 create_conda() {
     if [[ ${CREATE_CONDA} != "1" ]]
     then
         return
     fi
 
+    export CONDA_ENVS_PATH="${CONDA_INSTALL_DIR}/envs"
+    export CONDA_PKGS_DIRS="${CONDA_INSTALL_DIR}/pkgs"
+
     conda_packages="$@"
     echo_log "conda_packages: ${conda_packages}"
+    echo_log "\n=== activate default env ===\n"
 
-    pushd ${SCRIPT_WORK_DIR}
-
-    if [ -d "${CONDA_INSTALL_DIR}" ]
-    then
-        if [ -f "${CONDA_INSTALL_DIR}/etc/profile.d/conda.sh" ]
-        then
-            source "${CONDA_INSTALL_DIR}/etc/profile.d/conda.sh"
-        else
-            export PATH="${CONDA_INSTALL_DIR}/bin:$PATH"
-        fi
-    fi
+    source ${CONDA_ONSHARE_DIR}/bin/activate ""
 
     echo_log "which conda: `which conda`"
     echo_log "\n=== create conda env ===\n"
     env_count=`conda env list | grep "${CONDA_ENV_NAME} " | wc -l`
+
     if [[ $env_count -ne 0 ]]
     then
         echo_log "found conda env ${CONDA_ENV_NAME}"
@@ -262,34 +239,20 @@ create_conda() {
         https_proxy=${PROXY} conda create -y -n ${CONDA_ENV_NAME} ${conda_packages}
     fi
 
-    activate_conda
-
-    echo_log "\n=== install packages in conda env ${CONDA_ENV_NAME} ===\n"
-    python -m pip install --upgrade pip
-
-    echo_log "\n=== CONDA_PREFIX ${CONDA_PREFIX} ===\n"
-
-    deactivate_conda
-
-    popd || exit 1
+    echo_log "\n=== deactivate default env ===\n"
+    conda deactivate
 }
 
 activate_conda() {
+    export CONDA_ENVS_PATH="${CONDA_INSTALL_DIR}/envs"
+    export CONDA_PKGS_DIRS="${CONDA_INSTALL_DIR}/pkgs"
+
     echo_log "\n=== activate conda env ${CONDA_ENV_NAME} ===\n"
     echo_log "\n=== start printing env ===\n"
     env
     echo_log "\n=== end printing env ===\n"
 
-    if [ -d "${CONDA_INSTALL_DIR}" ]
-    then
-        CONDA_BIN_DIR="${CONDA_INSTALL_DIR}/bin"
-    else
-        CONDA_BIN_DIR=$(dirname $(which python))
-    fi
-
-    activate_script="${CONDA_BIN_DIR}/activate"
-
-    echo_log "CONDA_BIN_DIR = ${CONDA_BIN_DIR}"
+    activate_script="${CONDA_ONSHARE_DIR}/bin/activate"
 
     if [[ ! -f ${activate_script} ]]
     then
@@ -302,20 +265,6 @@ activate_conda() {
 
     echo_log "python = $(which python)"
     echo_log "pip    = $(which pip)"
-}
-
-remove_conda() {
-    if [[ ${REMOVE_CONDA} != "1" ]]
-    then
-        return
-    fi
-
-    conda env remove -y --name ${CONDA_ENV_NAME}
-
-    if [ -d "${CONDA_INSTALL_DIR}" ]
-    then
-        rm -rf ${CONDA_INSTALL_DIR}
-    fi
 }
 
 deactivate_conda() {

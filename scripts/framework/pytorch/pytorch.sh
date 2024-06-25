@@ -1,14 +1,11 @@
 #!/bin/bash
+set -x -o pipefail
 
 BASENAME=`basename $0 .sh`
 SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
-if [ -z ${SCRIPT_DIR} ]
-then
-    echo "ERROR: unable to define SCRIPT_DIR"
-    exit 1
-else
-    echo "SCRIPT_DIR: ${SCRIPT_DIR}"
-fi
+
+SCRIPTS_ROOT_DIR=$(realpath ${SCRIPT_DIR}/../../)
+source ${SCRIPTS_ROOT_DIR}/utils/common.sh
 
 current_date=`date "+%Y%m%d%H%M%S"`
 LOG_FILE="${SCRIPT_DIR}/log_${current_date}.txt"
@@ -80,7 +77,8 @@ UCC_BASE_LINK="github.com/openucx/ucc.git"
 # newer branches of UCC do not compile with torch_ucc due to API changes in UCC
 UCC_BRANCH="v0.1.x"
 
-CONDA_LINK="https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh"
+CONDA_ONSHARE_DIR="/p/pdsd/scratch/Software/miniforge"
+CONDA_PACKAGES="python=3.10 setuptools=58.5.3 mkl=2023.2.0 numpy==1.26.4"
 
 TORCH_LINK=https://github.com/pytorch/pytorch
 TORCH_VERSION=1.12.1
@@ -128,7 +126,7 @@ DEFAULT_RUN_TESTS="0"
 
 DEFAULT_PATH_TO_TOKEN_FILE_1S=""
 DEFAULT_USERNAME_1S=""
-DEFAULT_PROXY="http://proxy-us.intel.com:912"
+DEFAULT_PROXY="http://proxy-dmz.intel.com:912"
 
 DEFAULT_CLUSTER="ccl"
 
@@ -137,7 +135,6 @@ check_exit_code() {
     then
         echo_log "ERROR: ${2}" 1>&2
         deactivate_conda
-        remove_conda
         echo_log "TEST FAILED"
         exit $1
     fi
@@ -377,7 +374,6 @@ parse_arguments() {
 
         RUN_TESTS="1"
 
-        remove_conda
         if [[ -d ${SCRIPT_WORK_DIR} ]]
         then
             rm -rf ${SCRIPT_WORK_DIR}
@@ -406,14 +402,8 @@ parse_arguments() {
         DOWNLOAD_TORCH_CCL="1"
         INSTALL_TORCH_CCL="1"
 
-        if [[ -d ${PARAM_SRC_DIR} ]]
-        then
-            rm -rf ${PARAM_SRC_DIR}
-        fi
-        cmd="git clone --depth 1 --branch ${PARAM_BRANCH} --single-branch ${PARAM_LINK} ${PARAM_SRC_DIR}"
-        echo_log "exec cmd: $cmd"
-        eval ${cmd}
-        check_exit_code $? "Download PARAM failed"
+	DOWNLOAD_PARAM="1"
+	INSTALL_PARAM="1"
     fi
 
     if [[ ${RUN_TESTS} = "1" ]] && [[ ! -d ${TRACE_PATH} ]]
@@ -615,111 +605,6 @@ install_ucc() {
     check_exit_code $? "Install UCC failed"
 }
 
-download_conda() {
-    if [[ ${DOWNLOAD_CONDA} != "1" ]]
-    then
-        return
-    fi
-
-    cd ${SCRIPT_WORK_DIR}
-    CONDA_FILENAME="conda.sh"
-    wget -O ${CONDA_FILENAME} ${CONDA_LINK}
-    chmod +x ${CONDA_FILENAME}
-    ./${CONDA_FILENAME} -b -p ${CONDA_INSTALL_DIR}
-    export CONDA_ENVS_PATH="${CONDA_INSTALL_DIR}/envs"
-    export CONDA_PKGS_DIRS="${CONDA_INSTALL_DIR}/pkgs"
-    export PIP_CACHE_DIR="${CONDA_INSTALL_DIR}/pip"
-    mkdir -p ${PIP_CACHE_DIR}
-}
-
-create_conda() {
-    if [[ ${CREATE_CONDA} != "1" ]]
-    then
-        return
-    fi
-
-    cd ${SCRIPT_WORK_DIR}
-
-    if [[ -d "${CONDA_INSTALL_DIR}" ]]
-    then
-        if [[ -f "${CONDA_INSTALL_DIR}/etc/profile.d/conda.sh" ]]
-        then
-            source "${CONDA_INSTALL_DIR}/etc/profile.d/conda.sh"
-        else
-            export PATH="${CONDA_INSTALL_DIR}/bin:$PATH"
-        fi
-    fi
-
-    echo_log `which conda`
-
-    echo_log "\n=== create conda env ===\n"
-    env_count=`conda env list | grep "${CONDA_ENV_NAME} " | wc -l`
-    if [[ $env_count -ne 0 ]]
-    then
-        echo_log "found conda env ${CONDA_ENV_NAME}"
-    else
-        echo_log "didn't find conda env ${CONDA_ENV_NAME}, create new one"
-        https_proxy=${PROXY} conda create -y -n ${CONDA_ENV_NAME} python=3.10
-    fi
-
-    activate_conda
-
-    echo_log "\n=== install packages in conda env ${CONDA_ENV_NAME} ===\n"
-    https_proxy=${PROXY} python -m pip install --upgrade pip
-
-    echo_log "\n=== CONDA_PREFIX ${CONDA_PREFIX} ===\n"
-
-    deactivate_conda
-}
-
-activate_conda() {
-    echo_log "\n=== activate conda env ${CONDA_ENV_NAME} ===\n"
-
-    if [[ -d "${CONDA_INSTALL_DIR}" ]]
-    then
-        CONDA_BIN_DIR="${CONDA_INSTALL_DIR}/bin"
-    else
-        CONDA_BIN_DIR=$(dirname $(which python))
-    fi
-
-    activate_script="${CONDA_BIN_DIR}/activate"
-
-    echo_log "CONDA_BIN_DIR = ${CONDA_BIN_DIR}"
-
-    if [[ ! -f ${activate_script} ]]
-    then
-        echo_log "ERROR: activate_script (${activate_script}) is not a file, try to run script with \"-download_conda 1 -create_conda 1\""
-        check_exit_code 1 "Install CCL failed"
-    fi
-
-    source ${activate_script} ${CONDA_ENV_NAME}
-    https_proxy=${PROXY} conda install -y pip
-    conda config --set offline false
-    check_exit_code $? "Install pip failed"
-
-    echo_log "PYTHON = $(which python)"
-    echo_log "PIP = $(which pip)"
-}
-
-deactivate_conda() {
-    echo_log "\n=== deactivate conda env ${CONDA_ENV_NAME} ===\n"
-    conda deactivate
-}
-
-remove_conda() {
-    if [[ ${REMOVE_CONDA} != "1" ]]
-    then
-        return
-    fi
-
-    conda env remove -y --name ${CONDA_ENV_NAME}
-
-    if [[ -d "${CONDA_INSTALL_DIR}" ]]
-    then
-        rm -rf ${CONDA_INSTALL_DIR}
-    fi
-}
-
 install_pt() {
     if [[ ${INSTALL_PT} != "1" ]]
     then
@@ -827,8 +712,7 @@ install_torch_ccl() {
 
     cd ${TORCH_CCL_SRC_DIR}
 
-    python setup.py clean --all
-    python setup.py install
+    pip install .
     check_exit_code $? "Install torch-ccl failed"
 }
 
@@ -840,6 +724,44 @@ check_torch_ccl() {
     eval ${cmd}
     check_exit_code $? "Basic torch-ccl test failed"
     echo_log "================ ****************** ================"
+}
+
+download_param() {
+    if [[ ${DOWNLOAD_PARAM} != "1" ]]
+    then
+        return
+    fi
+
+    if [[ -d ${PARAM_SRC_DIR} ]]
+    then
+        rm -rf ${PARAM_SRC_DIR}
+    fi
+    cmd="git clone --branch ${PARAM_BRANCH} --single-branch ${PARAM_LINK} ${PARAM_SRC_DIR}"
+    echo_log "exec cmd: $cmd"
+    eval ${cmd}
+    check_exit_code $? "Download PARAM failed"
+
+    pushd ${PARAM_SRC_DIR}
+        git reset --hard 425e08abebeac26e891ab553f42ab79053d57e5f
+    popd
+}
+
+install_param() {
+    if [[ ${INSTALL_PARAM} != "1" ]]
+    then
+	return
+    fi
+
+    if [[ ! -d ${PARAM_SRC_DIR} ]]
+    then
+	echo_log "ERROR: PARAM_SRC_DIR (${PARAM_SRC_DIR}) is not directory, try to run script with \"-download_param 1\""
+	check_exit_code 1 "Install PARAM failed"
+    fi
+
+    cd ${PARAM_SRC_DIR}/train/comms/pt
+
+    pip install .
+    check_exit_code $? "Install PARAM failed"
 }
 
 run_by_mpi_with_paramenv() {
@@ -966,8 +888,7 @@ install_ccl
 download_ucc
 install_ucc
 
-download_conda
-create_conda
+create_conda ${CONDA_PACKAGES}
 activate_conda
 
 install_pt
@@ -981,9 +902,11 @@ download_torch_ucc
 install_torch_ucc
 check_torch_ucc
 
+download_param
+install_param
+
 set_run_env
 
 run_tests
 
 deactivate_conda
-remove_conda
