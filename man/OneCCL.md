@@ -670,9 +670,10 @@ CCL_ALLGATHERV_PIPE_CHUNK_COUNT=&quot;&lt;value&gt;&quot; Arguments
 
  - 1: Calls the pipelining code with a single chunk. Effectively, it has identical behavior and performance as with &quot;0&quot;, but exercises the chunking code path with a single chunk.
 
+ - 2 or higher: Divides the message into as many logical parts, or chunks, as specified. Then, it executes the collective with each logical chunk. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource. Effectively, this should increase performance.
 
 
-2 or higher: Divides the message into as many logical parts, or chunks, as specified. Then, it executes the collective with each logical chunk. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource. Effectively, this should increase performance.
+
 Description
 Set this environment variable to enable control how many chunks are used for Allgatherv, pipeline-based collectives using device (GPU) buffers.
 By-default: &quot;0&quot; 
@@ -692,9 +693,10 @@ CCL_ALLREDUCE_PIPE_CHUNK_COUNT=&quot;&lt;value&gt;&quot; Arguments
 
  - 1: Calls the pipelining code with a single chunk. Effectively, it has identical behavior and performance as with &quot;0&quot;, but exercises the chunking code path with a single chunk.
 
+ - 2 or higher: Divides the message into as many logical parts, or chunks, as specified. Then, it executes the collective with each logical chunk. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource. Effectively, this should increase performance.
 
 
-2 or higher: Divides the message into as many logical parts, or chunks, as specified. Then, it executes the collective with each logical chunk. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource. Effectively, this should increase performance.
+
 Description
 Set this environment variable to enable control how many chunks are used for Allreduce pipeline-based collectives using device (GPU) buffers.
 By-default: &quot;0&quot; 
@@ -714,9 +716,10 @@ CCL_REDUCE_SCATTER_PIPE_CHUNK_COUNT=&quot;&lt;value&gt;&quot; Arguments
 
  - 1: Calls the pipelining code with a single chunk. Effectively, it has identical behavior and performance as with &quot;0&quot;, but exercises the chunking code path with a single chunk.
 
+ - 2 or higher: Divides the message into as many logical parts, or chunks, as specified. Then, it executes the collective with each logical chunk. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource. Effectively, this should increase performance.
 
 
-2 or higher: Divides the message into as many logical parts, or chunks, as specified. Then, it executes the collective with each logical chunk. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource. Effectively, this should increase performance.
+
 Description
 Set this environment variable to enable control how many chunks are used for Reduce_Scatter pipeline-based collectives using device (GPU) buffers.
 By-default: &quot;0&quot; 
@@ -736,9 +739,10 @@ CCL_REDUCE_PIPE_CHUNK_COUNT=&quot;&lt;value&gt;&quot; Arguments
 
  - 1: Calls the pipelining code with a single chunk. Effectively, it has identical behavior and performance as with &quot;0&quot;, but exercises the chunking code path with a single chunk.
 
+ - 2 or higher: Divides the message into as many logical parts, or chunks, as specified. Then, it executes the collective with each logical chunk. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource. Effectively, this should increase performance.
 
 
-2 or higher: Divides the message into as many logical parts, or chunks, as specified. Then, it executes the collective with each logical chunk. This should allow for several phases of the algorithm to run in parallel, as long as they don't use the same physical resource. Effectively, this should increase performance.
+
 Description
 Set this environment variable to enable control how many chunks are used for Reduce pipeline-based collectives using device (GPU) buffers.
 By-default: &quot;0&quot; 
@@ -904,6 +908,30 @@ Set to enable oversubscription throw for all collectives.
 This enviroment variable enables or disables the oversubscription throw check
 &quot;&lt;value&gt;&quot; : &quot;0&quot;, &quot;1&quot;
 By-default: &quot;1&quot; 
+        
+
+## CCL_DRMFD_DEV_RENDER_DIR_PATH
+
+
+Set the directory path for DRM render devices. 
+        
+
+
+This environment variable specifies the directory path where DRM render devices are located.
+Example value: &quot;/custom/path/to/devices/&quot;
+By-default: &quot;/dev/dri/by-path/&quot; 
+        
+
+## CCL_DRMFD_DEV_RENDER_SUFFIX
+
+
+Set the suffix for DRM render device names. 
+        
+
+
+This environment variable specifies the suffix to be used when searching for DRM render device names.
+Example value: &quot;-customsuffix&quot;
+By-default: &quot;-render&quot; 
         
 
 

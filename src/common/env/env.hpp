@@ -298,6 +298,10 @@ public:
     bool ze_drm_bdf_support;
     bool ze_pt2pt_read;
     type2_tune_mode type2_mode;
+#ifdef CCL_ENABLE_DRM
+    std::string drmfd_dev_render_dir_path;
+    std::string drmfd_dev_render_suffix;
+#endif // CCL_ENABLE_DRM
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_PMIX
