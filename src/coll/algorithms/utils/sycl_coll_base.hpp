@@ -343,3 +343,51 @@ template <typename T>
 const T *ptr_offset(const T *ptr, size_t offset) {
     return static_cast<const char *>(ptr) + offset;
 }
+
+inline bool is_aligned(const void *send_buf,
+                       const void *recv_buf,
+                       const size_t size,
+                       const int alignment) {
+    return (size_t)send_buf % alignment == 0 && (size_t)recv_buf % alignment == 0 &&
+           size % alignment == 0;
+}
+
+inline bool all_aligned(std::vector<void *> ptrs, size_t size, size_t alignment) {
+    if (size % alignment) {
+        return false;
+    }
+    for (const void *ptr : ptrs) {
+        if ((size_t)ptr % alignment) {
+            return false;
+        }
+    }
+    return true;
+}
+
+inline bool all_aligned(void **ptrs, int count, size_t size, size_t alignment) {
+    if (size % alignment) {
+        return false;
+    }
+    for (int i = 0; i < count; i++) {
+        if ((size_t)ptrs[i] % alignment) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// call by ESIMD kernel
+template <size_t align, typename L>
+auto invoke_esimd_function(L lambda, int world) {
+    switch (world) {
+        case 2: lambda.template operator()<2, align>(); break;
+        case 4: lambda.template operator()<4, align>(); break;
+        case 6: lambda.template operator()<6, align>(); break;
+        case 8: lambda.template operator()<8, align>(); break;
+        case 10: lambda.template operator()<10, align>(); break;
+        case 12: lambda.template operator()<12, align>(); break;
+        case 14: lambda.template operator()<14, align>(); break;
+        case 16: lambda.template operator()<16, align>(); break;
+        default: break;
+    }
+}

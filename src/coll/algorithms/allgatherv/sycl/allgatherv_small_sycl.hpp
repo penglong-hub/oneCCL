@@ -18,7 +18,7 @@
 #define INIT_COUNT     1
 #define SIMD_INIT      (INIT_SIZE * INIT_COUNT)
 
-template <typename dtype, int kernel_inner_loop>
+template <typename dtype, int kernel_inner_loop, size_t align>
 class Allgatherv_small_kernel_esimd;
 template <typename dtype, int kernel_inner_loop_scalar, int wg_size>
 class Allgatherv_small_kernel_scalar;
@@ -72,6 +72,8 @@ public:
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
 
+        done = false;
+
         sycl::event e;
         assert(this->initialized == true);
 
@@ -82,9 +84,22 @@ public:
             }
         }
 
-        done = false;
-        if (send_count * world <= MAX_THREAD || (size_t)send_buf % 4 || (size_t)recv_buf % 4 ||
-            (send_count * sizeof(data_type)) % 4) {
+        // check local alignment
+        size_t is_aligned =
+            (size_t)send_buf % 4 == 0 && (size_t)recv_buf % 4 == 0 && (send_count * sizeof(data_type)) % 4 == 0;
+
+        auto esimd_lambda = [&]<int kernel_inner_loop>() {
+            if (is_aligned) {
+                return allgatherv_esimd<kernel_inner_loop, 4>(
+                    queue, send_buf, send_count, recv_buf, recv_counts, done);
+            }
+            else {
+                return allgatherv_esimd<kernel_inner_loop, 2>(
+                    queue, send_buf, send_count, recv_buf, recv_counts, done);
+            }
+        };
+
+        if (send_count * world <= MAX_THREAD) {
             if (send_count * world <= 1024) {
                 e = allgatherv_scalar<1, 16>(queue, send_buf, send_count, recv_buf, recv_counts, done);
             }
@@ -97,20 +112,20 @@ public:
         }
         else {
             if (send_count <= 16384) {
-                e = allgatherv_esimd<1>(queue, send_buf, send_count, recv_buf, recv_counts, done);
+                e = esimd_lambda.template operator()<1>();
             }
             if (!done) {
-                e = allgatherv_esimd<2>(queue, send_buf, send_count, recv_buf, recv_counts, done);
+                e = esimd_lambda.template operator()<2>();
             }
             if (!done) {
-                e = allgatherv_esimd<4>(queue, send_buf, send_count, recv_buf, recv_counts, done);
+                e = esimd_lambda.template operator()<4>();
             }
         }
 
         return ccl::event::create_from_native(e);
     }
 
-    template <int kernel_inner_loop>
+    template <int kernel_inner_loop, size_t align>
     sycl::event allgatherv_esimd(sycl::queue &queue,
                                  const void *send_buf,
                                  size_t send_count,
@@ -165,7 +180,7 @@ public:
         }
 
         e = queue.submit([&](sycl::handler &cgh) {
-            cgh.parallel_for<Allgatherv_small_kernel_esimd<data_type, kernel_inner_loop>>(
+            cgh.parallel_for<Allgatherv_small_kernel_esimd<data_type, kernel_inner_loop, align>>(
                 sycl::nd_range<1>({ total_threads_dispatched }, wg_size),
                 [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL {
                     uint32_t idx = idx2.get_global_id();
@@ -190,23 +205,17 @@ public:
 #pragma unroll
                             for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
                                 buffer_small.template select<SIMD, 1>(unroll_i * SIMD) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::cached,
-                                                   cache_hint::cached>((data_type *)send_buf + offset +
-                                                                       unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        (data_type *)send_buf + offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                             }
 #pragma unroll
                             for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                lsc_block_store<data_type,
-                                                SIMD,
-                                                lsc_data_size::default_size,
-                                                cache_hint::uncached,
-                                                cache_hint::uncached>(
+                                block_store<data_type, SIMD>(
                                     (data_type *)local_temp_ptr + offset + unroll_i * SIMD +
                                         i * SIMD * UNROLL_SIZE,
-                                    buffer_small.template select<SIMD, 1>(unroll_i * SIMD));
+                                    buffer_small.template select<SIMD, 1>(unroll_i * SIMD),
+                                    properties{ alignment<align> });
                             }
                             if (offset + (i + 1) * SIMD * UNROLL_SIZE > send_count) {
                                 break;
@@ -339,24 +348,17 @@ public:
                         data_type *in_ptr = peer_ptr + r_offset + l * SIMD * UNROLL_SIZE;
 #pragma unroll
                         for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                            buffer_small.template select<SIMD, 1>(unroll_i * SIMD) =
-                                lsc_block_load<data_type,
-                                               SIMD,
-                                               lsc_data_size::default_size,
-                                               cache_hint::cached,
-                                               cache_hint::cached>(in_ptr + unroll_i * SIMD);
+                            buffer_small.template select<SIMD, 1>(unroll_i * SIMD) = block_load<data_type, SIMD>(
+                                in_ptr + unroll_i * SIMD, properties{ alignment<align> });
                         }
                         data_type *out_ptr = (data_type *)recv_buf + w_offset + l * SIMD * UNROLL_SIZE;
                         if (r_offset + (l + 1) * SIMD * UNROLL_SIZE <= send_count) {
 #pragma unroll
                             for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                lsc_block_store<data_type,
-                                                SIMD,
-                                                lsc_data_size::default_size,
-                                                cache_hint::uncached,
-                                                cache_hint::uncached>(
+                                block_store<data_type, SIMD>(
                                     out_ptr + unroll_i * SIMD,
-                                    buffer_small.template select<SIMD, 1>(unroll_i * SIMD));
+                                    buffer_small.template select<SIMD, 1>(unroll_i * SIMD),
+                                    properties{ alignment<align> });
                             }
                         }
                         else {

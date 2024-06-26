@@ -47,8 +47,8 @@ ESIMD_INLINE void reduce_kernel(void **temp_buffer, int buf_offset, int offset, 
     }
 }
 
-template <typename dtype, int kernel_inner_loop>
-class Reduce_scatter_small_kernel;
+template <typename dtype, int kernel_inner_loop, size_t alignment>
+class Reduce_scatter_small_kernel_esimd;
 template <typename dtype, int kernel_inner_loop_scalar, int wg_size>
 class Reduce_scatter_small_kernel_scalar;
 
@@ -115,40 +115,46 @@ public:
             return ccl::event::create_from_native(e);
         }
 
-        if (total_count * sizeof(data_type) <= 8192 || (size_t)send_buf % 4 || (size_t)out_buffer % 4 ||
-            (recv_size * sizeof(data_type)) % 4) {
-            if (total_count * sizeof(data_type) <= 8192) {
-                e = reduce_scatter_scalar<1, 16>(queue, send_buf, out_buffer, dtype, recv_size, done);
+        // check local alignment
+        bool is_aligned =
+            (size_t)send_buf % 4 == 0 && (size_t)out_buffer % 4 == 0 && (recv_size * sizeof(data_type)) % 4 == 0;
+
+        auto esimd_lambda = [&]<int kernel_inner_loop>() {
+            if (is_aligned) {
+                return reduce_scatter_esimd<kernel_inner_loop, 4>(
+                    queue, send_buf, out_buffer, dtype, recv_size, done);
             }
             else {
-                e = reduce_scatter_scalar<1, 32>(queue, send_buf, out_buffer, dtype, recv_size, done);
+                return reduce_scatter_esimd<kernel_inner_loop, 2>(
+                    queue, send_buf, out_buffer, dtype, recv_size, done);
             }
-            if (!done) {
-                e = reduce_scatter_scalar<4, 32>(queue, send_buf, out_buffer, dtype, recv_size, done);
-            }
+        };
+
+        if (total_count * sizeof(data_type) <= 8192) {
+            e = reduce_scatter_scalar<1, 16>(queue, send_buf, out_buffer, dtype, recv_size, done);
         }
         else if (total_count * sizeof(data_type) <= 524288) {
-            e = reduce_scatter_esimd<1>(queue, send_buf, out_buffer, dtype, recv_size, done);
+            e = esimd_lambda.template operator()<1>();
             if (!done) {
-                e = reduce_scatter_esimd<2>(queue, send_buf, out_buffer, dtype, recv_size, done);
+                e = esimd_lambda.template operator()<2>();
             }
             if (!done) {
-                e = reduce_scatter_esimd<4>(queue, send_buf, out_buffer, dtype, recv_size, done);
+                e = esimd_lambda.template operator()<4>();
             }
         }
         else {
-            e = reduce_scatter_esimd<2>(queue, send_buf, out_buffer, dtype, recv_size, done);
+            e = esimd_lambda.template operator()<2>();
             if (!done) {
-                e = reduce_scatter_esimd<3>(queue, send_buf, out_buffer, dtype, recv_size, done);
+                e = esimd_lambda.template operator()<3>();
             }
             if (!done) {
-                e = reduce_scatter_esimd<4>(queue, send_buf, out_buffer, dtype, recv_size, done);
+                e = esimd_lambda.template operator()<4>();
             }
         }
         return ccl::event::create_from_native(e);
     }
 
-    template <int kernel_inner_loop>
+    template <int kernel_inner_loop, size_t align>
     sycl::event reduce_scatter_esimd(sycl::queue &queue,
                                      const void *send_buf,
                                      void *out_buffer,
@@ -179,10 +185,6 @@ public:
         int size_per_buffer_for_sync_kernel __attribute__((unused)) =
             size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
 
-        int buffer_index_kernel = buffer_index;
-        buffer_index++;
-        buffer_index %= TRIPLE_BUFFER;
-
         uint32_t total_threads_needed = (total_count + SIMD * UNROLL_SIZE * kernel_inner_loop - 1) /
                                         (SIMD * UNROLL_SIZE * kernel_inner_loop); //ceiling
         int wg_size = 16;
@@ -203,9 +205,12 @@ public:
             return e;
         }
 
-        //e[r] = queue.submit([&](sycl::handler& cgh) {
+        int buffer_index_kernel = buffer_index;
+        buffer_index++;
+        buffer_index %= TRIPLE_BUFFER;
+
         e = queue.submit([&](sycl::handler &cgh) {
-            cgh.parallel_for<Reduce_scatter_small_kernel<data_type, kernel_inner_loop>>(
+            cgh.parallel_for<Reduce_scatter_small_kernel_esimd<data_type, kernel_inner_loop, align>>(
                 sycl::nd_range<1>({ total_threads_dispatched }, wg_size),
                 [=](sycl::nd_item<1> idx2) SYCL_ESIMD_KERNEL {
                     //slm_init(1024);
@@ -234,12 +239,9 @@ public:
 #pragma unroll
                             for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
                                 buffer_small.template select<SIMD, 1>(unroll_i * SIMD) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::cached,
-                                                   cache_hint::cached>((data_type *)send_buf + offset +
-                                                                       unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        (data_type *)send_buf + offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                             }
 
                             //use the temp buffer for the current rank to copy the data to.
@@ -249,14 +251,11 @@ public:
 
 #pragma unroll
                             for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                lsc_block_store<data_type,
-                                                SIMD,
-                                                lsc_data_size::default_size,
-                                                cache_hint::uncached,
-                                                cache_hint::uncached>(
+                                block_store<data_type, SIMD>(
                                     (data_type *)local_temp_ptr + offset + unroll_i * SIMD +
                                         i * SIMD * UNROLL_SIZE,
-                                    buffer_small.template select<SIMD, 1>(unroll_i * SIMD));
+                                    buffer_small.template select<SIMD, 1>(unroll_i * SIMD),
+                                    properties{ alignment<align> });
                             }
                         }
                         //lsc_fence<lsc_memory_kind::untyped_global, lsc_fence_op::none, lsc_scope::gpus>();
@@ -390,33 +389,21 @@ public:
 #pragma unroll
                             for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 0 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr0 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr0 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 1 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr1 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr1 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 2 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr2 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr2 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 3 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr3 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr3 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                             }
                             //do the actual reduction
                             result = 0;
@@ -448,61 +435,37 @@ public:
 #pragma unroll
                             for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 0 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr0 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr0 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 1 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr1 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr1 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 2 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr2 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr2 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 3 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr3 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr3 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 4 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr4 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr4 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 5 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr5 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr5 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 6 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr6 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr6 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 7 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr7 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr7 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                             }
                             //do the actual reduction
                             result = 0;
@@ -552,117 +515,69 @@ public:
 #pragma unroll
                             for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 0 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr0 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr0 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 1 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr1 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr1 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 2 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr2 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr2 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 3 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr3 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr3 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 4 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr4 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr4 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 5 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr5 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr5 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 6 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr6 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr6 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 7 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr7 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr7 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 8 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr8 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr8 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 9 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr9 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr9 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 10 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr10 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr10 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 11 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr11 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr11 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 12 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr12 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr12 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 13 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr13 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr13 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 14 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr14 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr14 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                                 buffer.template select<SIMD, 1>(unroll_i * SIMD + 15 * SIMD * UNROLL_SIZE) =
-                                    lsc_block_load<data_type,
-                                                   SIMD,
-                                                   lsc_data_size::default_size,
-                                                   cache_hint::uncached,
-                                                   cache_hint::uncached>(peer_ptr15 + send_offset +
-                                                                         unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                    block_load<data_type, SIMD>(
+                                        peer_ptr15 + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                        properties{ alignment<align> });
                             }
                             //do the actual reduction
                             result = 0;
@@ -680,12 +595,9 @@ public:
 #pragma unroll
                                 for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
                                     buffer.template select<SIMD, 1>(unroll_i * SIMD + r * SIMD * UNROLL_SIZE) =
-                                        lsc_block_load<data_type,
-                                                       SIMD,
-                                                       lsc_data_size::default_size,
-                                                       cache_hint::uncached,
-                                                       cache_hint::uncached>(
-                                            peer_ptr + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE);
+                                        block_load<data_type, SIMD>(
+                                            peer_ptr + send_offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
+                                            properties{ alignment<align> });
                                 }
                             }
                             //do the actual reduction
@@ -701,13 +613,10 @@ public:
                         if (offset + i * SIMD * UNROLL_SIZE + UNROLL_SIZE * SIMD <= recv_size) {
 #pragma unroll
                             for (int unroll_i = 0; unroll_i < UNROLL_SIZE; unroll_i++) {
-                                lsc_block_store<data_type,
-                                                SIMD,
-                                                lsc_data_size::default_size,
-                                                cache_hint::write_back,
-                                                cache_hint::write_back>(
+                                block_store<data_type, SIMD>(
                                     (data_type *)out_buffer + offset + unroll_i * SIMD + i * SIMD * UNROLL_SIZE,
-                                    result.template select<SIMD, 1>(unroll_i * SIMD));
+                                    result.template select<SIMD, 1>(unroll_i * SIMD),
+                                    properties{ alignment<align> });
                             }
                         }
                         else if (offset + i * SIMD * UNROLL_SIZE < recv_size) {
