@@ -122,6 +122,14 @@ constexpr const char* I_MPI_AVAILABLE_CORES_DELIMS = ",x";
  * By-default: "0"
  */
 constexpr const char* CCL_KVS_MODE = "CCL_KVS_MODE";
+/**
+ * @brief Set the timeout for setting up connections during kvs initialization
+ *
+ * @details "<timeout>" - Timeout in seconds to use for setting up sockets during kvs initialization
+ *
+ * By-default: "120"
+ */
+constexpr const char* CCL_KVS_CONNECTION_TIMEOUT = "CCL_KVS_CONNECTION_TIMEOUT";
 /** @} */
 
 constexpr const char* CCL_ATL_TRANSPORT = "CCL_ATL_TRANSPORT";

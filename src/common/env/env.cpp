@@ -78,6 +78,7 @@ env_data::env_data()
           atl_transport(ccl_atl_ofi),
 #endif // CCL_ENABLE_MPI
           kvs_init_mode(kvs_mode::pmi),
+          kvs_connection_timeout(120),
           enable_shm(0),
           enable_rma(0),
           enable_hmem(0),
@@ -351,6 +352,7 @@ void env_data::parse() {
 
     p.env_2_atl_transport(atl_transport_names, atl_transport);
     p.env_2_enum(CCL_KVS_MODE, kvs_mode_names, kvs_init_mode);
+    p.env_2_type(CCL_KVS_CONNECTION_TIMEOUT, kvs_connection_timeout);
     p.env_2_type(CCL_ATL_SHM, enable_shm);
     p.env_2_type(CCL_ATL_RMA, enable_rma);
     p.env_2_type(CCL_ATL_HMEM, enable_hmem);
@@ -736,6 +738,7 @@ void env_data::print(int rank) {
 
     LOG_INFO(CCL_ATL_TRANSPORT, ": ", str_by_enum(atl_transport_names, atl_transport));
     LOG_INFO(CCL_KVS_MODE, ": ", str_by_enum(kvs_mode_names, kvs_init_mode));
+    LOG_INFO(CCL_KVS_CONNECTION_TIMEOUT, ": ", kvs_connection_timeout);
     LOG_INFO(CCL_ATL_SHM, ": ", enable_shm);
     LOG_INFO(CCL_ATL_RMA, ": ", enable_rma);
     LOG_INFO(CCL_ATL_HMEM, ": ", enable_hmem);
