@@ -13,16 +13,6 @@ escape_xml() {
     echo "$( sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g; s/'"'"'/\&#39;/g' <<< "$in" )"
 }
 
-get_delta() {
-    local _cmd="$1"
-
-    local t1=$(date +%s.%N)
-    eval "$_cmd"
-    local t2=$(date +%s.%N)
-
-    echo $(echo "$t2 $t1" | awk '{print $1-$2}')    
-}
-
 create_logs_dir()
 {
     SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
@@ -62,11 +52,22 @@ declare -i total_passed=0
 declare -i total_tests=0
 declare -i log_idx=0
 
-check_test()
+run_test()
 {
     local test_log="$1"
-    local test_file="$2"
-    local delta_t="$3"
+    local cmd="$2"
+    local delta_t
+    local t1
+    local t2
+
+    echo "Running: $cmd"
+
+    t1=$(date +%s.%N)
+    # eval "$cmd 2>&1 | tee ${test_log}" # Logging to console was disabled due to the large amount of output
+    eval "$cmd &> ${test_log}"
+    t2=$(date +%s.%N)
+
+    delta_t=$( echo "$t2 $t1" | awk '{print $1-$2}' )
 
     passed_pattern="passed|# all done"
 
@@ -88,31 +89,31 @@ check_test()
 
     if ([ ${test_passed} -eq 0 ] || [ ${test_skipped} -eq 0 ]) && [ ${test_failed} -ne 0 ]
     then
-        echo "INFO: Test $test_file has been FAILED!"
+        echo "INFO: Test $cmd has been FAILED!"
         echo "See log ${test_log} for details"
         total_fails+=1
         cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp"
-    <testcase name="${test_file}" time="${delta_t}">
-        <failure type="TestFailed" message="${test_file} has been failed:">
+    <testcase name="${cmd}" time="${delta_t}">
+        <failure type="TestFailed" message="${cmd} has been failed:">
 $( escape_xml "$( cat -v ${test_log} )" )
         </failure>
     </testcase>
 EOT
     elif [ ${test_skipped} -ne 0 ]
     then
-        echo "INFO: Test $test_file has been SKIPPED."
+        echo "INFO: Test $cmd has been SKIPPED."
         echo "See log ${test_log} for details"
         total_skipped+=1
         cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp"
-    <testcase name="${test_file}">
+    <testcase name="${cmd}">
       <skipped type ="TestSkipped" message="Test is in $(basename $EXCLUDE_LIST)"/>
     </testcase>
 EOT
     else
-        echo "INFO: Test $test_file has been PASSED."
+        echo "INFO: Test $cmd has been PASSED."
         total_passed+=1
         cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp"
-    <testcase name="${test_file}" time="${delta_t}"></testcase>
+    <testcase name="${cmd}" time="${delta_t}"></testcase>
 EOT
     fi
     if [[ ${ENABLE_CLEANUP} == "yes" ]]
@@ -306,28 +307,19 @@ run_benchmark()
         if [ `echo $ccl_bench_env | grep -c CCL_LOG_LEVEL` -ne 1 ]
         then
             cmd=`echo $ccl_bench_env mpiexec.hydra -n $n -ppn $ppn -l ./$example ${final_options}`
-            echo "Running: $cmd"
-            local delta_t=$( get_delta "eval \$cmd 2>&1 | tee \${test_log}" )
-            delta_t=$( tail -n 1 <<< "${delta_t}")
-            check_test ${test_log} "${cmd}" ${delta_t}
+            run_test ${test_log} "${cmd}"
         else
             log_debug_test_log="${test_log}.${n}_ranks_ppn_${ppn}"
             echo "output for run with CCL_LOG_LEVEL=debug and ${n} ranks has been redirected to log file ${log_debug_test_log}"
             cmd=`echo $ccl_bench_env mpiexec.hydra -n $n -ppn $ppn -l ./$example ${final_options}`
-            echo "Running: $cmd"
-            local delta_t=$( get_delta "eval \$cmd > \${log_debug_test_log} 2>&1" )
-            delta_t=$( tail -n 1 <<< "${delta_t}")
-            check_test ${log_debug_test_log} "${cmd}" ${delta_t}
+            run_test ${log_debug_test_log} "${cmd}"
 
             if [ "${transport}" == "ofi" ] && [ "${ppn}" == "1" ];
             then
                 log_debug_test_log="${test_log}.${n}_rank"
                 echo "output for run with CCL_LOG_LEVEL=debug and 1 rank has been redirected to log file ${log_debug_test_log}"
                 cmd=`echo $ccl_bench_env mpiexec.hydra -n $n -ppn $ppn -l ./$example ${final_options}`
-                echo "Running: $cmd"
-                local delta_t=$( get_delta "eval \$cmd > \${log_debug_test_log} 2>&1" )
-                delta_t=$( tail -n 1 <<< "${delta_t}")
-                check_test ${log_debug_test_log} "${cmd}" ${delta_t}
+                run_test ${log_debug_test_log} "${cmd}"
             fi
         fi
     done
@@ -357,10 +349,7 @@ run_example()
     mkdir -p $(dirname "${test_log}")
 
     cmd=`echo $ccl_extra_env mpiexec.hydra -n $n -ppn $ppn -l ./$example $arg`
-    echo "Running $cmd"
-    local delta_t=$( get_delta "eval \$cmd 2>&1 | tee \${test_log}" )
-    delta_t=$( tail -n 1 <<< "${delta_t}")
-    check_test ${test_log} "${cmd}" ${delta_t}
+    run_test ${test_log} "${cmd}"
 }
 
 build()
@@ -665,9 +654,8 @@ run()
 
                             test_log="$LOGS_DIR/$dir_name/log.txt"
                             mkdir -p $(dirname "${test_log}")
-                            local delta_t=$( get_delta "\${EXAMPLE_WORK_DIR}/\${dir_name}/run.sh -v \$ccl_vars -h \$ccl_hosts -s \$ccl_world_size 2>&1 | tee \${test_log}" )
-                            delta_t=$( tail -n 1 <<< "${delta_t}")
-                            check_test ${test_log} "external_launcher" ${delta_t}
+                            cmd=`echo "${EXAMPLE_WORK_DIR}/${dir_name}/run.sh -v $ccl_vars -h $ccl_hosts -s $ccl_world_size 2>&1"`
+                            run_test ${test_log} "external_launcher"
 
                         else
                             ccl_extra_env="${ccl_transport_env}"

@@ -107,7 +107,7 @@ function parse_arguments() {
         "-functional_tests" )
             ENABLE_FUNCTIONAL_TESTS="yes"
             ;;
-        "-valgrind_check" )
+        "-ccl-valgrind-benchmark" )
             ENABLE_VALGRIND_TESTS="yes"
             ;;
         "-ccl-reg-tests" )
@@ -138,17 +138,17 @@ function print_help() {
     echo -e "Usage:\n" \
     "    ./${BASENAME}.sh <options> \n" \
     "<options>:\n" \
-    "-ccl-examples:        run examples\n" \
-    "-horovod_tests:       run Horovod tests"\
-    "-pytorch_tests:       run PyTorch tests"\
-    "-torch_ccl_tests:     run Torch-ccl tests"\
-    "-modulefile_tests:    run modulefile tests\n" \
-    "-functional_tests:    run functional tests\n" \
-    "-valgrind_check:      run valgrind check\n" \
-    "-ccl-reg-tests:           run regression tests\n" \
-    "-mpich_ofi:           run tests with mpich-ofi\n" \
-    "-proc_maps:           set value for n and ppns\n" \
-    "-help:                print this help information"\
+    "-ccl-examples:                run examples\n" \
+    "-horovod_tests:               run Horovod tests"\
+    "-pytorch_tests:               run PyTorch tests"\
+    "-torch_ccl_tests:             run Torch-ccl tests"\
+    "-modulefile_tests:            run modulefile tests\n" \
+    "-functional_tests:            run functional tests\n" \
+    "-ccl-valgrind-benchmark:      run valgrind check\n" \
+    "-ccl-reg-tests:               run regression tests\n" \
+    "-mpich_ofi:                   run tests with mpich-ofi\n" \
+    "-proc_maps:                   set value for n and ppns\n" \
+    "-help:                        print this help information"\
     "   example: ./${BASENAME}.sh -proc_maps 2:1,2/4:1,2,4\n"
     exit 0
 }
@@ -205,7 +205,7 @@ function source_ccl() {
 }
 
 function run_functional_tests() {
-    if [[ ${ENABLE_FUNCTIONAL_TESTS} = "no" ]]
+    if [[ ${ENABLE_FUNCTIONAL_TESTS} == "no" ]]
     then
         return
     fi
@@ -218,14 +218,14 @@ function run_functional_tests() {
 }
 
 function run_examples_tests() {
-    if [[ ${ENABLE_EXAMPLES_TESTS} = "no" ]]
+    if [[ ${ENABLE_EXAMPLES_TESTS} == "no" ]]
     then
         return
     fi
 
     local err=0
 
-    if [[ ${hw} = "pvc" ]]
+    if [[ ${hw} == "pvc" ]]
     then
         ${CURRENT_WORK_DIR}/examples/run_new.sh --mode gpu --scope ${regular_scope} --proc-maps ${PROC_MAPS} || err=$(( err + $? ))
     else
@@ -236,28 +236,46 @@ function run_examples_tests() {
 }
 
 function run_reg_tests() {
-    if [[ ${ENABLE_REG_TESTS} = "no" ]]
+    if [[ ${ENABLE_REG_TESTS} == "no" ]]
     then
         return
     fi
 
     local err=0
 
-    if [[ ${hw} = "pvc" ]]
+    if [[ ${hw} == "pvc" ]]
     then
-        if [[ ${ENABLE_INFERENCE_TESTS} = "yes" ]]
+        if [[ ${ENABLE_INFERENCE_TESTS} == "yes" ]]
         then
-            ${CURRENT_WORK_DIR}/tests/reg_tests/run_new.sh --mode gpu --platform ${hw} --transport ${REG_TESTS_TRANSPORT} --inference 1
+            ${CURRENT_WORK_DIR}/tests/reg_tests/run_new.sh --mode gpu --platform ${hw} --transport ${REG_TESTS_TRANSPORT} --inference 1 || err=$(( err + $? )) 
         else
-            ${CURRENT_WORK_DIR}/tests/reg_tests/run_new.sh --mode gpu --platform ${hw} --transport ${REG_TESTS_TRANSPORT}
+            ${CURRENT_WORK_DIR}/tests/reg_tests/run_new.sh --mode gpu --platform ${hw} --transport ${REG_TESTS_TRANSPORT} || err=$(( err + $? ))
         fi
     else
-        ${CURRENT_WORK_DIR}/tests/reg_tests/run_new.sh --mode cpu
+        ${CURRENT_WORK_DIR}/tests/reg_tests/run_new.sh --mode cpu || err=$(( err + $? ))
     fi
 
     return $err
 }
 
+function run_valgrind_check()
+{
+    if [[ ${ENABLE_VALGRIND_TESTS} == "no" ]]
+    then
+        return
+    fi
+
+    local err=0
+
+    if [[ ${hw} == "pvc" ]]
+    then
+        ${CURRENT_WORK_DIR}/scripts/valgrind/run.sh gpu ${valgrind_scope} || err=$(( err + $? ))
+    else
+        ${CURRENT_WORK_DIR}/scripts/valgrind/run.sh cpu ${valgrind_scope} || err=$(( err + $? ))
+    fi
+
+    return $err
+}
 #==============================================================================
 #                              MAIN
 #==============================================================================
@@ -273,3 +291,4 @@ echo
 run_functional_tests || (echo "ERROR: Functional tests FAILED with code $?"; exit 5)
 run_examples_tests || (echo "ERROR: Examples tests FAILED with code $?"; exit 5)
 run_reg_tests || (echo "ERROR: Regression tests FAILED with code $?"; exit 5)
+run_valgrind_check || (echo "ERROR: Valgrind check FAILED with code $?"; exit 5)
