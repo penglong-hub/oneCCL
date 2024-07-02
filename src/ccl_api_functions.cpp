@@ -121,13 +121,11 @@ communicator create_communicator(const int size,
 /******************** GROUP CALLS ********************/
 
 void group_start() {
-    throw ccl::exception(std::string(__PRETTY_FUNCTION__) + " - is not implemented");
-    return;
+    group_impl::start();
 }
 
 void group_end() {
-    throw ccl::exception(std::string(__PRETTY_FUNCTION__) + " - is not implemented");
-    return;
+    group_impl::end();
 }
 
 /******************** OPERATION ********************/

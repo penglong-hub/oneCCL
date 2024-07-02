@@ -1,5 +1,6 @@
 #include "atl/mpi/atl_mpi_ctx.hpp"
 #include "coll/selection/selection.hpp"
+#include "coll/group/group.hpp"
 #include "comm/comm.hpp"
 #include "common/global/global.hpp"
 
@@ -468,6 +469,9 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
         }
 #endif // CCL_ENABLE_SYCL
     }
+    RETURN_FALSE_IF(group_impl::is_group_active &&
+                        (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send),
+                    "topo send and recv is not supported group API");
 
     return true;
 }
@@ -528,6 +532,11 @@ void set_offload_pt2pt_mpi_env() {
 
 bool use_pt2pt_offload_algo() {
     bool res = true;
+
+    if (group_impl::is_group_active) {
+        return false;
+    }
+
     const char* env_value = std::getenv("PSM3_GPUDIRECT");
     if ((env_value == nullptr || std::strcmp(env_value, "0") == 0) &&
         ccl::global_data::env().atl_transport == ccl_atl_ofi) {
