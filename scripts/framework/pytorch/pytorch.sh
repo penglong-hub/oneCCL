@@ -78,7 +78,7 @@ UCC_BASE_LINK="github.com/openucx/ucc.git"
 UCC_BRANCH="v0.1.x"
 
 CONDA_ONSHARE_DIR="/p/pdsd/scratch/Software/miniforge"
-CONDA_PACKAGES="python=3.10 setuptools=58.5.3 mkl=2023.2.0 numpy==1.26.4"
+CONDA_PACKAGES="python=3.10 setuptools=58.5.3"
 
 TORCH_LINK=https://github.com/pytorch/pytorch
 TORCH_VERSION=1.12.1
@@ -611,7 +611,8 @@ install_pt() {
         return
     fi
 
-    https_proxy=${PROXY} conda install -y pytorch=$TORCH_VERSION torchvision torchaudio cpuonly -c pytorch
+    pip install --no-input --no-cache-dir mkl==2023.2.0 numpy==1.26.4
+    pip install --no-input --no-cache-dir torch==$TORCH_VERSION torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
     check_exit_code $? "PT install failed"
 
     cd $SCRIPT_WORK_DIR
