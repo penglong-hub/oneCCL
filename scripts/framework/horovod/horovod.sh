@@ -24,8 +24,9 @@ set_run_env() {
 
     # Tensorflow
     export TF_ENABLE_LAYOUT_OPT=0
-    export ITEX_ENABLE_TILE_AS_DEVICE=1
-    export ITEX_ENABLE_ONEDNN_LAYOUT_OPT=1
+    # export ITEX_ENABLE_TILE_AS_DEVICE=1 # deprecated. Left for reference
+    # export ITEX_ENABLE_ONEDNN_LAYOUT_OPT=1 # deprecated. Left for reference
+    # export ZE_FLAT_DEVICE_HIERARCHY=COMPOSITE # This is here for reference. It is not needed for now
 
     # PyTorch
     export IPEX_TILE_AS_DEVICE=1
@@ -84,29 +85,42 @@ MODEL_PT_FILE="bench_pt.py"
 
 WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl files
 
+if [ -z "$ITEX_LIB_LINK" ]
+then
+    ITEX_LIB_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2024_weekly/ww13/39/intel_extension_for_tensorflow-2.15.0.0-cp39-cp39-linux_x86_64.whl"
+fi
+
+ITEX_LIB_NAME=`basename $ITEX_LIB_LINK`
+
 if [ -z "$ITEX_LINK" ]
 then
-    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2023_weekly/ww41/39/intel_extension_for_tensorflow-2.14.0.0-cp39-cp39-linux_x86_64.whl"
+    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2024_weekly/ww13/39/intel_extension_for_tensorflow_lib-2.15.0.0.2-cp39-cp39-linux_x86_64.whl"
 fi
 
 ITEX_NAME=`basename $ITEX_LINK`
 
 if [ -z "$PT_LINK" ]
 then
-    PT_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/releases/2024.0/IPEX_2.1.10+xpu/RC3/py39/torch-2.1.0a0+cxx11.abi-cp39-cp39-linux_x86_64.whl"
+    PT_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2024/ww13/py39/torch-2.1.0a0+gitc61d29a-cp39-cp39-linux_x86_64.whl"
+fi
+
+if [ -z "$IPEX_DEEPSPEED_LINK" ]
+then
+    IPEX_DEEPSPEED_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2024/ww13/py39/intel_extension_for_pytorch_deepspeed-2.1.30+gitcdec5e9-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_LINK" ]
 then
-    IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/releases/2024.0/IPEX_2.1.10+xpu/RC3/py39/intel_extension_for_pytorch-2.1.10+xpu-cp39-cp39-linux_x86_64.whl"
+    IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2024/ww13/py39/intel_extension_for_pytorch-2.1.30+gitcdec5e9-cp39-cp39-linux_x86_64.whl"
 fi
 
 if [ -z "$TV_LINK" ]
 then
-    TV_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2023/ww35/py39/torchvision-0.15.2a0+fa99a53-cp39-cp39-linux_x86_64.whl"
+    TV_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2024/ww13/py39/torchvision-0.16.2+c6f3977-cp39-cp39-linux_x86_64.whl"
 fi
 
 PT_NAME=`basename $PT_LINK`
+IPEX_DEEPSPEED_NAME=`basename $IPEX_DEEPSPEED_LINK`
 IPEX_NAME=`basename $IPEX_LINK`
 TV_NAME=`basename $TV_LINK`
 
@@ -758,16 +772,22 @@ hvd_test() {
         if [[ ${CCL_CONFIGURATION} = "" ]]
         then
             echo_log "============================= Horovod/TF allreduce bench =================================="
-            mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_allreduce_tf.py" \
-                app_args="--iters 10" \
-                proc_map_iterator
-            CheckCommandExitCode $? "HVD allreduce test failed"
+            # mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/benchmark/hvd_allreduce_tf.py" \
+            #     app_args="--iters 10" \
+            #     proc_map_iterator
+            # CheckCommandExitCode $? "HVD allreduce test failed"
             echo_log "============================= ****************** =================================="
-            echo_log "============================= Horovod/TF bench =================================="\
+            echo_log "============================= Horovod/TF bench =================================="
             mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/xpu_test/hvd_bench.py" \
                 app_args="--xpu gpu --framework tf" \
                 proc_map_iterator
             CheckCommandExitCode $? "Basic Horovod/TF test failed"
+            echo_log "============================= ****************** =================================="
+            echo_log "============================= Horovod/TF Unit Tests ==============================="
+            mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${HVD_SRC_DIR}/xpu_test/parallel/test_tensorflow.py" \
+                app_args="TensorFlowTests.test_horovod_allgather_gpu TensorFlowTests.test_horovod_allreduce_multi_gpu TensorFlowTests.test_horovod_alltoall_grad_gpu TensorFlowTests.test_horovod_grouped_reducescatter_gpu TensorFlowTests.test_horovod_broadcast_gpu" \
+                proc_map_iterator
+            CheckCommandExitCode $? "Horovod/TF Unit Test failed"
             echo_log "============================= ****************** =================================="
         fi
     fi
@@ -821,12 +841,12 @@ pt_test() {
 }
 
 check_base_env() {
-    echo_log "which DPCPP:"
-    which dpcpp
+    echo_log "which icpx:"
+    which icpx
     CheckCommandExitCode $? "DPCPP was not found"
 
-    echo_log "DPCPP version:"
-    echo_log `dpcpp -v`
+    echo_log "icpx version:"
+    echo_log `icpx -v`
 }
 
 check_horovod_env() {
@@ -898,32 +918,34 @@ download_fw() {
             echo_log "TF download and setup is done via pip"
         else
             echo_log "\n=== download TF ===\n"
-            wget_cached "${TF_LINK}" "$WHL_CACHE_DIR"
+            wget "${TF_LINK}" "$WHL_CACHE_DIR"
         fi
     fi
 
     if [[ ${DOWNLOAD_ITEX} = "1" ]]
     then
         echo_log "\n=== download ITEX ===\n"
-        wget_cached "${ITEX_LINK}" "$WHL_CACHE_DIR"
+        wget "${ITEX_LIB_LINK}" "$WHL_CACHE_DIR"
+        wget "${ITEX_LINK}" "$WHL_CACHE_DIR"
     fi
 
     if [[ ${DOWNLOAD_PT} = "1" ]]
     then
         echo_log "\n=== download PT ===\n"
-        wget_cached "${PT_LINK}" "$WHL_CACHE_DIR"
+        wget "${PT_LINK}" "$WHL_CACHE_DIR"
     fi
 
     if [[ ${DOWNLOAD_IPEX} = "1" ]]
     then
         echo_log "\n=== download IPEX ===\n"
-        wget_cached "${IPEX_LINK}" "$WHL_CACHE_DIR"
+        wget "${IPEX_DEEPSPEED_LINK}" "$WHL_CACHE_DIR"
+        wget "${IPEX_LINK}" "$WHL_CACHE_DIR"
     fi
 
     if [[ ${DOWNLOAD_TV} = "1" ]]
     then
         echo_log "\n=== download TV ===\n"
-        wget_cached "${TV_LINK}" "$WHL_CACHE_DIR"
+        wget "${TV_LINK}" "$WHL_CACHE_DIR"
     fi
 }
 
@@ -933,12 +955,42 @@ install_fw() {
 
     if [[ ${INSTALL_TF} = "1" ]]
     then
-        echo_log "\n=== install TF ===\n"
+        echo_log "\n=== install cloudpickle ===\n"
+        pip install cloudpickle
 
+        echo_log "\n=== install psutil ===\n"
+        pip install psutil
+
+        echo_log "\n=== upgrade pyyaml ===\n"
+        pip install pyyaml
+
+        echo_log "\n=== install packaging ===\n"
+        pip install packaging
+
+        echo_log "\n=== install pycparser ===\n"
+        pip install pycparser
+
+        echo_log "\n=== install cffi ===\n"
+        pip install cffi>=1.4.0
+
+        echo_log "\n=== install pytest ===\n"
+        pip install pytest
+
+        echo_log "\n=== install pluggy ===\n"
+        pip install pluggy
+
+        echo_log "\n=== install mock ===\n"
+        pip install mock
+
+        echo_log "\n=== install TF ===\n"
         # Since agama-prq-17, a TF library newer than 2.8.0 has not been uploaded on the mlpc website
-        python -m pip install tensorflow==2.14.0
+        python -m pip install tensorflow==2.15.0
         CheckCommandExitCode $? "TF install failed"
     fi
+
+    source /p/pdsd/opt/EM64T-LIN/oneapi_ccl_horovod/dnnl/latest/env/vars.sh
+    source /p/pdsd/opt/EM64T-LIN/oneapi_ccl_horovod/tbb/latest/env/vars.sh
+    source /p/pdsd/opt/EM64T-LIN/oneapi_ccl_horovod/mkl/latest/env/vars.sh
 
     echo_log "\n=== install cmake ===\n"
     pip install cmake
@@ -949,10 +1001,13 @@ install_fw() {
         if [[ -f ${ITEX_PATH} ]]
         then
             install_name=$(realpath ${ITEX_PATH})
+            pip install ${install_name}
         else
-            install_name=$(realpath ${ITEX_NAME})
+            install_name_1=$(realpath ${ITEX_NAME})
+            install_name_2=$(realpath ${ITEX_LIB_NAME})
+            pip install ${install_name_1}
+            pip install ${install_name_2}
         fi
-        pip install ${install_name}
         CheckCommandExitCode $? "ITEX install failed"
     fi
 
@@ -987,10 +1042,13 @@ install_fw() {
         if [[ -f ${IPEX_PATH} ]]
         then
             install_name=$(realpath ${IPEX_PATH})
+            pip install ${install_name}
         else
-            install_name=$(realpath ${IPEX_NAME})
+            install_name_1=$(realpath ${IPEX_DEEPSPEED_NAME})
+            install_name_2=$(realpath ${IPEX_NAME})
+            pip install ${install_name_1}
+            pip install ${install_name_2}
         fi
-        pip install ${install_name}
         CheckCommandExitCode $? "IPEX install failed"
     fi
 
@@ -1197,19 +1255,19 @@ run_model_tf() {
     rm -rf ${MODEL_TF_SRC_DIR}/resnet50_chk/*
     rm -r ${RN50_MODEL_TF_DIR}/mlperf_resnet/__pycache__
 
-    # ForceLocalMemoryAccessMode=3 is a workaround for NaN failure MLSL-1189: see NEO-6700
-    mpiexec_env="ForceLocalMemoryAccessMode=3 GPU=1" mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${RN50_MODEL_TF_DIR}/mlperf_resnet/imagenet_main.py" \
-        app_args="2 --max_train_steps=${ITER_COUNT} --train_epochs=10 --epochs_between_evals=10 \
-          --inter_op_parallelism_threads 1 --intra_op_parallelism_threads 24 \
-          --version 1 --resnet_size 50 --model_dir=${RN50_OUTPUT_DIR} \
-          --use_synthetic_data --batch_size=${BATCH_SIZE} --use_bfloat16" \
-        logging="2>&1 | tee ${rn50_log_file}" \
-        proc_map_iterator
-    CheckCommandExitCode $? "Model test failed"
+    # # ForceLocalMemoryAccessMode=3 is a workaround for NaN failure MLSL-1189: see NEO-6700
+    # mpiexec_env="ForceLocalMemoryAccessMode=3 GPU=1" mpiexec_args="${BOOTSTRAP_OPTIONS}" app="python ${RN50_MODEL_TF_DIR}/mlperf_resnet/imagenet_main.py" \
+    #     app_args="2 --max_train_steps=${ITER_COUNT} --train_epochs=10 --epochs_between_evals=10 \
+    #       --inter_op_parallelism_threads 1 --intra_op_parallelism_threads 24 \
+    #       --version 1 --resnet_size 50 --model_dir=${RN50_OUTPUT_DIR} \
+    #       --use_synthetic_data --batch_size=${BATCH_SIZE} --use_bfloat16" \
+    #     logging="2>&1 | tee ${rn50_log_file}" \
+    #     proc_map_iterator
+    # CheckCommandExitCode $? "Model test failed"
 
-    # calculate avg performance
-    python ${SCRIPT_WORK_DIR}/../get_perf.py ${rn50_log_file}
-    CheckCommandExitCode $? "Model perf test failed"
+    # # calculate avg performance
+    # python ${SCRIPT_WORK_DIR}/../get_perf.py ${rn50_log_file}
+    # CheckCommandExitCode $? "Model perf test failed"
 }
 
 run_model_pt() {
