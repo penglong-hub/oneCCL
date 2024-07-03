@@ -182,9 +182,6 @@ ccl::status ccl_coll_build_double_tree_op(ccl_sched* sched,
             t2_work_count++;
         }
 
-        std::function<void(ccl_sched*)> funcT1;
-        std::function<void(ccl_sched*)> funcT2;
-
         const auto& t1 = dtree.T1();
         const auto& t2 = dtree.T2();
 
