@@ -47,19 +47,29 @@ atl_status_t pmi_resizable_simple_internal::pmrt_init() {
         LOG_ERROR("mem alloc failed");
         return ATL_STATUS_FAILURE;
     }
-    ATL_CHECK_STATUS(get_local_kvs_id(local_id), "failed to get local id");
-    ATL_CHECK_STATUS(barrier_full_reg(), "failed to full_barrier info register");
 
-    ATL_CHECK_STATUS(registration(), "registration failed");
-
-    if (ranks[0] == 0) {
-        size_t tmp_local_id;
-        ATL_CHECK_STATUS(get_local_kvs_id(tmp_local_id), "failed to get local id");
-        tmp_local_id++;
-        ATL_CHECK_STATUS(set_local_kvs_id(tmp_local_id), "failed to set local id");
+    if (ccl::global_data::env().atl_transport == ccl_atl_mpi &&
+        ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::mpi) {
+        local_id = k->get_local_id();
+        ATL_CHECK_STATUS(registration(), "registration failed");
+        // update local_id for the next comm create
+        k->set_local_id(local_id + 1);
     }
-    if (thread_num == 0) {
-        ATL_CHECK_STATUS(barrier_reg(), "failed to barrier info register");
+    else {
+        ATL_CHECK_STATUS(get_local_kvs_id(local_id), "failed to get local id");
+        ATL_CHECK_STATUS(barrier_full_reg(), "failed to full_barrier info register");
+
+        ATL_CHECK_STATUS(registration(), "registration failed");
+
+        if (ranks[0] == 0) {
+            size_t tmp_local_id;
+            ATL_CHECK_STATUS(get_local_kvs_id(tmp_local_id), "failed to get local id");
+            tmp_local_id++;
+            ATL_CHECK_STATUS(set_local_kvs_id(tmp_local_id), "failed to set local id");
+        }
+        if (thread_num == 0) {
+            ATL_CHECK_STATUS(barrier_reg(), "failed to barrier info register");
+        }
     }
 
     return ATL_STATUS_SUCCESS;
