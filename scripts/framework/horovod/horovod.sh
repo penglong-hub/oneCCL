@@ -87,14 +87,14 @@ WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl f
 
 if [ -z "$ITEX_LIB_LINK" ]
 then
-    ITEX_LIB_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2024_weekly/ww13/39/intel_extension_for_tensorflow-2.15.0.0-cp39-cp39-linux_x86_64.whl"
+    ITEX_LIB_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2024_weekly/ww25/39/intel_extension_for_tensorflow_lib-2.16.0.0.2-cp39-cp39-linux_x86_64.whl"
 fi
 
 ITEX_LIB_NAME=`basename $ITEX_LIB_LINK`
 
 if [ -z "$ITEX_LINK" ]
 then
-    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2024_weekly/ww13/39/intel_extension_for_tensorflow_lib-2.15.0.0.2-cp39-cp39-linux_x86_64.whl"
+    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2024_weekly/ww25/39/intel_extension_for_tensorflow-2.16.0.0-cp39-cp39-linux_x86_64.whl"
 fi
 
 ITEX_NAME=`basename $ITEX_LINK`
@@ -984,8 +984,7 @@ install_fw() {
 
         echo_log "\n=== install TF ===\n"
         # Since agama-prq-17, a TF library newer than 2.8.0 has not been uploaded on the mlpc website
-        python -m pip install tensorflow==2.15.0
-        CheckCommandExitCode $? "TF install failed"
+        python -m pip install tensorflow==2.16.0rc0
     fi
 
     source /p/pdsd/opt/EM64T-LIN/oneapi_ccl_horovod/dnnl/latest/env/vars.sh
