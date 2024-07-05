@@ -39,7 +39,7 @@ ONECCL_BRANCH="master"
 ONECCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl.git"
 
 CONDA_ONSHARE_DIR="/p/pdsd/scratch/Software/miniforge"
-CONDA_PACKAGES="cmake python=3.9 hypothesis pytest=8.1.2 setuptools=58.5.3"
+CONDA_PACKAGES="python=3.9 setuptools=58.5.3"
 
 DEFAULT_DOWNLOAD_CONDA="0"
 DEFAULT_CREATE_CONDA="0"
@@ -488,6 +488,7 @@ install_torch_ccl() {
 }
 
 download_fw() {
+    pip install --no-input --no-cache-dir cmake hypothesis pytest==8.1.2
     if [[ ${DOWNLOAD_PT} == "1" ]]
     then
         wget_cached "${TORCH_LINK}" "$WHL_CACHE_DIR"
