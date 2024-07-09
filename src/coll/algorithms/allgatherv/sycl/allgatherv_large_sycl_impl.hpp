@@ -221,7 +221,7 @@ ccl::event allgatherv_large_impl_ipc(const void* send_buf,
     constexpr bool subgroup_api = false;
     constexpr int work_group_size = subgroup_api ? 32 : 16;
 
-    constexpr int vec_size = subgroup_api ? 1 : vec_size_use / ((sizeof(T) / sizeof(char)));
+    constexpr int vec_size = subgroup_api ? 1 : vec_size_use;
     const bool is_multi_tile = pair_comm->size() > 1;
     const size_t kernel_threads = send_count / vec_size + send_count % vec_size;
     const size_t kernel_size = ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
@@ -368,7 +368,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
         constexpr bool subgroup_api = false;
         constexpr int work_group_size = subgroup_api ? 32 : 16;
 
-        constexpr int vec_size = subgroup_api ? 1 : vec_size_use / ((sizeof(T) / sizeof(char)));
+        constexpr int vec_size = subgroup_api ? 1 : vec_size_use;
         const size_t kernel_threads_curr = data_count / vec_size + data_count % vec_size;
         const size_t kernel_threads_next =
             use_kernel_copy && nc < num_chunks - 1 ? data_count_next / vec_size + data_count_next % vec_size : 0;
@@ -458,7 +458,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
                     h.depends_on(barrier_event2);
 
                     // vec_size of 1 is too slow for local copy
-                    constexpr int vec_size = vec_size_use / ((sizeof(T) / sizeof(char)));
+                    constexpr int vec_size = vec_size_use;
                     const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
                     const size_t kernel_size =
                         ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
@@ -503,7 +503,7 @@ ccl::event allgatherv_large_impl(const void* send_buf,
                                  const ccl::vector_class<ccl::event>& deps) {
     constexpr int N = NE;
     // for 16 bit types with odd count, use 4 byte vectors instead of 8 bytes
-    constexpr int vec_size_use = use_full_vector ? 8 : 4;
+    constexpr int vec_size_use = get_num_elements<T, 8, use_full_vector>();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const size_t dsize = ccl_dtype.size();

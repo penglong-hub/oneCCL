@@ -241,7 +241,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
     constexpr int pipeline_size = 2;
     constexpr bool subgroup_api = false;
-    constexpr int vec_size = (use_full_vector ? 8 : 4) / (sizeof(T) / sizeof(char));
+    constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
     const size_t work_group_size = 16;
 
     // single plane/gpu case optimizations
@@ -413,17 +413,15 @@ ccl::event allreduce_large_impl(const void *send_buf,
             });
         }
 
-        if (is_cpu_barrier) {
-            std::vector<sycl::event> barrier_deps;
-            if (nc == 0 && !is_deps_added) {
-                is_deps_added = true;
-                barrier_deps = dep_events;
-            }
-            else {
-                barrier_deps.push_back(work_event);
-            }
-            work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier);
+        std::vector<sycl::event> barrier_deps;
+        if (nc == 0 && !is_deps_added) {
+            is_deps_added = true;
+            barrier_deps = dep_events;
         }
+        else {
+            barrier_deps.push_back(work_event);
+        }
+        work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier);
 
         work_event = q_use.submit([=](sycl::handler &h) {
             const size_t kernel_threads_curr = data_count / vec_size + data_count % vec_size;
@@ -442,20 +440,13 @@ ccl::event allreduce_large_impl(const void *send_buf,
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
 
-            if (nc == 0 && !is_deps_added) {
-                h.depends_on(dep_events);
-            }
-            else {
-                h.depends_on(work_event);
-            }
+            h.depends_on(work_event);
 
-            ccl_barrier_data barrier_data = node_comm->barrier_inc(!is_cpu_barrier);
+            ccl_barrier_data barrier_data = node_comm->barrier_data();
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
-                    comm_barrier(barrier_data, it, !is_cpu_barrier);
-
                     read_reduce_write<T, N, vec_size>(l_mdfi_send_ptrs,
                                                       l_send_ptrs,
                                                       l_xelink_work_wr_ptrs,
@@ -510,20 +501,14 @@ ccl::event allreduce_large_impl(const void *send_buf,
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
 
-            if (is_cpu_barrier) {
-                work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
-            }
+            work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
 
             work_event = q_use.submit([=](sycl::handler &h) {
                 h.depends_on(work_event);
 
-                ccl_barrier_data barrier_data = node_comm->barrier_inc(!is_cpu_barrier);
-
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
-                        comm_barrier(barrier_data, it, !is_cpu_barrier);
-
                         read_write<T, N, vec_size, subgroup_api>(l_xelink_work_rd_ptrs_prev,
                                                                  l_recv_ptrs_prev,
                                                                  l_mdfi_recv_ptrs_prev,

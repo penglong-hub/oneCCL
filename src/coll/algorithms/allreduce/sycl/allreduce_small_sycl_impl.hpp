@@ -43,7 +43,8 @@ template <typename T,
           int use_local_barrier,
           int use_global_barrier,
           int read_all = 1,
-          int M = 1>
+          int M = 1,
+          typename AT = sycl::vec<T, vec_size>>
 void inline reduce_sum(const void *send,
                        void *recv,
                        void *tmp,
@@ -54,7 +55,6 @@ void inline reduce_sum(const void *send,
                        const size_t count,
                        const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
-    using AT = sycl::vec<T, vec_size>;
 
     const size_t packed_count = count / vec_size;
 
@@ -119,7 +119,18 @@ ccl::event allreduce_small_impl(const void *send_buf,
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
 
-    const size_t sec_1 = 65536; // 4 16
+    size_t hw_threads = get_total_threads(q);
+
+    // as data size increases, increase the vector size and subgroup size
+    // to reduce the overhead of atomic increment in local sync phase
+    const size_t sec_1 = std::min(2048ul, hw_threads) * 8;
+    const size_t sec_2 = sec_1 * 2;
+
+    // we dont have to take into account of the count while calculating alignment,
+    // since we are not dividing the data among ranks
+    const bool use_full_vector = can_use_full_vector(send_buf, recv_buf, 0);
+    const bool use_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    const bool use_kernel_sync = ccl::global_data::env().sycl_kernel_sync;
 
     auto [local_tmp_buf, remote_ptrs] = node_comm->get_all_tmp_bufs(true);
 
@@ -128,92 +139,121 @@ ccl::event allreduce_small_impl(const void *send_buf,
 
     // VS : vec_size, SGS : sub_group_size, LB : use_local_barrier, GB: use_global_barrier
     auto reduce_sum_invoke =
-        [=, &q]<int VS, int SGS, int LB, int GB>(std::vector<sycl::event> l_dep_events) {
-            constexpr int use_block = 1;
-            constexpr int vec_size = VS, wg_size = SGS, sg_size = SGS;
-            const size_t kernel_threads = count / vec_size + count % vec_size;
-            const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
+        [=, &q]<int VS, int SGS, int LB, int GB, typename AT = sycl::vec<T, VS>>(
+            std::vector<sycl::event> l_dep_events) {
+        constexpr int use_block = 1;
+        constexpr int vec_size = VS, wg_size = SGS, sg_size = SGS;
+        const size_t kernel_threads = count / vec_size + count % vec_size;
+        const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
 
-            size_t *sync_ptr = get_sync_ptr(true);
-            ccl_barrier_data barrier_data = node_comm->barrier_inc();
+        // total number of hw threads is a multiple of sub_group
+        CCL_THROW_IF_NOT(hw_threads % SGS == 0);
+        // if synchronization is there, make sure sycl threads can be contained within hw threads
+        if (LB == 1 || GB == 1) {
+            if (kernel_size > hw_threads) {
+                CCL_THROW("sycl threads : ",
+                          kernel_size,
+                          " > hw threads : ",
+                          hw_threads,
+                          " is not allowed in allreduce small for count :",
+                          count);
+            }
+        }
 
-            sycl::event local_event = q.submit([=](sycl::handler &h) {
-                h.depends_on(l_dep_events);
+        size_t *sync_ptr = get_sync_ptr(true);
+        ccl_barrier_data barrier_data = GB ? node_comm->barrier_inc() : node_comm->barrier_data();
 
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, wg_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
-                        reduce_sum<T, N, VS, use_block, LB, GB>(send_buf,
-                                                                recv_buf,
-                                                                local_tmp_buf,
-                                                                remote_ptrs,
-                                                                remote_ptrs,
-                                                                sync_ptr,
-                                                                barrier_data,
-                                                                count,
-                                                                it);
-                    });
-            });
-            return local_event;
-        };
+        sycl::event local_event = q.submit([=](sycl::handler &h) {
+            h.depends_on(l_dep_events);
 
-    // for non 32 bit aligned data, use a vector size of 32 bits.
-    // we dont have to take into account of the count while calculating alignment,
-    // since we are not dividing the data among ranks
-    const bool use_full_vector = can_use_full_vector(send_buf, recv_buf, 0);
-    constexpr int vec_size = 8 / (sizeof(T) / sizeof(char));
-    constexpr int vec_size_half = 4 / (sizeof(T) / sizeof(char));
+            h.parallel_for(
+                sycl::nd_range<1>(kernel_size, wg_size),
+                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
+                    reduce_sum<T, N, VS, use_block, LB, GB, 1, 1, AT>(send_buf,
+                                                                      recv_buf,
+                                                                      local_tmp_buf,
+                                                                      remote_ptrs,
+                                                                      remote_ptrs,
+                                                                      sync_ptr,
+                                                                      barrier_data,
+                                                                      count,
+                                                                      it);
+                });
+        });
+        return local_event;
+    };
+
+    auto memcpy_reduce_sum = [=, &q]<int VS>() {
+        sycl::event memcpy_event = q.submit([=](sycl::handler &h) {
+            h.depends_on(dep_events);
+            h.memcpy(local_tmp_buf, send_buf, dsize * count);
+        });
+
+        sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier);
+
+        sycl::event local_event =
+            reduce_sum_invoke.template operator()<VS, 32, 0, 0>({ barrier_event });
+
+        return local_event;
+    };
 
     if (count == 0) {
         kernel_event = submit_wait_on_events(q, dep_events);
     }
-    else if (ccl::global_data::env().sycl_ccl_barrier) {
-        // TODO: use ccl_barrier option with read_write kernel
-        sycl::event memcpy_event = q.submit([=](sycl::handler &h) {
-            h.depends_on(dep_events);
-            h.memcpy(local_tmp_buf, send_buf, dsize * count);
-        });
-        // invoke cpu barrier instead of kernel comm_barrier
-        kernel_event = invoke_barrier(node_comm, q, { memcpy_event }, true);
-
-        // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
+    else if (use_cpu_barrier || !use_kernel_sync) {
+        // TODO: use cpu_barrier option with read_write kernel
         if (use_full_vector) {
-            kernel_event =
-                reduce_sum_invoke.template operator()<vec_size, 16, 0, 0>({ kernel_event });
+            constexpr int vec_size = get_num_elements<T, 8>();
+            kernel_event = memcpy_reduce_sum.template operator()<vec_size>();
         }
         else {
-            kernel_event =
-                reduce_sum_invoke.template operator()<vec_size_half, 16, 0, 0>({ kernel_event });
+            // for unaligned data use vector size of 1
+            kernel_event = memcpy_reduce_sum.template operator()<1>();
         }
     }
     else if (!use_full_vector) {
-        // TODO: use half vector with read_write kernel
-        sycl::event memcpy_event = q.submit([=](sycl::handler &h) {
-            h.depends_on(dep_events);
-            h.memcpy(local_tmp_buf, send_buf, dsize * count);
-        });
-        // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
-        kernel_event = reduce_sum_invoke.template operator()<vec_size_half, 16, 0, 1>(dep_events);
+        // if sycl threads are not more than hw threads we can
+        // use single kernel that executes barrier internally
+        if (count <= hw_threads) {
+            // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
+            kernel_event = reduce_sum_invoke.template operator()<1, 32, 1, 1>(dep_events);
+        }
+        else {
+            kernel_event = memcpy_reduce_sum.template operator()<1>();
+        }
     }
-    else if (count * dsize < sec_1) {
+    else if (count * dsize <= sec_1) {
+        constexpr int vec_size = get_num_elements<T, 8>();
+        // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
+        kernel_event = reduce_sum_invoke.template operator()<vec_size, 16, 1, 1>(dep_events);
+    }
+    else if (count * dsize <= sec_2) {
+        constexpr int vec_size = get_num_elements<T, 16>();
         // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
         kernel_event = reduce_sum_invoke.template operator()<vec_size, 16, 1, 1>(dep_events);
     }
     else {
-        // overhead of local sync is too high and therefore split into two multiple kernels
-        // use read_all kernel for 2 ranks since read_all with 2 ranks does not increase data
         if (comm_size <= 2) {
-            sycl::event memcpy_event = q.submit([=](sycl::handler &h) {
-                h.depends_on(dep_events);
-                h.memcpy(local_tmp_buf, send_buf, dsize * count);
-            });
-            // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
-            kernel_event =
-                reduce_sum_invoke.template operator()<vec_size, 16, 0, 1>({ memcpy_event });
+            // sycl::vec is available only upto 32 bytes, so use sycl::marray.
+            // better option may be to use marray of vec, but using just marray seems easier
+            if (count * dsize <= sec_2 * 8) {
+                constexpr int vec_size = get_num_elements<T, 16 * 8>();
+                // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
+                using AT = sycl::marray<T, vec_size>;
+                kernel_event =
+                    reduce_sum_invoke.template operator()<vec_size, 16, 1, 1, AT>(dep_events);
+            }
+            // using marray of size more than 128 is slower than splitting kernels
+            // use read_all kernel for 2 ranks since read_all with 2 ranks does not increase data
+            else {
+                constexpr int vec_size = get_num_elements<T, 8>();
+                kernel_event = memcpy_reduce_sum.template operator()<vec_size>();
+            }
         }
         // use read_write kernel for more than 2 ranks, since read_all will increase data too much (* vs +)
         // e.g. read_all with 12 ranks has 12*12 data reads whereas read_write has 12 read + 12 write
         else {
+            constexpr int vec_size = get_num_elements<T, 16>();
             const int rank_align_count = ccl::global_data::env().kernel_mem_align / dsize;
             const size_t align_count = comm_size * rank_align_count;
             const size_t count_rem = count % align_count;
@@ -225,11 +265,19 @@ ccl::event allreduce_small_impl(const void *send_buf,
                 count_per_rank_tmp + (comm_rank == comm_size - 1 ? count_rem : 0);
 
             constexpr int vec_size_cp = vec_size * N;
-            const int wg_size = 32, sg_size = 32;
+            const int wg_size = 16, sg_size = 16;
             const size_t kernel_threads_cp = count / vec_size_cp + count % vec_size_cp;
             const size_t kernel_threads_red = count_per_rank / vec_size + count_per_rank % vec_size;
             const size_t kernel_threads = std::max(kernel_threads_cp, kernel_threads_red);
             const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
+
+            // use separate kernels if there are more sycl threads than hw threads
+            // to avoid deadlocking in sync barriers from single kernels
+            if (kernel_size > hw_threads) {
+                constexpr int vec_size = get_num_elements<T, 8>();
+                kernel_event = memcpy_reduce_sum.template operator()<vec_size>();
+                return ccl::event::create_from_native(kernel_event);
+            }
 
             std::array<void *, MAX_NODE_RANKS> remote_ptrs_rank;
             for (int i = 0; i < comm_size; i++) {

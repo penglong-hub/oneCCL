@@ -201,6 +201,7 @@ public:
     bool enable_sycl_kernels;
 
     bool sycl_ccl_barrier;
+    bool sycl_kernel_sync;
     bool sycl_single_node_algorithm;
     bool sycl_auto_use_tmp_buf;
     bool sycl_copy_engine;
