@@ -40,7 +40,7 @@ struct sycl_bcast_coll : sycl_base_coll<Dtype, bcast_strategy_impl> {
                     .submit([&](handler& h) {
                         auto recv_buf =
                             (static_cast<sycl_buffer_t<Dtype>*>(recv_bufs[b_idx][rank_idx]));
-                        auto recv_buf_acc = recv_buf->template get_host_access(h, sycl::write_only);
+                        auto recv_buf_acc = recv_buf->get_host_access(h, sycl::write_only);
                         h.parallel_for(range<1>{ elem_count }, [=](item<1> e_idx) {
                             if (comm_rank == COLL_ROOT)
                                 recv_buf_acc[e_idx] = e_idx.get_id(0);
@@ -67,7 +67,7 @@ struct sycl_bcast_coll : sycl_base_coll<Dtype, bcast_strategy_impl> {
             }
             else {
                 auto recv_buf = (static_cast<sycl_buffer_t<Dtype>*>(recv_bufs[b_idx][rank_idx]));
-                auto recv_buf_acc = recv_buf->template get_host_access(sycl::read_only);
+                auto recv_buf_acc = recv_buf->get_host_access(sycl::read_only);
 
                 stream.get_native()
                     .memcpy(host_recv_buf.data(), recv_buf_acc.get_pointer(), bytes)
@@ -127,7 +127,7 @@ struct sycl_bcastExt_coll : sycl_base_coll<Dtype, bcastExt_strategy_impl> {
                     .submit([&](handler& h) {
                         auto recv_buf =
                             (static_cast<sycl_buffer_t<Dtype>*>(send_bufs[b_idx][rank_idx]));
-                        auto recv_buf_acc = recv_buf->template get_host_access(h, sycl::write_only);
+                        auto recv_buf_acc = recv_buf->get_host_access(h, sycl::write_only);
                         h.parallel_for(range<1>{ elem_count }, [=](item<1> e_idx) {
                             if (comm_rank == COLL_ROOT)
                                 recv_buf_acc[e_idx] = e_idx.get_id(0);
@@ -158,8 +158,8 @@ struct sycl_bcastExt_coll : sycl_base_coll<Dtype, bcastExt_strategy_impl> {
             else {
                 auto send_buf = (static_cast<sycl_buffer_t<Dtype>*>(send_bufs[b_idx][rank_idx]));
                 auto recv_buf = (static_cast<sycl_buffer_t<Dtype>*>(recv_bufs[b_idx][rank_idx]));
-                auto send_buf_acc = send_buf->template get_host_access(sycl::read_only);
-                auto recv_buf_acc = recv_buf->template get_host_access(sycl::read_only);
+                auto send_buf_acc = send_buf->get_host_access(sycl::read_only);
+                auto recv_buf_acc = recv_buf->get_host_access(sycl::read_only);
 
                 stream.get_native()
                     .memcpy(host_send_buf.data(), send_buf_acc.get_pointer(), bytes)
