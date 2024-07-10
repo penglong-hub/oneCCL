@@ -10,7 +10,7 @@
 class ccl_comm;
 
 #ifdef CCL_ENABLE_SYCL
-#include <CL/sycl.hpp>
+#include <sycl/sycl.hpp>
 
 template <class native_type>
 using ccl_sycl_typed_buffer_t = sycl::buffer<native_type, 1>;

@@ -28,7 +28,7 @@
 #include <set>
 #include <string>
 
-#include <CL/sycl.hpp>
+#include <sycl/sycl.hpp>
 
 using namespace std;
 using namespace sycl;

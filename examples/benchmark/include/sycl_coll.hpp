@@ -9,7 +9,7 @@
 #include "sycl_base.hpp" /* from examples/include */
 
 #ifdef CCL_ENABLE_SYCL
-#include <CL/sycl.hpp>
+#include <sycl/sycl.hpp>
 
 using namespace sycl;
 using namespace sycl::access;
@@ -83,9 +83,9 @@ struct sycl_base_coll : base_coll, private strategy {
             }
             else {
                 for (size_t idx = 0; idx < base_coll::get_buf_count(); idx++) {
-                    send_bufs[idx][rank_idx] = new cl::sycl::buffer<Dtype, 1>(
+                    send_bufs[idx][rank_idx] = new sycl::buffer<Dtype, 1>(
                         base_coll::get_max_elem_count() * send_multiplier);
-                    recv_bufs[idx][rank_idx] = new cl::sycl::buffer<Dtype, 1>(
+                    recv_bufs[idx][rank_idx] = new sycl::buffer<Dtype, 1>(
                         base_coll::get_max_elem_count() * recv_multiplier);
                 }
             }

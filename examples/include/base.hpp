@@ -19,9 +19,9 @@
 #include <unistd.h>
 
 #ifdef CCL_ENABLE_SYCL
-#include <CL/sycl.hpp>
-using namespace cl::sycl;
-using namespace cl::sycl::access;
+#include <sycl/sycl.hpp>
+using namespace sycl;
+using namespace sycl::access;
 #endif // CCL_ENABLE_SYCL
 
 #define GETTID() syscall(SYS_gettid)

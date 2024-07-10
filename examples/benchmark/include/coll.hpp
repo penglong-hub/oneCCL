@@ -6,7 +6,7 @@
 
 #ifdef CCL_ENABLE_SYCL
 template <typename Dtype>
-using sycl_buffer_t = cl::sycl::buffer<Dtype, 1>;
+using sycl_buffer_t = sycl::buffer<Dtype, 1>;
 #endif
 
 #define COLL_ROOT (0)

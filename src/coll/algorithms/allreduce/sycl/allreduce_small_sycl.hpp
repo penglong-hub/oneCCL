@@ -994,7 +994,7 @@ private:
             size_per_buffer_kernel / (sizeof(int) / sizeof(data_type));
 
         uint32_t max_wg_size __attribute__((unused)) =
-            queue.get_device().get_info<cl::sycl::info::device::max_work_group_size>(); // 1024
+            queue.get_device().get_info<sycl::info::device::max_work_group_size>(); // 1024
         const uint32_t wg_size = 16;
         assert(wg_size <= max_wg_size);
 
