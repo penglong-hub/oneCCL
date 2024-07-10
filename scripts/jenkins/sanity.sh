@@ -345,10 +345,8 @@ function set_pvc_environment()
         export DASHBOARD_GPU_DEVICE_PRESENT="yes"
     fi
     export DASHBOARD_PLATFORM_HW_DISCRETE_GPU="pvc"
-    # connectivity matrix, which is based on vertex api, is reporting false
-    # in order to avoid fallback to copy in/out, the check is disabled for pvc only
-    # since it works on other system in our CI.
-    export CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK=0
+
+    export CCL_TOPO_WA_FABRIC_VERTEX_CONNECTION_CHECK=1
     # enable module caching to prevent CI slowdown
     export CCL_KERNEL_MODULE_CACHE=1
     # MPI crashes with libfaric, remove this export once IMPI-4891 is fixed

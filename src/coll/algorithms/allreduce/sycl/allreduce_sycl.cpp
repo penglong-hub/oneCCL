@@ -161,17 +161,12 @@ event allreduce_sycl(sycl::queue& q,
                      size_t count,
                      datatype dtype,
                      reduction reduction,
-                     const communicator& comm,
-                     const stream& op_stream,
+                     ccl_comm* global_comm,
+                     ccl_stream* global_stream,
                      const allreduce_attr& attr,
                      const vector_class<event>& deps,
                      bool& done) {
     done = true;
-    ccl::impl_dispatch disp;
-    std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
-    ccl_comm* global_comm = static_cast<ccl_comm*>(disp_comm.get());
-    ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
-
     bool is_single_node = false;
     if (ccl::global_data::env().backend == backend_mode::native) {
         const ccl::topo_manager& topo_manager = global_comm->get_topo_manager();
@@ -255,8 +250,7 @@ event allreduce_sycl(sycl::queue& q,
         void* tmp_recv_ptr = ((char*)recv_buf) + (tmp_recv_count_offset * ccl_dtype.size());
 
         // ----- Scaleup Reduce Scatter Inplace Phase -----
-        ev = reduce_scatter_sycl_single_node(q,
-                                             send_buf,
+        ev = reduce_scatter_sycl_single_node(send_buf,
                                              tmp_recv_ptr,
                                              counts_per_rank,
                                              dtype,

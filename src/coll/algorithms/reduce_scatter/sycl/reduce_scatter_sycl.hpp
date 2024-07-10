@@ -17,8 +17,7 @@ SYCL_REDUCE_SCATTER_FUNCTIONS(large)
 namespace ccl {
 namespace v1 {
 
-ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
-                                           const void* send_buf,
+ccl::event reduce_scatter_sycl_single_node(const void* send_buf,
                                            void* recv_buf,
                                            size_t recv_count,
                                            datatype dtype,
@@ -28,15 +27,13 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
                                            const vector_class<event>& deps,
                                            bool& done);
 
-ccl::event reduce_scatter_sycl(sycl::queue& q,
-                               const void* send_buf,
+ccl::event reduce_scatter_sycl(const void* send_buf,
                                void* recv_buf,
                                size_t recv_count,
                                datatype dtype,
-                               reduction reduction,
-                               const ccl::communicator& comm,
-                               const stream& op_stream,
-                               const reduce_scatter_attr& attr,
+                               ccl::reduction reduction,
+                               ccl_comm* comm,
+                               ccl_stream* global_stream,
                                const vector_class<event>& deps,
                                bool& done);
 

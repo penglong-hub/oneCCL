@@ -175,14 +175,6 @@ bool is_single_card(const ccl_selector_param& param) {
 
 } // namespace checkers
 
-#define RETURN_FALSE_IF(cond, ...) \
-    do { \
-        if (cond) { \
-            LOG_DEBUG("selection checker: ", ##__VA_ARGS__); \
-            return false; \
-        } \
-    } while (0)
-
 static bool ccl_is_device_side_algo(ccl_coll_algo algo, const ccl_selector_param& param) {
     CCL_THROW_IF_NOT(algo.has_value(), "empty algo value");
 
@@ -330,9 +322,11 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
 #ifdef CCL_ENABLE_SYCL
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_p2p_access(),
                     "no p2p access between devices");
-
-    RETURN_FALSE_IF(!param.comm->get_topo_manager().has_all_vertices_connected(),
-                    "no connection between vertices");
+    // WA
+    if (!ccl::global_data::env().enable_wa_fabric_vertex_connection_check) {
+        RETURN_FALSE_IF(!param.comm->get_topo_manager().has_all_vertices_connected(),
+                        "no connection between vertices");
+    }
 
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_same_ppn(),
                     "ppn is not the same among the nodes");

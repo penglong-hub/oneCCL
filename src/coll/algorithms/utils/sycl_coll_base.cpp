@@ -21,6 +21,7 @@ size_t tmp_buf_size_per_rank = 0;
 std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *comm,
                                                                    ccl_stream *stream,
                                                                    std::vector<void *> ptrs) {
+    auto q = stream->get_native_stream();
     ccl_comm *node_comm = comm->get_node_comm().get();
     std::vector<ze_handle_exchange_entry::mem_desc_t> in_buffers;
 
@@ -30,7 +31,8 @@ std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *com
 
     ccl_coll_param param{};
     param.comm = comm;
-    param.stream = stream;
+    param.stream = nullptr;
+    param.queue = &q;
     ccl_coll_attr attr{};
     ccl_sched *sched = ccl_sched::create(param, attr);
     ccl::utils::pt2pt_handle_exchange_info info = {};
@@ -138,9 +140,10 @@ static void comm_barrier(const std::shared_ptr<ccl_comm> comm) {
     }
 }
 
-void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
+void coll_init(ccl_comm *comm, ccl_stream *stream) {
     static bool is_initial_invocation = true;
 
+    auto q = stream->get_native_stream();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     ccl_barrier_data bd = node_comm->barrier_data();
 
@@ -151,7 +154,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
         std::vector<std::shared_ptr<ccl_comm>> sub_comms{ node_comm, even_comm, pair_comm };
 
-        sycl::queue q = global_stream->get_native_stream();
         sycl::queue q_worker(q.get_device());
 
         // alloc sync pointers to be used for global comm_barrier across ranks
@@ -203,7 +205,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         const int large_buf_ipc_idx = ipc_ptrs.size();
         ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs), std::end(tmp_bufs));
 
-        auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ipc_ptrs);
+        auto [sched, exchange_entry] = do_ipc_exchange(comm, stream, ipc_ptrs);
 
         // add comm_barrier sync pointers to each communicator
         for (size_t i = 0; i < sub_comms.size(); i++) {
@@ -266,14 +268,6 @@ std::array<void *, MAX_TILES> get_remote_pair_tmp_buf(int index) {
 
 size_t get_tmp_buf_size_per_rank() {
     return tmp_buf_size_per_rank;
-}
-
-std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &deps) {
-    std::vector<sycl::event> ret;
-    for (auto &dep : deps) {
-        ret.push_back(dep.get_native());
-    }
-    return ret;
 }
 
 // invoke the global communication barrier kernel

@@ -29,6 +29,8 @@ struct ccl_selector_param {
     ccl_stream* stream = nullptr;
     void* buf = nullptr;
 
+    ccl::reduction reduction = ccl::reduction::custom;
+
     const size_t* send_counts = nullptr;
     const size_t* recv_counts = nullptr;
     int is_vector_buf = 0;
