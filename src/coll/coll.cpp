@@ -112,9 +112,17 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     ccl_coll_attr& attr = const_cast<ccl_coll_attr&>(in_attr);
 
 #ifdef CCL_ENABLE_ITT
-    __itt_event coll_create_itt_event =
-        ccl::profile::itt::event_get(ccl_coll_type_to_str(param.ctype));
-    ccl::profile::itt::event_start(coll_create_itt_event);
+    // Tracing API calls uses `task` API in order to use additional metadata such
+    // as `send_size`. We don't have to use `event` API because calls to oneCCL API
+    // will never overlap in the scope of a single thread.
+    if (!param.send_counts.empty()) {
+        ccl::profile::itt::task_begin(ccl_coll_type_to_str(param.ctype),
+                                      "send_size",
+                                      param.send_counts[0] * param.dtype.size());
+    }
+    else {
+        ccl::profile::itt::task_begin(ccl_coll_type_to_str(param.ctype));
+    }
 #endif // CCL_ENABLE_ITT
 
 #ifdef CCL_ENABLE_SYCL
@@ -334,7 +342,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 #endif // CCL_ENABLE_SYCL
 
 #ifdef CCL_ENABLE_ITT
-    ccl::profile::itt::event_end(coll_create_itt_event);
+    ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
 
     return request;
