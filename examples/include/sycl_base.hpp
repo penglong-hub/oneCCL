@@ -3,8 +3,6 @@
 #include <algorithm>
 #if __has_include(<sycl/sycl.hpp>)
 #include <sycl/sycl.hpp>
-#elif __has_include(<CL/sycl.hpp>)
-#include <CL/sycl.hpp>
 #else
 #error "Unsupported compiler"
 #endif
@@ -194,7 +192,7 @@ inline std::vector<sycl::device> create_sycl_gpu_devices(bool select_root_device
 
         auto device_list = platform.get_devices();
         for (const auto& device : device_list) {
-            auto device_name = device.get_info<cl::sycl::info::device::name>();
+            auto device_name = device.get_info<sycl::info::device::name>();
 
             if (!device.is_gpu()) {
                 ss_warn << prefix << "device [" << device_name << "] is not GPU, skipping\n";

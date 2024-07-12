@@ -10,7 +10,7 @@
 
 #ifdef CCL_ENABLE_SYCL
 #include "common/utils/sycl_utils.hpp"
-#include <CL/sycl.hpp>
+#include <sycl/sycl.hpp>
 #endif // CCL_ENABLE_SYCL
 
 #define CCL_REDUCE(type) \

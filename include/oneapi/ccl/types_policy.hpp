@@ -145,11 +145,11 @@ protected:
     ~ccl_api_base_copyable() = default;
 
     impl_value_t& get_impl() {
-        return (access_policy_t<impl_t>::template get_access(pimpl));
+        return (access_policy_t<impl_t>::get_access(pimpl));
     }
 
     const impl_value_t& get_impl() const {
-        return (access_policy_t<impl_t>::template get_access(pimpl));
+        return (access_policy_t<impl_t>::get_access(pimpl));
     }
 
 private:
@@ -178,11 +178,11 @@ protected:
     ~ccl_api_base_movable() = default;
 
     impl_value_t& get_impl() {
-        return (access_policy_t<impl_t>::template get_access(pimpl));
+        return (access_policy_t<impl_t>::get_access(pimpl));
     }
 
     const impl_value_t& get_impl() const {
-        return (access_policy_t<impl_t>::template get_access(pimpl));
+        return (access_policy_t<impl_t>::get_access(pimpl));
     }
 
 private:

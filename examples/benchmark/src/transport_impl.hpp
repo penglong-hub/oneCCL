@@ -1,7 +1,7 @@
 #include <mpi.h>
 
 #ifdef CCL_ENABLE_SYCL
-#include <CL/sycl.hpp>
+#include <sycl/sycl.hpp>
 #include "sycl_coll.hpp"
 #endif // CCL_ENABLE_SYCL
 

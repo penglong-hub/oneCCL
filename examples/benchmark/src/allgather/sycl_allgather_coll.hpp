@@ -42,8 +42,8 @@ struct sycl_allgather_coll : sycl_base_coll<Dtype, allgather_strategy_impl> {
             else {
                 auto send_buf = (static_cast<sycl_buffer_t<Dtype>*>(send_bufs[b_idx][rank_idx]));
                 auto recv_buf = (static_cast<sycl_buffer_t<Dtype>*>(recv_bufs[b_idx][rank_idx]));
-                auto send_buf_acc = send_buf->template get_host_access(sycl::read_only);
-                auto recv_buf_acc = recv_buf->template get_host_access(sycl::read_only);
+                auto send_buf_acc = send_buf->get_host_access(sycl::read_only);
+                auto recv_buf_acc = recv_buf->get_host_access(sycl::read_only);
 
                 if (!base_coll::get_inplace()) {
                     stream.get_native()

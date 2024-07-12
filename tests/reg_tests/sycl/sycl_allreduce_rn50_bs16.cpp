@@ -99,11 +99,10 @@ int main(int argc, char *argv[]) {
 
     atexit(mpi_finalize);
 
-    auto q =
-        out_of_order
-            ? create_sycl_queues("gpu", { rank }, root_as_device, {})[0]
-            : create_sycl_queues(
-                  "gpu", { rank }, root_as_device, { cl::sycl::property::queue::in_order() })[0];
+    auto q = out_of_order
+                 ? create_sycl_queues("gpu", { rank }, root_as_device, {})[0]
+                 : create_sycl_queues(
+                       "gpu", { rank }, root_as_device, { sycl::property::queue::in_order() })[0];
     buf_allocator<float> allocator(q);
     auto usm_alloc_type = usm::alloc::device;
 
