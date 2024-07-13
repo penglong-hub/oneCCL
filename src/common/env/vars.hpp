@@ -130,6 +130,17 @@ constexpr const char* CCL_KVS_MODE = "CCL_KVS_MODE";
  * By-default: "120"
  */
 constexpr const char* CCL_KVS_CONNECTION_TIMEOUT = "CCL_KVS_CONNECTION_TIMEOUT";
+/**
+ * @brief Set whether to use MPI_Allgather or custom implementation while creating a communicator.
+ *
+ * @details
+ * "<value>": \n
+ * "0" - use only custom implementation of allgather \n
+ * "1" - use MPI_Allgather whenever possible \n
+ *
+ * By-default: "1"
+ */
+constexpr const char* CCL_KVS_MPI_ALLGATHER = "CCL_KVS_MPI_ALLGATHER";
 /** @} */
 
 constexpr const char* CCL_ATL_TRANSPORT = "CCL_ATL_TRANSPORT";

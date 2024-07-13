@@ -792,7 +792,8 @@ void atl_mpi::get_mpi_ranks(const int rank,
     MPI_Comm_rank(parent_comm, &parent_rank);
     MPI_Comm_size(parent_comm, &parent_size);
 
-    if (size == parent_size) {
+    if (ccl::global_data::env().kvs_mpi_allgather && size == parent_size) {
+        LOG_DEBUG("using mpi_allgather for collecting ranks in comm_create");
         int* recv_ranks = new int[size];
         MPI_Allgather(&rank, 1, MPI_INT, recv_ranks, 1, MPI_INT, parent_comm);
         for (int i = 0; i < size; i++) {
@@ -801,6 +802,7 @@ void atl_mpi::get_mpi_ranks(const int rank,
         delete[] recv_ranks;
     }
     else {
+        LOG_DEBUG("using custom_allgather for collecting ranks in comm_create");
         // simple allgather where root collects and distributes data
         if (parent_rank == parent_root) {
             MPI_Request* reqs = new MPI_Request[size - 1];
@@ -886,6 +888,7 @@ atl_status_t atl_mpi::comm_create(int comm_size,
         get_mpi_ranks(my_pmi_rank, comm_size, std::atoi(root_rank), MPI_COMM_WORLD, mpi_ranks);
     }
     else {
+        LOG_DEBUG("using kvs_allgather for collecting ranks in comm_create");
         ATL_CHECK_STATUS(pmi->pmrt_kvs_put((char*)ATL_MPI_RANK_INFO_PM_KEY,
                                            my_pmi_rank,
                                            my_mpi_rank_str.c_str(),
@@ -901,6 +904,7 @@ atl_status_t atl_mpi::comm_create(int comm_size,
             mpi_ranks[i] = std::atoi(returned_mpi_rank);
         }
     }
+    LOG_DEBUG("allgather finished collecting ranks in comm_create");
 
     MPI_Group_incl(world_group, comm_size, mpi_ranks.data(), &new_group);
     int ret = MPI_Comm_create_group(MPI_COMM_WORLD, new_group, 0, new_comm);
