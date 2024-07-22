@@ -115,7 +115,20 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| invoking large allgatherv: count: ", send_count, " datatype: ", dtype);
+#if defined(CCL_SYCL_VEC_SUPPORT_FP16) && defined(CCL_SYCL_VEC_SUPPORT_BF16)
         e = allgatherv_large(send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
+#else
+        // allgatherv_large is sycl::vec based algorithm
+        // when 16-bit datatypes are not supported, gather by int16 instead
+        ccl::datatype new_dtype = ccl::datatype::int16;
+        size_t new_send_count = send_count * ccl_dtype.size() / 2;
+        ccl::vector_class<size_t> new_recv_counts;
+        for (size_t i = 0; i < recv_counts.size(); i++) {
+            new_recv_counts.push_back(recv_counts[i] * ccl_dtype.size() / 2);
+        }
+        e = allgatherv_large(
+            send_buf, new_send_count, recv_buf, new_recv_counts, new_dtype, comm, global_stream, deps);
+#endif
         LOG_DEBUG(
             "|CCL_SYCL| allgatherv selects large kernel: count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
