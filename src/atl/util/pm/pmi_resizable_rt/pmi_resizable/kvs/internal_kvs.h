@@ -217,3 +217,5 @@ public:
 private:
     struct sockaddr_in6 addr;
 };
+
+bool can_use_internal_kvs();
