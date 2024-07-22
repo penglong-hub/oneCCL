@@ -183,6 +183,13 @@ event allreduce_sycl(sycl::queue& q,
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     ccl_comm* node_comm = global_comm->get_node_comm().get();
 
+    if (!is_single_node &&
+        count * ccl_dtype.size() > ccl::global_data::env().sycl_allreduce_scaleout_threshold) {
+        // fallback
+        done = false;
+        return ev;
+    }
+
     // TODO: Sycl allgatherv does not support counts that are non-divisible by the node_comm size.
     //       Once this support is enabled, the algorithm will be simplified.
 
