@@ -685,8 +685,7 @@ public:
         done = true;
 
         // check local alignment
-        size_t is_aligned = (size_t)in_buffer % 4 == 0 && (size_t)out_buffer % 4 == 0 &&
-                            (size * sizeof(data_type)) % 4 == 0;
+        size_t is_aligned = (size_t)in_buffer % 4 == 0 && (size_t)out_buffer % 4 == 0;
 
         if (ccl::global_data::env().sycl_allreduce_tmp_buf) {
             if (is_aligned)
