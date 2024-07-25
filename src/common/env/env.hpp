@@ -49,7 +49,7 @@ enum class backend_mode {
 
 enum class process_launcher_mode {
     hydra,
-    torch,
+    torchrun,
 #ifdef CCL_ENABLE_PMIX
     pmix,
 #endif // CCL_ENABLE_PMIX
