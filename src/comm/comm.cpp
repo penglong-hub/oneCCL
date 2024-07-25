@@ -439,23 +439,29 @@ size_t ccl_scaleout_host_bufs::get_scaleout_host_buf_size() {
 }
 
 ccl_scaleout_host_bufs::~ccl_scaleout_host_bufs() {
-    for (int i = 0; i < buf_count; ++i) {
-        if (host_bufs[i] != nullptr) {
-            if (ccl::global_data::get().ze_data->external_pointer_registration_enabled) {
-                ccl::global_data::get().ze_data->release_imported_pointer(host_bufs[i]);
-            }
+    try {
+        for (int i = 0; i < buf_count; ++i) {
+            if (host_bufs[i] != nullptr) {
+                if (ccl::global_data::get().ze_data->external_pointer_registration_enabled) {
+                    ccl::global_data::get().ze_data->release_imported_pointer(host_bufs[i]);
+                }
 
-            switch (ccl::global_data::env().sycl_scaleout_buf_alloc_mode) {
-                case ccl::utils::alloc_mode::hwloc:
-                    ccl::global_data::get().hwloc_wrapper->dealloc_memory(host_bufs[i]);
-                    break;
-                case ccl::utils::alloc_mode::malloc: free(host_bufs[i]); break;
-                case ccl::utils::alloc_mode::memalign: CCL_FREE(host_bufs[i]); break;
-                default:
-                    // destructors cannot throw exceptions
-                    LOG_ERROR("unexpected alloc_mode");
+                switch (ccl::global_data::env().sycl_scaleout_buf_alloc_mode) {
+                    case ccl::utils::alloc_mode::hwloc:
+                        ccl::global_data::get().hwloc_wrapper->dealloc_memory(host_bufs[i]);
+                        break;
+                    case ccl::utils::alloc_mode::malloc: free(host_bufs[i]); break;
+                    case ccl::utils::alloc_mode::memalign: CCL_FREE(host_bufs[i]); break;
+                    default:
+                        // destructors cannot throw exceptions
+                        LOG_ERROR("unexpected alloc_mode");
+                }
             }
         }
+    }
+    catch (const std::exception& e) {
+        // printing warning since we are towards the end of execution
+        LOG_WARN("exception caught in the destructor of scaleout host buffers: ", e.what());
     }
 }
 #endif // CCL_ENABLE_SYCL
