@@ -67,14 +67,12 @@ KVS implemention with sockets is used to collect the rank information while crea
 ## CCL_KVS_CONNECTION_TIMEOUT
 
 
-Set the timeout for setting up connections during kvs initialization
+Set the timeout for setting up connections during kvs initialization. 
         
 
 
 &quot;&lt;timeout&gt;&quot; - Timeout in seconds to use for setting up sockets during kvs initialization
-
-
-By-default: &quot;120&quot;
+By-default: &quot;120&quot; 
         
 
 ## CCL_ATL_SHM
