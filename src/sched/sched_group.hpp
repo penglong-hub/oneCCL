@@ -24,8 +24,8 @@ private:
 
     size_t alloc_count = 0;
     void* memory_context = nullptr;
-    size_t memory_context_size = 0;
     void* const memory_context_base;
+    size_t memory_context_size = 0;
 
     std::shared_ptr<sync_object> sync{};
     std::mutex allocation_mutex{};
