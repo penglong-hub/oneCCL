@@ -72,7 +72,10 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
         return local_event;
     };
 
-    if (ccl::global_data::env().sycl_ccl_barrier) {
+    if (count == 0) {
+        kernel_event = submit_wait_on_events(q, dep_events);
+    }
+    else if (ccl::global_data::env().sycl_ccl_barrier) {
         // TODO: use 64 bit instead of 32 bit for larger data types
         constexpr int vec_size = 4 / (sizeof(T) / sizeof(char));
         sycl::event memcpy_event = q.submit([=](sycl::handler& h) {

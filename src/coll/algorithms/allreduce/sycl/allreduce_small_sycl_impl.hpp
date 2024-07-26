@@ -164,7 +164,10 @@ ccl::event allreduce_small_impl(const void *send_buf,
     constexpr int vec_size = 8 / (sizeof(T) / sizeof(char));
     constexpr int vec_size_half = 4 / (sizeof(T) / sizeof(char));
 
-    if (ccl::global_data::env().sycl_ccl_barrier) {
+    if (count == 0) {
+        kernel_event = submit_wait_on_events(q, dep_events);
+    }
+    else if (ccl::global_data::env().sycl_ccl_barrier) {
         // TODO: use ccl_barrier option with read_write kernel
         sycl::event memcpy_event = q.submit([=](sycl::handler &h) {
             h.depends_on(dep_events);
