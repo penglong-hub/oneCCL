@@ -67,14 +67,12 @@ KVS implemention with sockets is used to collect the rank information while crea
 ## CCL_KVS_CONNECTION_TIMEOUT
 
 
-Set the timeout for setting up connections during kvs initialization
+Set the timeout for setting up connections during kvs initialization. 
         
 
 
 &quot;&lt;timeout&gt;&quot; - Timeout in seconds to use for setting up sockets during kvs initialization
-
-
-By-default: &quot;120&quot;
+By-default: &quot;120&quot; 
         
 
 ## CCL_ATL_SHM
@@ -814,7 +812,7 @@ Arguments
 &quot;&lt;value&gt;&quot; Description
  - hydra Uses the MPI hydra job launcher (default)
 
- - torch Uses torch job launcher
+ - torchrun Uses torchrun job launcher
 
  - pmix It is used with the PALS job launcher which uses the pmix API, so your mpiexec command should look something like this: CCL_PROCESS_LAUNCHER=pmix CCL_ATL_TRANSPORT=mpi mpiexec -np 2 -ppn 2 &lt;ndash /&gt;pmi=pmix ...
 

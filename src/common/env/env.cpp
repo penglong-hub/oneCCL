@@ -50,7 +50,7 @@ std::map<backend_mode, std::string> env_data::backend_names = {
 
 std::map<process_launcher_mode, std::string> env_data::process_launcher_names = {
     std::make_pair(process_launcher_mode::hydra, "hydra"),
-    std::make_pair(process_launcher_mode::torch, "torch"),
+    std::make_pair(process_launcher_mode::torchrun, "torchrun"),
 #ifdef CCL_ENABLE_PMIX
     std::make_pair(process_launcher_mode::pmix, "pmix"),
 #endif // CCL_ENABLE_PMIX
