@@ -544,3 +544,88 @@ inline sycl::event submit_barrier(sycl::queue queue) {
     return queue.submit_barrier();
 #endif // ICPX_VERSION
 }
+
+struct test_args {
+    int argc = 0;
+    char** argv = nullptr;
+    int rank = 0;
+    uint32_t queue_type = 1;
+    size_t count = 0;
+
+    static const size_t DEFAULT_COUNT = 10 * 1024 * 1024;
+
+    test_args(int argc, char* argv[], int rank)
+            : argc(argc),
+              argv(argv),
+              rank(rank),
+              count(DEFAULT_COUNT) {
+        parse();
+        print();
+    }
+
+    void print() const {
+        if (rank == 0) {
+            std::cout << "queue_type: " << queue_type << "\n";
+            std::cout << "count: " << count << "\n";
+        }
+    }
+
+    void print_help(const char* test) const {
+        std::cout << "Usage: " << test << " [--queue_type <queue_type>] [--count <data_count>]\n";
+        std::cout << "Options:\n";
+        std::cout
+            << " --queue_type <queue_type>   Set it to 1 for in_order and to 0 for out_of_order. (default is 1)\n";
+        std::cout << " --count <data_count>        The data count\n";
+    }
+
+    void parse() {
+        std::unordered_map<std::string, std::string> args_map;
+        if (argc > 1) {
+            if ((std::strcmp(argv[1], "--help") == 0 || std::strcmp(argv[1], "-h") == 0)) {
+                if (rank == 0) {
+                    print_help(argv[0]);
+                }
+                exit(0);
+            }
+        }
+
+        // parse command line arguments
+        for (int i = 1; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg.substr(0, 2) == "--") {
+                arg = arg.substr(2);
+                if (i + 1 < argc && argv[i + 1][0] != '-') {
+                    args_map[arg] = argv[i + 1];
+                    ++i;
+                }
+                else {
+                    args_map[arg] = "";
+                }
+            }
+        }
+
+        if (args_map.find("queue_type") != args_map.end()) {
+            std::string type_str = args_map["queue_type"];
+            queue_type = std::stoi(type_str);
+        }
+
+        if (args_map.find("count") != args_map.end()) {
+            std::string count_str = args_map["count"];
+            count = std::stoi(count_str);
+        }
+    };
+};
+
+// returns true if the queue is successfully created, otherwise false
+inline bool create_test_sycl_queue(const std::string& type, int rank, queue& q, test_args& args) {
+    sycl::property_list props;
+
+    if (args.queue_type) {
+        props = { sycl::property::queue::in_order{}, sycl::property::queue::enable_profiling{} };
+    }
+    else {
+        props = { sycl::property::queue::enable_profiling{} };
+    }
+
+    return create_sycl_queue(type, rank, q, props);
+}

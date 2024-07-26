@@ -3,7 +3,7 @@
 #include "base.hpp"
 #include "oneapi/ccl.hpp"
 
-struct test_args {
+struct pt2pt_test_args {
     int argc;
     char** argv;
     uint32_t test_case;
@@ -12,7 +12,7 @@ struct test_args {
     uint32_t print_type;
     std::vector<int> peers;
 
-    test_args(int argc, char* argv[])
+    pt2pt_test_args(int argc, char* argv[])
             : argc(argc),
               argv(argv),
               test_case(1),
@@ -43,7 +43,7 @@ struct test_args {
     }
 };
 
-inline void parse_args(test_args& args) {
+inline void parse_args(pt2pt_test_args& args) {
     std::unordered_map<std::string, std::string> args_map;
     // parse command line arguments
     for (int i = 1; i < args.argc; ++i) {
@@ -112,7 +112,7 @@ inline void parse_args(test_args& args) {
     }
 }
 
-int case_envs_2_ranks(const test_args& args) {
+int case_envs_2_ranks(const pt2pt_test_args& args) {
     int size = 0;
     int rank = 0;
 
@@ -208,7 +208,7 @@ int case_envs_2_ranks(const test_args& args) {
     return 0;
 }
 
-int case_envs_3_ranks(const test_args& args) {
+int case_envs_3_ranks(const pt2pt_test_args& args) {
     int size = 0;
     int rank = 0;
 
@@ -346,7 +346,7 @@ int case_envs_3_ranks(const test_args& args) {
     return 0;
 }
 
-int case_envs_pt2pt_coll(const test_args& args) {
+int case_envs_pt2pt_coll(const pt2pt_test_args& args) {
     int size = 0;
     int rank = 0;
 
@@ -589,7 +589,7 @@ int case_envs_pt2pt_coll(const test_args& args) {
 }
 
 int main(int argc, char* argv[]) {
-    test_args args(argc, argv);
+    pt2pt_test_args args(argc, argv);
     parse_args(args);
 
     auto test_case = args.test_case;
