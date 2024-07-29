@@ -27,7 +27,7 @@
 #include "bf16.hpp"
 #include "coll.hpp"
 
-/* free letters: k z */
+/* free letters: k */
 void print_help_usage(const char* app) {
     PRINT("\nUSAGE:\n"
           "\t%s [OPTIONS]\n\n"
@@ -40,6 +40,7 @@ void print_help_usage(const char* app) {
           "\t[-f,--min_elem_count <minimum number of elements for single collective>]: %d\n"
           "\t[-t,--max_elem_count <maximum number of elements for single collective>]: %d\n"
           "\t[-y,--elem_counts <list of element counts for single collective>]: [%d-%d]\n"
+          "\t[-z,--elem_offset <number of elements to offset buffers>]: %d\n"
           "\t[-c,--check <check result correctness>]: %s\n"
           "\t[-p,--cache <use persistent operations>]: %d\n"
           "\t[-q,--inplace <use same buffer as send and recv buffer>]: %d\n"
@@ -71,6 +72,7 @@ void print_help_usage(const char* app) {
           DEFAULT_MAX_ELEM_COUNT,
           DEFAULT_MIN_ELEM_COUNT,
           DEFAULT_MAX_ELEM_COUNT,
+          DEFAULT_ELEM_OFFSET,
           check_values_names[DEFAULT_CHECK_VALUES].c_str(),
           DEFAULT_CACHE_OPS,
           DEFAULT_INPLACE,
@@ -544,7 +546,7 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
 
     char short_options[1024] = { 0 };
 
-    const char* base_options = "b:i:w:j:n:f:t:c:p:q:o:s:l:d:r:y:v:x:h";
+    const char* base_options = "b:i:w:j:n:f:t:c:p:q:o:s:l:d:r:z:y:v:x:h";
     memcpy(short_options, base_options, strlen(base_options));
 
 #ifdef CCL_ENABLE_NUMA
@@ -566,6 +568,7 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
         { "min_elem_count", required_argument, nullptr, 'f' },
         { "max_elem_count", required_argument, nullptr, 't' },
         { "elem_counts", required_argument, nullptr, 'y' },
+        { "elem_offset", required_argument, nullptr, 'z' },
         { "check", required_argument, nullptr, 'c' },
         { "cache", required_argument, nullptr, 'p' },
         { "inplace", required_argument, nullptr, 'q' },
@@ -648,6 +651,13 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
                 options.elem_counts = tokenize<size_t>(optarg, ',');
                 if (elem_counts_int.size() == options.elem_counts.size())
                     options.elem_counts_set = true;
+                else
+                    errors++;
+                break;
+            case 'z':
+                if (is_valid_integer_option(optarg)) {
+                    options.elem_offset = atoll(optarg);
+                }
                 else
                     errors++;
                 break;
@@ -836,6 +846,7 @@ void print_user_options(const user_options_t& options, const ccl::communicator& 
                   "\n  min_elem_count:  %zu"
                   "\n  max_elem_count:  %zu"
                   "\n  elem_counts:     %s"
+                  "\n  elem_offset:     %zu"
                   "\n  check:           %s"
                   "\n  cache:           %d"
                   "\n  inplace:         %d"
@@ -864,6 +875,7 @@ void print_user_options(const user_options_t& options, const ccl::communicator& 
                   options.min_elem_count,
                   options.max_elem_count,
                   elem_counts_str.c_str(),
+                  options.elem_offset,
                   check_values_str.c_str(),
                   options.cache_ops,
                   options.inplace,

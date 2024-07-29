@@ -118,6 +118,7 @@ typedef struct user_options_t {
     size_t min_elem_count;
     size_t max_elem_count;
     std::list<size_t> elem_counts;
+    size_t elem_offset;
     check_values_t check_values;
     int cache_ops;
     int inplace;
@@ -150,6 +151,7 @@ typedef struct user_options_t {
         min_elem_count = DEFAULT_MIN_ELEM_COUNT;
         max_elem_count = DEFAULT_MAX_ELEM_COUNT;
         generate_counts(elem_counts, min_elem_count, max_elem_count);
+        elem_offset = DEFAULT_ELEM_OFFSET;
         check_values = DEFAULT_CHECK_VALUES;
         cache_ops = DEFAULT_CACHE_OPS;
         inplace = DEFAULT_INPLACE;

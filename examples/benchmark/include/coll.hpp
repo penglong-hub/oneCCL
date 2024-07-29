@@ -76,6 +76,7 @@ private:
 typedef struct bench_init_attr {
     size_t buf_count;
     size_t max_elem_count;
+    size_t elem_offset;
     int inplace;
     size_t ranks_per_proc;
     int numa_node;
@@ -240,7 +241,17 @@ struct base_coll {
         return init_attr.buf_count;
     }
 
+    /* use to allocate buffers for coll */
     size_t get_max_elem_count() const noexcept {
+        return init_attr.max_elem_count + init_attr.elem_offset;
+    }
+
+    size_t get_elem_offset() const noexcept {
+        return init_attr.elem_offset;
+    }
+
+    /* use for number of elements to send */
+    size_t get_true_max_elem_count() const noexcept {
         return init_attr.max_elem_count;
     }
 
