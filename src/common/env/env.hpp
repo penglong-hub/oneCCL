@@ -95,6 +95,7 @@ public:
     kvs_mode kvs_init_mode;
     int kvs_connection_timeout;
     bool kvs_mpi_allgather;
+    bool kvs_use_mpi_ranks;
     bool enable_shm;
     bool enable_rma;
     bool enable_hmem;

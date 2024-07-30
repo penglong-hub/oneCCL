@@ -794,6 +794,14 @@ void atl_mpi::get_mpi_ranks(const int rank,
 
     if (ccl::global_data::env().kvs_mpi_allgather && size == parent_size) {
         LOG_DEBUG("using mpi_allgather for collecting ranks in comm_create");
+        if (ccl::global_data::env().kvs_use_mpi_ranks) {
+            CCL_THROW_IF_NOT(parent_rank == rank,
+                             "mpi rank should be same as rank with use_mpi_ranks mode");
+            for (int i = 0; i < size; i++) {
+                mpi_ranks[i] = i;
+            }
+            return;
+        }
         int* recv_ranks = new int[size];
         MPI_Allgather(&rank, 1, MPI_INT, recv_ranks, 1, MPI_INT, parent_comm);
         for (int i = 0; i < size; i++) {
