@@ -23,7 +23,7 @@ struct cpu_base_coll : base_coll, protected strategy {
         for (size_t rank_idx = 0; rank_idx < base_coll::get_ranks_per_proc(); rank_idx++) {
             for (size_t idx = 0; idx < base_coll::get_buf_count(); idx++) {
                 send_bufs[idx][rank_idx] =
-                    alloc_buffer(base_coll::get_max_elem_count() * sizeof(Dtype) * send_multiplier);
+                    alloc_buffer(base_coll::get_allocation_count() * sizeof(Dtype) * send_multiplier);
                 if (base_coll::get_inplace()) {
                     bool is_allgatherv = strcmp(coll_strategy::class_name(), "allgatherv") == 0;
                     bool is_allgather = strcmp(coll_strategy::class_name(), "allgather") == 0;
@@ -43,7 +43,7 @@ struct cpu_base_coll : base_coll, protected strategy {
                     }
                 }
                 else {
-                    recv_bufs[idx][rank_idx] = alloc_buffer(base_coll::get_max_elem_count() *
+                    recv_bufs[idx][rank_idx] = alloc_buffer(base_coll::get_allocation_count() *
                                                             sizeof(Dtype) * recv_multiplier);
                 }
 
@@ -75,13 +75,13 @@ struct cpu_base_coll : base_coll, protected strategy {
                     send_bufs[idx][rank_idx] = static_cast<Dtype*>(send_bufs[idx][rank_idx]) -
                                                base_coll::get_elem_offset();
                     free_buffer(send_bufs[idx][rank_idx],
-                                base_coll::get_max_elem_count() * sizeof(Dtype) * send_multiplier);
+                                base_coll::get_allocation_count() * sizeof(Dtype) * send_multiplier);
                 }
                 if (!base_coll::get_inplace()) {
                     recv_bufs[idx][rank_idx] = static_cast<Dtype*>(recv_bufs[idx][rank_idx]) -
                                                base_coll::get_elem_offset();
                     free_buffer(recv_bufs[idx][rank_idx],
-                                base_coll::get_max_elem_count() * sizeof(Dtype) * recv_multiplier);
+                                base_coll::get_allocation_count() * sizeof(Dtype) * recv_multiplier);
                 }
             }
         }

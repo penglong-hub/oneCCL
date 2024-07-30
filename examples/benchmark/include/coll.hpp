@@ -241,18 +241,18 @@ struct base_coll {
         return init_attr.buf_count;
     }
 
-    /* use to allocate buffers for coll */
+    /* use for number of elements to send */
     size_t get_max_elem_count() const noexcept {
-        return init_attr.max_elem_count + init_attr.elem_offset;
+        return init_attr.max_elem_count;
     }
 
     size_t get_elem_offset() const noexcept {
         return init_attr.elem_offset;
     }
 
-    /* use for number of elements to send */
-    size_t get_true_max_elem_count() const noexcept {
-        return init_attr.max_elem_count;
+    /* use to allocate buffers for coll */
+    size_t get_allocation_count() const noexcept {
+        return init_attr.max_elem_count + init_attr.elem_offset;
     }
 
 #ifdef CCL_ENABLE_SYCL

@@ -26,7 +26,7 @@ struct sycl_base_coll : base_coll, private strategy {
         size_t send_multiplier = coll_strategy::get_send_multiplier();
         size_t recv_multiplier = coll_strategy::get_recv_multiplier();
 
-        if (base_coll::get_true_max_elem_count() == 0) {
+        if (base_coll::get_max_elem_count() == 0) {
             return;
         }
         for (size_t rank_idx = 0; rank_idx < base_coll::get_ranks_per_proc(); rank_idx++) {
@@ -47,9 +47,9 @@ struct sycl_base_coll : base_coll, private strategy {
                 for (size_t idx = 0; idx < base_coll::get_buf_count(); idx++) {
                     if (!base_coll::get_inplace()) {
                         send_bufs[idx][rank_idx] = allocator.allocate(
-                            base_coll::get_max_elem_count() * send_multiplier, usm_alloc_type);
+                            base_coll::get_allocation_count() * send_multiplier, usm_alloc_type);
                         recv_bufs[idx][rank_idx] = allocator.allocate(
-                            base_coll::get_max_elem_count() * recv_multiplier, usm_alloc_type);
+                            base_coll::get_allocation_count() * recv_multiplier, usm_alloc_type);
                     }
                     else {
                         bool is_allgatherv = strcmp(coll_strategy::class_name(), "allgatherv") == 0;
@@ -58,19 +58,19 @@ struct sycl_base_coll : base_coll, private strategy {
                             strcmp(coll_strategy::class_name(), "reduce_scatter") == 0;
                         if (is_allgatherv || is_allgather) {
                             recv_bufs[idx][rank_idx] = allocator.allocate(
-                                base_coll::get_max_elem_count() * recv_multiplier, usm_alloc_type);
+                                base_coll::get_allocation_count() * recv_multiplier, usm_alloc_type);
                             send_bufs[idx][rank_idx] =
                                 nullptr; // This will be set when the count is known, since the offset is unknown at this point.
                         }
                         else if (is_reduce_scatter) {
                             send_bufs[idx][rank_idx] = allocator.allocate(
-                                base_coll::get_max_elem_count() * send_multiplier, usm_alloc_type);
+                                base_coll::get_allocation_count() * send_multiplier, usm_alloc_type);
                             // recv_buf will be set when the count is known, since the offset is unknown at this point.
                             recv_bufs[idx][rank_idx] = nullptr;
                         }
                         else {
                             send_bufs[idx][rank_idx] =
-                                allocator.allocate(base_coll::get_max_elem_count() *
+                                allocator.allocate(base_coll::get_allocation_count() *
                                                        std::max(send_multiplier, recv_multiplier),
                                                    usm_alloc_type);
                             recv_bufs[idx][rank_idx] = send_bufs[idx][rank_idx];
@@ -93,14 +93,14 @@ struct sycl_base_coll : base_coll, private strategy {
             else {
                 for (size_t idx = 0; idx < base_coll::get_buf_count(); idx++) {
                     send_bufs[idx][rank_idx] = new sycl::buffer<Dtype, 1>(
-                        base_coll::get_max_elem_count() * send_multiplier);
+                        base_coll::get_allocation_count() * send_multiplier);
                     recv_bufs[idx][rank_idx] = new sycl::buffer<Dtype, 1>(
-                        base_coll::get_max_elem_count() * recv_multiplier);
+                        base_coll::get_allocation_count() * recv_multiplier);
                 }
             }
         }
-        host_send_buf.resize(base_coll::get_max_elem_count() * send_multiplier);
-        host_recv_buf.resize(base_coll::get_max_elem_count() * recv_multiplier);
+        host_send_buf.resize(base_coll::get_allocation_count() * send_multiplier);
+        host_recv_buf.resize(base_coll::get_allocation_count() * recv_multiplier);
     }
 
     sycl_base_coll(bench_init_attr init_attr) : sycl_base_coll(init_attr, 1, 1) {}
