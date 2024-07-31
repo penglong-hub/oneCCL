@@ -175,6 +175,8 @@ protected:
         access_policy_t<impl_t>::create(this, std::move(src));
     }
     ccl_api_base_movable& operator=(ccl_api_base_movable&& src) = delete;
+    ccl_api_base_movable(const ccl_api_base_movable& src) = delete;
+    ccl_api_base_movable& operator=(const ccl_api_base_movable& src) = delete;
     ~ccl_api_base_movable() = default;
 
     impl_value_t& get_impl() {
