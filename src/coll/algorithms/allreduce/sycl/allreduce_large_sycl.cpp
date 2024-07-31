@@ -87,6 +87,7 @@ ccl::event allreduce_large(const void *send_buf,
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
 
+    // use full vector (>= 8 bytes) if buffers are 4 byte aligned
     // we dont have to take into account of the count while calculating alignment,
     // since we divide count such that all ranks have aligned addresses
     bool use_full_vector = can_use_full_vector(send_buf, recv_buf, 0);
@@ -99,6 +100,7 @@ ccl::event allreduce_large(const void *send_buf,
 
         xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void *)send_buf, sched);
         xelink_ptrs_wr = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 1, (void *)recv_buf, sched);
+        // use full vector (>= 8 bytes) if remote buffers are 4 byte aligned
         use_full_vector = use_full_vector &&
                           all_aligned(xelink_ptrs_rd.data(), even_comm->size(), 0, 4) &&
                           all_aligned(xelink_ptrs_wr.data(), even_comm->size(), 0, 4);

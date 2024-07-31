@@ -50,7 +50,7 @@ void inline read_reduce_write(std::array<void *, MAX_GPUS> pair_ptrs,
     }
 }
 
-//TODO : currently full vector size (8 bytes) is not used for non 32-bit aligned data,
+//TODO : currently full vector size (8 bytes) is not used for non 4 byte aligned data,
 // instead we copy data to a tmp buffer and also use 4 byte vectors in reduce kernel.
 // for non-inplace : we can copy data to a tmp_buffer and use 8 byte vectors for reduce kernel.
 // for inplace : we cannot use 8 byte vectors in reduce kernel and therefore it may be better
@@ -84,6 +84,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
     const bool is_multi_tile = pair_comm_size > 1;
     const bool is_aligned = (recv_count * dsize) % ccl::global_data::env().kernel_mem_align == 0;
+    // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
+    // use tmp buf when the count is not aligned with kernel_mem_align
     const bool is_use_tmp = ccl::global_data::env().sycl_reduce_scatter_tmp_buf || !use_full_vector ||
                             (!is_aligned && ccl::global_data::env().sycl_auto_use_tmp_buf);
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
@@ -164,7 +166,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
         constexpr bool subgroup_api = false;
 
-        // for 16 bit types with odd count or non 32 bit aligned data, use 4 byte vectors instead of 8 bytes
+        // for 2 byte types with odd count or non 4 byte aligned data, use 4 byte vectors instead of 8 bytes
         constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
         constexpr int vec_size_cp = use_full_vector ? vec_size : 1;
         const size_t work_group_size = 16;
@@ -201,7 +203,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
         }
         work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier);
 
-        // for 16 bit types with odd count or non 32 bit aligned data, copy data to a tmp buffer with
+        // for 2 byte types with odd count or non 4 byte aligned data, copy data to a tmp buffer with
         // good alignment so that read_reduce_write kernel can use the aligned data
         if (!use_full_vector) {
             work_event = q_use.submit([=](sycl::handler &h) {

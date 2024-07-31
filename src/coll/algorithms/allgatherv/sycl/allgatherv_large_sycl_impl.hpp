@@ -502,7 +502,7 @@ ccl::event allgatherv_large_impl(const void* send_buf,
                                  ccl_stream* global_stream,
                                  const ccl::vector_class<ccl::event>& deps) {
     constexpr int N = NE;
-    // for 16 bit types with odd count, use 4 byte vectors instead of 8 bytes
+    // for 2 byte types with odd count, use 4 byte vectors instead of 8 bytes
     constexpr int vec_size_use = get_num_elements<T, 8, use_full_vector>();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -510,8 +510,8 @@ ccl::event allgatherv_large_impl(const void* send_buf,
     const bool is_aligned = (send_count * dsize) % ccl::global_data::env().kernel_mem_align == 0;
 
     // do not use tmp_buf when copy engines are used
-    // use tmp buf for 16 bit types with odd count or non 32 bit aligned data
-    // use tmp buf when the count is not aligned
+    // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
+    // use tmp buf when the count is not aligned with kernel_mem_align
     const bool use_tmp_buf = !ccl::global_data::env().sycl_copy_engine &&
                              (ccl::global_data::env().sycl_allgatherv_tmp_buf || !use_full_vector ||
                               (!is_aligned && ccl::global_data::env().sycl_auto_use_tmp_buf));

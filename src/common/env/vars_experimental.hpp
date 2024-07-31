@@ -285,12 +285,32 @@ constexpr const char* CCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD = "CCL_SYCL_RED
 /** @} */
 
 constexpr const char* CCL_SYCL_CCL_BARRIER = "CCL_SYCL_CCL_BARRIER";
+/**
+ * @brief Specify whether to disable single-kernel mode.
+ *
+ * @details single-kernel mode includes local synchronization of all threads.
+ * We can disable this and split the single kernel into multiple kernels.
+ *
+ * "<value>" : "0", "1"
+ *
+ * By-default: "1 (enabled)"
+ */
 constexpr const char* CCL_SYCL_KERNEL_SYNC = "CCL_SYCL_KERNEL_SYNC";
 constexpr const char* CCL_SYCL_SINGLE_NODE_ALGORITHM = "CCL_SYCL_SINGLE_NODE_ALGORITHM";
 constexpr const char* CCL_SYCL_AUTO_USE_TMP_BUF = "CCL_SYCL_AUTO_USE_TMP_BUF";
 constexpr const char* CCL_SYCL_COPY_ENGINE = "CCL_SYCL_COPY_ENGINE";
 constexpr const char* CCL_SYCL_KERNEL_COPY = "CCL_SYCL_KERNEL_COPY";
 constexpr const char* CCL_SYCL_ESIMD = "CCL_SYCL_ESIMD";
+/*
+ * @brief Specify whether to disable use of full vectors (>= 8 bytes)
+ *
+ * @details When data and count are 4 byte aligned, full vectors are used.
+ * We can disable that and just use vectors that are <= 4 bytes if possible.
+ *
+ * "<value>" : "0", "1"
+ *
+ * By-default: "1 (enabled)"
+ */
 constexpr const char* CCL_SYCL_FULL_VECTOR = "CCL_SYCL_FULL_VECTOR";
 constexpr const char* CCL_SYCL_TMP_BUF_SIZE = "CCL_SYCL_TMP_BUF_SIZE";
 constexpr const char* CCL_SYCL_SCALEOUT_HOST_BUF_SIZE = "CCL_SYCL_SCALEOUT_HOST_BUF_SIZE";

@@ -14,11 +14,12 @@ ccl::event allgatherv_large(const void* send_buf,
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
 
     const size_t dsize = ccl::global_data::get().dtypes->get(dtype).size();
+    // use full vector (>= 8 bytes) if buffers and data size are 4 byte aligned
     bool use_full_vector = can_use_full_vector(send_buf, recv_buf, send_count * dsize);
     const bool is_aligned = (send_count * dsize) % ccl::global_data::env().kernel_mem_align == 0;
     // do not use tmp_buf when copy engines are used
-    // use tmp buf for 16 bit types with odd count or non 32 bit aligned data
-    // use tmp buf when the count is not aligned
+    // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
+    // use tmp buf when the count is not aligned with kernel_mem_align
     const bool is_use_tmp = !ccl::global_data::env().sycl_copy_engine &&
                             (ccl::global_data::env().sycl_allgatherv_tmp_buf || !use_full_vector ||
                              (!is_aligned && ccl::global_data::env().sycl_auto_use_tmp_buf));
@@ -30,6 +31,7 @@ ccl::event allgatherv_large(const void* send_buf,
 
         xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void*)send_buf, sched);
         xelink_ptrs_wr = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 1, recv_buf, sched);
+        // use full vector (>= 8 bytes) if remote buffers and data size are 4 byte aligned
         use_full_vector = use_full_vector &&
                           all_aligned(xelink_ptrs_rd.data(), even_comm->size(), send_count * dsize, 4) &&
                           all_aligned(xelink_ptrs_wr.data(), even_comm->size(), send_count * dsize, 4);

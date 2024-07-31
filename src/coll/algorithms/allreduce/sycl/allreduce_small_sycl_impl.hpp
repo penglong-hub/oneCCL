@@ -121,12 +121,17 @@ ccl::event allreduce_small_impl(const void *send_buf,
 
     size_t hw_threads = get_total_threads(q);
 
-    // as data size increases, increase the vector size and subgroup size
-    // to reduce the overhead of atomic increment in local sync phase
-    const size_t sec_1 = std::min(2048ul, hw_threads) * 8;
-    const size_t sec_2 = sec_1 * 2;
+    // create sections as data size increases and increase the vector size
+    // used in each thread so as to reduce the number of threads and this
+    // reduces the overhead of atomic increment in local sync
+    // and help to contain number of sycl thread <= hw threads.
+    // for data sizes not contained within the sections, divide single kernel
+    // currently a maximum of 2048 threads are used in each sections.
+    const size_t sec_1 = std::min(2048ul, hw_threads) * 8; // 8 byte vectors
+    const size_t sec_2 = sec_1 * 2; // 16 byte vectors
 
-    // we dont have to take into account of the count while calculating alignment,
+    // use full vector (>= 8 bytes) if buffers are 4 byte aligned
+    // we dont have to take the count for calculating alignment,
     // since we are not dividing the data among ranks
     const bool use_full_vector = can_use_full_vector(send_buf, recv_buf, 0);
     const bool use_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
@@ -161,6 +166,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
         }
 
         size_t *sync_ptr = get_sync_ptr(true);
+        // if global barrier is not used, then do not increment the barrier counter
         ccl_barrier_data barrier_data = GB ? node_comm->barrier_inc() : node_comm->barrier_data();
 
         sycl::event local_event = q.submit([=](sycl::handler &h) {
@@ -183,6 +189,8 @@ ccl::event allreduce_small_impl(const void *send_buf,
         return local_event;
     };
 
+    // three phases of allreduce: local copy to tmp, comm_barrier, gather
+    // VS : vec_size
     auto memcpy_reduce_sum = [=, &q]<int VS>() {
         sycl::event memcpy_event = q.submit([=](sycl::handler &h) {
             h.depends_on(dep_events);
@@ -197,6 +205,12 @@ ccl::event allreduce_small_impl(const void *send_buf,
         return local_event;
     };
 
+    // run the three phases of collective as separate kernels.
+    // when cpu barrier is enabled we cannot use single gpu kernel
+    // since control has to go to cpu and perform the barrier.
+    // also when user asks to remove the synchronization within kernel
+    // run them as separate kernels since single kernel algorithm
+    // will require the threads to synchronize between phases
     if (use_cpu_barrier || !use_kernel_sync) {
         // TODO: use cpu_barrier option with read_write kernel
         if (use_full_vector) {
