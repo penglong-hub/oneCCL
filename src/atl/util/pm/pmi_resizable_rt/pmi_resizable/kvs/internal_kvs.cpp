@@ -575,17 +575,23 @@ kvs_status_t internal_kvs::kvs_init(const char* main_addr) {
         return KVS_STATUS_FAILURE;
     }
 
-    /* Wait connection to master */
-    start_time = time(nullptr);
-    do {
-        err = connect(
-            client_op_sock, main_server_address->get_sock_addr_ptr(), main_server_address->size());
-        connection_time = time(nullptr) - start_time;
-    } while ((err < 0) && (connection_time < CONNECTION_TIMEOUT));
+    // socket connection is only used with internal kvs and not with other modes
+    // say for example with mpi kvs mode, mpi calls are used for communication.
+    if (can_use_internal_kvs()) {
+        /* Wait connection to master */
+        start_time = time(nullptr);
+        do {
+            err = connect(client_op_sock,
+                          main_server_address->get_sock_addr_ptr(),
+                          main_server_address->size());
+            connection_time = time(nullptr) - start_time;
+        } while ((err < 0) && (connection_time < CONNECTION_TIMEOUT));
 
-    if (connection_time >= CONNECTION_TIMEOUT) {
-        LOG_ERROR("connection time (", connection_time, ") >= limit (", CONNECTION_TIMEOUT, ")");
-        return KVS_STATUS_FAILURE;
+        if (connection_time >= CONNECTION_TIMEOUT) {
+            LOG_ERROR(
+                "connection time (", connection_time, ") >= limit (", CONNECTION_TIMEOUT, ")");
+            return KVS_STATUS_FAILURE;
+        }
     }
 
     if (strstr(main_host_ip, local_host_ip) && local_port == main_port) {
