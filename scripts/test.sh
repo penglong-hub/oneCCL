@@ -1,5 +1,5 @@
 #!/bin/bash
-set -ex -o pipefail
+set -e -o pipefail
 
 SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
 BASENAME=`basename $0 .sh`
@@ -12,6 +12,10 @@ echo "CURRENT_WORK_DIR = $CURRENT_WORK_DIR"
 #                                Defaults
 #==============================================================================
 function set_default_values() {
+    ARTIFACTORY_URL="https://af01p-fm.devtools.intel.com"
+    ARTIFACTORY_PROJECT="pre-devops-public-fm-local"
+    MPICH_VERSION=${MPICH_VERSION:-"v4.2.2"}
+
     ENABLE_DEBUG="no"
     ENABLE_VERBOSE="yes"
 
@@ -47,15 +51,15 @@ function set_default_values() {
         echo "INFO: Use default value: runtime=${runtime}"
     fi
 
-    if [[ -z "${fw}" ]]
+    if [[ -z "${framework}" ]]
     then
-        fw="pt"
-        echo "INFO: Use default value: fw=${fw}"
+        framework="pytorch"
+        echo "INFO: Use default value: framework=${framework}"
     fi
 
     if [[ -z "${enable_mpich}" ]]
     then
-        enable_mpich="0"
+        enable_mpich="false"
         echo "INFO: Use default value: enable_mpich=${enable_mpich}"
     fi
 
@@ -76,6 +80,12 @@ function set_default_values() {
         valgrind_scope="short"
         echo "INFO: Use default value: valgrind_scope=${valgrind_scope}"
     fi
+
+    if [[ -z "${fw_run_mode}" ]]
+    then
+	fw_run_mode="run"
+	echo "INFO: Use default value: fw_run_mode=${fw_run_mode}"
+    fi
 }
 #==============================================================================
 #                                Functions
@@ -92,7 +102,7 @@ function parse_arguments() {
         "-ccl-examples" )
             ENABLE_EXAMPLES_TESTS="yes"
             ;;
-        "-horovod_tests" )
+        "-horovod-tests" )
             ENABLE_HOROVOD_TESTS="yes"
             ;;
         "-pytorch_tests" )
@@ -104,7 +114,7 @@ function parse_arguments() {
         "-modulefile_tests" )
             ENABLE_MODULEFILE_TESTS="yes"
             ;;
-        "-functional_tests" )
+        "-functional-tests" )
             ENABLE_FUNCTIONAL_TESTS="yes"
             ;;
         "-ccl-valgrind-benchmark" )
@@ -119,7 +129,7 @@ function parse_arguments() {
         "-mpich_ofi" )
             ENABLE_MPICH_OFI_TESTS="yes"
             ;;
-        "-proc_maps" )
+        "-proc-maps" )
             PROC_MAPS="${2}"
             shift
             ;;
@@ -139,15 +149,15 @@ function print_help() {
     "    ./${BASENAME}.sh <options> \n" \
     "<options>:\n" \
     "-ccl-examples:                run examples\n" \
-    "-horovod_tests:               run Horovod tests"\
+    "-horovod-tests:               run Horovod tests"\
     "-pytorch_tests:               run PyTorch tests"\
     "-torch_ccl_tests:             run Torch-ccl tests"\
     "-modulefile_tests:            run modulefile tests\n" \
-    "-functional_tests:            run functional tests\n" \
+    "-functional-tests:            run functional tests\n" \
     "-ccl-valgrind-benchmark:      run valgrind check\n" \
     "-ccl-reg-tests:               run regression tests\n" \
     "-mpich_ofi:                   run tests with mpich-ofi\n" \
-    "-proc_maps:                   set value for n and ppns\n" \
+    "-proc-maps:                   set value for n and ppns\n" \
     "-help:                        print this help information"\
     "   example: ./${BASENAME}.sh -proc_maps 2:1,2/4:1,2,4\n"
     exit 0
@@ -163,11 +173,28 @@ function set_environment() {
 
     if [[ ${hw} == "pvc" ]]; then
         export CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK=0
+        # enable module caching to prevent CI slowdown
+        export CCL_KERNEL_MODULE_CACHE=1
+        # MPI crashes with libfaric, remove this export once IMPI-4891 is fixed
+        # for removing: MLSL-3199
+        export FI_HMEM=system
         export COMPUTE_BACKEND="dpcpp"
     fi
 
-    source_impi
+    if [[ ${enable_mpich} == "true" ]]; then
+        source_mpich
+    else
+        source_impi
+    fi
+
     source_ccl
+}
+
+function get_from_cache() {
+    local source_path=$1
+    local dest_dir=$2
+
+    curl -k -o "$dest_dir/$( basename $source_path )" "$ARTIFACTORY_URL/artifactory/$ARTIFACTORY_PROJECT/$source_path"
 }
 
 function source_impi() {
@@ -180,6 +207,35 @@ function source_impi() {
         else
             echo "ERROR: Can't source MPI!"
             exit 2
+        fi
+    fi
+}
+
+function source_mpich() {
+    if [[ -z $MPICH_PATH ]]; then
+        echo "ERROR: MPICH_PATH must be defined!"
+        exit 10
+    else
+        export PATH=$MPICH_PATH/libfabric/bin:$MPICH_PATH/bin:$PATH
+        export LD_LIBRARY_PATH=$MPICH_PATH/libfabric/lib:$MPICH_PATH/lib:$LD_LIBRARY_PATH
+        export CFLAGS="-I$MPICH_PATH/include"
+        export CPPFLAGS="-I$MPICH_PATH/include"
+
+        echo "DEBUG: MPICH_PATH=$MPICH_PATH"
+
+        if [[ ! -e "$MPICH_PATH/lib/libmpi.so.12" ]]; then
+            mkdir -p "$MPICH_PATH"
+
+            echo "INFO: Getting mpich from cache..."
+            get_from_cache "/deps/mpich/mpich_${MPICH_VERSION}.tgz" "$MPICH_PATH"
+            tar xfz "$MPICH_PATH/mpich_${MPICH_VERSION}.tgz" -C "$MPICH_PATH"
+
+            echo "INFO: Replacing default installation prefix..."
+            find "$MPICH_PATH" -type f -exec grep -Iq . {} \; -print0 | xargs -0 -I{} sed -i "s|/tmp/mpich|$MPICH_PATH|g" {}
+
+            pushd "$MPICH_PATH/lib"
+                ln -s libmpi.so.0.0.0 libmpi.so.12 # so.12 prefix hardcoded in tests???
+            popd
         fi
     fi
 }
@@ -276,6 +332,19 @@ function run_valgrind_check()
 
     return $err
 }
+
+function run_horovod_tests() {
+    if [[ ${ENABLE_HOROVOD_TESTS} == "no" ]]
+    then
+	return
+    fi
+
+    local err=0
+
+    ${CURRENT_WORK_DIR}/scripts/framework/horovod/run.sh -mode ${fw_run_mode} -framework ${framework} -proc_maps ${PROC_MAPS} || err=$?
+
+    return $err
+}
 #==============================================================================
 #                              MAIN
 #==============================================================================
@@ -284,11 +353,8 @@ set_default_values
 parse_arguments "$@"
 set_environment
 
-echo "Testing environment:"
-env | sort
-echo
-
 run_functional_tests || (echo "ERROR: Functional tests FAILED with code $?"; exit 5)
 run_examples_tests || (echo "ERROR: Examples tests FAILED with code $?"; exit 5)
 run_reg_tests || (echo "ERROR: Regression tests FAILED with code $?"; exit 5)
 run_valgrind_check || (echo "ERROR: Valgrind check FAILED with code $?"; exit 5)
+run_horovod_tests || (echo "ERROR: Horovod tests FAILED with code $?"; exit 5)
