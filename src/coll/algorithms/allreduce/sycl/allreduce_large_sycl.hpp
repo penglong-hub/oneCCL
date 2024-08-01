@@ -632,7 +632,7 @@ public:
                          bool &done) {
         done = true;
         // check local alignment
-        bool is_aligned = false && (size_t)in_buffer % 4 == 0 && (size_t)out_buffer % 4 == 0;
+        bool is_aligned = (size_t)in_buffer % 4 == 0 && (size_t)out_buffer % 4 == 0;
 
         if (ccl::global_data::env().sycl_allreduce_tmp_buf) {
             if (is_aligned)

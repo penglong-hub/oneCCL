@@ -233,6 +233,15 @@ constexpr const char* CCL_SYCL_ALLREDUCE_SMALL_THRESHOLD = "CCL_SYCL_ALLREDUCE_S
 constexpr const char* CCL_SYCL_ALLREDUCE_MEDIUM_THRESHOLD = "CCL_SYCL_ALLREDUCE_MEDIUM_THRESHOLD";
 
 /**
+ * @brief Specify the maximum threshold for the Allreduce Sycl scale-out algorithm
+ *
+ * @details Set the threshold in bytes to specify the Sycl scaleout algorithm in the allreduce
+ * collective. Default value is 8388608. "<value>"" : ">=0"
+ *
+ */
+constexpr const char* CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD = "CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD";
+
+/**
  * @brief Enable the use of persistent temporary buffer in reduce_scatter
  *
  * @details Setting this environment variable to 1 enables the use of a persistent temporary
