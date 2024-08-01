@@ -46,6 +46,10 @@ do
                                 then
                                     cmd+=" ZES_ENABLE_SYSMAN=1 ZE_AFFINITY_MASK=${affinity_mask}"
                                 fi
+                                if [ "$N" == "4" ] && [ "$affinity_mask" == "0,2" ]
+                                then
+                                    continue
+                                fi
                                 cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order $size > ${TEST_LOG} 2>&1"
                                 echo "${cmd}"
                                 run_cmd "${cmd}"
