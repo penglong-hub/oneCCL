@@ -3,6 +3,7 @@
 #include "exec/exec.hpp"
 #include "coll/coll.hpp"
 #include "coll/attr/ccl_common_op_attrs.hpp"
+#include "coll/group/group.hpp"
 #include "comm/comm.hpp"
 #include "comm/comm_impl.hpp"
 #include "common/global/global.hpp"
@@ -735,10 +736,7 @@ ccl::event ccl_comm::recv_impl(void* recv_buf,
                                const ccl::stream::impl_value_t& stream,
                                const ccl::pt2pt_attr& attr,
                                const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req =
-        ccl_recv_impl(recv_buf, recv_count, dtype, peer, attr, this, get_stream_ptr(stream), deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_recv(recv_buf, recv_count, dtype, peer, attr, this, get_stream_ptr(stream), deps);
 }
 
 /* send */
@@ -749,10 +747,7 @@ ccl::event ccl_comm::send_impl(void* send_buf,
                                const ccl::stream::impl_value_t& stream,
                                const ccl::pt2pt_attr& attr,
                                const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req =
-        ccl_send_impl(send_buf, send_count, dtype, peer, attr, this, get_stream_ptr(stream), deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_send(send_buf, send_count, dtype, peer, attr, this, get_stream_ptr(stream), deps);
 }
 
 COMM_INTERFACE_COLL_INSTANTIATION(ccl_comm);

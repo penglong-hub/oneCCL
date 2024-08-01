@@ -2,6 +2,8 @@
 
 #include "coll/algorithms/algorithm_utils.hpp"
 #include "coll/coll_param.hpp"
+#include "coll/group/group.hpp"
+
 #include "comm/comm.hpp"
 #include "common/datatype/datatype.hpp"
 #include "common/stream/stream.hpp"
@@ -203,6 +205,16 @@ ccl_request* ccl_reduce_scatter_impl(const void* send_buf,
                                      const ccl_stream* stream,
                                      const std::vector<ccl::event>& deps);
 
+// wrapper for ccl_recv_impl
+ccl::event ccl_recv(void* recv_buf,
+                    size_t count,
+                    ccl::datatype dtype,
+                    int peer,
+                    const ccl_coll_attr& attr,
+                    ccl_comm* comm,
+                    const ccl_stream* stream,
+                    const std::vector<ccl::event>& deps);
+
 ccl_request* ccl_recv_impl(void* recv_buf,
                            size_t count,
                            ccl::datatype dtype,
@@ -211,6 +223,16 @@ ccl_request* ccl_recv_impl(void* recv_buf,
                            ccl_comm* comm,
                            const ccl_stream* stream,
                            const std::vector<ccl::event>& deps);
+
+// wrapper for ccl_send_impl
+ccl::event ccl_send(const void* send_buf,
+                    size_t send_count,
+                    ccl::datatype dtype,
+                    int peer_rank,
+                    const ccl_coll_attr& attr,
+                    ccl_comm* comm,
+                    const ccl_stream* stream,
+                    const std::vector<ccl::event>& deps);
 
 ccl_request* ccl_send_impl(const void* send_buf,
                            size_t count,

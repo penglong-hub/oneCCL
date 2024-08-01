@@ -602,16 +602,14 @@ ccl::event ccl_comm::recv_impl(buffer_type* recv_buf,
                                const ccl::stream::impl_value_t& stream,
                                const ccl::pt2pt_attr& attr,
                                const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req = ccl_recv_impl(reinterpret_cast<void*>(recv_buf),
-                                     recv_count,
-                                     ccl::native_type_info<buffer_type>::dtype,
-                                     peer,
-                                     attr,
-                                     this,
-                                     get_stream_ptr(stream),
-                                     deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_recv(reinterpret_cast<void*>(recv_buf),
+                    recv_count,
+                    ccl::native_type_info<buffer_type>::dtype,
+                    peer,
+                    attr,
+                    this,
+                    get_stream_ptr(stream),
+                    deps);
 }
 
 template <class buffer_type>
@@ -625,16 +623,14 @@ ccl::event ccl_comm::recv_impl(buffer_type& recv_buf,
 #ifdef CCL_ENABLE_SYCL
     internal_attr.is_sycl_buf = 1;
 #endif // CCL_ENABLE_SYCL
-    ccl_request* req = ccl_recv_impl(reinterpret_cast<void*>(&recv_buf),
-                                     recv_count,
-                                     ccl::native_type_info<buffer_type>::dtype,
-                                     peer,
-                                     internal_attr,
-                                     this,
-                                     get_stream_ptr(stream),
-                                     deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_recv(reinterpret_cast<void*>(&recv_buf),
+                    recv_count,
+                    ccl::native_type_info<buffer_type>::dtype,
+                    peer,
+                    internal_attr,
+                    this,
+                    get_stream_ptr(stream),
+                    deps);
 }
 
 /* send */
@@ -645,16 +641,14 @@ ccl::event ccl_comm::send_impl(buffer_type* send_buf,
                                const ccl::stream::impl_value_t& stream,
                                const ccl::pt2pt_attr& attr,
                                const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req = ccl_send_impl(reinterpret_cast<void*>(send_buf),
-                                     send_count,
-                                     ccl::native_type_info<buffer_type>::dtype,
-                                     peer,
-                                     attr,
-                                     this,
-                                     get_stream_ptr(stream),
-                                     deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_send(reinterpret_cast<void*>(send_buf),
+                    send_count,
+                    ccl::native_type_info<buffer_type>::dtype,
+                    peer,
+                    attr,
+                    this,
+                    get_stream_ptr(stream),
+                    deps);
 }
 
 template <class buffer_type>
@@ -668,14 +662,12 @@ ccl::event ccl_comm::send_impl(buffer_type& send_buf,
 #ifdef CCL_ENABLE_SYCL
     internal_attr.is_sycl_buf = 1;
 #endif // CCL_ENABLE_SYCL
-    ccl_request* req = ccl_send_impl(reinterpret_cast<void*>(&send_buf),
-                                     send_count,
-                                     ccl::native_type_info<buffer_type>::dtype,
-                                     peer,
-                                     internal_attr,
-                                     this,
-                                     get_stream_ptr(stream),
-                                     deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_send(reinterpret_cast<void*>(&send_buf),
+                    send_count,
+                    ccl::native_type_info<buffer_type>::dtype,
+                    peer,
+                    internal_attr,
+                    this,
+                    get_stream_ptr(stream),
+                    deps);
 }

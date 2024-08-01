@@ -61,7 +61,7 @@ void check(const std::shared_ptr<atl_base_comm>& comm, atl_req_t& req) {
 
     while (!req.is_completed) {
         atl_status_t status = comm->check(0, req);
-        if (unlikely(atl_status != ATL_STATUS_SUCCESS)) {
+        if (unlikely(status != ATL_STATUS_SUCCESS)) {
             CCL_THROW("check failed: atl_status: ", atl_status_to_str(status));
         }
         if (req.is_completed) {

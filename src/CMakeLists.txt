@@ -130,6 +130,7 @@ set(CCL_SRC
     coll/algorithms/send.cpp
     coll/coll.cpp
     coll/coll_check.cpp
+    coll/group/group.cpp
     coll/selection/selection.cpp
     coll/selection/selector_allgather.cpp
     coll/selection/selector_allgatherv.cpp

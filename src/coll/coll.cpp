@@ -17,6 +17,7 @@
 #include "oneapi/ccl/stream.hpp"
 
 #include "common/request/request.hpp"
+#include "common/event/impls/host_event.hpp"
 
 #include "comm/comm.hpp"
 #include "coll/coll.hpp"
@@ -174,6 +175,12 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     ccl_coll_validate_user_input(param, attr);
 
     ccl::global_data& data = ccl::global_data::get();
+
+    if (group_impl::is_group_active) {
+        if (param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) {
+            LOG_DEBUG("group API is applied for: ", ccl_coll_type_to_str(param.ctype));
+        }
+    }
 
     ccl_selector_param selector_param{};
     selector_param.ctype = param.ctype;
@@ -1137,6 +1144,32 @@ ccl_request* ccl_reduce_scatter_impl(const void* send_buf,
     return req;
 }
 
+// wrapper for ccl_recv_impl
+ccl::event ccl_recv(void* recv_buf,
+                    size_t count,
+                    ccl::datatype dtype,
+                    int peer,
+                    const ccl_coll_attr& attr,
+                    ccl_comm* comm,
+                    const ccl_stream* stream,
+                    const std::vector<ccl::event>& deps) {
+    auto recv_operation =
+        [recv_buf, count, dtype, peer, attr, comm, stream, &deps]() -> ccl::event {
+        auto req = ccl_recv_impl(recv_buf, count, dtype, peer, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
+
+    ccl::event event{};
+    if (group_impl::is_group_active) {
+        group_impl::add_operation(ccl_coll_recv, std::move(recv_operation));
+        // async behavior is expected, no need to return event
+    }
+    else {
+        event = recv_operation();
+    }
+    return event;
+}
+
 ccl_request* ccl_recv_impl(void* recv_buf,
                            size_t recv_count,
                            ccl::datatype dtype,
@@ -1152,6 +1185,32 @@ ccl_request* ccl_recv_impl(void* recv_buf,
 
     LOG_DEBUG("op ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;
+}
+
+// wrapper for ccl_send_impl
+ccl::event ccl_send(const void* send_buf,
+                    size_t send_count,
+                    ccl::datatype dtype,
+                    int peer_rank,
+                    const ccl_coll_attr& attr,
+                    ccl_comm* comm,
+                    const ccl_stream* stream,
+                    const std::vector<ccl::event>& deps) {
+    auto send_operation =
+        [send_buf, send_count, dtype, peer_rank, attr, comm, stream, &deps]() -> ccl::event {
+        auto req = ccl_send_impl(send_buf, send_count, dtype, peer_rank, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
+
+    ccl::event event{};
+    if (group_impl::is_group_active) {
+        group_impl::add_operation(ccl_coll_send, std::move(send_operation));
+        // async behavior is expected, no need to return event
+    }
+    else {
+        event = send_operation();
+    }
+    return event;
 }
 
 ccl_request* ccl_send_impl(const void* send_buf,
