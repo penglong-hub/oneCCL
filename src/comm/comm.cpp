@@ -258,12 +258,21 @@ ccl::comm_interface_ptr ccl_comm::split(const ccl::comm_split_attr& attr) {
 void ccl_comm::init_ipc_exchange_mode(std::shared_ptr<ccl_comm> comm) {
     if (device_ptr && context_ptr) {
         LOG_DEBUG("initialize ipc_exchange_mode");
-        if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd &&
-            ccl::ze::fd_manager::is_pidfd_supported()) {
+        // if pidfd is supported and env var is set, then use pidfd
+        // else if drmfd is set explicitly or if pidfd is not supported - use drmfd
+        // else otherwise use sockets mode
+        if (ccl::ze::fd_manager::is_pidfd_supported() &&
+            ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd) {
             LOG_DEBUG("pidfd exchange mode is verified successfully");
         }
 #ifdef CCL_ENABLE_DRM
-        else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
+        else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd ||
+                 !ccl::ze::fd_manager::is_pidfd_supported()) {
+            if (!ccl::ze::fd_manager::is_pidfd_supported()) {
+                LOG_WARN("pidfd is not supported, fallbacks to drmfd exchange mode");
+                ccl::global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::drmfd;
+            }
+
             fd_manager = std::make_shared<ccl::ze::fd_manager>(comm->get_atl_comm());
             // update physical_idx for each logical device, by default it is invalid
 #ifdef ZE_PCI_PROPERTIES_EXT_NAME
@@ -276,6 +285,10 @@ void ccl_comm::init_ipc_exchange_mode(std::shared_ptr<ccl_comm> comm) {
             LOG_DEBUG("drmfd exchange mode is verified successfully");
         }
 #endif // CCL_ENABLE_DRM
+        else {
+            ccl::global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::sockets;
+            LOG_DEBUG("sockets mode is selected");
+        }
     }
 }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE

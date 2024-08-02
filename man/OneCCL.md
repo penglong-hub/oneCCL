@@ -976,7 +976,7 @@ Set to specify the mechanism to use for Level Zero IPC exchange.
  &quot;pidfd&quot; - Uses pidfd mechanism for Level Zero IPC exchange. It requires OS kernel SP4 or above as it requires Linux 5.6 kernel or above <br />
  &quot;sockets&quot; - Uses socket mechanism for Level Zero IPC exchange. It is usually slower than the other two mechanisms, but can be used for debugging as it is usually available on most systems
 &quot;&lt;value&gt;&quot;: &quot;drmfd&quot;, &quot;pidfd&quot;, &quot;sockets&quot;
-By-default: &quot;drmfd&quot; 
+By-default: &quot;pidfd&quot; 
         
 
 ## CCL_ZE_DRM_BDF_SUPPORT
@@ -1127,6 +1127,16 @@ Specify the threshold for the medium size algorithm in allreduce.
 
 
 Set the threshold in bytes to specify the medium size algorithm in the allreduce collective. Default value is 16777216. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
+## CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD
+
+
+Specify the maximum threshold for the Allreduce Sycl scale-out algorithm. 
+        
+
+
+Set the threshold in bytes to specify the Sycl scaleout algorithm in the allreduce collective. Default value is 8388608. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
         
 
 ## CCL_SYCL_REDUCE_SCATTER_TMP_BUF
