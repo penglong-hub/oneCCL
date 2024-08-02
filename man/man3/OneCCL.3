@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Thu Jul 25 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Fri Aug 2 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -970,7 +970,7 @@ By-default: '536870912'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Thu Jul 25 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Fri Aug 2 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -1045,6 +1045,10 @@ ExpOneCCLvars \- Experimental OneCCL Environment Variables
 .br
 .RI "Specify the threshold for the medium size algorithm in allreduce\&. "
 .ti -1c
+.RI "\fBCCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD\fP"
+.br
+.RI "Specify the maximum threshold for the Allreduce Sycl scale-out algorithm\&. "
+.ti -1c
 .RI "\fBCCL_SYCL_REDUCE_SCATTER_TMP_BUF\fP"
 .br
 .RI "Enable the use of persistent temporary buffer in reduce_scatter\&. "
@@ -1114,6 +1118,10 @@ By-default: '0 (disabled)'
 
 .PP
 Specify the threshold for the medium size algorithm in allreduce\&. Set the threshold in bytes to specify the medium size algorithm in the allreduce collective\&. Default value is 16777216\&. '<value>'' : '>=0" 
+.SS "CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD"
+
+.PP
+Specify the maximum threshold for the Allreduce Sycl scale-out algorithm\&. Set the threshold in bytes to specify the Sycl scaleout algorithm in the allreduce collective\&. Default value is 8388608\&. '<value>'' : '>=0" 
 .SS "CCL_SYCL_ALLREDUCE_SMALL_THRESHOLD"
 
 .PP

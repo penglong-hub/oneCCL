@@ -1129,6 +1129,16 @@ Specify the threshold for the medium size algorithm in allreduce.
 Set the threshold in bytes to specify the medium size algorithm in the allreduce collective. Default value is 16777216. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
         
 
+## CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD
+
+
+Specify the maximum threshold for the Allreduce Sycl scale-out algorithm. 
+        
+
+
+Set the threshold in bytes to specify the Sycl scaleout algorithm in the allreduce collective. Default value is 8388608. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
 ## CCL_SYCL_REDUCE_SCATTER_TMP_BUF
 
 
