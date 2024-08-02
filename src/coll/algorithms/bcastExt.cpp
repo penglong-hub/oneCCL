@@ -81,6 +81,7 @@ ccl::status ccl_coll_build_scatter_for_bcastExt(ccl_sched* sched,
     int rank, local_root, comm_size, src, dst;
     int relative_rank, mask;
     int scatter_size, curr_size, recv_size, send_size;
+    bool is_inplace = (send_buf == recv_buf);
 
     comm_size = comm->size();
     rank = comm->rank();
@@ -145,12 +146,16 @@ ccl::status ccl_coll_build_scatter_for_bcastExt(ccl_sched* sched,
                 if (dst >= comm_size)
                     dst -= comm_size;
 
-                entry_factory::create<send_entry>(sched,
-                                                  send_buf + scatter_size * (relative_rank + mask),
-                                                  send_size,
-                                                  ccl_datatype_int8,
-                                                  dst,
-                                                  comm);
+                // Skip sending to self if in-place and root.
+                if (!(is_inplace && dst == local_root)) {
+                    entry_factory::create<send_entry>(
+                        sched,
+                        send_buf + scatter_size * (relative_rank + mask),
+                        send_size,
+                        ccl_datatype_int8,
+                        dst,
+                        comm);
+                }
                 sched->add_barrier();
                 curr_size -= send_size;
             }
@@ -272,15 +277,33 @@ ccl::status ccl_coll_build_topo_bcastExt(ccl_sched* sched,
     ccl::add_handle_exchange(sched, node_comm, wait_events, out_event, buffers);
     clear_and_push_back(wait_events, out_event);
 
-    auto entry =
-        entry_factory::create<ze_copy_entry>(sched,
-                                             comm->rank() != root ? ccl_buffer() : send_buf,
-                                             recv_buf,
-                                             count,
-                                             dtype,
-                                             copy_attr(root, 0, copy_direction::d2d),
-                                             wait_events);
-    clear_and_push_back(wait_events, entry->entry_event);
+    // inplace bcast
+    if (send_buf == recv_buf) {
+        // copy for remote ranks, don't need to copy
+        // for root because send_buf == recv_buf
+        if (comm->rank() != root) {
+            auto entry =
+                entry_factory::create<ze_copy_entry>(sched,
+                                                     ccl_buffer(),
+                                                     recv_buf,
+                                                     count,
+                                                     dtype,
+                                                     copy_attr(root, 0, copy_direction::d2d),
+                                                     wait_events);
+            clear_and_push_back(wait_events, entry->entry_event);
+        }
+    }
+    else { // out plcace bcast
+        auto entry =
+            entry_factory::create<ze_copy_entry>(sched,
+                                                 comm->rank() != root ? ccl_buffer() : send_buf,
+                                                 recv_buf,
+                                                 count,
+                                                 dtype,
+                                                 copy_attr(root, 0, copy_direction::d2d),
+                                                 wait_events);
+        clear_and_push_back(wait_events, entry->entry_event);
+    }
 
     ccl::add_comm_barrier(sched, node_comm, wait_events, out_event);
 
