@@ -57,7 +57,7 @@ constexpr const char* CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL = "CCL_REDUC
  * 
  * "<value>": "drmfd", "pidfd", "sockets"
  * 
- * By-default: "drmfd"
+ * By-default: "pidfd"
  */
 constexpr const char* CCL_ZE_IPC_EXCHANGE = "CCL_ZE_IPC_EXCHANGE";
 
