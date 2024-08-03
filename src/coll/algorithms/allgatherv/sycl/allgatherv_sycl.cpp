@@ -128,7 +128,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         }
         e = allgatherv_large(
             send_buf, new_send_count, recv_buf, new_recv_counts, new_dtype, comm, global_stream, deps);
-#endif
+#endif // defined(CCL_SYCL_VEC_SUPPORT_FP16) && defined(CCL_SYCL_VEC_SUPPORT_BF16)
         LOG_DEBUG(
             "|CCL_SYCL| allgatherv selects large kernel: count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
@@ -154,6 +154,20 @@ ccl::event allgather_sycl(sycl::queue& q,
     std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
     ccl_comm* comm_ = (ccl_comm*)(disp_comm.get());
     ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
+
+    for (const size_t rc : recv_counts) {
+        if (rc != send_count) {
+            CCL_THROW(
+                "|CCL_SYCL| Allgatherv Sycl kernel is called with non-equal receive counts, fallback to schedule-based implementation");
+        }
+    }
+
+    if (send_count == 0) {
+        done = true;
+        auto sycl_events = get_sycl_events(deps);
+        auto e = submit_wait_on_events(q, sycl_events);
+        return ccl::event::create_from_native(e);
+    }
 
     return allgather_sycl_single_node(
         q, send_buf, send_count, recv_buf, recv_counts, dtype, comm_, global_stream, deps, done);

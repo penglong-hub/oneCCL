@@ -548,6 +548,13 @@ ccl::event reduce_scatter_sycl(sycl::queue& q,
     ccl_comm* comm_ = (ccl_comm*)(disp_comm.get());
     ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
 
+    if (recv_count == 0) {
+        done = true;
+        auto sycl_events = get_sycl_events(deps);
+        auto e = submit_wait_on_events(q, sycl_events);
+        return ccl::event::create_from_native(e);
+    }
+
     bool is_single_node = false;
     if (ccl::global_data::env().backend == backend_mode::native) {
         const ccl::topo_manager& topo_manager = comm_->get_topo_manager();

@@ -89,7 +89,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| allreduce selects small kernel, count:", count, " datatype: ", dtype);
-        e = run_allreduce_small(dtype, q, send_buf, recv_buf, count, done);
+        e = run_allreduce_small(dtype, q, send_buf, recv_buf, count, deps, done);
         LOG_DEBUG("|CCL_SYCL| allreduce selects small kernel, count:",
                   count,
                   " datatype: ",
@@ -113,7 +113,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG(
             "|CCL_SYCL| allreduce selects medium kernel, count:", count, " datatype: ", dtype);
-        e = run_allreduce_medium(dtype, q, send_buf, recv_buf, count, done);
+        e = run_allreduce_medium(dtype, q, send_buf, recv_buf, count, deps, done);
         LOG_DEBUG("|CCL_SYCL| allreduce selects medium kernel, count:",
                   count,
                   " datatype: ",
@@ -131,7 +131,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| allreduce selects large kernel, count:", count, " datatype: ", dtype);
-        e = run_allreduce_large(dtype, q, send_buf, recv_buf, count, done);
+        e = run_allreduce_large(dtype, q, send_buf, recv_buf, count, deps, done);
         LOG_DEBUG("|CCL_SYCL| allreduce selects large kernel, count:",
                   count,
                   " datatype: ",
@@ -169,6 +169,12 @@ event allreduce_sycl(sycl::queue& q,
     if (ccl::global_data::env().backend == backend_mode::native) {
         const ccl::topo_manager& topo_manager = global_comm->get_topo_manager();
         is_single_node = topo_manager.is_single_node;
+    }
+
+    if (count == 0) {
+        auto sycl_deps = get_sycl_events(deps);
+        auto e = submit_wait_on_events(q, sycl_deps);
+        return ccl::event::create_from_native(e);
     }
 
     if (is_single_node && ccl::global_data::env().sycl_single_node_algorithm) {
