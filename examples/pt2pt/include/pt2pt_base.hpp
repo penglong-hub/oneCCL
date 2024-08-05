@@ -181,6 +181,12 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
                 if (is_valid_integer_option(optarg)) {
                     options.min_elem_count = atoll(optarg);
                     options.min_elem_count_set = true;
+                    if (options.min_elem_count == 0) {
+                        // bandwidth can only be tested for message sizes > 0
+                        options.min_elem_count = DEFAULT_MIN_ELEM_COUNT;
+                        PRINT(
+                            "Warning: Minimum element count for bandwidth test should be greater than 0");
+                    }
                 }
                 else
                     errors++;
@@ -196,7 +202,10 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
             case 'y':
                 elem_counts_int = tokenize<int>(optarg, ',');
                 elem_counts_int.remove_if([](const size_t& count) {
-                    return !is_valid_integer_option(count);
+                    if (count == 0) {
+                        PRINT("Warning: Element count for bandwidth test should be greater than 0");
+                    }
+                    return !(is_valid_integer_option(count) && count > 0);
                 });
                 options.elem_counts = tokenize<size_t>(optarg, ',');
                 if (elem_counts_int.size() == options.elem_counts.size())
