@@ -16,6 +16,7 @@ proc_counts="2 4"
 sched_cache_modes="0 1"
 backends="sycl host"
 algos="direct ring double_tree naive topo"
+inplace_modes="0 1"
 
 bench_options="-w 2 -i 34 -j off -y 0,1,2,3,7,8,16,17,64,133,1077,16384,65539,131072,133073"
 bench_options+=" -c all -d int8,int32,float16,float32,bfloat16"
@@ -30,12 +31,15 @@ do
             do
                 for proc_count in ${proc_counts}
                 do
-                    cmd="CCL_BCASTEXT=${algo}"
-                    cmd+=" CCL_ATL_TRANSPORT=${transport}"
-                    cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
-                    cmd+=" ${bench_options} -p ${sched_cache_mode} -b ${backend} > ${TEST_LOG} 2>&1"
-                    run_cmd "${cmd}"
-                    check_log ${TEST_LOG}
+                    for inplace_mode in ${inplace_modes}
+                    do
+                        cmd="CCL_BCASTEXT=${algo}"
+                        cmd+=" CCL_ATL_TRANSPORT=${transport}"
+                        cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
+                        cmd+=" ${bench_options} -p ${sched_cache_mode} -b ${backend} -q ${inplace_mode} > ${TEST_LOG} 2>&1"
+                        run_cmd "${cmd}"
+                        check_log ${TEST_LOG}
+                    done
                 done
             done
         done
