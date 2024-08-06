@@ -89,16 +89,16 @@ struct sycl_bcast_coll : sycl_base_coll<Dtype, bcast_strategy_impl> {
     }
 };
 
-// BcastExt
+// broadcast
 template <class Dtype>
-struct sycl_bcastExt_coll : sycl_base_coll<Dtype, bcastExt_strategy_impl> {
-    using coll_base = sycl_base_coll<Dtype, bcastExt_strategy_impl>;
+struct sycl_broadcast_coll : sycl_base_coll<Dtype, broadcast_strategy_impl> {
+    using coll_base = sycl_base_coll<Dtype, broadcast_strategy_impl>;
     using coll_base::send_bufs;
     using coll_base::recv_bufs;
     using coll_base::host_send_buf;
     using coll_base::host_recv_buf;
 
-    sycl_bcastExt_coll(bench_init_attr init_attr) : coll_base(init_attr) {}
+    sycl_broadcast_coll(bench_init_attr init_attr) : coll_base(init_attr) {}
 
     virtual void prepare_internal(size_t elem_count,
                                   ccl::communicator& comm,

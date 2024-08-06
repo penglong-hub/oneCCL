@@ -1503,13 +1503,13 @@ event CCL_API broadcast(BufferObjectType& buf,
 
 /** @} */ // end of broadcast
 
-/** @defgroup broadcastExt
+/** @defgroup broadcast
  * \ingroup operation
  * @{
  */
 
 /**
- * \brief broadcastExt is a collective communication operation that broadcastExts data
+ * \brief broadcast is a collective communication operation that broadcasts data
  *        from one rank of communicator (denoted as root) to all other ranks.
  * @param send_buf [in] the buffer with @c count elements of @c dtype
  *        serves as send buffer for root 
@@ -1517,51 +1517,34 @@ event CCL_API broadcast(BufferObjectType& buf,
  *        serves as receive buffer for all ranks
  * @param count the number of elements of type @c dtype in @c send_buf
  * @param dtype the datatype of elements in @c send_buf
- * @param root the rank that broadcastExts @c send_buf
+ * @param root the rank that broadcasts @c send_buf
  * @param comm the communicator for which the operation will be performed
  * @param stream abstraction over a device queue constructed via ccl::create_stream
  * @param attr optional attributes to customize operation
  * @param deps an optional vector of the events that the operation should depend on
  * @return @ref ccl::event an object to track the progress of the operation
  */
-event CCL_API broadcastExt(void* send_buf,
-                           void* recv_buf,
-                           size_t count,
-                           datatype dtype,
-                           int root,
-                           const communicator& comm,
-                           const stream& stream,
-                           const broadcastExt_attr& attr = default_broadcastExt_attr,
-                           const vector_class<event>& deps = {});
+event CCL_API broadcast(void* send_buf,
+                        void* recv_buf,
+                        size_t count,
+                        datatype dtype,
+                        int root,
+                        const communicator& comm,
+                        const stream& stream,
+                        const broadcast_attr& attr = default_broadcast_attr,
+                        const vector_class<event>& deps = {});
 
 /*!
  * \overload
  */
-event CCL_API broadcastExt(void* send_buf,
-                           void* recv_buf,
-                           size_t count,
-                           datatype dtype,
-                           int root,
-                           const communicator& comm,
-                           const broadcastExt_attr& attr = default_broadcastExt_attr,
-                           const vector_class<event>& deps = {});
-
-/*!
- * \overload
- *
- * Type-safe version.
- */
-
-template <class BufferType,
-          class = typename std::enable_if<is_native_type_supported<BufferType>(), event>::type>
-event CCL_API broadcastExt(BufferType* send_buf,
-                           BufferType* recv_buf,
-                           size_t count,
-                           int root,
-                           const communicator& comm,
-                           const stream& stream,
-                           const broadcastExt_attr& attr = default_broadcastExt_attr,
-                           const vector_class<event>& deps = {});
+event CCL_API broadcast(void* send_buf,
+                        void* recv_buf,
+                        size_t count,
+                        datatype dtype,
+                        int root,
+                        const communicator& comm,
+                        const broadcast_attr& attr = default_broadcast_attr,
+                        const vector_class<event>& deps = {});
 
 /*!
  * \overload
@@ -1571,13 +1554,30 @@ event CCL_API broadcastExt(BufferType* send_buf,
 
 template <class BufferType,
           class = typename std::enable_if<is_native_type_supported<BufferType>(), event>::type>
-event CCL_API broadcastExt(BufferType* send_buf,
-                           BufferType* recv_buf,
-                           size_t count,
-                           int root,
-                           const communicator& comm,
-                           const broadcastExt_attr& attr = default_broadcastExt_attr,
-                           const vector_class<event>& deps = {});
+event CCL_API broadcast(BufferType* send_buf,
+                        BufferType* recv_buf,
+                        size_t count,
+                        int root,
+                        const communicator& comm,
+                        const stream& stream,
+                        const broadcast_attr& attr = default_broadcast_attr,
+                        const vector_class<event>& deps = {});
+
+/*!
+ * \overload
+ *
+ * Type-safe version.
+ */
+
+template <class BufferType,
+          class = typename std::enable_if<is_native_type_supported<BufferType>(), event>::type>
+event CCL_API broadcast(BufferType* send_buf,
+                        BufferType* recv_buf,
+                        size_t count,
+                        int root,
+                        const communicator& comm,
+                        const broadcast_attr& attr = default_broadcast_attr,
+                        const vector_class<event>& deps = {});
 
 /*!
  * \overload
@@ -1587,14 +1587,14 @@ event CCL_API broadcastExt(BufferType* send_buf,
 
 template <class BufferObjectType,
           class = typename std::enable_if<is_class_supported<BufferObjectType>(), event>::type>
-event CCL_API broadcastExt(BufferObjectType& send_buf,
-                           BufferObjectType& recv_buf,
-                           size_t count,
-                           int root,
-                           const communicator& comm,
-                           const stream& stream,
-                           const broadcastExt_attr& attr = default_broadcastExt_attr,
-                           const vector_class<event>& deps = {});
+event CCL_API broadcast(BufferObjectType& send_buf,
+                        BufferObjectType& recv_buf,
+                        size_t count,
+                        int root,
+                        const communicator& comm,
+                        const stream& stream,
+                        const broadcast_attr& attr = default_broadcast_attr,
+                        const vector_class<event>& deps = {});
 
 /*!
  * \overload
@@ -1604,15 +1604,15 @@ event CCL_API broadcastExt(BufferObjectType& send_buf,
 
 template <class BufferObjectType,
           class = typename std::enable_if<is_class_supported<BufferObjectType>(), event>::type>
-event CCL_API broadcastExt(BufferObjectType& send_buf,
-                           BufferObjectType& recv_buf,
-                           size_t count,
-                           int root,
-                           const communicator& comm,
-                           const broadcastExt_attr& attr = default_broadcastExt_attr,
-                           const vector_class<event>& deps = {});
+event CCL_API broadcast(BufferObjectType& send_buf,
+                        BufferObjectType& recv_buf,
+                        size_t count,
+                        int root,
+                        const communicator& comm,
+                        const broadcast_attr& attr = default_broadcast_attr,
+                        const vector_class<event>& deps = {});
 
-/** @} */ // end of broadcastExt
+/** @} */ // end of broadcast
 
 /** @defgroup recv
  * \ingroup operation

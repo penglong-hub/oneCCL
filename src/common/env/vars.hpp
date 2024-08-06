@@ -284,7 +284,7 @@ constexpr const char* CCL_BARRIER = "CCL_BARRIER";
  */
 constexpr const char* CCL_BCAST = "CCL_BCAST";
 /**
- * @brief Set broadcastExt algorithm (send_buf, recv_buf)
+ * @brief Set broadcast algorithm (send_buf, recv_buf)
  *
  * @details
  * BCAST algorithms
@@ -298,7 +298,7 @@ constexpr const char* CCL_BCAST = "CCL_BCAST";
  *
  * By-default: "direct"
  */
-constexpr const char* CCL_BCASTEXT = "CCL_BCASTEXT";
+constexpr const char* CCL_BROADCAST = "CCL_BROADCAST";
 /**
  * @brief Set reduce algorithm
  *

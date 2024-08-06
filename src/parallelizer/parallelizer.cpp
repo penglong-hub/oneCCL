@@ -206,7 +206,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
     switch (coll_type) {
         case ccl_coll_barrier: part_count = max_data_partition_count; break;
         case ccl_coll_bcast:
-        case ccl_coll_bcastExt:
+        case ccl_coll_broadcast:
             if (ccl::global_data::env().bcast_part_count != CCL_ENV_SIZET_NOT_SPECIFIED) {
                 part_count = ccl::global_data::env().bcast_part_count;
                 break;
@@ -354,7 +354,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
     switch (coll_type) {
         case ccl_coll_barrier: break;
         case ccl_coll_bcast:
-        case ccl_coll_bcastExt:
+        case ccl_coll_broadcast:
         case ccl_coll_reduce:
         case ccl_coll_allreduce:
         case ccl_coll_reduce_scatter:
@@ -472,10 +472,10 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
                 ccl::add_coll_entry(part_scheds[idx].get(), param);
             }
             break;
-        case ccl_coll_bcastExt:
+        case ccl_coll_broadcast:
             for (idx = 0; idx < part_count; idx++) {
                 ccl_coll_param param{ false };
-                param.ctype = ccl_coll_bcastExt;
+                param.ctype = ccl_coll_broadcast;
                 param.send_buf = ccl_buffer(coll_param.get_send_buf_ptr(),
                                             coll_param.get_send_count() * dtype_size,
                                             offsets[idx],

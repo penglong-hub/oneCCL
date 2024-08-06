@@ -985,86 +985,86 @@ event broadcast(BufferObjectType& buf,
     return disp(comm)->bcast(buf, count, root, disp(default_stream), attr, deps);
 }
 
-/* broadcastExt */
-event broadcastExt(void* send_buf,
-                   void* recv_buf,
-                   size_t count,
-                   datatype dtype,
-                   int root,
-                   const communicator& comm,
-                   const stream& op_stream,
-                   const broadcastExt_attr& attr,
-                   const vector_class<event>& deps) {
+/* broadcast */
+event broadcast(void* send_buf,
+                void* recv_buf,
+                size_t count,
+                datatype dtype,
+                int root,
+                const communicator& comm,
+                const stream& op_stream,
+                const broadcast_attr& attr,
+                const vector_class<event>& deps) {
     impl_dispatch disp;
-    return disp(comm)->bcastExt(
+    return disp(comm)->broadcast(
         send_buf, recv_buf, count, dtype, root, disp(op_stream), attr, deps);
 }
 
-event broadcastExt(void* send_buf,
-                   void* recv_buf,
-                   size_t count,
-                   datatype dtype,
-                   int root,
-                   const communicator& comm,
-                   const broadcastExt_attr& attr,
-                   const vector_class<event>& deps) {
+event broadcast(void* send_buf,
+                void* recv_buf,
+                size_t count,
+                datatype dtype,
+                int root,
+                const communicator& comm,
+                const broadcast_attr& attr,
+                const vector_class<event>& deps) {
     impl_dispatch disp;
-    return disp(comm)->bcastExt(
+    return disp(comm)->broadcast(
         send_buf, recv_buf, count, dtype, root, disp(default_stream), attr, deps);
 }
 
 template <class BufferType, typename T>
-event broadcastExt(BufferType* send_buf,
-                   BufferType* recv_buf,
-                   size_t count,
-                   int root,
-                   const communicator& comm,
-                   const stream& op_stream,
-                   const broadcastExt_attr& attr,
-                   const vector_class<event>& deps)
+event broadcast(BufferType* send_buf,
+                BufferType* recv_buf,
+                size_t count,
+                int root,
+                const communicator& comm,
+                const stream& op_stream,
+                const broadcast_attr& attr,
+                const vector_class<event>& deps)
 
 {
     impl_dispatch disp;
-    return disp(comm)->bcastExt(send_buf, recv_buf, count, root, disp(op_stream), attr, deps);
+    return disp(comm)->broadcast(send_buf, recv_buf, count, root, disp(op_stream), attr, deps);
 }
 
 template <class BufferType, typename T>
-event broadcastExt(BufferType* send_buf,
-                   BufferType* recv_buf,
-                   size_t count,
-                   int root,
-                   const communicator& comm,
-                   const broadcastExt_attr& attr,
-                   const vector_class<event>& deps)
+event broadcast(BufferType* send_buf,
+                BufferType* recv_buf,
+                size_t count,
+                int root,
+                const communicator& comm,
+                const broadcast_attr& attr,
+                const vector_class<event>& deps)
 
 {
     impl_dispatch disp;
-    return disp(comm)->bcastExt(send_buf, recv_buf, count, root, disp(default_stream), attr, deps);
+    return disp(comm)->broadcast(send_buf, recv_buf, count, root, disp(default_stream), attr, deps);
 }
 
 template <class BufferObjectType, typename T>
-event broadcastExt(BufferObjectType& send_buf,
-                   BufferObjectType& recv_buf,
-                   size_t count,
-                   int root,
-                   const communicator& comm,
-                   const stream& op_stream,
-                   const broadcastExt_attr& attr,
-                   const vector_class<event>& deps) {
+event broadcast(BufferObjectType& send_buf,
+                BufferObjectType& recv_buf,
+                size_t count,
+                int root,
+                const communicator& comm,
+                const stream& op_stream,
+                const broadcast_attr& attr,
+                const vector_class<event>& deps) {
     impl_dispatch disp;
-    return disp(comm)->bcastExt(send_buf, recv_buf, count, root, disp(op_stream), attr, deps);
+    return disp(comm)->broadcast(send_buf, recv_buf, count, root, disp(op_stream), attr, deps);
 }
 
 template <class BufferObjectType, typename T>
-event broadcastExt(BufferObjectType& send_buf,
-                   BufferObjectType& recv_buf,
-                   size_t count,
-                   int root,
-                   const communicator& comm,
-                   const broadcastExt_attr& attr,
-                   const vector_class<event>& deps) {
+event broadcast(BufferObjectType& send_buf,
+                BufferObjectType& recv_buf,
+                size_t count,
+                int root,
+                const communicator& comm,
+                const broadcast_attr& attr,
+                const vector_class<event>& deps) {
     impl_dispatch disp;
-    return disp(comm)->bcastExt(send_buf, recv_buf, count, root, disp(default_stream), attr, deps);
+    return disp(comm)->broadcast(send_buf, recv_buf, count, root, disp(default_stream), attr, deps);
 }
 
 /* reduce */

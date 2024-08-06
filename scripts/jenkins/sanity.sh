@@ -879,7 +879,7 @@ function run_functional_tests()
                 alltoall_algos="naive scatter"
                 alltoallv_algos=${alltoall_algos}
                 bcast_algos="ring double_tree naive"
-                bcastExt_algos="ring double_tree naive"
+                broadcast_algos="ring double_tree naive"
                 reduce_algos="rabenseifner ring tree"
                 reduce_scatter_algos="ring"
 
@@ -891,7 +891,7 @@ function run_functional_tests()
                     alltoall_algos="${alltoall_algos} direct"
                     alltoallv_algos=${alltoall_algos}
                     bcast_algos="${bcast_algos} direct"
-                    bcastExt_algos="${bcastExt_algos} direct"
+                    broadcast_algos="${broadcast_algos} direct"
                     reduce_algos="${reduce_algos} direct"
                     reduce_scatter_algos="${reduce_scatter_algos} direct"
 
@@ -915,7 +915,7 @@ function run_functional_tests()
                     allgather_algos="${allgather_algos} topo"
                     allgatherv_algos="${allgatherv_algos} topo"
                     bcast_algos="${bcast_algos} topo"
-                    bcastExt_algos="${bcastExt_algos} topo"
+                    broadcast_algos="${broadcast_algos} topo"
                     reduce_algos="${reduce_algos} topo"
                 fi
 
@@ -974,10 +974,10 @@ function run_functional_tests()
                             run_test_cmd "${bcast_exec_env} ctest -VV -C bcast_${algo}_${n}_${ppn}"
                         done
 
-                        for algo in ${bcastExt_algos}
+                        for algo in ${broadcast_algos}
                         do
-                            bcastExt_exec_env=$(set_tests_option "CCL_BCASTEXT=${algo}" "${func_exec_env}")
-                            run_test_cmd "${bcastExt_exec_env} ctest -VV -C bcastExt_${algo}_${n}_${ppn}"
+                            broadcast_exec_env=$(set_tests_option "CCL_BROADCAST=${algo}" "${func_exec_env}")
+                            run_test_cmd "${broadcast_exec_env} ctest -VV -C broadcast_${algo}_${n}_${ppn}"
                         done
 
                         for algo in ${reduce_algos}

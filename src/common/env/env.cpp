@@ -379,7 +379,7 @@ void env_data::parse() {
     p.env_2_type(CCL_ALLTOALLV, alltoallv_algo_raw);
     p.env_2_type(CCL_BARRIER, barrier_algo_raw);
     p.env_2_type(CCL_BCAST, bcast_algo_raw);
-    p.env_2_type(CCL_BCASTEXT, bcastExt_algo_raw);
+    p.env_2_type(CCL_BROADCAST, broadcast_algo_raw);
     p.env_2_type(CCL_RECV, recv_algo_raw);
     p.env_2_type(CCL_REDUCE, reduce_algo_raw);
     p.env_2_type(CCL_REDUCE_SCATTER, reduce_scatter_algo_raw);
@@ -771,7 +771,7 @@ void env_data::print(int rank) {
     LOG_INFO(
         CCL_BCAST, ": ", (bcast_algo_raw.length()) ? bcast_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(
-        CCL_BCASTEXT, ": ", (bcastExt_algo_raw.length()) ? bcastExt_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
+        CCL_BROADCAST, ": ", (broadcast_algo_raw.length()) ? broadcast_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_RECV, ": ", (recv_algo_raw.length()) ? recv_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(
         CCL_REDUCE, ": ", (reduce_algo_raw.length()) ? reduce_algo_raw : CCL_ENV_STR_NOT_SPECIFIED);

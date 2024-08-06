@@ -33,7 +33,7 @@ do
                 do
                     for inplace_mode in ${inplace_modes}
                     do
-                        cmd="CCL_BCASTEXT=${algo}"
+                        cmd="CCL_BROADCAST=${algo}"
                         cmd+=" CCL_ATL_TRANSPORT=${transport}"
                         cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
                         cmd+=" ${bench_options} -p ${sched_cache_mode} -b ${backend} -q ${inplace_mode} > ${TEST_LOG} 2>&1"

@@ -13,33 +13,33 @@
 
 using namespace ccl::utils;
 
-ccl::status ccl_coll_build_direct_bcastExt(ccl_sched* sched,
-                                           ccl_buffer send_buf,
-                                           ccl_buffer recv_buf,
-                                           size_t count,
-                                           const ccl_datatype& dtype,
-                                           int root,
-                                           ccl_comm* comm) {
-    LOG_DEBUG("build direct bcastExt");
+ccl::status ccl_coll_build_direct_broadcast(ccl_sched* sched,
+                                            ccl_buffer send_buf,
+                                            ccl_buffer recv_buf,
+                                            size_t count,
+                                            const ccl_datatype& dtype,
+                                            int root,
+                                            ccl_comm* comm) {
+    LOG_DEBUG("build direct broadcast");
 
     if (comm->rank() == root && send_buf != recv_buf) {
         entry_factory::create<copy_entry>(sched, send_buf, recv_buf, count, dtype);
         sched->add_barrier();
     }
 
-    entry_factory::create<bcastExt_entry>(sched, send_buf, recv_buf, count, dtype, root, comm);
+    entry_factory::create<broadcast_entry>(sched, send_buf, recv_buf, count, dtype, root, comm);
 
     return ccl::status::success;
 }
 
-ccl::status ccl_coll_build_naive_bcastExt(ccl_sched* sched,
-                                          ccl_buffer send_buf,
-                                          ccl_buffer recv_buf,
-                                          size_t count,
-                                          const ccl_datatype& dtype,
-                                          int root,
-                                          ccl_comm* comm) {
-    LOG_DEBUG("build naive bcastExt");
+ccl::status ccl_coll_build_naive_broadcast(ccl_sched* sched,
+                                           ccl_buffer send_buf,
+                                           ccl_buffer recv_buf,
+                                           size_t count,
+                                           const ccl_datatype& dtype,
+                                           int root,
+                                           ccl_comm* comm) {
+    LOG_DEBUG("build naive broadcast");
 
     ccl::status status = ccl::status::success;
 
@@ -69,13 +69,13 @@ fn_exit:
     return status;
 }
 
-ccl::status ccl_coll_build_scatter_for_bcastExt(ccl_sched* sched,
-                                                ccl_buffer send_buf,
-                                                ccl_buffer recv_buf,
-                                                int root,
-                                                size_t nbytes,
-                                                ccl_comm* comm) {
-    LOG_DEBUG("build scatter_for_bcastExt");
+ccl::status ccl_coll_build_scatter_for_broadcast(ccl_sched* sched,
+                                                 ccl_buffer send_buf,
+                                                 ccl_buffer recv_buf,
+                                                 int root,
+                                                 size_t nbytes,
+                                                 ccl_comm* comm) {
+    LOG_DEBUG("build scatter_for_broadcast");
 
     ccl::status status = ccl::status::success;
     int rank, local_root, comm_size, src, dst;
@@ -166,14 +166,14 @@ ccl::status ccl_coll_build_scatter_for_bcastExt(ccl_sched* sched,
     return status;
 }
 
-ccl::status ccl_coll_build_scatter_ring_allgather_bcastExt(ccl_sched* sched,
-                                                           ccl_buffer send_buf,
-                                                           ccl_buffer recv_buf,
-                                                           size_t count,
-                                                           const ccl_datatype& dtype,
-                                                           int root,
-                                                           ccl_comm* comm) {
-    LOG_DEBUG("build scatter_ring_allgather bcastExt");
+ccl::status ccl_coll_build_scatter_ring_allgather_broadcast(ccl_sched* sched,
+                                                            ccl_buffer send_buf,
+                                                            ccl_buffer recv_buf,
+                                                            size_t count,
+                                                            const ccl_datatype& dtype,
+                                                            int root,
+                                                            ccl_comm* comm) {
+    LOG_DEBUG("build scatter_ring_allgather broadcast");
 
     ccl::status status = ccl::status::success;
 
@@ -194,8 +194,8 @@ ccl::status ccl_coll_build_scatter_ring_allgather_bcastExt(ccl_sched* sched,
 
     nbytes = dtype_size * count;
 
-    CCL_CALL(
-        ccl_coll_build_scatter_for_bcastExt(sched, send_tmp_buf, recv_tmp_buf, root, nbytes, comm));
+    CCL_CALL(ccl_coll_build_scatter_for_broadcast(
+        sched, send_tmp_buf, recv_tmp_buf, root, nbytes, comm));
 
     /* this is the block size used for the scatter operation */
     scatter_size = (nbytes + comm_size - 1) / comm_size; /* ceiling division */
@@ -248,14 +248,14 @@ fn_exit:
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 
-ccl::status ccl_coll_build_topo_bcastExt(ccl_sched* sched,
-                                         ccl_buffer send_buf,
-                                         ccl_buffer recv_buf,
-                                         size_t count,
-                                         const ccl_datatype& dtype,
-                                         int root,
-                                         ccl_comm* comm) {
-    LOG_DEBUG("build topo bcastExt");
+ccl::status ccl_coll_build_topo_broadcast(ccl_sched* sched,
+                                          ccl_buffer send_buf,
+                                          ccl_buffer recv_buf,
+                                          size_t count,
+                                          const ccl_datatype& dtype,
+                                          int root,
+                                          ccl_comm* comm) {
+    LOG_DEBUG("build topo broadcast");
 
     if (count == 0) {
         return ccl::status::success;
@@ -267,7 +267,7 @@ ccl::status ccl_coll_build_topo_bcastExt(ccl_sched* sched,
         { send_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 0
         { recv_buf.get_ptr(), ccl::ze::ipc_mem_type::memory }, // 1
     };
-    LOG_DEBUG("BCASTEXT send_buf = ", send_buf.get_ptr(), " and root = ", root);
+    LOG_DEBUG("broadcast send_buf = ", send_buf.get_ptr(), " and root = ", root);
 
     std::vector<ze_event_handle_t> wait_events;
     ze_event_handle_t out_event;
