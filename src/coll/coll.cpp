@@ -200,6 +200,33 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         attr.to_cache = 0;
     }
 
+    // observe a large overhead when invoking direct algorithms with cache mode disabled
+    // enable cache mode for direct algorithms (all the collectives) to reduce the overhead
+    if (ccl::global_data::env().atl_transport == ccl_atl_mpi &&
+        ccl_is_direct_algo(selector_param) && attr.to_cache == 0) {
+        if (param.ctype != ccl_coll_send && param.ctype != ccl_coll_recv) {
+            // need to set up match_id if match_id is used for caching and it is empty
+            // set up the match_id similarly as in ccl_sched_key_hasher
+            if (ccl::global_data::env().cache_key_type == ccl_cache_key_match_id &&
+                attr.match_id.empty()) {
+                size_t send_counts_sum =
+                    std::accumulate(param.send_counts.begin(), param.send_counts.end(), size_t(0));
+                size_t recv_counts_sum =
+                    std::accumulate(param.recv_counts.begin(), param.recv_counts.end(), size_t(0));
+                std::stringstream match_id_stream;
+                match_id_stream << param.ctype << "_"
+                                << ccl::utils::enum_to_underlying(param.dtype.idx()) << "_"
+                                << ccl::utils::enum_to_underlying(param.reduction) << "_"
+                                << param.send_count << "_" << param.count << "_" << param.root
+                                << "_" << param.send_buf << "_" << param.recv_buf << "_"
+                                << param.comm << "_" << attr.reduction_fn << "_" << send_counts_sum
+                                << "_" << recv_counts_sum;
+                attr.match_id = match_id_stream.str();
+            }
+            attr.to_cache = 1;
+        }
+    }
+
     if (!(param.ctype == ccl_coll_barrier || param.ctype == ccl_coll_send ||
           param.ctype == ccl_coll_recv) &&
         param.stream && param.comm->size() == 1 && ccl_is_device_side_algo(selector_param)) {
