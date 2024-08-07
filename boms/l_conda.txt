@@ -1,0 +1,4 @@
+DeliveryName	InstallName	FileCheckSum	FileOrigin	Owner	FileFeature	FileInstallCondition	InstalledFilePermission	Redistributable	InstalledFileOwner	SymbolicLink
+<deliverydir>/l_conda/onecclvars.activate.sh	<installdir><l_ccl_install_path><l_ccl_platform>/etc/conda/activate.d/onecclvars.activate.sh		external	Maria1 Petrova		1	755	redistributable	root	<ccl_root>/ccl_oneapi/onecclvars.activate.sh
+<deliverydir>/l_conda/onecclvars.deactivate.sh	<installdir><l_ccl_install_path><l_ccl_platform>/etc/conda/deactivate.d/onecclvars.deactivate.sh		external	Maria1 Petrova		1	755	redistributable	root	<ccl_root>/ccl_oneapi/onecclvars.deactivate.sh
+#Intel Confidential										

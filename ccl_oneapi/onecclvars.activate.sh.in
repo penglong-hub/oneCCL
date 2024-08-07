@@ -1,0 +1,3 @@
+#!/bin/bash
+
+export CCL_ROOT="${CONDA_PREFIX}"

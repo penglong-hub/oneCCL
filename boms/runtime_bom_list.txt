@@ -3,4 +3,5 @@ l_lib_runtime_oneapi.txt
 l_license_runtime.txt
 l_env.txt
 l_etc.txt
+l_conda.txt
 l_modulefiles.txt
