@@ -170,10 +170,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
         return local_event;
     };
 
-    if (count == 0) {
-        kernel_event = submit_wait_on_events(q, dep_events);
-    }
-    else if (use_cpu_barrier || !use_kernel_sync) {
+    if (use_cpu_barrier || !use_kernel_sync) {
         if (use_full_vector) {
             constexpr int vec_size = get_num_elements<T, 8>();
             kernel_event = memcpy_gather.template operator()<vec_size>();
