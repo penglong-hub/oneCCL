@@ -15,7 +15,7 @@ ranks="2 4"
 exec_names=`ls sycl_*_inorder`
 # use various sizes to execute all algos: gdrcopy, small, medium, large
 sizes="28 36 1020 1028 262140 262148 3145724 3145732 16777212 16777220"
-counts="1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387,262140,262148,3145724,3145732,16777212,16777220"
+counts="0,1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387,262140,262148,3145724,3145732,16777212,16777220"
 places="0 1"
 esimd_modes="0 1"
 #TODO enable 0 back in single_node_algos
