@@ -56,6 +56,7 @@ static sycl::queue create_sycl_queue(sycl::queue q, int ordinal, int index) {
     // Create Command Queue
     ze_command_queue_desc_t Qdescriptor = {};
     Qdescriptor.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC;
+    Qdescriptor.pNext = NULL;
     Qdescriptor.mode = ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS;
     Qdescriptor.ordinal = ordinal;
     Qdescriptor.index = index;

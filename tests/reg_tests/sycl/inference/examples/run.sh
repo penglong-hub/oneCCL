@@ -47,8 +47,10 @@ do
                                     cmd+=" ZES_ENABLE_SYSMAN=1 ZE_AFFINITY_MASK=${affinity_mask}"
                                 fi
                                 cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order $size > ${TEST_LOG} 2>&1"
+                                echo "${cmd}"
                                 run_cmd "${cmd}"
                                 check_log ${TEST_LOG}
+                                test $? -eq 1 && cat ${TEST_LOG}
                             done
                         done
                     done
@@ -67,8 +69,10 @@ do
                         cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./benchmark"
                         cmd+=" --check last --backend sycl --coll allgatherv,allreduce,reduce_scatter -y $counts --buf_count 1"
                         cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 -q $place > ${TEST_LOG} 2>&1"
+                        echo "${cmd}"
                         run_cmd "${cmd}"
                         check_log ${TEST_LOG}
+                        test $? -eq 1 && cat ${TEST_LOG}
                     done
                 done
             done

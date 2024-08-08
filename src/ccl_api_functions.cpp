@@ -1187,9 +1187,8 @@ event reduce_scatter(const void* send_buf,
         (dtype == ccl::datatype::float16 || dtype == ccl::datatype::bfloat16 ||
          dtype == ccl::datatype::float32 || dtype == ccl::datatype::int32);
 
-    if (ccl::global_data::env().enable_sycl_kernels && is_single_node && q.is_in_order() &&
-        !is_oversubscription && comm.size() == ccl::global_data::get().get_local_proc_count() &&
-        is_datatype_supported_sycl && reduction == ccl::reduction::sum) {
+    if (ccl::global_data::env().enable_sycl_kernels && !is_oversubscription && q.is_in_order() &&
+        reduction == ccl::reduction::sum && is_datatype_supported_sycl) {
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects sycl-kernels recv_count: ",
                   recv_count,
                   ", datatype: ",
