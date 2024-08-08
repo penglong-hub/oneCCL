@@ -542,7 +542,7 @@ prepare_staging()
                         continue
                     fi
 
-                    package_skip_list=("l_etc.txt" "l_lib_sdk_oneapi.txt" "l_lib_runtime_oneapi.txt")
+                    package_skip_list=("l_etc.txt" "l_lib_sdk_oneapi.txt" "l_lib_runtime_oneapi_xpu.txt" "l_lib_runtime_oneapi_cpu.txt")
                     if [[ "$MODE" = "package" ]] &&  [[ " ${package_skip_list[*]} " =~ " ${CUR_BOM_FILE} " ]]
                     then
                         continue

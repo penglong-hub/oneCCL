@@ -1,0 +1,5 @@
+DeliveryName	InstallName	FileCheckSum	FileOrigin	Owner	FileFeature	FileInstallCondition	InstalledFilePermission	Redistributable	InstalledFileOwner	SymbolicLink
+<deliverydir>/l_lib_runtime_oneapi/ccl/cpu/lib/libccl.so.1.0	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_path><l_ccl_redist_path><l_ccl_cpu_prefix>/libccl.so.1.0		external	Maria1 Petrova		1	755	redistributable	root	<installroot>/lib/ccl/cpu/lib/libccl.so.1.0
+<N/A>	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_path><l_ccl_redist_path><l_ccl_cpu_prefix>/libccl.so.1		external	Maria1 Petrova		1	755	redistributable	root	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_path><l_ccl_redist_path>/ccl/cpu/lib/libccl.so.1.0
+<N/A>	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_path><l_ccl_redist_path><l_ccl_cpu_prefix>/libccl.so		external	Maria1 Petrova		1	755	redistributable	root	<installdir><l_ccl_install_path><l_ccl_platform><l_ccl_path><l_ccl_redist_path>/ccl/cpu/lib/libccl.so.1
+#Intel Confidential
