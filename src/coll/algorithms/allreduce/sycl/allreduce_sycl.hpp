@@ -12,6 +12,7 @@
                                        const void* in_buf, \
                                        void* out_buf, \
                                        size_t count, \
+                                       const ccl::vector_class<ccl::event>& deps, \
                                        bool& done);
 
 SYCL_ALLREDUCE_FUNCTIONS(small)

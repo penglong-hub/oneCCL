@@ -421,6 +421,13 @@ inline bool all_aligned(void **ptrs, int count, size_t size, size_t alignment) {
     return true;
 }
 
+inline sycl::event submit_wait_on_events(sycl::queue q, const std::vector<sycl::event> &deps) {
+    return q.submit([=](sycl::handler &h) {
+        h.depends_on(deps);
+        h.single_task([]() {});
+    });
+}
+
 // call by ESIMD kernel
 template <size_t align, typename L>
 auto invoke_esimd_function(L lambda, int world) {
@@ -435,4 +442,40 @@ auto invoke_esimd_function(L lambda, int world) {
         case 16: lambda.template operator()<16, align>(); break;
         default: break;
     }
+}
+
+// helper function to check NAN or INF numbers in the input buffer
+template <typename data_type>
+sycl::event sycl_check_nan(sycl::queue &queue,
+                           int rank,
+                           const data_type *in_buffer,
+                           size_t count,
+                           const char *str,
+                           const std::vector<sycl::event> &deps) {
+    int wg_size = 16;
+    int nthreads = (count + wg_size - 1) / wg_size * wg_size;
+    auto e = queue.submit([&](sycl::handler &cgh) {
+        cgh.depends_on(deps);
+        cgh.parallel_for(sycl::nd_range<1>(nthreads, wg_size), [=](sycl::nd_item<1> idx2) {
+            uint32_t idx = idx2.get_global_id();
+            if (idx >= count)
+                return;
+            data_type *in = (data_type *)in_buffer;
+            bool has_inf = false;
+            if (std::numeric_limits<data_type>::has_infinity) {
+                has_inf = in[idx] == std::numeric_limits<data_type>::infinity() ||
+                          -in[idx] == std::numeric_limits<data_type>::infinity();
+            }
+            if (in[idx] != in[idx] || has_inf) {
+                sycl::_V1::ext::oneapi::experimental::printf(
+                    "[%d] NAN error %s: idx:%d count: %d val: %f \n",
+                    rank,
+                    str,
+                    idx,
+                    count,
+                    in[idx]);
+            }
+        });
+    });
+    return e;
 }

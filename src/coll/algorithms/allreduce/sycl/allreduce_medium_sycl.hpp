@@ -681,6 +681,7 @@ public:
                          const void *in_buffer,
                          void *out_buffer,
                          size_t size,
+                         const ccl::vector_class<ccl::event> &deps,
                          bool &done) {
         done = true;
 
@@ -1524,6 +1525,7 @@ private:
                                            const void *in_buf, \
                                            void *out_buf, \
                                            size_t count, \
+                                           const ccl::vector_class<ccl::event> &deps, \
                                            bool &done) { \
-        return ar_medium_##TYPE.allreduce(queue, in_buf, out_buf, count, done); \
+        return ar_medium_##TYPE.allreduce(queue, in_buf, out_buf, count, deps, done); \
     }
