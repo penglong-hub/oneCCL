@@ -17,11 +17,16 @@ int main(int argc, char *argv[]) {
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
 
     atexit(mpi_finalize);
+    test_args args(argc, argv, rank);
+
+    string device_type;
+    if (argc > 1) {
+        device_type = argv[1];
+    }
 
     queue q;
-    if (!create_sycl_queue(argc, argv, rank, q)) {
+    if (!create_test_sycl_queue(device_type, rank, q, args))
         return -1;
-    }
 
     buf_allocator<int> allocator(q);
 
