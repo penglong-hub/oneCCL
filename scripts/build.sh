@@ -418,6 +418,7 @@ post_build()
     # Overwrite vars.sh installed by cmake
     cp ${WORKSPACE}/ccl_oneapi/vars.sh.in ${WORKSPACE}/build/_install/env/vars.sh
     prepare_pkgconfig
+    prepare_conda
 }
 
 replace_tags()
@@ -541,7 +542,7 @@ prepare_staging()
                         continue
                     fi
 
-                    package_skip_list=("l_etc.txt" "l_lib_sdk_oneapi.txt" "l_lib_runtime_oneapi.txt")
+                    package_skip_list=("l_etc.txt" "l_lib_sdk_oneapi.txt" "l_lib_runtime_oneapi_xpu.txt" "l_lib_runtime_oneapi_cpu.txt")
                     if [[ "$MODE" = "package" ]] &&  [[ " ${package_skip_list[*]} " =~ " ${CUR_BOM_FILE} " ]]
                     then
                         continue
@@ -758,6 +759,16 @@ prepare_staging()
 prepare_pkgconfig()
 {
     echo_log "run_prepare_pkgconfig()..."
+
+    cp ${WORKSPACE}/ccl_oneapi/onecclvars.activate.sh.in ${WORKSPACE}/ccl_oneapi/onecclvars.activate.sh
+    cp ${WORKSPACE}/ccl_oneapi/onecclvars.deactivate.sh.in ${WORKSPACE}/ccl_oneapi/onecclvars.deactivate.sh
+
+    echo_log "run_prepare_pkgconfig()... DONE"
+}
+
+prepare_conda()
+{
+    echo_log "run_prepare_conda()..."
 
     cp ${WORKSPACE}/pkgconfig/template.pc ${WORKSPACE}/pkgconfig/ccl.pc
     cp ${WORKSPACE}/pkgconfig/ccl/cpu/lib/template.pc ${WORKSPACE}/pkgconfig/ccl/cpu/lib/ccl.pc
@@ -1063,6 +1074,10 @@ add_copyrights()
 
     ed ${WORKSPACE}/pkgconfig/ccl.pc < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
     ed ${WORKSPACE}/pkgconfig/ccl/cpu/lib/ccl.pc < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
+
+    # Conda scripts executed on environment setup through `conda activate`
+    ed ${WORKSPACE}/ccl_oneapi/onecclvars.activate.sh < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
+    ed ${WORKSPACE}/ccl_oneapi/onecclvars.deactivate.sh < ${COPYRIGHT_INTEL_SH} >/dev/null 2>&1
 
     rm -rf ${TMP_COPYRIGHT_DIR}
     echo_log_separator

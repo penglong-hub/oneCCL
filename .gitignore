@@ -10,6 +10,10 @@ _install/
 _rpm/
 _staging/
 _deb/
+_package/
+_predrop/
+_tmp/
+_log/
 *.tgz
 *.tar.gz
 doc/rst/build/
@@ -24,6 +28,8 @@ tools/ze_info/ze_info
 tools/ze_health/ze_health
 tests/reg_tests/build/
 build
+build_gpu/
+l_ccl_*
 .cache
 examples/build_sycl/
 examples/build/

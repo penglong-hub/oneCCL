@@ -1,6 +1,8 @@
 l_lib_runtime.txt
-l_lib_runtime_oneapi.txt
+l_lib_runtime_oneapi_xpu.txt
+l_lib_runtime_oneapi_cpu.txt
 l_license_runtime.txt
 l_env.txt
 l_etc.txt
+l_conda.txt
 l_modulefiles.txt
