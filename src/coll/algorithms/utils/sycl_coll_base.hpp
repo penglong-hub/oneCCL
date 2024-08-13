@@ -421,6 +421,14 @@ inline bool all_aligned(void **ptrs, int count, size_t size, size_t alignment) {
     return true;
 }
 
+inline bool can_use_full_vector(const void *send_buf,
+                                const void *recv_buf,
+                                const size_t size,
+                                const int alignment = 4) {
+    return is_aligned(send_buf, recv_buf, size, alignment) &&
+           ccl::global_data::env().sycl_full_vector;
+}
+
 inline sycl::event submit_wait_on_events(sycl::queue q, const std::vector<sycl::event> &deps) {
     return q.submit([=](sycl::handler &h) {
         h.depends_on(deps);
@@ -478,4 +486,28 @@ sycl::event sycl_check_nan(sycl::queue &queue,
         });
     });
     return e;
+}
+
+inline uint32_t get_total_threads(sycl::queue q) {
+    ze_device_handle_t ze_dev =
+        sycl::get_native<sycl::backend::ext_oneapi_level_zero>(q.get_device());
+    ssize_t dev_id{ ccl::utils::invalid_device_id };
+    if (!ccl::ze::get_device_global_id(ze_dev, &dev_id)) {
+        CCL_THROW("unable to get global id for device\n");
+    }
+    return ccl::global_data::get().ze_data->devices[dev_id].total_threads;
+}
+
+template <typename T, size_t bytes, bool use_full_vector = true>
+constexpr inline size_t get_num_elements() {
+    // TODO: should use_full_vector be int instead of bool
+    // to enable various levels of vectorization
+    if (use_full_vector == true) {
+        CCL_ASSERT(bytes >= 8);
+        return bytes / sizeof(T);
+    }
+    else {
+        // use 4 bytes when full vector cannot be used
+        return 4 / sizeof(T);
+    }
 }

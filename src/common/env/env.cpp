@@ -167,11 +167,13 @@ env_data::env_data()
 #endif // ENABLE_DEBUG
 
           sycl_ccl_barrier(0),
+          sycl_kernel_sync(1),
           sycl_single_node_algorithm(1),
           sycl_auto_use_tmp_buf(1),
           sycl_copy_engine(0),
           sycl_kernel_copy(1),
           sycl_esimd(0),
+          sycl_full_vector(1),
           sycl_tmp_buf_size(3 * 128 * 1024 * 1024),
           sycl_scaleout_host_buf_size(1024 * 1024 * 1024),
           sycl_scaleout_device_buf_size(1024 * 1024 * 1024),
@@ -493,11 +495,13 @@ void env_data::parse() {
     p.env_2_type(CCL_ENABLE_SYCL_KERNELS, enable_sycl_kernels);
 
     p.env_2_type(CCL_SYCL_CCL_BARRIER, sycl_ccl_barrier);
+    p.env_2_type(CCL_SYCL_KERNEL_SYNC, sycl_kernel_sync);
     p.env_2_type(CCL_SYCL_SINGLE_NODE_ALGORITHM, sycl_single_node_algorithm);
     p.env_2_type(CCL_SYCL_AUTO_USE_TMP_BUF, sycl_auto_use_tmp_buf);
     p.env_2_type(CCL_SYCL_COPY_ENGINE, sycl_copy_engine);
     p.env_2_type(CCL_SYCL_KERNEL_COPY, sycl_kernel_copy);
     p.env_2_type(CCL_SYCL_ESIMD, sycl_esimd);
+    p.env_2_type(CCL_SYCL_FULL_VECTOR, sycl_full_vector);
     p.env_2_type(CCL_SYCL_TMP_BUF_SIZE, sycl_tmp_buf_size);
     p.env_2_type(CCL_SYCL_SCALEOUT_HOST_BUF_SIZE, sycl_scaleout_host_buf_size);
     p.env_2_type(CCL_SYCL_SCALEOUT_DEVICE_BUF_SIZE, sycl_scaleout_device_buf_size);
@@ -886,11 +890,13 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ENABLE_SYCL_KERNELS, ": ", enable_sycl_kernels);
 
     LOG_INFO(CCL_SYCL_CCL_BARRIER, ": ", sycl_ccl_barrier);
+    LOG_INFO(CCL_SYCL_KERNEL_SYNC, ": ", sycl_kernel_sync);
     LOG_INFO(CCL_SYCL_SINGLE_NODE_ALGORITHM, ": ", sycl_single_node_algorithm);
     LOG_INFO(CCL_SYCL_AUTO_USE_TMP_BUF, ": ", sycl_auto_use_tmp_buf);
     LOG_INFO(CCL_SYCL_COPY_ENGINE, ": ", sycl_copy_engine);
     LOG_INFO(CCL_SYCL_KERNEL_COPY, ": ", sycl_kernel_copy);
     LOG_INFO(CCL_SYCL_ESIMD, ": ", sycl_esimd);
+    LOG_INFO(CCL_SYCL_FULL_VECTOR, ": ", sycl_full_vector);
     LOG_INFO(CCL_SYCL_TMP_BUF_SIZE, ": ", sycl_tmp_buf_size);
     LOG_INFO(CCL_SYCL_SCALEOUT_HOST_BUF_SIZE, ": ", sycl_scaleout_host_buf_size);
     LOG_INFO(CCL_SYCL_SCALEOUT_DEVICE_BUF_SIZE, ": ", sycl_scaleout_device_buf_size);

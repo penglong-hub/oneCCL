@@ -36,11 +36,18 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
     }
 
     if (world == 1) {
-        sycl::event e_cp;
+        sycl::event sycl_e;
+        std::vector<sycl::event> dep_events = get_sycl_events(deps);
         if (send_buf != recv_buf) {
-            e_cp = q.memcpy(recv_buf, send_buf, send_count * ccl_dtype.size());
+            sycl_e = q.submit([=](sycl::handler& h) {
+                h.depends_on(dep_events);
+                h.memcpy(recv_buf, send_buf, send_count * ccl_dtype.size());
+            });
         }
-        return ccl::event::create_from_native(e_cp);
+        else {
+            sycl_e = submit_wait_on_events(q, dep_events);
+        }
+        return ccl::event::create_from_native(sycl_e);
     }
 
     if (!ccl::global_data::env().sycl_esimd) {

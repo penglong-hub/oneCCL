@@ -201,11 +201,13 @@ public:
     bool enable_sycl_kernels;
 
     bool sycl_ccl_barrier;
+    bool sycl_kernel_sync;
     bool sycl_single_node_algorithm;
     bool sycl_auto_use_tmp_buf;
     bool sycl_copy_engine;
     bool sycl_kernel_copy;
     bool sycl_esimd;
+    bool sycl_full_vector;
     size_t sycl_tmp_buf_size;
     size_t sycl_scaleout_host_buf_size;
     size_t sycl_scaleout_device_buf_size;
