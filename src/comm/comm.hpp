@@ -93,7 +93,7 @@ private:
     int m_size;
     size_t m_count = slots - 1;
     bool m_is_set = false;
-    std::array<size_t*, MAX_NODE_RANKS> m_remote_ptrs;
+    std::array<size_t*, MAX_NODE_RANKS> m_remote_ptrs{};
 
 public:
     static constexpr int slots = 3;
