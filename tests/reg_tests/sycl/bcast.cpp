@@ -64,7 +64,7 @@ int main(int argc, char *argv[]) {
     auto attr = ccl::create_operation_attr<ccl::broadcast_attr>();
 
     while (i < 300) {
-        if (args.queue_type) {
+        if (args.queue == queue_type::in_order) {
             ccl::broadcast(send_buf, byte_count, ccl::datatype::int8, 0, comm, stream).wait();
         }
         else {

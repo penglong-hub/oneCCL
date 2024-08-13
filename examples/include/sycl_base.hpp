@@ -545,11 +545,20 @@ inline sycl::event submit_barrier(sycl::queue queue) {
 #endif // ICPX_VERSION
 }
 
+enum class queue_type { in_order, out_of_order };
+
+inline string convert_queue_type(queue_type val) {
+    static unordered_map<queue_type, string> convert = {
+        { queue_type::in_order, "in_order" }, { queue_type::out_of_order, "out_of_order" }
+    };
+    return convert[val];
+}
+
 struct test_args {
     int argc = 0;
     char** argv = nullptr;
     int rank = 0;
-    uint32_t queue_type = 1;
+    queue_type queue = queue_type::in_order;
     size_t count = 0;
 
     static const size_t DEFAULT_COUNT = 10 * 1024 * 1024;
@@ -565,7 +574,7 @@ struct test_args {
 
     void print() const {
         if (rank == 0) {
-            std::cout << "queue_type: " << queue_type << "\n";
+            std::cout << "queue_type: " << convert_queue_type(queue) << "\n";
             std::cout << "count: " << count << "\n";
         }
     }
@@ -574,8 +583,8 @@ struct test_args {
         std::cout << "Usage: " << test << " [--queue_type <queue_type>] [--count <data_count>]\n";
         std::cout << "Options:\n";
         std::cout
-            << " --queue_type <queue_type>   Set it to 1 for in_order and to 0 for out_of_order. (default is 1)\n";
-        std::cout << " --count <data_count>        The data count\n";
+            << " --queue_type <queue_type>   Choose in_order or out_of_order (default is in_order)\n";
+        std::cout << " --count <data_count>  Specify the data count\n";
     }
 
     void parse() {
@@ -606,7 +615,16 @@ struct test_args {
 
         if (args_map.find("queue_type") != args_map.end()) {
             std::string type_str = args_map["queue_type"];
-            queue_type = std::stoi(type_str);
+            if (type_str == "in_order") {
+                queue = queue_type::in_order;
+            }
+            else if (type_str == "out_of_order") {
+                queue = queue_type::out_of_order;
+            }
+            else {
+                std::cerr << "Invalid queue_type: " << type_str << std::endl;
+                exit(1);
+            }
         }
 
         if (args_map.find("count") != args_map.end()) {
@@ -620,7 +638,7 @@ struct test_args {
 inline bool create_test_sycl_queue(const std::string& type, int rank, queue& q, test_args& args) {
     sycl::property_list props;
 
-    if (args.queue_type) {
+    if (args.queue == queue_type::in_order) {
         props = { sycl::property::queue::in_order{}, sycl::property::queue::enable_profiling{} };
     }
     else {
