@@ -236,10 +236,19 @@ constexpr const char* CCL_SYCL_ALLREDUCE_MEDIUM_THRESHOLD = "CCL_SYCL_ALLREDUCE_
  * @brief Specify the maximum threshold for the Allreduce Sycl scale-out algorithm
  *
  * @details Set the threshold in bytes to specify the Sycl scaleout algorithm in the allreduce
- * collective. Default value is 8388608. "<value>"" : ">=0"
+ * collective. Default value is 1048576. "<value>"" : ">=0"
  *
  */
 constexpr const char* CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD = "CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD";
+
+/**
+ * @brief Specify the maximum threshold for the Allreduce Sycl scale-out direct algorithm
+ *
+ * @details Set the threshold in bytes to specify the Sycl scaleout direct algorithm (call MPI_allreduce
+ * directly) in the allreduce collective. Default value is 1048576. "<value>"" : ">=0"
+ *
+ */
+constexpr const char* CCL_SYCL_ALLREDUCE_SCALEOUT_DIRECT_THRESHOLD = "CCL_SYCL_ALLREDUCE_SCALEOUT_DIRECT_THRESHOLD";
 
 /**
  * @brief Enable the use of persistent temporary buffer in reduce_scatter
