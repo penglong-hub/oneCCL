@@ -9,13 +9,8 @@ int main(int argc, char *argv[]) {
 
     int size;
     int rank;
-    int in_order = 0;
 
     int fail_counter = 0;
-
-    if (argc > 1) {
-        in_order = atoi(argv[1]);
-    }
 
     ccl::init();
 
@@ -24,15 +19,10 @@ int main(int argc, char *argv[]) {
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     atexit(mpi_finalize);
 
-    sycl::property_list props{};
-    if (in_order) {
-        props = { sycl::property::queue::in_order{} };
-    }
-
+    test_args args(argc, argv, rank);
     sycl::queue q;
-    if (!create_sycl_queue("gpu", rank, q, props)) {
+    if (!create_test_sycl_queue("gpu", rank, q, args))
         return -1;
-    }
 
     /* create kvs */
     ccl::shared_ptr_class<ccl::kvs> kvs;

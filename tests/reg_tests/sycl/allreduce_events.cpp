@@ -17,10 +17,10 @@ int main(int argc, char *argv[]) {
 
     atexit(mpi_finalize);
 
-    queue q;
-    if (!create_sycl_queue("gpu", rank, q)) {
+    test_args args(argc, argv, rank);
+    sycl::queue q;
+    if (!create_test_sycl_queue("gpu", rank, q, args))
         return -1;
-    }
 
     buf_allocator<int> allocator(q);
 

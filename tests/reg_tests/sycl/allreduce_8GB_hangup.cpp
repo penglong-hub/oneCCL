@@ -18,10 +18,10 @@ int main(int argc, char *argv[]) {
 
     atexit(mpi_finalize);
 
-    sycl::property_list props{ sycl::property::queue::enable_profiling{} };
+    test_args args(argc, argv, rank);
 
     sycl::queue q;
-    if (!create_sycl_queue("gpu", rank, q, props))
+    if (!create_test_sycl_queue("gpu", rank, q, args))
         return -1;
 
     buf_allocator<unsigned char> allocator(q);
