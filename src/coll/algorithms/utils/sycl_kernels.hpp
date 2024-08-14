@@ -66,17 +66,19 @@ void inline copy_data(std::array<void *, MAX_GPUS> dst,
 inline void kernel_barrier(size_t *sync_ptr, const sycl::nd_item<1> it) {
     sycl::sub_group sg = it.get_sub_group();
     const size_t sidx = sg.get_local_id();
+    // number of subgroups = global_size / sg_size
+    const size_t num_sg = it.get_global_range()[0] / sg.get_local_range()[0];
+    sycl::atomic_ref<size_t,
+                     sycl::memory_order::relaxed,
+                     sycl::memory_scope::device,
+                     sycl::access::address_space::global_space>
+        atomic_p(*sync_ptr);
 
     if (sidx == 0) {
-        // number of subgroups = global_size / sg_size
-        const size_t num_sg = it.get_global_range()[0] / sg.get_local_range()[0];
-        sycl::atomic_ref<size_t,
-                         sycl::memory_order::relaxed,
-                         sycl::memory_scope::device,
-                         sycl::access::address_space::global_space>
-            atomic_p(*sync_ptr);
         atomic_p += 1;
-
+    }
+    it.barrier();
+    if (sidx == 0) {
         size_t val = atomic_p.load();
         while (val < num_sg) {
             val = atomic_p.load();
@@ -111,6 +113,7 @@ inline void comm_barrier(ccl_barrier_data barrier_data,
             atomic_p(sync_remote_ptrs[i][buffer_idx]);
         atomic_p += 1;
     }
+    it.barrier();
 
     // wait for all remote ranks to update the local count
     if (sidx == 0) {
