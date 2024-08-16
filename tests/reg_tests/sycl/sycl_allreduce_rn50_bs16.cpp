@@ -98,11 +98,12 @@ int main(int argc, char *argv[]) {
     CTEvent::setconfig("/dev/null");
 
     atexit(mpi_finalize);
+    test_args args(argc, argv, rank);
 
-    auto q = out_of_order
-                 ? create_sycl_queues("gpu", { rank }, root_as_device, {})[0]
-                 : create_sycl_queues(
-                       "gpu", { rank }, root_as_device, { sycl::property::queue::in_order() })[0];
+    sycl::queue q;
+    if (!create_test_sycl_queue("gpu", rank, q, args))
+        return -1;
+
     buf_allocator<float> allocator(q);
     auto usm_alloc_type = usm::alloc::device;
 

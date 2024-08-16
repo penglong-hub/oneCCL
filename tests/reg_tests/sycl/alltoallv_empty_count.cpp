@@ -12,7 +12,7 @@
 // the correct data.
 // TODO: once we add more tests, move some common parts out of this test
 int main(int argc, char* argv[]) {
-    const size_t count = 1000;
+    size_t count = 1000;
 
     int size;
     int rank;
@@ -25,6 +25,10 @@ int main(int argc, char* argv[]) {
     atexit(mpi_finalize);
 
     test_args args(argc, argv, rank);
+
+    if (args.count != args.DEFAULT_COUNT) {
+        count = args.count;
+    }
 
     sycl::queue q;
     if (!create_test_sycl_queue("gpu", rank, q, args))

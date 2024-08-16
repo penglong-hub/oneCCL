@@ -4,7 +4,7 @@ using namespace std;
 using namespace sycl;
 
 int main(int argc, char *argv[]) {
-    const size_t count = 10 * 1024 * 1024;
+    size_t count = 10 * 1024 * 1024;
 
     int size = 0;
     int rank = 0;
@@ -17,10 +17,15 @@ int main(int argc, char *argv[]) {
 
     atexit(mpi_finalize);
 
-    queue q;
-    if (!create_sycl_queue("gpu", rank, q)) {
-        return -1;
+    test_args args(argc, argv, rank);
+
+    if (args.count != args.DEFAULT_COUNT) {
+        count = args.count;
     }
+
+    sycl::queue q;
+    if (!create_test_sycl_queue("gpu", rank, q, args))
+        return -1;
 
     buf_allocator<int> allocator(q);
 

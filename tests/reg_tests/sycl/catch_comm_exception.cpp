@@ -40,12 +40,11 @@ int main(int argc, char* argv[]) {
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
 
     atexit(mpi_finalize);
+    test_args args(argc, argv, rank);
 
-    sycl::property_list props{ sycl::property::queue::in_order{} };
-    queue q;
-    if (!create_sycl_queue("gpu", rank, q, props)) {
+    sycl::queue q;
+    if (!create_test_sycl_queue("gpu", rank, q, args))
         return -1;
-    }
 
     /* create kvs */
     ccl::shared_ptr_class<ccl::kvs> kvs;

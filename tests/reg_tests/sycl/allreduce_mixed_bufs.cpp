@@ -19,10 +19,10 @@ using namespace std;
 using namespace sycl;
 
 int main(int argc, char* argv[]) {
-    if (argc != 2) {
-        std::cout << "usage ./mixed_allreduce [device]\n";
-        std::cout << "device could be 'cpu' or 'gpu'\n";
-        std::cout << "example: ./mixed_allreduce cpu\n";
+    if (argc < 2) {
+        cout << "usage ./allreduce_mixed_bufs [device]\n";
+        cout << "device could be 'cpu' or 'gpu'\n";
+        cout << "example: ./allreduce_mixed_bufs cpu\n";
         exit(1);
     }
 
