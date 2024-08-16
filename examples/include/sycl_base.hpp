@@ -647,3 +647,30 @@ inline bool create_test_sycl_queue(const std::string& type, int rank, queue& q, 
 
     return create_sycl_queue(type, rank, q, props);
 }
+
+inline bool check_example_args(int argc, char* argv[]) {
+    if (argc < 3) {
+        cout << "usage: " << argv[0] << " <device_type> <alloc_type>\n";
+        cout << "device_type: 'cpu' or 'gpu'\n";
+        cout << "alloc_type: 'host', 'device', or 'shared'\n";
+        cout << "example: " << argv[0] << " cpu shared\n";
+        return false;
+    }
+
+    string device_type = argv[1];
+    string alloc_type = argv[2];
+
+    if (device_type != "cpu" && device_type != "gpu") {
+        cout << "error: Invalid device '" << device_type << "'.\n";
+        cout << "device_type must be either 'cpu' or 'gpu'.\n";
+        return false;
+    }
+
+    if (alloc_type != "host" && alloc_type != "device" && alloc_type != "shared") {
+        cout << "error: Invalid alloc_type '" << alloc_type << "'.\n";
+        cout << "alloc_type must be either 'host', 'device', or 'shared'.\n";
+        return false;
+    }
+
+    return true;
+}
