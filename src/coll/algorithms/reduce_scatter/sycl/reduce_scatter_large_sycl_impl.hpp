@@ -88,8 +88,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                             (!use_full_vector && ccl::global_data::env().sycl_auto_use_tmp_buf);
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
 
-    std::array<void *, MAX_GPUS> l_mdfi_send_ptrs, l_xelink_work_ptrs, l_send_ptrs, l_send_ptrs_orig,
-        l_send_ptrs_use;
+    std::array<void *, MAX_GPUS> l_mdfi_send_ptrs, l_xelink_work_ptrs, l_send_ptrs;
     std::array<void *, MAX_GPUS> l_cp_src_ptrs, l_cp_dst_ptrs, l_cp_src_ptrs_next, l_cp_dst_ptrs_next;
     std::array<void *, MAX_NODE_RANKS> l_work_ptrs, l_work_ptrs_prev;
     void *l_recv_ptr = recv_buf, *l_recv_ptr_prev = recv_buf;
@@ -116,8 +115,6 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     void *tmp_bufs[pipeline_size];
     tmp_bufs[0] = get_tmp_buf(1);
     tmp_bufs[1] = (char *)(tmp_bufs[0]) + pipeline_offset;
-
-    void *tmp_send_buf = get_tmp_buf(2);
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event work_event;
@@ -153,9 +150,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             l_cp_dst_ptrs_next[i] = (char *)tmp_bufs[pipeline_index_next] + offset_tmp;
 
             l_mdfi_send_ptrs[i] = (char *)mdfi_ptr_rd + (is_use_tmp ? mdfi_offset_tmp : offset);
-            l_send_ptrs_orig[i] = (char *)send_buf + offset;
-            l_send_ptrs_use[i] = (char *)tmp_send_buf + offset_tmp;
-            l_send_ptrs[i] = use_full_vector ? l_send_ptrs_orig[i] : l_send_ptrs_use[i];
+            l_send_ptrs[i] = (char *)send_buf + offset;
             l_xelink_work_ptrs[i] = (char *)xelink_work_bufs[pipeline_index][i];
 
             l_work_ptrs[i] = (char *)work_bufs[pipeline_index][i];
@@ -166,16 +161,17 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
         // for 2 byte types with odd count or non 4 byte aligned data, use 4 byte vectors instead of 8 bytes
         constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
-        constexpr int vec_size_cp = use_full_vector ? vec_size : 1;
         const size_t work_group_size = 16;
-        const size_t work_group_size_cp = use_full_vector ? work_group_size : 32;
         const size_t sub_group_size = 16;
-        const size_t sub_group_size_cp = use_full_vector ? sub_group_size : 32;
 
         // pipeline prologue
         // this data copy can also be done from the main kernel as first step with a guard of nc == 0
         bool is_deps_added = false;
         if (is_use_tmp && nc == 0 && is_multi_tile) {
+            constexpr int vec_size_cp = use_full_vector ? vec_size : 1;
+            const size_t work_group_size_cp = use_full_vector ? work_group_size : 32;
+            const size_t sub_group_size_cp = use_full_vector ? sub_group_size : 32;
+
             is_deps_added = true;
             work_event = q_use.submit([=](sycl::handler &h) {
                 const size_t kernel_threads = data_count / vec_size_cp + data_count % vec_size_cp;
@@ -201,32 +197,13 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
         }
         work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier);
 
-        // for 2 byte types with odd count or non 4 byte aligned data, copy data to a tmp buffer with
-        // good alignment so that read_reduce_write kernel can use the aligned data
-        if (!use_full_vector) {
-            work_event = q_use.submit([=](sycl::handler &h) {
-                const size_t kernel_threads = data_count / vec_size_cp + data_count % vec_size_cp;
-                const size_t kernel_size =
-                    ((kernel_threads + work_group_size_cp - 1) / work_group_size_cp) * work_group_size_cp;
-                h.depends_on(work_event);
-
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, work_group_size_cp),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size_cp)]] {
-                        copy_data<T, N, vec_size_cp, subgroup_api>(
-                            l_send_ptrs_use, l_send_ptrs_orig, data_count, it);
-                    });
-            });
-        }
-
         work_event = q_use.submit([=](sycl::handler &h) {
             const size_t kernel_threads_curr = data_count / vec_size + data_count % vec_size;
             const size_t kernel_threads_prev =
                 nc > 0 ? data_count_prev / vec_size + data_count_prev % vec_size : 0;
-            const size_t kernel_threads_next =
-                is_use_tmp && nc < num_chunks - 1 && is_multi_tile && use_full_vector
-                    ? data_count_next / vec_size + data_count_next % vec_size
-                    : 0;
+            const size_t kernel_threads_next = is_use_tmp && nc < num_chunks - 1 && is_multi_tile
+                                                   ? data_count_next / vec_size + data_count_next % vec_size
+                                                   : 0;
             const size_t kernel_threads =
                 std::max({ kernel_threads_curr, kernel_threads_prev, kernel_threads_next });
             const size_t kernel_size =
@@ -254,28 +231,12 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             it);
                     }
 
-                    if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile && use_full_vector) {
+                    if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
                         copy_data<T, N, vec_size, subgroup_api>(
                             l_cp_dst_ptrs_next, l_cp_src_ptrs_next, data_count_next, it);
                     }
                 });
         });
-
-        if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile && !use_full_vector) {
-            work_event = q_use.submit([=](sycl::handler &h) {
-                const size_t kernel_threads = data_count_next / vec_size_cp + data_count_next % vec_size_cp;
-                const size_t kernel_size =
-                    ((kernel_threads + work_group_size_cp - 1) / work_group_size_cp) * work_group_size_cp;
-                h.depends_on(work_event);
-
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, work_group_size_cp),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size_cp)]] {
-                        copy_data<T, N, vec_size_cp, subgroup_api>(
-                            l_cp_dst_ptrs_next, l_cp_src_ptrs_next, data_count_next, it);
-                    });
-            });
-        }
 
         // save prev pointers to be used in next iteration
         for (int i = 0; i < even_comm_size; i++) {
