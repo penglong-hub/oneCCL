@@ -1023,18 +1023,18 @@ ccl::event ccl_allgatherv(const void* send_buf,
                           const ccl_stream* stream,
                           const std::vector<ccl::event>& deps) {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    ccl_selector_param param = create_ccl_selector_param(ccl_coll_allgatherv,
-                                                         send_count,
-                                                         dtype,
-                                                         comm,
-                                                         const_cast<ccl_stream*>(stream),
-                                                         recv_buf,
-                                                         ccl::reduction::custom,
-                                                         false, // is_vector_buf
-                                                         false, // is_sycl_buf
-                                                         CCL_INVALID_PEER_RANK_IDX, // peer_rank
-                                                         {}, // hint_algo
-                                                         false); // is_scaleout
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_allgatherv,
+                                                          send_count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          recv_buf,
+                                                          ccl::reduction::custom,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
         LOG_DEBUG("|CCL_SYCL| allgatherv selects sycl-kernels send_count: ",
@@ -1097,18 +1097,18 @@ ccl::event ccl_allreduce(const void* send_buf,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    ccl_selector_param param = create_ccl_selector_param(ccl_coll_allreduce,
-                                                         count,
-                                                         dtype,
-                                                         comm,
-                                                         const_cast<ccl_stream*>(stream),
-                                                         recv_buf,
-                                                         reduction,
-                                                         false, // is_vector_buf
-                                                         false, // is_sycl_buf
-                                                         CCL_INVALID_PEER_RANK_IDX, // peer_rank
-                                                         {}, // hint_algo
-                                                         false); // is_scaleout
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_allreduce,
+                                                          count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          recv_buf,
+                                                          reduction,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
         LOG_DEBUG(
@@ -1283,18 +1283,18 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
                               const ccl_stream* stream,
                               const std::vector<ccl::event>& deps) {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    ccl_selector_param param = create_ccl_selector_param(ccl_coll_reduce_scatter,
-                                                         recv_count,
-                                                         dtype,
-                                                         comm,
-                                                         const_cast<ccl_stream*>(stream),
-                                                         recv_buf,
-                                                         reduction,
-                                                         false, // is_vector_buf
-                                                         false, // is_sycl_buf
-                                                         CCL_INVALID_PEER_RANK_IDX, // peer_rank
-                                                         {}, // hint_algo
-                                                         false); // is_scaleout
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_reduce_scatter,
+                                                          recv_count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          recv_buf,
+                                                          reduction,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects sycl-kernels recv_count: ",

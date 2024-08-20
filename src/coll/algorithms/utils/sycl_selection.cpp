@@ -1,36 +1,5 @@
 #include "coll/algorithms/utils/sycl_selection.hpp"
 
-ccl_selector_param create_ccl_selector_param(ccl_coll_type ctype,
-                                             size_t count,
-                                             ccl::datatype dtype,
-                                             ccl_comm* comm,
-                                             ccl_stream* stream,
-                                             void* buf,
-                                             ccl::reduction reduction,
-                                             bool is_vector_buf,
-                                             bool is_sycl_buf,
-                                             int peer_rank,
-                                             ccl_coll_algo hint_algo,
-                                             bool is_scaleout) {
-    ccl_selector_param param;
-    param.ctype = ctype;
-    param.count = count;
-    param.dtype = ccl::global_data::get().dtypes->get(dtype);
-    param.reduction = reduction;
-    param.comm = comm;
-    param.stream = stream;
-    param.buf = buf;
-    param.is_vector_buf = is_vector_buf;
-
-    param.is_sycl_buf = is_sycl_buf;
-
-    param.peer_rank = peer_rank;
-    param.hint_algo = hint_algo;
-    param.is_scaleout = is_scaleout;
-
-    return param;
-}
-
 bool can_use_sycl_kernels(const ccl_selector_param& param) {
     auto supported_colls = { ccl_coll_allgatherv, ccl_coll_allreduce, ccl_coll_reduce_scatter };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
