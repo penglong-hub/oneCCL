@@ -204,7 +204,7 @@ ccl::status ccl_coll_build_double_tree_op(ccl_sched* sched,
                     "bcast_t2");
 
                 break;
-            case ccl_coll_bcastExt:
+            case ccl_coll_broadcast:
                 entry_factory::create<subsched_entry>(
                     sched,
                     t1_op_id,

@@ -406,12 +406,12 @@ atl_status_t atl_mpi::bcast(atl_ep_t& ep, void* buf, size_t len, int root, atl_r
     return ATL_MPI_RET(ret);
 }
 
-atl_status_t atl_mpi::bcastExt(atl_ep_t& ep,
-                               void* send_buf,
-                               void* recv_buf,
-                               size_t len,
-                               int root,
-                               atl_req_t& req) {
+atl_status_t atl_mpi::broadcast(atl_ep_t& ep,
+                                void* send_buf,
+                                void* recv_buf,
+                                size_t len,
+                                int root,
+                                atl_req_t& req) {
     int ret = MPI_SUCCESS;
 
     atl_mpi_ep_t* mpi_ep = ((atl_mpi_ep_t*)ep.internal);

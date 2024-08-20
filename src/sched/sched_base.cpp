@@ -386,7 +386,7 @@ void ccl_sched_base::get_pre_post_copy_counts(std::vector<size_t>& d2h_counts,
             }
             break;
         case ccl_coll_bcast:
-        case ccl_coll_bcastExt:
+        case ccl_coll_broadcast:
             if (param.comm->rank() == param.root)
                 d2h_counts.push_back(param.get_send_count());
             h2d_counts.push_back(param.get_recv_count());

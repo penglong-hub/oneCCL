@@ -124,7 +124,7 @@ set(CCL_SRC
     coll/algorithms/alltoallv.cpp
     coll/algorithms/barrier/barrier.cpp
     coll/algorithms/bcast.cpp
-    coll/algorithms/bcastExt.cpp
+    coll/algorithms/broadcast.cpp
     coll/algorithms/double_tree_ops.cpp
     coll/algorithms/recv.cpp
     coll/algorithms/reduce.cpp

@@ -77,8 +77,8 @@ bool ccl_is_direct_algo(const ccl_selector_param& param) {
     else if (param.ctype == ccl_coll_bcast) {
         res = (selector->get<ccl_coll_bcast>(param) == ccl_coll_bcast_direct);
     }
-    else if (param.ctype == ccl_coll_bcastExt) {
-        res = (selector->get<ccl_coll_bcastExt>(param) == ccl_coll_bcastExt_direct);
+    else if (param.ctype == ccl_coll_broadcast) {
+        res = (selector->get<ccl_coll_broadcast>(param) == ccl_coll_broadcast_direct);
     }
     else if (param.ctype == ccl_coll_recv) {
         res = (selector->get<ccl_coll_recv>(param) == ccl_coll_recv_direct);
@@ -204,8 +204,8 @@ static bool ccl_is_device_side_algo(ccl_coll_algo algo, const ccl_selector_param
     else if (param.ctype == ccl_coll_bcast) {
         return algo.bcast == ccl_coll_bcast_topo;
     }
-    else if (param.ctype == ccl_coll_bcastExt) {
-        return algo.bcastExt == ccl_coll_bcastExt_topo;
+    else if (param.ctype == ccl_coll_broadcast) {
+        return algo.broadcast == ccl_coll_broadcast_topo;
     }
     else if (param.ctype == ccl_coll_recv) {
         return algo.recv == ccl_coll_recv_topo;
@@ -236,7 +236,7 @@ bool ccl_is_device_side_algo(const ccl_selector_param& param) {
 
     auto supported_colls = { ccl_coll_allgather,      ccl_coll_allgatherv, ccl_coll_allreduce,
                              ccl_coll_alltoall,       ccl_coll_alltoallv,  ccl_coll_bcast,
-                             ccl_coll_bcastExt,       ccl_coll_recv,       ccl_coll_reduce,
+                             ccl_coll_broadcast,      ccl_coll_recv,       ccl_coll_reduce,
                              ccl_coll_reduce_scatter, ccl_coll_send };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
                     "coll ",
@@ -264,8 +264,8 @@ bool ccl_is_device_side_algo(const ccl_selector_param& param) {
     else if (param.ctype == ccl_coll_bcast) {
         algo.bcast = selector->get<ccl_coll_bcast>(param);
     }
-    else if (param.ctype == ccl_coll_bcastExt) {
-        algo.bcastExt = selector->get<ccl_coll_bcastExt>(param);
+    else if (param.ctype == ccl_coll_broadcast) {
+        algo.broadcast = selector->get<ccl_coll_broadcast>(param);
     }
     else if (param.ctype == ccl_coll_recv) {
         algo.recv = selector->get<ccl_coll_recv>(param);
@@ -292,7 +292,7 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
 
     auto supported_colls = { ccl_coll_allgather,      ccl_coll_allgatherv, ccl_coll_allreduce,
                              ccl_coll_alltoall,       ccl_coll_alltoallv,  ccl_coll_bcast,
-                             ccl_coll_bcastExt,       ccl_coll_recv,       ccl_coll_reduce,
+                             ccl_coll_broadcast,      ccl_coll_recv,       ccl_coll_reduce,
                              ccl_coll_reduce_scatter, ccl_coll_send };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
                     "coll is not supported");
@@ -397,7 +397,7 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
     }
 #endif // CCL_ENABLE_SYCL
 
-    RETURN_FALSE_IF((param.ctype == ccl_coll_bcast || param.ctype == ccl_coll_bcastExt) &&
+    RETURN_FALSE_IF((param.ctype == ccl_coll_bcast || param.ctype == ccl_coll_broadcast) &&
                         !checkers::is_single_node(param),
                     "multi-node for ",
                     ccl_coll_type_to_str(param.ctype),

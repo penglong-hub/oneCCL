@@ -50,8 +50,8 @@ int main() {
         send_buf[i] = 10;
     }
 
-    /* invoke broadcastExt */
-    ccl::broadcastExt(send_buf.data(), recv_buf.data(), count, 0, comm).wait();
+    /* invoke broadcast */
+    ccl::broadcast(send_buf.data(), recv_buf.data(), count, 0, comm).wait();
 
     /* check correctness of recv_buf */
     for (i = 0; i < count; i++) {

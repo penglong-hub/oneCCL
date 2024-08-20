@@ -261,10 +261,10 @@ Note: BCAST algorithm does not support yet the CCL_BCAST_SCALEOUT environment va
 By-default: &quot;direct&quot; 
         
 
-## CCL_BCASTEXT
+## CCL_BROADCAST
 
 
-Set broadcastExt algorithm (send_buf, recv_buf) 
+Set broadcast algorithm (send_buf, recv_buf) 
         
 
 

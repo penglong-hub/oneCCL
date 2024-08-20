@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Fri Aug 2 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Tue Aug 6 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -70,9 +70,9 @@ OneCCLvars \- OneCCL Environment Variables
 .br
 .RI "Set broadcast algorithm\&. "
 .ti -1c
-.RI "\fBCCL_BCASTEXT\fP"
+.RI "\fBCCL_BROADCAST\fP"
 .br
-.RI "Set broadcastExt algorithm (send_buf, recv_buf) "
+.RI "Set broadcast algorithm (send_buf, recv_buf) "
 .ti -1c
 .RI "\fBCCL_REDUCE\fP"
 .br
@@ -527,10 +527,10 @@ naive Send to all from root rank
 Note: BCAST algorithm does not support yet the CCL_BCAST_SCALEOUT environment variable\&. To change the algorithm for BCAST, use CCL_BCAST\&.
 .PP
 By-default: 'direct' 
-.SS "CCL_BCASTEXT"
+.SS "CCL_BROADCAST"
 
 .PP
-Set broadcastExt algorithm (send_buf, recv_buf) BCAST algorithms
+Set broadcast algorithm (send_buf, recv_buf) BCAST algorithms
 .IP "\(bu" 2
 direct Based on MPI_Ibcast
 .IP "\(bu" 2
@@ -970,7 +970,7 @@ By-default: '536870912'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Fri Aug 2 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Tue Aug 6 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME

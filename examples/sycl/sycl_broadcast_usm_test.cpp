@@ -56,7 +56,8 @@ int main(int argc, char *argv[]) {
     auto stream = ccl::create_stream(q);
 
     /* create buffers */
-    auto buf = allocator.allocate(count, usm_alloc_type);
+    auto send_buf = allocator.allocate(count, usm_alloc_type);
+    auto recv_buf = allocator.allocate(count, usm_alloc_type);
 
     /* do not wait completion of kernel and provide it as dependency for operation */
     vector<ccl::event> deps;
@@ -65,7 +66,8 @@ int main(int argc, char *argv[]) {
         /* open buffers and modify them on the device side */
         auto e = q.submit([&](auto &h) {
             h.parallel_for(count, [=](auto id) {
-                buf[id] = 10;
+                send_buf[id] = 10;
+                recv_buf[id] = -1;
             });
         });
         deps.push_back(ccl::create_event(e));
@@ -73,14 +75,14 @@ int main(int argc, char *argv[]) {
 
     /* invoke broadcast */
     auto attr = ccl::create_operation_attr<ccl::broadcast_attr>();
-    ccl::broadcast(buf, count, root_rank, comm, stream, attr, deps).wait();
+    ccl::broadcast(send_buf, recv_buf, count, root_rank, comm, stream, attr, deps).wait();
 
     /* open buf and check its correctness on the device side */
     buffer<int> check_buf(count * size);
     q.submit([&](auto &h) {
         accessor check_buf_acc(check_buf, h, write_only);
         h.parallel_for(count, [=](auto id) {
-            if (buf[id] != 10) {
+            if (recv_buf[id] != 10) {
                 check_buf_acc[id] = -1;
             }
             else {

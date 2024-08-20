@@ -752,16 +752,16 @@ ccl::event ccl_comm::broadcast_impl(void* buf,
     return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
 }
 
-/* bcastExt */
-ccl::event ccl_comm::broadcastExt_impl(void* send_buf,
-                                       void* recv_buf,
-                                       size_t count,
-                                       ccl::datatype dtype,
-                                       int root,
-                                       const ccl::stream::impl_value_t& stream,
-                                       const ccl::broadcastExt_attr& attr,
-                                       const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req = ccl_broadcastExt_impl(
+/* broadcast */
+ccl::event ccl_comm::broadcast_impl(void* send_buf,
+                                    void* recv_buf,
+                                    size_t count,
+                                    ccl::datatype dtype,
+                                    int root,
+                                    const ccl::stream::impl_value_t& stream,
+                                    const ccl::broadcast_attr& attr,
+                                    const ccl::vector_class<ccl::event>& deps) {
+    ccl_request* req = ccl_broadcast_impl(
         send_buf, recv_buf, count, dtype, root, attr, this, get_stream_ptr(stream), deps);
 
     return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));

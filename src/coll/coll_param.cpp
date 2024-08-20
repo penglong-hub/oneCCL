@@ -48,10 +48,6 @@ ccl_coll_attr::ccl_coll_attr(const ccl::broadcast_attr& attr) {
     COPY_COMMON_OP_ATTRS(attr, this);
 }
 
-ccl_coll_attr::ccl_coll_attr(const ccl::broadcastExt_attr& attr) {
-    COPY_COMMON_OP_ATTRS(attr, this);
-}
-
 ccl_coll_attr::ccl_coll_attr(const ccl::pt2pt_attr& attr) {
     COPY_COMMON_OP_ATTRS(attr, this);
     group_id = attr.get<ccl::pt2pt_attr_id::group_id>();
@@ -166,7 +162,7 @@ std::string ccl_coll_param::to_string() const {
         ss << ", rt: " << ccl_reduction_to_str(reduction);
     }
 
-    if (ctype == ccl_coll_bcast || ctype == ccl_coll_bcastExt || ctype == ccl_coll_reduce) {
+    if (ctype == ccl_coll_bcast || ctype == ccl_coll_broadcast || ctype == ccl_coll_reduce) {
         ss << ", root: " << root;
     }
 
@@ -325,7 +321,7 @@ std::vector<void*> ccl_coll_param::get_all_non_zero_bufs() const {
         case ccl_coll_alltoall:
         case ccl_coll_allgather:
         case ccl_coll_bcast:
-        case ccl_coll_bcastExt:
+        case ccl_coll_broadcast:
         case ccl_coll_reduce:
         case ccl_coll_reduce_scatter:
             if (get_send_count()) {
@@ -428,7 +424,7 @@ void ccl_coll_param::validate() const {
         case ccl_coll_alltoall:
         case ccl_coll_allgather:
         case ccl_coll_bcast:
-        case ccl_coll_bcastExt:
+        case ccl_coll_broadcast:
         case ccl_coll_reduce:
         case ccl_coll_reduce_scatter:
             CCL_THROW_IF_NOT(send_bufs.size() == send_counts.size(),
@@ -662,18 +658,18 @@ ccl_coll_param ccl_coll_param::create_broadcast_param(void* buf,
     return param;
 }
 
-ccl_coll_param ccl_coll_param::create_broadcastExt_param(void* send_buf,
-                                                         void* recv_buf,
-                                                         size_t count,
-                                                         ccl::datatype dtype,
-                                                         int root,
-                                                         const ccl_coll_attr& attr,
-                                                         ccl_comm* comm,
-                                                         const ccl_stream* stream,
-                                                         const std::vector<ccl::event>& deps) {
+ccl_coll_param ccl_coll_param::create_broadcast_param(void* send_buf,
+                                                      void* recv_buf,
+                                                      size_t count,
+                                                      ccl::datatype dtype,
+                                                      int root,
+                                                      const ccl_coll_attr& attr,
+                                                      ccl_comm* comm,
+                                                      const ccl_stream* stream,
+                                                      const std::vector<ccl::event>& deps) {
     ccl_coll_param param{};
 
-    param.ctype = ccl_coll_bcastExt;
+    param.ctype = ccl_coll_broadcast;
     param.send_bufs.push_back(send_buf);
     param.send_counts.push_back(count);
     param.recv_bufs.push_back(recv_buf);
