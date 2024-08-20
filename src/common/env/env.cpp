@@ -1,6 +1,8 @@
 #include <climits>
 #include <dlfcn.h>
 #include <iterator>
+#include <libgen.h>
+#include <link.h>
 #include <memory>
 #include <sstream>
 #include <unistd.h>
@@ -566,6 +568,19 @@ void env_data::parse() {
         else if (oneapi_root_env_value) {
             ccl_root = oneapi_root_env_value;
         }
+
+        if (ccl_root.empty()) {
+            // CCL_ROOT and ONEAPI_ROOT are missing
+            Dl_info info;
+            if (dladdr((void*)ccl::get_library_version, &info)) {
+                char libccl_path[PATH_MAX];
+                std::strncpy(libccl_path, info.dli_fname, PATH_MAX);
+
+                char* libccl_dir = dirname(libccl_path);
+                ccl_root = dirname(libccl_dir);
+            }
+        }
+
         CCL_THROW_IF_NOT(!ccl_root.empty(),
                          "incorrect comm kernels path, neither CCL_ROOT nor ONEAPI_ROOT found!");
         kernel_path = ccl_root + "/lib/ccl/kernels/";
