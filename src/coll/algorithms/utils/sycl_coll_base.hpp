@@ -250,6 +250,8 @@ sycl::queue get_mce_queue(sycl::queue q);
 
 sycl::queue get_lce_queue(sycl::queue q, int index);
 
+sycl::queue &get_default_queue();
+
 void copy_data(const int dsize,
                const int N,
                std::array<void *, MAX_GPUS> dst,
@@ -259,14 +261,12 @@ void copy_data(const int dsize,
                std::vector<sycl::event> deps,
                std::vector<sycl::event> &out);
 
-static sycl::queue q_use_default;
-
 template <typename T, int N>
 std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
                                 const int handle_index,
                                 void *local_ptr,
                                 ccl_sched *sched,
-                                sycl::queue q = q_use_default,
+                                sycl::queue q,
                                 bool dummy_copy = false) {
     std::array<T *, N> remote_ptrs;
 
@@ -285,6 +285,17 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
         }
     }
     return remote_ptrs;
+}
+
+template <typename T, int N>
+std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
+                                const int handle_index,
+                                void *local_ptr,
+                                ccl_sched *sched,
+                                bool dummy_copy = false) {
+    auto q = get_default_queue();
+
+    return get_ipc_ptrs<T, N>(std::move(comm), handle_index, local_ptr, sched, q, dummy_copy);
 }
 
 template <int NE, int NP, typename L>

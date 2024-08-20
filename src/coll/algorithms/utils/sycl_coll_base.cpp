@@ -102,12 +102,23 @@ static sycl::queue create_sycl_queue(sycl::queue q, int ordinal, int index) {
 
 // TODO: find the number of link copy engines using L0 APIs
 static constexpr int num_lce = 7;
+
 // main copy engine
-static sycl::queue q_me;
-// linke copy engine
-static sycl::queue q_le[num_lce];
+static sycl::queue &get_q_me() {
+    static sycl::queue q_me;
+    return q_me;
+}
+
+// link copy engine
+static std::array<sycl::queue, num_lce> &get_q_le() {
+    static std::array<sycl::queue, num_lce> q_le;
+    return q_le;
+}
 
 static void create_copy_engine_queues(sycl::queue q) {
+    auto q_me = get_q_me();
+    auto q_le = get_q_le();
+
     for (int i = 0; i < num_lce; i++) {
         q_le[i] = create_sycl_queue(q, 2, i);
     }
@@ -309,12 +320,21 @@ int get_num_lce() {
 
 // get main copy engine
 sycl::queue get_mce_queue(sycl::queue q) {
+    auto q_me = get_q_me();
+
     return q_me;
 }
 
 // get link copy engine
 sycl::queue get_lce_queue(sycl::queue q, int index) {
+    auto q_le = get_q_le();
+
     return q_le[index];
+}
+
+sycl::queue &get_default_queue() {
+    static sycl::queue default_queue;
+    return default_queue;
 }
 
 void copy_data(const int dsize,
