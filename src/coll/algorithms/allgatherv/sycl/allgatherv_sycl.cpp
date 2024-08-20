@@ -1,5 +1,4 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
-#include "oneapi/ccl/types.hpp"
 #include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
 
 namespace ccl {
@@ -13,7 +12,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
                                       ccl::datatype dtype,
                                       ccl_comm* comm,
                                       ccl_stream* global_stream,
-                                      const ccl::vector_class<ccl::event>& deps,
+                                      const vector_class<event>& deps,
                                       bool& done) {
     ccl::event e;
     done = true;
@@ -57,14 +56,10 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
             __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLGATHERV_SMALL");
             ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-            LOG_DEBUG(
-                "|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", ccl_dtype.idx());
+            LOG_DEBUG("|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype);
             e = allgatherv_small(send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
-            LOG_DEBUG("|CCL_SYCL| allgatherv selects small kernel, count: ",
-                      send_count,
-                      " datatype: ",
-                      ccl_dtype.idx(),
-                      " done");
+            LOG_DEBUG(
+                "|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
@@ -74,13 +69,10 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
             __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLGATHERV_LARGE");
             ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-            LOG_DEBUG("|CCL_SYCL| invoking large allgatherv: count: ", send_count, " datatype: ", ccl_dtype.idx());
+            LOG_DEBUG("|CCL_SYCL| invoking large allgatherv: count: ", send_count, " datatype: ", dtype);
             e = allgatherv_large(send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
-            LOG_DEBUG("|CCL_SYCL| allgatherv selects large kernel: count: ",
-                      send_count,
-                      " datatype: ",
-                      ccl_dtype.idx(),
-                      " done");
+            LOG_DEBUG(
+                "|CCL_SYCL| allgatherv selects large kernel: count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
@@ -98,14 +90,10 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLGATHERV_SMALL");
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-        LOG_DEBUG(
-            "|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", ccl_dtype.idx());
+        LOG_DEBUG("|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype);
         e = run_allgatherv_small(dtype, q, send_buf, send_count, recv_buf, recv_counts, done);
-        LOG_DEBUG("|CCL_SYCL| allgatherv selects small kernel, count: ",
-                  send_count,
-                  " datatype: ",
-                  ccl_dtype.idx(),
-                  " done");
+        LOG_DEBUG(
+            "|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
@@ -120,14 +108,10 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLGATHERV_MEDIUM");
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
-        LOG_DEBUG(
-            "|CCL_SYCL| allgatherv selects medium kernel: count: ", send_count, " datatype: ", ccl_dtype.idx());
+        LOG_DEBUG("|CCL_SYCL| allgatherv selects medium kernel: count: ", send_count, " datatype: ", dtype);
         e = run_allgatherv_medium(dtype, q, send_buf, send_count, recv_buf, recv_counts, done);
-        LOG_DEBUG("|CCL_SYCL| allgatherv selects medium kernel: count: ",
-                  send_count,
-                  " datatype: ",
-                  ccl_dtype.idx(),
-                  " done");
+        LOG_DEBUG(
+            "|CCL_SYCL| allgatherv selects medium kernel: count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::event_end(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
@@ -137,8 +121,8 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         __itt_event coll_create_itt_event = ccl::profile::itt::event_get("CCL_ALLGATHERV_LARGE");
         ccl::profile::itt::event_start(coll_create_itt_event);
 #endif // CCL_ENABLE_ITT
+        LOG_DEBUG("|CCL_SYCL| invoking large allgatherv: count: ", send_count, " datatype: ", dtype);
 
-        LOG_DEBUG("|CCL_SYCL| invoking large allgatherv: count: ", send_count, " datatype: ", ccl_dtype.idx());
 #if defined(CCL_SYCL_VEC_SUPPORT_FP16) && defined(CCL_SYCL_VEC_SUPPORT_BF16)
         e = allgatherv_large(send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
 #else

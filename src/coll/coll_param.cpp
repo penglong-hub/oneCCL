@@ -105,9 +105,6 @@ void ccl_coll_param::copy(const ccl_coll_param& other) {
     root = other.root;
     comm = other.comm;
     stream = other.stream;
-#ifdef CCL_ENABLE_SYCL
-    queue = other.queue;
-#endif // CCL_ENABLE_SYCL
     peer_rank = other.peer_rank;
     is_scaleout = other.is_scaleout;
     is_hmem_enabled = other.is_hmem_enabled;
@@ -127,9 +124,6 @@ ccl_coll_param::ccl_coll_param(bool in_is_validate) {
     send_counts.reserve(1);
     recv_counts.reserve(1);
     stream = nullptr;
-#ifdef CCL_ENABLE_SYCL
-    queue = nullptr;
-#endif // CCL_ENABLE_SYCL
     comm = nullptr;
     is_scaleout = false;
     is_hmem_enabled = false;
@@ -342,71 +336,6 @@ std::vector<void*> ccl_coll_param::get_all_non_zero_bufs() const {
     }
     return bufs;
 }
-
-#ifdef CCL_ENABLE_SYCL
-bool ccl_coll_param::has_stream() const {
-    return stream || queue;
-}
-
-sycl::backend ccl_coll_param::get_stream_backend() const {
-    sycl::backend backend{};
-    if (stream) {
-        backend = stream->get_backend();
-    }
-    else if (queue) {
-        backend = queue->get_device().get_backend();
-    }
-    else {
-        CCL_THROW("No backend");
-    }
-    return backend;
-}
-
-sycl::context ccl_coll_param::get_sycl_context() const {
-    sycl::context context;
-    if (stream) {
-        context = stream->get_native_stream().get_context();
-    }
-    else if (queue) {
-        context = queue->get_context();
-    }
-    else {
-        CCL_THROW("No context");
-    }
-    return context;
-}
-
-ze_context_handle_t ccl_coll_param::get_ze_context() const {
-    ze_context_handle_t context;
-    if (stream) {
-        context = stream->get_ze_context();
-    }
-    else if (queue) {
-        sycl::context sycl_context = queue->get_context();
-        context = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(sycl_context);
-    }
-    else {
-        CCL_THROW("No ze_context");
-    }
-    return context;
-}
-
-ze_device_handle_t ccl_coll_param::get_ze_device() const {
-    ze_device_handle_t device;
-    if (stream) {
-        device = stream->get_ze_device();
-    }
-    else if (queue) {
-        sycl::device sycl_device = queue->get_device();
-        device = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(sycl_device);
-    }
-    else {
-        CCL_THROW("No ze_device");
-    }
-    return device;
-}
-
-#endif // CCL_ENABLE_SYCL
 
 void ccl_coll_param::validate() const {
     if (ctype > ccl_coll_last_regular) {

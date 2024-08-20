@@ -1302,13 +1302,18 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
                   ", datatype: ",
                   dtype)
         bool done = false;
-        ccl::event ccl_event = reduce_scatter_sycl(send_buf,
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
+        ccl::event ccl_event = reduce_scatter_sycl(q,
+                                                   send_buf,
                                                    recv_buf,
                                                    recv_count,
                                                    dtype,
                                                    reduction,
                                                    comm,
                                                    const_cast<ccl_stream*>(stream),
+                                                   dummy_unused_attr,
                                                    deps,
                                                    done);
         if (done) {

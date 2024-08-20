@@ -113,9 +113,6 @@ struct ccl_coll_param {
 
     ccl_stream* stream = nullptr;
     ccl_comm* comm = nullptr;
-#ifdef CCL_ENABLE_SYCL
-    sycl::queue* queue = nullptr;
-#endif // CCL_ENABLE_SYCL
 
     std::vector<ccl::event> deps{};
     bool is_scaleout{ false };
@@ -149,15 +146,6 @@ struct ccl_coll_param {
     bool is_inplace(buf_type type = buf_type::regular) const;
 
     std::vector<void*> get_all_non_zero_bufs() const;
-
-#ifdef CCL_ENABLE_SYCL
-    bool has_stream() const;
-    sycl::backend get_stream_backend() const;
-    sycl::context get_sycl_context() const;
-    ze_context_handle_t get_ze_context() const;
-    ze_device_handle_t get_ze_device() const;
-
-#endif // CCL_ENABLE_SYCL
 
     void validate() const;
 

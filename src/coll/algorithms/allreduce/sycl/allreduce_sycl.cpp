@@ -250,7 +250,8 @@ event allreduce_sycl(sycl::queue& q,
         void* tmp_recv_ptr = ((char*)recv_buf) + (tmp_recv_count_offset * ccl_dtype.size());
 
         // ----- Scaleup Reduce Scatter Inplace Phase -----
-        ev = reduce_scatter_sycl_single_node(send_buf,
+        ev = reduce_scatter_sycl_single_node(q,
+                                             send_buf,
                                              tmp_recv_ptr,
                                              counts_per_rank,
                                              dtype,

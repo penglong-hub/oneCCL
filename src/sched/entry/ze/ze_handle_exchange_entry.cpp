@@ -123,8 +123,9 @@ void ze_handle_exchange_entry::create_local_ipc_handles() {
 
                 if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd) {
                     physical_devices = comm->get_fd_manager()->get_physical_devices();
-                    ze_device_handle_t ze_device = sched->coll_param.get_ze_device();
-                    mem_handle = ipc_to_mem_handle(ipc_handle, ccl::ze::get_device_id(ze_device));
+                    mem_handle = ipc_to_mem_handle(
+                        ipc_handle,
+                        ccl::ze::get_device_id(sched->coll_param.stream->get_ze_device()));
                 }
                 else if (ccl::global_data::env().ze_ipc_exchange ==
                          ccl::ze::ipc_exchange_mode::pidfd) {

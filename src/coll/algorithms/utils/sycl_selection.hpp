@@ -10,8 +10,6 @@
 #include "common/global/global.hpp"
 #include "coll/selection/selection.hpp"
 
-std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event>& deps);
-
 ccl_selector_param create_ccl_selector_param(ccl_coll_type ctype,
                                              size_t count,
                                              ccl::datatype dtype,

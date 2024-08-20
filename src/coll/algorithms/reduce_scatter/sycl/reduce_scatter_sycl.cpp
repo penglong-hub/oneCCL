@@ -9,7 +9,8 @@
 namespace ccl {
 namespace v1 {
 
-ccl::event reduce_scatter_sycl_single_node(const void* send_buf,
+ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
+                                           const void* send_buf,
                                            void* recv_buf,
                                            size_t recv_count,
                                            datatype dtype,
@@ -21,7 +22,6 @@ ccl::event reduce_scatter_sycl_single_node(const void* send_buf,
     ccl::event e;
     done = true;
 
-    auto q = global_stream->get_native_stream();
     uint32_t world = comm->get_node_comm()->size();
     int rank = comm->get_node_comm()->rank();
 
@@ -391,7 +391,8 @@ static sycl::event rearrange(sycl::queue& q,
 
 //#define PRINT_TIMING
 
-ccl::event reduce_scatter_sycl_multi_node(const void* send_buf,
+ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
+                                          const void* send_buf,
                                           void* recv_buf,
                                           size_t recv_count,
                                           datatype dtype,
@@ -404,7 +405,6 @@ ccl::event reduce_scatter_sycl_multi_node(const void* send_buf,
     sycl::event e;
     done = true;
 
-    auto q = global_stream->get_native_stream();
     int rank = comm->rank();
     int world = comm->size();
     std::shared_ptr<ccl_comm> r2r_comm = comm->get_r2r_comm();
@@ -413,7 +413,7 @@ ccl::event reduce_scatter_sycl_multi_node(const void* send_buf,
     if (r2r_comm->size() == 1) {
         LOG_DEBUG("reduce_scatter calls single node");
         return reduce_scatter_sycl_single_node(
-            send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, deps, done);
+            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, deps, done);
     }
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -478,8 +478,16 @@ ccl::event reduce_scatter_sycl_multi_node(const void* send_buf,
     constexpr bool do_inplace = false;
     void* scaleup_buf =
         do_inplace ? (char*)staging_buf + scaleup_recv_count * node_comm->rank() * ccl_dtype.size() : staging_buf;
-    ev = reduce_scatter_sycl_single_node(
-        staging_buf, scaleup_buf, scaleup_recv_count, dtype, reduction, node_comm.get(), global_stream, evs, done);
+    ev = reduce_scatter_sycl_single_node(q,
+                                         staging_buf,
+                                         scaleup_buf,
+                                         scaleup_recv_count,
+                                         dtype,
+                                         reduction,
+                                         node_comm.get(),
+                                         global_stream,
+                                         evs,
+                                         done);
     if (!done) {
         // fallback
         LOG_INFO("allreduce_sycl allgatherv was not done -- falling back");
@@ -531,17 +539,18 @@ ccl::event reduce_scatter_sycl_multi_node(const void* send_buf,
     return ev;
 }
 
-ccl::event reduce_scatter_sycl(const void* send_buf,
+ccl::event reduce_scatter_sycl(sycl::queue& q,
+                               const void* send_buf,
                                void* recv_buf,
                                size_t recv_count,
                                datatype dtype,
                                reduction reduction,
                                ccl_comm* comm,
                                ccl_stream* op_stream,
+                               const reduce_scatter_attr& attr,
                                const vector_class<event>& deps,
                                bool& done) {
     if (recv_count == 0) {
-        auto q = op_stream->get_native_stream();
         done = true;
         auto sycl_events = get_sycl_events(deps);
         auto e = submit_wait_on_events(q, sycl_events);
@@ -567,14 +576,13 @@ ccl::event reduce_scatter_sycl(const void* send_buf,
     if (is_single_node && ccl::global_data::env().sycl_single_node_algorithm) {
         LOG_DEBUG("reduce_scatter is_single_node");
         return reduce_scatter_sycl_single_node(
-            send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, deps, done);
+            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, deps, done);
     }
 
-    auto q = op_stream->get_native_stream();
     CCL_THROW_IF_NOT(q.is_in_order(), "SYCL queue must be in-order");
 
     return reduce_scatter_sycl_multi_node(
-        send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, deps, done);
+        q, send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, deps, done);
 }
 
 } // namespace v1

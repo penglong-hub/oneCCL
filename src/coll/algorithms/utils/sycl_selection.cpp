@@ -1,13 +1,5 @@
 #include "coll/algorithms/utils/sycl_selection.hpp"
 
-std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event>& deps) {
-    std::vector<sycl::event> ret;
-    for (auto& dep : deps) {
-        ret.push_back(dep.get_native());
-    }
-    return ret;
-}
-
 ccl_selector_param create_ccl_selector_param(ccl_coll_type ctype,
                                              size_t count,
                                              ccl::datatype dtype,
