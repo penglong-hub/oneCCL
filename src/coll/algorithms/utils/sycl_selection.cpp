@@ -40,9 +40,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     RETURN_FALSE_IF(ccl::global_data::env().backend != backend_mode::native,
                     "stub backend is not supported");
 
-    RETURN_FALSE_IF(!param.comm->get_even_comm().get(), "sub-communicators are not available");
     RETURN_FALSE_IF(ccl::global_data::env().worker_count != 1, "unsupported count of workers");
-    RETURN_FALSE_IF(param.count == 0, "zero count is not supported");
 #ifdef CCL_ENABLE_SYCL
     // it hangs if we try to use sycl kernels without ze cache
     RETURN_FALSE_IF(ccl::global_data::env().enable_ze_cache == 0, "ze cache is not enabled");
