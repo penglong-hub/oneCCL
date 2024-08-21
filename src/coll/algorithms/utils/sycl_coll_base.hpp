@@ -107,7 +107,6 @@ struct sycl_coll_base {
 public:
     sycl_coll_base() {
         initialized = false;
-        sched = NULL;
     }
 
     inline int inited() {
@@ -146,13 +145,11 @@ protected:
             in_buffers.push_back({ recv_ptr, ccl::ze::ipc_mem_type::memory });
         }
 
-        if (!sched) {
-            ccl_coll_param param{};
-            param.comm = comm;
-            param.stream = stream;
-            ccl_coll_attr attr{};
-            sched = ccl_sched::create(param, attr);
-        }
+        ccl_coll_param param{};
+        param.comm = comm;
+        param.stream = stream;
+        ccl_coll_attr attr{};
+        ccl_sched *sched = ccl_sched::create(param, attr);
 
         ccl::utils::pt2pt_handle_exchange_info info = {};
         int skip_rank = ccl_comm::invalid_rank;
@@ -200,11 +197,10 @@ protected:
             recv_buffers[rank] = recv_ptr;
         }
         delete exchange_entry;
-        sched->clear_memory();
+        delete sched;
     }
 
     bool initialized;
-    ccl_sched *sched;
 };
 
 void pipe_prep(size_t min_msg_count, size_t max_msg_count, int dsize, size_t &nchunks);
