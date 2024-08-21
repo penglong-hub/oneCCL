@@ -107,5 +107,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 
 #endif // CCL_ENABLE_SYCL
 
+    LOG_DEBUG("selected algo: coll ", ccl_coll_type_to_str(param.ctype), ", algo ", "topo sycl");
+
     return true;
 }

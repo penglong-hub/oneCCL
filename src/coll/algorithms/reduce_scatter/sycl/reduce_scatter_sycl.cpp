@@ -31,12 +31,14 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         sycl::event sycl_e;
         std::vector<sycl::event> dep_events = get_sycl_events(deps);
         if (send_buf != recv_buf) {
+            LOG_DEBUG("single rank: out-of-place case, coll: reduce_scatter");
             sycl_e = q.submit([=](sycl::handler& h) {
                 h.depends_on(dep_events);
                 h.memcpy(recv_buf, send_buf, recv_count * ccl_dtype.size());
             });
         }
         else {
+            LOG_DEBUG("single rank: inplace case, coll: reduce_scatter");
             sycl_e = submit_wait_on_events(q, dep_events);
         }
         return ccl::event::create_from_native(sycl_e);
