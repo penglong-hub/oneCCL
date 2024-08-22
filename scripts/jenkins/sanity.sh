@@ -412,7 +412,7 @@ function set_environment()
     elif [[ "${node_label}" == "ccl_test_pvc" || "${node_label}" == "ccl_test_pvc_scale_out" ]]
     then
         set_pvc_environment
-    elif [[ "${node_label}" == "ccl_test_cpu" || "${node_label}" == "ccl_test_cpu_with_cpu_gpu_dpcpp" || "${node_label}" == "ccl-cpu-reg-test" ]] && [[ "${site}" == "an" ]]
+    elif [[ "${node_label}" == "ccl_test_cpu" || "${node_label}" == "ccl_test_cpu_with_cpu_gpu_dpcpp" || "${node_label}" == "gnr_cpu" || "${node_label}" == "srf_cpu" || "${node_label}" == "ccl-cpu-reg-test" ]] && [[ "${site}" == "an" ]]
     then
         set_cpu_environment
     elif [[ "${node_label}" == "ccl_test_gen9" ]] && [[ "${site}" == "an" ]]
