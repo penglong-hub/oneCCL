@@ -479,7 +479,13 @@ ccl_scaleout_host_bufs::~ccl_scaleout_host_bufs() {
     }
 }
 
+sycl::device& ccl_scaleout_device_bufs::get_device() const {
+    static sycl::device device;
+    return device;
+}
+
 void* ccl_scaleout_device_bufs::get_scaleout_device_buf(sycl::queue& q) {
+    auto device = get_device();
     if (!device_bufs[index]) {
         CCL_THROW_IF_NOT(get_scaleout_device_buf_size() > 0,
                          "CCL_SCALEOUT_HOST_BUF_SIZE must be greater than zero");
@@ -509,19 +515,32 @@ size_t ccl_scaleout_device_bufs::get_scaleout_device_buf_size() {
 }
 
 ccl_scaleout_device_bufs::~ccl_scaleout_device_bufs() {
+    std::vector<void*> sycl_bufs{};
+
     for (int i = 0; i < buf_count; ++i) {
         if (device_bufs[i] != nullptr) {
-            sycl::queue q(device);
-            sycl::free(device_bufs[i], q);
+            sycl_bufs.push_back(device_bufs[i]);
         }
+    }
+
+    if (sycl_bufs.empty()) {
+        return;
+    }
+
+    auto device = get_device();
+    sycl::queue q(device);
+    for (void* sycl_buf : sycl_bufs) {
+        sycl::free(sycl_buf, q);
     }
 }
 
 ccl_scaleout_device_bufs::ccl_scaleout_device_bufs(const ccl_scaleout_device_bufs& other)
         : buf_size(other.buf_size),
-          index(other.index),
-          device(other.device) {
-    sycl::queue q(device);
+          index(other.index) {
+    auto device = get_device();
+    device = other.get_device();
+
+    sycl::queue q(other.get_device());
 
     for (int i = 0; i < buf_count; ++i) {
         if (other.device_bufs[i] != nullptr) {
@@ -540,24 +559,29 @@ ccl_scaleout_device_bufs& ccl_scaleout_device_bufs::operator=(
         return *this;
     }
 
+    std::vector<void*> sycl_bufs{};
     for (int i = 0; i < buf_count; ++i) {
         if (device_bufs[i] != nullptr) {
-            sycl::queue q(device);
-            sycl::free(device_bufs[i], q);
-            device_bufs[i] = nullptr;
+            sycl_bufs.push_back(device_bufs[i]);
         }
+    }
+
+    auto device = get_device();
+    sycl::queue previous_device_queue(device);
+    for (void* sycl_buf : sycl_bufs) {
+        sycl::free(sycl_buf, previous_device_queue);
     }
 
     buf_size = other.buf_size;
     index = other.index;
-    device = other.device;
+    device = other.get_device();
 
-    sycl::queue q(device);
+    sycl::queue other_device_queue(device);
 
     for (int i = 0; i < buf_count; ++i) {
         if (other.device_bufs[i] != nullptr) {
-            device_bufs[i] = sycl::malloc_device(buf_size, q);
-            q.memcpy(device_bufs[i], other.device_bufs[i], buf_size).wait();
+            device_bufs[i] = sycl::malloc_device(buf_size, other_device_queue);
+            other_device_queue.memcpy(device_bufs[i], other.device_bufs[i], buf_size).wait();
         }
         else {
             device_bufs[i] = nullptr;
