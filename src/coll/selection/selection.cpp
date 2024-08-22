@@ -511,8 +511,17 @@ bool ccl_can_use_datatype(ccl_coll_algo algo, const ccl_selector_param& param) {
 void set_offload_pt2pt_mpi_env() {
     auto lib_attr = atl_mpi_ctx::get_lib_attr();
     if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_IMPI && lib_attr.hmem == 1) {
-        setenv("I_MPI_OFFLOAD", "2", 0);
-        LOG_DEBUG("IMPI case: I_MPI_OFFLOAD is set");
+        if (ccl::global_data::get().ze_data != nullptr) {
+            setenv("I_MPI_OFFLOAD", "2", 0);
+            LOG_DEBUG("IMPI case: I_MPI_OFFLOAD is set");
+        }
+        else {
+            // Even though the library was compiled using SYCL, we could not initialze
+            // level-zero API. This means that we should not enable GPU offload
+            // inside IMPI.
+            setenv("I_MPI_OFFLOAD", "0", 0);
+            LOG_DEBUG("IMPI case: I_MPI_OFFLOAD is disenabled, could not initialize level-zero");
+        }
     }
     else if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_MPICH && lib_attr.hmem == 1) {
         setenv("MPIR_CVAR_CH4_OFI_ENABLE_GPU_PIPELINE", "1", 0);
