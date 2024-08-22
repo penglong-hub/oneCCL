@@ -191,7 +191,10 @@ private:
 
 class alignas(CACHELINE_SIZE) ccl_scaleout_device_bufs {
 public:
+    ccl_scaleout_device_bufs() = default;
     ~ccl_scaleout_device_bufs();
+    ccl_scaleout_device_bufs(const ccl_scaleout_device_bufs& other);
+    ccl_scaleout_device_bufs& operator=(const ccl_scaleout_device_bufs& other);
     void* get_scaleout_device_buf(sycl::queue& q);
     void put_scaleout_device_buf(void* buf);
     size_t get_scaleout_device_buf_size();
