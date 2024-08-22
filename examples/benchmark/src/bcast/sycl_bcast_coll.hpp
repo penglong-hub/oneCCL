@@ -37,11 +37,11 @@ struct sycl_bcast_coll : sycl_base_coll<Dtype, bcast_strategy_impl> {
             }
             else {
                 stream.get_native()
-                    .submit([&](handler& h) {
+                    .submit([&](sycl::handler& h) {
                         auto recv_buf =
                             (static_cast<sycl_buffer_t<Dtype>*>(recv_bufs[b_idx][rank_idx]));
                         auto recv_buf_acc = recv_buf->get_host_access(h, sycl::write_only);
-                        h.parallel_for(range<1>{ elem_count }, [=](item<1> e_idx) {
+                        h.parallel_for(sycl::range<1>{ elem_count }, [=](sycl::item<1> e_idx) {
                             if (comm_rank == COLL_ROOT)
                                 recv_buf_acc[e_idx] = e_idx.get_id(0);
                             else
@@ -124,11 +124,11 @@ struct sycl_broadcast_coll : sycl_base_coll<Dtype, broadcast_strategy_impl> {
             }
             else {
                 stream.get_native()
-                    .submit([&](handler& h) {
+                    .submit([&](sycl::handler& h) {
                         auto recv_buf =
                             (static_cast<sycl_buffer_t<Dtype>*>(send_bufs[b_idx][rank_idx]));
                         auto recv_buf_acc = recv_buf->get_host_access(h, sycl::write_only);
-                        h.parallel_for(range<1>{ elem_count }, [=](item<1> e_idx) {
+                        h.parallel_for(sycl::range<1>{ elem_count }, [=](sycl::item<1> e_idx) {
                             if (comm_rank == COLL_ROOT)
                                 recv_buf_acc[e_idx] = e_idx.get_id(0);
                             else

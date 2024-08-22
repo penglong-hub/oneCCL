@@ -86,7 +86,7 @@ struct run_args {
         print_arg(ss, "verbose", convert_arg(verbose));
         print_arg(ss, "random", convert_arg(random));
 
-        cout << ss.str() << std::endl;
+        std::cout << ss.str() << std::endl;
     }
 };
 
@@ -237,7 +237,7 @@ void print_help() {
 /* -------------------------------------------------------------------------- */
 
 template <typename T>
-using iteration = vector<pair<compute_mode, shared_ptr<compute<T>>>>;
+using iteration = vector<pair<compute_mode, std::shared_ptr<compute<T>>>>;
 
 optional<tuple<int, int, queue, unique_ptr<ccl::communicator>, unique_ptr<ccl::stream>>> init() {
     int size = 0;
@@ -419,8 +419,8 @@ void submit_horizontally(
     size_t count,
     size_t kernel_count,
     vector<tuple<T *, T *, T *>> &ptrs,
-    unordered_map<size_t, vector<shared_ptr<compute_result>>> &computation_pipelines,
-    vector<shared_ptr<compute_result>> &combined_results) {
+    unordered_map<size_t, vector<std::shared_ptr<compute_result>>> &computation_pipelines,
+    vector<std::shared_ptr<compute_result>> &combined_results) {
     for (auto &[mode, computation] : it) {
         if (mode != compute_mode::single) {
             throw string("Cannot submit computation in mode different than `single` horizontally!");
@@ -468,8 +468,8 @@ void submit_vertically(
     size_t count,
     size_t kernel_count,
     vector<tuple<T *, T *, T *>> &ptrs,
-    unordered_map<size_t, vector<shared_ptr<compute_result>>> &computation_pipelines,
-    vector<shared_ptr<compute_result>> &combined_results) {
+    unordered_map<size_t, vector<std::shared_ptr<compute_result>>> &computation_pipelines,
+    vector<std::shared_ptr<compute_result>> &combined_results) {
     for (size_t kernel_idx = 0; kernel_idx < kernel_count; kernel_idx++) {
         for (auto &[mode, computation] : it) {
             if (mode == compute_mode::single) {
@@ -477,7 +477,7 @@ void submit_vertically(
             }
 
             // Fetch vector of events only for one pipeline
-            vector<shared_ptr<compute_result>> &computation_list =
+            vector<std::shared_ptr<compute_result>> &computation_list =
                 computation_pipelines[kernel_idx];
             vector<event> deps = {};
             if (!computation_list.empty() && args.queue_type == queue_desc::out_of_order) {
@@ -500,17 +500,17 @@ void submit_vertically(
 }
 
 template <typename T>
-vector<shared_ptr<compute_result>> submit_iteration(const iteration<T> &it,
-                                                    queue &q,
-                                                    int rank,
-                                                    size_t iter_idx,
-                                                    size_t count,
-                                                    size_t kernel_count,
-                                                    vector<tuple<T *, T *, T *>> &ptrs) {
+vector<std::shared_ptr<compute_result>> submit_iteration(const iteration<T> &it,
+                                                         queue &q,
+                                                         int rank,
+                                                         size_t iter_idx,
+                                                         size_t count,
+                                                         size_t kernel_count,
+                                                         vector<tuple<T *, T *, T *>> &ptrs) {
     // The map consists keeps record of all `compute_result`s based on
     // kernel_idx they belong to.
-    unordered_map<size_t, vector<shared_ptr<compute_result>>> computation_pipelines;
-    vector<shared_ptr<compute_result>> combined_results;
+    unordered_map<size_t, vector<std::shared_ptr<compute_result>>> computation_pipelines;
+    vector<std::shared_ptr<compute_result>> combined_results;
 
     // This object represents part of iteration containing computations only in `multi` mode,
     // which means that all of the computation units should be submitted vertically.
@@ -701,9 +701,9 @@ int validate_results(const iteration<T> &it,
         cerr << "FAIL\n";
     }
     else {
-        cout << "PASSED\n";
+        std::cout << "PASSED\n";
     }
-    cout.flush();
+    std::cout.flush();
 
     MPI_Barrier(MPI_COMM_WORLD);
     if (args.verbose > 1) {
@@ -733,7 +733,7 @@ int execute(ccl::datatype ccl_data_type, size_t data_type_size) {
     auto ptrs = allocate_buffers<T>(allocator, args.mode, size, args.count, args.kernel_count);
 
     // Store results of each compute for timings processing
-    vector<shared_ptr<compute_result>> results;
+    vector<std::shared_ptr<compute_result>> results;
     // Map each compute name onto vector of tuples with execution time and submission time
     unordered_map<const char *, vector<tuple<size_t, size_t>>> timings;
 

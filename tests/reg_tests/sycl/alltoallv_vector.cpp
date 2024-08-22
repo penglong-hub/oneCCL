@@ -16,7 +16,7 @@ int main(int argc, char *argv[]) {
         use_inplace = atoi(argv[1]);
     }
 
-    cout << "use_inplace: " << use_inplace << "\n";
+    std::cout << "use_inplace: " << use_inplace << "\n";
 
     ccl::init();
 
@@ -52,7 +52,7 @@ int main(int argc, char *argv[]) {
     auto stream = ccl::create_stream(q);
 
     for (auto elem_count : elem_counts) {
-        cout << "check elem_count: " << elem_count << "\n";
+        std::cout << "check elem_count: " << elem_count << "\n";
 
         /* create buffers */
         std::vector<int *> recv_bufs;
@@ -74,8 +74,8 @@ int main(int argc, char *argv[]) {
         // allocate single-element buffer if elem_count == 0
         sycl::buffer<int> expected_buf((elem_count ? elem_count : 1) * size);
         sycl::buffer<int> check_buf((elem_count ? elem_count : 1) * size);
-        vector<size_t> send_counts(size, elem_count);
-        vector<size_t> recv_counts(size, elem_count);
+        std::vector<size_t> send_counts(size, elem_count);
+        std::vector<size_t> recv_counts(size, elem_count);
         std::vector<sycl::event> events;
 
         if (!use_inplace) {
@@ -122,8 +122,8 @@ int main(int argc, char *argv[]) {
         /* open recv_buf recv_buf and check its correctness on the device side */
         for (int idx = 0; idx < size; ++idx) {
             q.submit([&](auto &h) {
-                 accessor expected_buf_acc(expected_buf, h, read_only);
-                 accessor check_buf_acc(check_buf, h, write_only);
+                 sycl::accessor expected_buf_acc(expected_buf, h, sycl::read_only);
+                 sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
                  h.parallel_for(elem_count, [=, sn = recv_bufs[idx]](auto id) {
                      // TODO: for debug, fix the vectorize version of a2a
                      check_buf_acc[idx * elem_count + id] = sn[id];
@@ -142,17 +142,17 @@ int main(int argc, char *argv[]) {
         /* print out the result of the test on the host side */
         {
             size_t total_recv = size * elem_count;
-            host_accessor check_buf_acc(check_buf, read_only);
+            sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
             for (size_t i = 0; i < total_recv; i++) {
                 // TODO: for debug, fix the vectorize version of a2a
-                cout << check_buf_acc[i] << " ";
+                std::cout << check_buf_acc[i] << " ";
                 // if (check_buf_acc[i] == -1) {
-                //     cout << "elem_count: " << elem_count << ", unexpected value at idx: " << i << "\n";
+                //     std::cout << "elem_count: " << elem_count << ", unexpected value at idx: " << i << "\n";
                 //     fail_counter++;
                 //     break;
                 // }
             }
-            cout << "\n";
+            std::cout << "\n";
         }
 
         for (size_t i = 0; i < recv_bufs.size(); ++i) {
@@ -171,11 +171,11 @@ int main(int argc, char *argv[]) {
     }
 
     if (fail_counter) {
-        cout << "FAILED\n";
+        std::cout << "FAILED\n";
         return -1;
     }
     else {
-        cout << "PASSED\n";
+        std::cout << "PASSED\n";
         return 0;
     }
 }

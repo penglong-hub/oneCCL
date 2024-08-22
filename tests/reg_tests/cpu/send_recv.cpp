@@ -33,12 +33,12 @@ int main() {
 
     auto comm = ccl::create_communicator(size, rank, kvs);
     auto attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
-    string match_id = "_len_" + to_string(count);
+    string match_id = "_len_" + std::to_string(count);
     attr.set<ccl::operation_attr_id::match_id>(ccl::string_class(match_id));
     attr.set<ccl::operation_attr_id::to_cache>(true);
 
     if (size != 2) {
-        cout << "This test requires excatly two ranks\n";
+        std::cout << "This test requires excatly two ranks\n";
         exit(0);
     }
 
@@ -67,13 +67,13 @@ int main() {
                         static_cast<float>(idx),
                         received);
 
-                cout << "FAILED\n";
+                std::cout << "FAILED\n";
                 terminate();
             }
         }
     }
 
-    cout << "PASSED\n";
+    std::cout << "PASSED\n";
 
     return 0;
 }

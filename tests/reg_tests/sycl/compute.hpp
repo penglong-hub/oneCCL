@@ -2,9 +2,6 @@
 
 #include <iomanip>
 
-using namespace std;
-using namespace sycl;
-
 // Few useful terms used inside the code:
 //  * kernel pipeline - is a set of steps that simulate any kind of workload.
 //    We can run multiple pipelines in parallel, which means that we can have multiple
@@ -26,7 +23,7 @@ enum class buffer_type { weights, reduction, wide };
 // wait for their completion through `get_event` method.
 class compute_result {
 public:
-    virtual event get_event() = 0;
+    virtual sycl::event get_event() = 0;
     virtual const char *get_name() = 0;
     virtual size_t get_start_timestamp() = 0;
     virtual size_t get_end_timestamp() = 0;
@@ -40,12 +37,12 @@ public:
 
 class sycl_compute_result : public compute_result {
 public:
-    sycl_compute_result(event &&e, size_t submission_time, const char *name)
+    sycl_compute_result(sycl::event &&e, size_t submission_time, const char *name)
             : e(std::move(e)),
               name(name),
               submission_time(submission_time) {}
 
-    event get_event() override {
+    sycl::event get_event() override {
         return e;
     };
     const char *get_name() override {
@@ -62,7 +59,7 @@ public:
     }
 
 private:
-    const event e;
+    const sycl::event e;
     const char *name;
     const size_t submission_time;
 };
@@ -70,8 +67,8 @@ private:
 class ccl_compute_result : public compute_result {
 public:
     ccl_compute_result(ccl::event &&e,
-                       event &&start,
-                       event &&end,
+                       sycl::event &&start,
+                       sycl::event &&end,
                        size_t submission_time,
                        const char *name)
             : e(std::move(e)),
@@ -80,7 +77,7 @@ public:
               submission_time(submission_time),
               name(name) {}
 
-    event get_event() override {
+    sycl::event get_event() override {
         return e.get_native();
     };
     const char *get_name() override {
@@ -101,21 +98,24 @@ public:
 
 private:
     const ccl::event e;
-    const event start;
-    const event end;
+    const sycl::event start;
+    const sycl::event end;
     const size_t submission_time;
     const char *name;
 };
 
 class combined_sycl_compute_result : public compute_result {
 public:
-    combined_sycl_compute_result(event &&e1, event &&e2, size_t submission_time, const char *name)
+    combined_sycl_compute_result(sycl::event &&e1,
+                                 sycl::event &&e2,
+                                 size_t submission_time,
+                                 const char *name)
             : e1(std::move(e1)),
               e2(std::move(e2)),
               name(name),
               submission_time(submission_time) {}
 
-    event get_event() override {
+    sycl::event get_event() override {
         return e2;
     };
     const char *get_name() override {
@@ -132,8 +132,8 @@ public:
     }
 
 private:
-    const event e1;
-    const event e2;
+    const sycl::event e1;
+    const sycl::event e2;
     const char *name;
     const size_t submission_time;
 };
@@ -144,16 +144,16 @@ template <typename T>
 // correctness.
 class compute {
 public:
-    virtual shared_ptr<compute_result> submit(queue q,
-                                              size_t iter_idx,
-                                              size_t kernel_idx,
-                                              size_t count,
-                                              unordered_map<buffer_type, T *> buffer_for,
-                                              vector<sycl::event> deps) = 0;
+    virtual std::shared_ptr<compute_result> submit(sycl::queue q,
+                                                   size_t iter_idx,
+                                                   size_t kernel_idx,
+                                                   size_t count,
+                                                   std::unordered_map<buffer_type, T *> buffer_for,
+                                                   std::vector<sycl::event> deps) = 0;
     virtual void simulate(size_t iter_idx,
                           size_t kernel_idx,
                           size_t count,
-                          unordered_map<buffer_type, T *> buffer_for) = 0;
+                          std::unordered_map<buffer_type, T *> buffer_for) = 0;
 
     virtual ~compute() {}
 };
@@ -163,26 +163,26 @@ void print_array_root(int rank, T *arr, size_t num, const char *name) {
     if (rank != 0) {
         return;
     }
-    cout << std::setw(30) << std::left << name << " [";
+    std::cout << std::setw(30) << std::left << name << " [";
     for (size_t i = 0; i < num; i++) {
-        cout << arr[i];
+        std::cout << arr[i];
         if (i != num - 1) {
-            cout << ",";
+            std::cout << ",";
         }
     }
-    cout << "]" << std::endl;
+    std::cout << "]" << std::endl;
 }
 
 template <typename T>
 void print_array(int rank, T *arr, size_t num, const char *name) {
-    cout << "[" << rank << "]" << name << " [";
+    std::cout << "[" << rank << "]" << name << " [";
     for (size_t i = 0; i < num; i++) {
-        cout << arr[i];
+        std::cout << arr[i];
         if (i != num - 1) {
-            cout << ",";
+            std::cout << ",";
         }
     }
-    cout << "]" << std::endl;
+    std::cout << "]" << std::endl;
 }
 
 template <typename T>
@@ -190,14 +190,14 @@ class kernel_operation : public compute<T> {
 public:
     kernel_operation(size_t rank, bool random_init) : rank(rank), random_init(random_init) {}
 
-    shared_ptr<compute_result> submit(queue q,
-                                      size_t iter_idx,
-                                      size_t kernel_idx,
-                                      size_t count,
-                                      unordered_map<buffer_type, T *> buffer_for,
-                                      vector<sycl::event> deps) override {
+    std::shared_ptr<compute_result> submit(sycl::queue q,
+                                           size_t iter_idx,
+                                           size_t kernel_idx,
+                                           size_t count,
+                                           std::unordered_map<buffer_type, T *> buffer_for,
+                                           std::vector<sycl::event> deps) override {
         auto weights = buffer_for[buffer_type::weights];
-        event e;
+        sycl::event e;
 
         auto submission_start = std::chrono::high_resolution_clock::now();
 
@@ -246,13 +246,13 @@ public:
             std::chrono::duration_cast<std::chrono::nanoseconds>(submission_end - submission_start)
                 .count();
 
-        return make_shared<sycl_compute_result>(std::move(e), api_time, "kernel");
+        return std::make_shared<sycl_compute_result>(std::move(e), api_time, "kernel");
     }
 
     void simulate(size_t iter_idx,
                   size_t kernel_idx,
                   size_t count,
-                  unordered_map<buffer_type, T *> buffer_for) override {
+                  std::unordered_map<buffer_type, T *> buffer_for) override {
         auto weights = buffer_for[buffer_type::weights];
 
         if (iter_idx == 0) {
@@ -295,12 +295,12 @@ class weights_update : public compute<T> {
 public:
     weights_update(size_t rank, size_t size) : rank(rank), size(size) {}
 
-    shared_ptr<compute_result> submit(queue q,
-                                      size_t iter_idx,
-                                      size_t kernel_idx,
-                                      size_t count,
-                                      unordered_map<buffer_type, T *> buffer_for,
-                                      vector<sycl::event> deps) override {
+    std::shared_ptr<compute_result> submit(sycl::queue q,
+                                           size_t iter_idx,
+                                           size_t kernel_idx,
+                                           size_t count,
+                                           std::unordered_map<buffer_type, T *> buffer_for,
+                                           std::vector<sycl::event> deps) override {
         auto weights = buffer_for[buffer_type::weights];
         auto size_copy = size;
 
@@ -318,13 +318,13 @@ public:
             std::chrono::duration_cast<std::chrono::nanoseconds>(submission_end - submission_start)
                 .count();
 
-        return make_shared<sycl_compute_result>(std::move(e), api_time, "update weights");
+        return std::make_shared<sycl_compute_result>(std::move(e), api_time, "update weights");
     }
 
     void simulate(size_t iter_idx,
                   size_t kernel_idx,
                   size_t count,
-                  unordered_map<buffer_type, T *> buffer_for) override {
+                  std::unordered_map<buffer_type, T *> buffer_for) override {
         auto weights = buffer_for[buffer_type::weights];
 
         for (size_t id = 0; id < count; id++) {
@@ -346,14 +346,14 @@ public:
               from(from),
               to(to) {}
 
-    shared_ptr<compute_result> submit(queue q,
-                                      size_t iter_idx,
-                                      size_t kernel_idx,
-                                      size_t count,
-                                      unordered_map<buffer_type, T *> buffer_for,
-                                      vector<sycl::event> deps) override {
+    std::shared_ptr<compute_result> submit(sycl::queue q,
+                                           size_t iter_idx,
+                                           size_t kernel_idx,
+                                           size_t count,
+                                           std::unordered_map<buffer_type, T *> buffer_for,
+                                           std::vector<sycl::event> deps) override {
         if (from == to) {
-            throw string("Unreasonable copy operation!");
+            throw std::string("Unreasonable copy operation!");
         }
         auto weights = buffer_for[buffer_type::weights];
         auto reduction = buffer_for[buffer_type::reduction];
@@ -395,13 +395,13 @@ public:
             std::chrono::duration_cast<std::chrono::nanoseconds>(submission_end - submission_start)
                 .count();
 
-        return make_shared<sycl_compute_result>(std::move(e), api_time, "copy data");
+        return std::make_shared<sycl_compute_result>(std::move(e), api_time, "copy data");
     }
 
     void simulate(size_t iter_idx,
                   size_t kernel_idx,
                   size_t count,
-                  unordered_map<buffer_type, T *> buffer_for) override {
+                  std::unordered_map<buffer_type, T *> buffer_for) override {
         auto weights = buffer_for[buffer_type::weights];
         auto reduction = buffer_for[buffer_type::reduction];
         auto wide = buffer_for[buffer_type::wide];
@@ -446,7 +446,7 @@ public:
                         ccl::communicator *comm,
                         ccl::stream *stream,
                         ccl::datatype dtype,
-                        vector<ccl::allreduce_attr> attrs,
+                        std::vector<ccl::allreduce_attr> attrs,
                         size_t size)
             : rank(rank),
               comm(comm),
@@ -455,16 +455,16 @@ public:
               attrs(attrs),
               size(size) {}
 
-    shared_ptr<compute_result> submit(queue q,
-                                      size_t iter_idx,
-                                      size_t kernel_idx,
-                                      size_t count,
-                                      unordered_map<buffer_type, T *> buffer_for,
-                                      vector<sycl::event> deps) override {
+    std::shared_ptr<compute_result> submit(sycl::queue q,
+                                           size_t iter_idx,
+                                           size_t kernel_idx,
+                                           size_t count,
+                                           std::unordered_map<buffer_type, T *> buffer_for,
+                                           std::vector<sycl::event> deps) override {
         auto send_buf = buffer_for[buffer_type::weights];
         auto recv_buf = buffer_for[buffer_type::reduction];
         ccl::event ccl_event;
-        vector<ccl::event> ccl_deps;
+        std::vector<ccl::event> ccl_deps;
 
         for (auto e : deps) {
             ccl_deps.push_back(ccl::create_event(e));
@@ -507,17 +507,17 @@ public:
             h.single_task([=]() {});
         });
 
-        return make_shared<ccl_compute_result>(std::move(ccl_event),
-                                               std::move(start_event),
-                                               std::move(end_event),
-                                               api_time,
-                                               "allreduce");
+        return std::make_shared<ccl_compute_result>(std::move(ccl_event),
+                                                    std::move(start_event),
+                                                    std::move(end_event),
+                                                    api_time,
+                                                    "allreduce");
     }
 
     void simulate(size_t iter_idx,
                   size_t kernel_idx,
                   size_t count,
-                  unordered_map<buffer_type, T *> buffer_for) override {
+                  std::unordered_map<buffer_type, T *> buffer_for) override {
         auto send_buf = buffer_for[buffer_type::weights];
         auto recv_buf = buffer_for[buffer_type::reduction];
 
@@ -526,7 +526,7 @@ public:
             return;
         }
 
-        vector<T> gather_buf;
+        std::vector<T> gather_buf;
         if (rank == 0) {
             gather_buf.resize(count * size);
 
@@ -570,7 +570,7 @@ private:
     ccl::communicator *comm;
     ccl::stream *stream;
     ccl::datatype dtype;
-    vector<ccl::allreduce_attr> attrs;
+    std::vector<ccl::allreduce_attr> attrs;
     size_t size;
 };
 
@@ -581,7 +581,7 @@ public:
                         ccl::communicator *comm,
                         ccl::stream *stream,
                         ccl::datatype dtype,
-                        vector<ccl::allgatherv_attr> attrs,
+                        std::vector<ccl::allgatherv_attr> attrs,
                         size_t size)
             : rank(rank),
               comm(comm),
@@ -590,17 +590,17 @@ public:
               attrs(attrs),
               size(size) {}
 
-    shared_ptr<compute_result> submit(queue q,
-                                      size_t iter_idx,
-                                      size_t kernel_idx,
-                                      size_t count,
-                                      unordered_map<buffer_type, T *> buffer_for,
-                                      vector<sycl::event> deps) override {
+    std::shared_ptr<compute_result> submit(sycl::queue q,
+                                           size_t iter_idx,
+                                           size_t kernel_idx,
+                                           size_t count,
+                                           std::unordered_map<buffer_type, T *> buffer_for,
+                                           std::vector<sycl::event> deps) override {
         auto send_buf = buffer_for[buffer_type::weights];
         auto recv_buf = buffer_for[buffer_type::wide];
         ccl::event ccl_event;
-        vector<size_t> recv_counts(size, count);
-        vector<ccl::event> ccl_deps;
+        std::vector<size_t> recv_counts(size, count);
+        std::vector<ccl::event> ccl_deps;
         for (auto e : deps) {
             ccl_deps.push_back(ccl::create_event(e));
         }
@@ -636,17 +636,17 @@ public:
             h.single_task([=]() {});
         });
 
-        return make_shared<ccl_compute_result>(std::move(ccl_event),
-                                               std::move(start_event),
-                                               std::move(end_event),
-                                               api_time,
-                                               "allgatherv");
+        return std::make_shared<ccl_compute_result>(std::move(ccl_event),
+                                                    std::move(start_event),
+                                                    std::move(end_event),
+                                                    api_time,
+                                                    "allgatherv");
     }
 
     void simulate(size_t iter_idx,
                   size_t kernel_idx,
                   size_t count,
-                  unordered_map<buffer_type, T *> buffer_for) override {
+                  std::unordered_map<buffer_type, T *> buffer_for) override {
         auto send_buf = buffer_for[buffer_type::weights];
         auto recv_buf = buffer_for[buffer_type::wide];
 
@@ -664,7 +664,7 @@ private:
     ccl::communicator *comm;
     ccl::stream *stream;
     ccl::datatype dtype;
-    vector<ccl::allgatherv_attr> attrs;
+    std::vector<ccl::allgatherv_attr> attrs;
     size_t size;
     ;
 };
@@ -676,7 +676,7 @@ public:
                              ccl::communicator *comm,
                              ccl::stream *stream,
                              ccl::datatype dtype,
-                             vector<ccl::reduce_scatter_attr> attrs,
+                             std::vector<ccl::reduce_scatter_attr> attrs,
                              size_t size)
             : rank(rank),
               comm(comm),
@@ -685,16 +685,16 @@ public:
               attrs(attrs),
               size(size) {}
 
-    shared_ptr<compute_result> submit(queue q,
-                                      size_t iter_idx,
-                                      size_t kernel_idx,
-                                      size_t count,
-                                      unordered_map<buffer_type, T *> buffer_for,
-                                      vector<sycl::event> deps) override {
+    std::shared_ptr<compute_result> submit(sycl::queue q,
+                                           size_t iter_idx,
+                                           size_t kernel_idx,
+                                           size_t count,
+                                           std::unordered_map<buffer_type, T *> buffer_for,
+                                           std::vector<sycl::event> deps) override {
         auto send_buf = buffer_for[buffer_type::wide];
         auto recv_buf = buffer_for[buffer_type::weights];
         ccl::event ccl_event;
-        vector<ccl::event> ccl_deps;
+        std::vector<ccl::event> ccl_deps;
 
         auto start_event = q.submit([&](auto &h) {
             h.depends_on(deps);
@@ -733,22 +733,22 @@ public:
             h.single_task([=]() {});
         });
 
-        return make_shared<ccl_compute_result>(std::move(ccl_event),
-                                               std::move(start_event),
-                                               std::move(end_event),
-                                               api_time,
-                                               "reduce scatter");
+        return std::make_shared<ccl_compute_result>(std::move(ccl_event),
+                                                    std::move(start_event),
+                                                    std::move(end_event),
+                                                    api_time,
+                                                    "reduce scatter");
     }
 
     void simulate(size_t iter_idx,
                   size_t kernel_idx,
                   size_t count,
-                  unordered_map<buffer_type, T *> buffer_for) override {
+                  std::unordered_map<buffer_type, T *> buffer_for) override {
         size_t wide_count = count * size;
         auto send_buf = buffer_for[buffer_type::wide];
         auto recv_buf = buffer_for[buffer_type::weights];
 
-        vector<T> gather_buf;
+        std::vector<T> gather_buf;
         if (rank == 0) {
             gather_buf.resize(wide_count * size);
         }
@@ -794,6 +794,6 @@ private:
     ccl::communicator *comm;
     ccl::stream *stream;
     ccl::datatype dtype;
-    vector<ccl::reduce_scatter_attr> attrs;
+    std::vector<ccl::reduce_scatter_attr> attrs;
     size_t size;
 };

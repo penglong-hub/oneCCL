@@ -20,8 +20,6 @@
 
 #ifdef CCL_ENABLE_SYCL
 #include <sycl/sycl.hpp>
-using namespace sycl;
-using namespace sycl::access;
 #endif // CCL_ENABLE_SYCL
 
 #include "base.hpp"

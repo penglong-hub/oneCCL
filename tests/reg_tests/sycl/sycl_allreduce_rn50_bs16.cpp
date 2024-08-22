@@ -15,7 +15,7 @@ using namespace std;
 using namespace sycl;
 
 int64_t MemcpyInFusionBuffer(const vector<float *> &entries,
-                             const vector<size_t> &sizes,
+                             const std::vector<size_t> &sizes,
                              void *buffer,
                              queue &q,
                              size_t index,
@@ -29,7 +29,7 @@ int64_t MemcpyInFusionBuffer(const vector<float *> &entries,
     return offset;
 }
 void MemcpyOutFusionBuffer(vector<float *> &entries,
-                           vector<size_t> &sizes,
+                           std::vector<size_t> &sizes,
                            void *buffer,
                            queue &q,
                            size_t index,
@@ -45,7 +45,7 @@ void MemcpyOutFusionBuffer(vector<float *> &entries,
 int main(int argc, char *argv[]) {
     CTEvent::enabled() = true;
     auto pid = CTEvent::forkcmd();
-    const vector<size_t> sizes{
+    const std::vector<size_t> sizes{
         4000, 8192000, 8192, 8192, 4194304, 2048, 2048, 9437184, 2048, 2048, 4194304, 8192,
         8192, 4194304, 2048, 2048, 9437184, 2048, 2048, 4194304, 8192, 8192, 8388608, 8192,
         8192, 4194304, 2048, 2048, 9437184, 2048, 2048, 2097152, 4096, 4096, 1048576, 1024,
@@ -65,7 +65,7 @@ int main(int argc, char *argv[]) {
     int c, dtype_size = 4, warmup = 20, iters = 10;
     bool enable_cache = false, root_as_device = false, out_of_order = false;
     string group;
-    vector<int> groups{ 161 };
+    std::vector<int> groups{ 161 };
 
     while ((c = getopt(argc, argv, "orc:g:i:w:")) != -1)
         switch (c) {
@@ -81,7 +81,7 @@ int main(int argc, char *argv[]) {
             }
             case 'i': iters = atoi(optarg); break;
             case 'w': warmup = atoi(optarg); break;
-            case '?': cout << "Unknown option\n"; return 1;
+            case '?': std::cout << "Unknown option\n"; return 1;
             default: abort();
         }
 
@@ -141,7 +141,7 @@ int main(int argc, char *argv[]) {
             CTEvent::push("iteration");
         size_t offset = 0;
         for (auto g : groups) {
-            string suffix = to_string(offset);
+            string suffix = std::to_string(offset);
             if (i >= warmup)
                 CTEvent::push("memcpy_in_" + suffix);
             auto cur_count =
@@ -153,10 +153,10 @@ int main(int argc, char *argv[]) {
             }
             auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
             if (enable_cache) {
-                string match_id = "_len_" + to_string(cur_count);
+                string match_id = "_len_" + std::to_string(cur_count);
 
                 for (size_t idx = 0; idx < entries.size(); idx++) {
-                    match_id += "_" + to_string(idx);
+                    match_id += "_" + std::to_string(idx);
                 }
 
                 attr.set<ccl::operation_attr_id::match_id>(ccl::string_class(match_id));

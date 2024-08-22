@@ -88,7 +88,7 @@ int main() {
 
     CHECK_BF16_ERROR(send_buf, recv_buf, comm);
 
-    cout << "PASSED\n";
+    std::cout << "PASSED\n";
 
     return 0;
 }

@@ -60,7 +60,7 @@ int main(int argc, char *argv[]) {
         // others should not send anything
         int send_count = is_activate(rank) ? activate_send_count : 0;
 
-        vector<size_t> recv_counts(size, 0);
+        std::vector<size_t> recv_counts(size, 0);
 
         // prepare the receive vectors
         size_t total_receive_counts = 0;
@@ -70,7 +70,7 @@ int main(int argc, char *argv[]) {
         }
 
         // prepare the send buffer
-        vector<int> send_buf_host(send_count, -1);
+        std::vector<int> send_buf_host(send_count, -1);
         for (int i = 0; i < send_count; ++i) {
             // fill the buffer with values that:
             //  - are unique inside the send buffer,
@@ -83,7 +83,7 @@ int main(int argc, char *argv[]) {
             int rank_plus_1 = rank + 1;
             send_buf_host[i] = rank_plus_1 * rank_plus_1 + i;
         }
-        vector<int> recv_buf_host(total_receive_counts, 0);
+        std::vector<int> recv_buf_host(total_receive_counts, 0);
         size_t send_bytes = send_buf_host.size() * sizeof(int);
 
         // buffer size needs to be > 0 - level zero requirement
@@ -103,10 +103,10 @@ int main(int argc, char *argv[]) {
         utils::dump_vec(recv_counts, "recvcounts");
 
         if (send_buf_device == nullptr) {
-            cout << "send buf device is nullptr, send count is " << send_count << "\n";
+            std::cout << "send buf device is nullptr, send count is " << send_count << "\n";
         }
         else {
-            cout << "send buf device is not nullptr, send count is " << send_count << "\n";
+            std::cout << "send buf device is not nullptr, send count is " << send_count << "\n";
         }
         // invoke allgatherv
         ccl::allgatherv(send_buf_device, send_count, recv_bufs, recv_counts, comm, stream).wait();
@@ -125,7 +125,7 @@ int main(int argc, char *argv[]) {
             utils::dump_vec(recv_buf_host, "recv buf");
         }
         else {
-            cout << "send count too high, skipping buffer dump\n";
+            std::cout << "send count too high, skipping buffer dump\n";
         }
         size_t total_received_count = 0;
 
@@ -138,28 +138,29 @@ int main(int argc, char *argv[]) {
                     int value = rank_idxp1 * rank_idxp1 + i;
                     if (recv_buf_host[offset++] != value) {
                         ++failure_count;
-                        cout << "FAILED: expected: " << value << ", found: " << recv_buf_host[i]
-                             << std::endl;
+                        std::cout << "FAILED: expected: " << value
+                                  << ", found: " << recv_buf_host[i] << std::endl;
                         break;
                     }
                 }
             }
             else if (recv_counts[rank_idx] != 0) {
                 ++failure_count;
-                cout << "FAILED: receive counts of a buffer that should be empty are not zero\n";
+                std::cout
+                    << "FAILED: receive counts of a buffer that should be empty are not zero\n";
                 break;
             }
         }
         if (total_received_count != (size_t)(activate_send_count * (size / 2))) {
             ++failure_count;
-            cout << "FAILED: incorrect total" << total_received_count << " vs "
-                 << (size_t)(activate_send_count * (size / 2)) << "\n";
+            std::cout << "FAILED: incorrect total" << total_received_count << " vs "
+                      << (size_t)(activate_send_count * (size / 2)) << "\n";
             break;
         }
     }
 
     if (failure_count == 0) {
-        cout << "PASSED\n";
+        std::cout << "PASSED\n";
     }
 
     return 0;

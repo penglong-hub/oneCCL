@@ -118,11 +118,11 @@ int main(int argc, char *argv[]) {
     {
         for (size_t i = 0; i < count * num_iters; i++) {
             if (check_buf_acc[i] == -1) {
-                cout << "FAILED\n";
+                std::cout << "FAILED\n";
                 return -1;
             }
         }
-        cout << "PASSED\n";
+        std::cout << "PASSED\n";
     }
 
     auto event = ccl::barrier(comm, stream, ccl::default_barrier_attr);

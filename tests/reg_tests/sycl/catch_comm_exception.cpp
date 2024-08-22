@@ -68,21 +68,21 @@ int main(int argc, char* argv[]) {
 
     try {
         ccl::create_communicator(size, rank, dev, ctx, kvs);
-        cout << "FAILED\n";
+        std::cout << "FAILED\n";
         return -1;
     }
     catch (...) {
-        cout << "can not create device communicator\n";
+        std::cout << "can not create device communicator\n";
     }
 
     auto comm = ccl::create_communicator(size, rank, kvs);
     auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
-    cout << "host communicator is created\n";
+    std::cout << "host communicator is created\n";
 
     MSG_LOOP(comm, std::vector<float> send_buf(msg_count, static_cast<float>(comm.rank() + 1));
              std::vector<float> recv_buf(msg_count);
              run_collective("regular allreduce", send_buf, recv_buf, comm, attr););
-    cout << "PASSED\n";
+    std::cout << "PASSED\n";
 
     return 0;
 }

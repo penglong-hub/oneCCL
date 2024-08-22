@@ -218,8 +218,8 @@ int case_envs_2_ranks(const test_args& args) {
     sycl::buffer<int> check_buf1(count);
     std::vector<ccl::event> ccl_events;
 
-    auto attr = create_attr(cache_type, count, to_string(0));
-    auto attr1 = create_attr(cache_type, count, to_string(1));
+    auto attr = create_attr(cache_type, count, std::to_string(0));
+    auto attr1 = create_attr(cache_type, count, std::to_string(1));
 
     bool failed = false, failed1 = false;
 
@@ -652,9 +652,9 @@ int case_envs_8_ranks(const test_args& args) {
     sycl::buffer<int> check_buf2(count);
     std::vector<ccl::event> ccl_events;
 
-    auto attr = create_attr(args.cache_type, count, to_string(0));
-    auto attr1 = create_attr(args.cache_type, count, to_string(1));
-    auto attr2 = create_attr(args.cache_type, count, to_string(2));
+    auto attr = create_attr(args.cache_type, count, std::to_string(0));
+    auto attr1 = create_attr(args.cache_type, count, std::to_string(1));
+    auto attr2 = create_attr(args.cache_type, count, std::to_string(2));
 
     bool failed = false, failed1 = false, failed2 = false;
 
@@ -942,29 +942,29 @@ int case_envs_pt2pt_coll(const test_args& args) {
     sycl::buffer<int> check_buf2(count);
     std::vector<ccl::event> ccl_events;
 
-    auto attr = create_attr(args.cache_type, count, to_string(0));
-    auto attr1 = create_attr(args.cache_type, count, to_string(1));
-    auto attr2 = create_attr(args.cache_type, count, to_string(2));
+    auto attr = create_attr(args.cache_type, count, std::to_string(0));
+    auto attr1 = create_attr(args.cache_type, count, std::to_string(1));
+    auto attr2 = create_attr(args.cache_type, count, std::to_string(2));
 
     bool failed = false, failed1 = false, failed2 = false;
 
     // for allgatherv create buffers
-    buffer<int> coll_send_buf(count);
-    buffer<int> expected_buf(count * size);
-    buffer<int> coll_recv_buf(count * size);
+    sycl::buffer<int> coll_send_buf(count);
+    sycl::buffer<int> expected_buf(count * size);
+    sycl::buffer<int> coll_recv_buf(count * size);
 
-    vector<size_t> recv_counts(size, count);
+    std::vector<size_t> recv_counts(size, count);
 
     // for allreduce
-    buffer<int> send_buf(count);
-    buffer<int> recv_buf(count);
+    sycl::buffer<int> send_buf(count);
+    sycl::buffer<int> recv_buf(count);
 
     for (size_t iter_idx = 0; iter_idx < iter_num; iter_idx++) {
         // for allreduce begin
         {
             // open buffers and initialize them on the host side
-            host_accessor send_buf_acc(send_buf, write_only);
-            host_accessor recv_buf_acc(recv_buf, write_only);
+            sycl::host_accessor send_buf_acc(send_buf, sycl::write_only);
+            sycl::host_accessor recv_buf_acc(recv_buf, sycl::write_only);
             for (size_t i = 0; i < count; i++) {
                 send_buf_acc[i] = rank;
                 recv_buf_acc[i] = -1;
@@ -973,7 +973,7 @@ int case_envs_pt2pt_coll(const test_args& args) {
 
         // open send_buf and modify it on the device side
         q.submit([&](auto& h) {
-            accessor send_buf_acc(send_buf, h, write_only);
+            sycl::accessor send_buf_acc(send_buf, h, sycl::write_only);
             h.parallel_for(count, [=](auto id) {
                 send_buf_acc[id] += 1;
             });
@@ -983,7 +983,7 @@ int case_envs_pt2pt_coll(const test_args& args) {
         ccl::allreduce(send_buf, recv_buf, count, ccl::reduction::sum, comm, stream).wait();
 
         q.submit([&](auto& h) {
-            accessor recv_buf_acc(recv_buf, h, write_only);
+            sycl::accessor recv_buf_acc(recv_buf, h, sycl::write_only);
             h.parallel_for(count, [=](auto id) {
                 if (recv_buf_acc[id] != size * (size + 1) / 2) {
                     recv_buf_acc[id] = -1;
@@ -996,16 +996,16 @@ int case_envs_pt2pt_coll(const test_args& args) {
 
         // print out the result of the test on the host side
         {
-            host_accessor recv_buf_acc(recv_buf, read_only);
+            sycl::host_accessor recv_buf_acc(recv_buf, sycl::read_only);
             size_t i;
             for (i = 0; i < count; i++) {
                 if (recv_buf_acc[i] == -1) {
-                    cout << "FAILED (allreduce)\n";
+                    std::cout << "FAILED (allreduce)\n";
                     break;
                 }
             }
             if (i == count) {
-                cout << "PASSED (allreduce)\n";
+                std::cout << "PASSED (allreduce)\n";
             }
         }
         // allreduce end
@@ -1221,9 +1221,9 @@ int case_envs_pt2pt_coll(const test_args& args) {
         // allgatherv begin
         {
             /* open buffers and initialize them on the host side */
-            host_accessor send_buf_acc(coll_send_buf, write_only);
-            host_accessor recv_buf_acc(coll_recv_buf, write_only);
-            host_accessor expected_acc_buf(expected_buf, write_only);
+            sycl::host_accessor send_buf_acc(coll_send_buf, sycl::write_only);
+            sycl::host_accessor recv_buf_acc(coll_recv_buf, sycl::write_only);
+            sycl::host_accessor expected_acc_buf(expected_buf, sycl::write_only);
 
             for (size_t i = 0; i < count; i++) {
                 send_buf_acc[i] = rank;
@@ -1240,7 +1240,7 @@ int case_envs_pt2pt_coll(const test_args& args) {
 
         /* open send_buf and modify it on the device side */
         q.submit([&](auto& h) {
-            accessor send_buf_acc(coll_send_buf, h, write_only);
+            sycl::accessor send_buf_acc(coll_send_buf, h, sycl::write_only);
             h.parallel_for(count, [=](auto id) {
                 send_buf_acc[id] += 1;
             });
@@ -1254,8 +1254,8 @@ int case_envs_pt2pt_coll(const test_args& args) {
 
         // open recv_buf and check its correctness on the device side
         q.submit([&](auto& h) {
-            accessor recv_buf_acc(coll_recv_buf, h, write_only);
-            accessor expected_buf_acc(expected_buf, h, read_only);
+            sycl::accessor recv_buf_acc(coll_recv_buf, h, sycl::write_only);
+            sycl::accessor expected_buf_acc(expected_buf, h, sycl::read_only);
             h.parallel_for(size * count, [=](auto id) {
                 if (recv_buf_acc[id] != expected_buf_acc[id]) {
                     recv_buf_acc[id] = -1;
@@ -1268,16 +1268,16 @@ int case_envs_pt2pt_coll(const test_args& args) {
 
         // print out the result of the test on the host side
         {
-            host_accessor recv_buf_acc(coll_recv_buf, read_only);
+            sycl::host_accessor recv_buf_acc(coll_recv_buf, sycl::read_only);
             size_t j;
             for (j = 0; j < size * count; j++) {
                 if (recv_buf_acc[j] == -1) {
-                    cout << "FAILED (allgatherv)\n";
+                    std::cout << "FAILED (allgatherv)\n";
                     break;
                 }
             }
             if (j == size * count) {
-                cout << "PASSED (allgatherv)\n";
+                std::cout << "PASSED (allgatherv)\n";
             }
         }
     }
