@@ -385,6 +385,10 @@ const T *ptr_offset(const T *ptr, size_t offset) {
     return static_cast<const char *>(ptr) + offset;
 }
 
+inline bool is_aligned(const void *buf, const size_t size, const int alignment) {
+    return (size_t)buf % alignment == 0 && size % alignment == 0;
+}
+
 inline bool is_aligned(const void *send_buf,
                        const void *recv_buf,
                        const size_t size,
