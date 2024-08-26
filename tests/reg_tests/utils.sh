@@ -234,6 +234,10 @@ make_common_actions() {
     bench_backend=${3:-}
     bench_type=${4:-}
 
+    # Some tests might emit ANSI escape codes, but
+    # we don't want to see them inside logs.
+    export NO_COLOR=1
+
     check_impi
     check_ccl
 
