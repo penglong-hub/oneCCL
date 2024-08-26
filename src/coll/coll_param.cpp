@@ -472,17 +472,26 @@ void ccl_coll_param::validate() const {
 void ccl_coll_param::copy_deps(const std::vector<ccl::event>& d) {
 #ifdef CCL_ENABLE_SYCL
     deps.clear();
-    for (size_t idx = 0; idx < d.size(); idx++) {
-        try {
-            auto sycl_event = d[idx].get_native();
-            deps.push_back(ccl::create_event(sycl_event));
-        }
-        catch (ccl::exception&) {
-        }
-    }
-#else // CCL_ENABLE_SYCL
-    CCL_THROW_IF_NOT(d.size() == 0, "host deps are not supported yet");
 #endif // CCL_ENABLE_SYCL
+    // (modify this comment for other when new operations are integrated) Group api for send/recv ops
+    // are not expected to use of vector<ccl::event>& deps, that's why we skip.
+    // E.g. one of the issue can be that since deps are const ref, its lifetime is limited,
+    // when user passes it to the group api calls, but the group api can be executed later
+    // deps can be already destroyed.
+    if (!group_impl::is_group_active) {
+#ifdef CCL_ENABLE_SYCL
+        for (size_t idx = 0; idx < d.size(); idx++) {
+            try {
+                auto sycl_event = d[idx].get_native();
+                deps.push_back(ccl::create_event(sycl_event));
+            }
+            catch (ccl::exception&) {
+            }
+        }
+#else // CCL_ENABLE_SYCL
+        CCL_THROW_IF_NOT(d.size() == 0, "host deps are not supported yet");
+#endif // CCL_ENABLE_SYCL
+    }
 }
 
 void ccl_coll_param::set_common_fields(ccl::datatype d,

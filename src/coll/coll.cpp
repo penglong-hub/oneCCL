@@ -1185,9 +1185,13 @@ ccl::event ccl_recv(void* recv_buf,
         auto req = ccl_recv_impl(recv_buf, count, dtype, peer, attr, comm, stream, deps);
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
     };
-
-    ccl::event event{};
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
     if (group_impl::is_group_active) {
+        if (deps.size() != 0) {
+            LOG_WARN("ccl_recv doesn't expect deps with group calls");
+        }
         group_impl::add_operation(ccl_coll_recv, std::move(recv_operation));
         // async behavior is expected, no need to return event
     }
@@ -1229,8 +1233,13 @@ ccl::event ccl_send(const void* send_buf,
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
     };
 
-    ccl::event event{};
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
     if (group_impl::is_group_active) {
+        if (deps.size() != 0) {
+            LOG_WARN("ccl_send doesn't expect deps with group calls");
+        }
         group_impl::add_operation(ccl_coll_send, std::move(send_operation));
         // async behavior is expected, no need to return event
     }
