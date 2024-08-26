@@ -35,10 +35,7 @@ int main(int argc, char *argv[]) {
 
     buf_allocator<int> allocator(q);
 
-    auto usm_alloc_type = usm::alloc::shared;
-    if (argc > 2) {
-        usm_alloc_type = usm_alloc_type_from_string(argv[2]);
-    }
+    auto usm_alloc_type = usm_alloc_type_from_string(alloc_type);
 
     if (!check_sycl_usm(q, usm_alloc_type)) {
         return -1;
