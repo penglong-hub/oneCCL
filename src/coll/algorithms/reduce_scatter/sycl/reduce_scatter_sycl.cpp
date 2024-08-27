@@ -158,7 +158,7 @@ void inline copy_vec(const void* in, void* out, int out_idx, int b_idx, int in_i
     }
 }
 
-// single sycl kernel version
+// single kernel with sycl::vec
 template <typename T, int vec_size, int SGS>
 sycl::event transposeT(sycl::queue& q,
                        const void* send_buf,
@@ -169,27 +169,6 @@ sycl::event transposeT(sycl::queue& q,
                        int ppn,
                        std::vector<sycl::event>& dep_events) {
     sycl::event e;
-#if 0
-    /* single scalar kernel */
-    constexpr int wg_size = SGS;
-    size_t total_size = recv_count * nodes * ppn;
-    int kernel_size = (total_size + wg_size - 1) / wg_size * wg_size;
-    e = q.submit([=](sycl::handler &h) {
-        h.depends_on(dep_events);
-        h.parallel_for(
-            sycl::nd_range<1>(kernel_size, wg_size), [=](sycl::nd_item<1> it) {
-                const size_t idx = it.get_global_linear_id();
-                if (idx >= total_size)
-                    return;
-                int a = idx / recv_count;
-                int b = idx % recv_count;
-                int a_from = pred_loc(a, nodes, ppn);
-                int loc = a_from * recv_count + b;
-                ((T*) out_buf)[idx] = ((T*) send_buf)[loc];
-            });
-        });
-#else
-    /* single kernel with sycl::vec */
     constexpr int wg_size = SGS;
     constexpr int sg_size = SGS;
     size_t vec_count = recv_count / vec_size + recv_count % vec_size;
@@ -207,7 +186,6 @@ sycl::event transposeT(sycl::queue& q,
             copy_vec<T, vec_size>(send_buf, out_buf, a, b, a_from, recv_count);
         });
     });
-#endif
     return e;
 }
 
@@ -263,80 +241,6 @@ static sycl::event transpose(sycl::queue& q,
     return e;
 }
 
-// rearrange in the same buffer, still need a temporary buffer to copy out
-static sycl::event transpose_inplace(sycl::queue& q,
-                                     ccl_comm* comm,
-                                     const void* buf,
-                                     size_t recv_count,
-                                     datatype dtype,
-                                     int nodes,
-                                     int ppn) {
-    sycl::event e;
-
-    // nothing to do
-    if (nodes == 1 || ppn == 1) {
-        return e;
-    }
-
-    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
-    size_t chunk_size = recv_count * ccl_dtype.size();
-
-    void* tmp_buf;
-    int to_free = 0;
-    if (chunk_size <= comm->get_scaleout_device_buf_size()) {
-        tmp_buf = comm->get_scaleout_device_buf(q);
-    }
-    else {
-        tmp_buf = sycl::malloc_device(chunk_size, q);
-        to_free = 1;
-    }
-
-    std::vector<int> done(nodes * ppn, 0);
-    for (int i = 0; i < nodes * ppn; i++) {
-        if (done[i]) {
-            continue;
-        }
-        int pred = pred_loc(i, nodes, ppn);
-        if (pred == i) {
-            done[i] = 1;
-            continue;
-        }
-        // found a circle
-        int s = i;
-        int x = pred;
-        e = q.submit([=](sycl::handler& h) {
-            //h.depends_on(e);
-            h.memcpy(tmp_buf, (char*)buf + s * chunk_size, chunk_size);
-        });
-        int start = s;
-        while (start != x) {
-            e = q.submit([=](sycl::handler& h) {
-                //h.depends_on(e);
-                h.memcpy((char*)buf + s * chunk_size, (char*)buf + x * chunk_size, chunk_size);
-            });
-            done[s] = 1;
-            s = x;
-            x = pred_loc(x, nodes, ppn);
-            //printf("rearrange: %d %d %d %d\n", i, j, ppn, nnodes);
-        }
-        e = q.submit([=](sycl::handler& h) {
-            h.memcpy((char*)buf + s * chunk_size, tmp_buf, chunk_size);
-        });
-        done[s] = 1;
-    }
-    if (to_free) {
-        e = q.submit([=](sycl::handler& h) {
-            h.host_task([=]() {
-                sycl::free(tmp_buf, q);
-            });
-        });
-    }
-    else {
-        comm->put_scaleout_device_buf(tmp_buf);
-    }
-    return e;
-}
-
 static sycl::event rearrange(sycl::queue& q,
                              const void* send_buf,
                              void* staging_buf,
@@ -351,8 +255,7 @@ static sycl::event rearrange(sycl::queue& q,
 
     if (total_size <= 536870912) {
         // single sycl kernel
-        int align4 = ccl_dtype.size() >= 4 ||
-                     (sizeof((size_t)send_buf % 4 == 0 && (recv_count * ccl_dtype.size()) % 4 == 0));
+        int align4 = ccl_dtype.size() >= 4 || is_aligned(send_buf, recv_count * ccl_dtype.size(), 4);
         auto lambda = [&]<typename T>() {
             if (recv_count <= 65536) {
                 // can not use full vector size (8) if not 4-byte aligned
