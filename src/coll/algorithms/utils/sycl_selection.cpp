@@ -77,16 +77,19 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
             "Allreduce condition for single/multi-node not met");
     }
 
-    // Conditions specific to allgatherv and reduce_scatter
-    if (param.ctype == ccl_coll_allgatherv || param.ctype == ccl_coll_reduce_scatter) {
-        RETURN_FALSE_IF(!is_single_node, "Allgatherv and Reduce_scatter require single node");
-        RETURN_FALSE_IF(
-            comm_size != local_proc_count,
-            "Allgatherv and Reduce_scatter require comm size to match local proc count");
-        if (param.ctype == ccl_coll_reduce_scatter) {
-            RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
-                            "Reduce_scatter only supports sum reduction");
-        }
+    // Conditions specific to allgatherv
+    if (param.ctype == ccl_coll_allgatherv) {
+        RETURN_FALSE_IF(!is_single_node, "Allgatherv require single node");
+        RETURN_FALSE_IF(comm_size != local_proc_count,
+                        "Allgatherv requires comm size to match local proc count");
+    }
+
+    // Conditions specific to reduce_scatter
+    if (param.ctype == ccl_coll_reduce_scatter) {
+        RETURN_FALSE_IF(comm_size != local_proc_count,
+                        "Reduce_scatter require comm size to match local proc count");
+        RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
+                        "Reduce_scatter only supports sum reduction");
     }
 
     if (!ccl::global_data::env().disable_ze_port_check) {
