@@ -25,6 +25,14 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     size_t local_proc_count = ccl::global_data::get().get_local_proc_count();
     int comm_size = param.comm->size();
 
+    if (local_proc_count > 1) {
+        // if a tile has a proc, the other tile on 2-tile systems should have it as well
+        // case when subsequent cards use a single tile but other cards use two tiles
+        // e. g. 2 2 2 2 1 1
+        // is not possible due to how procs are allocated
+        RETURN_FALSE_IF(local_proc_count % 2 == 1);
+    }
+
     LOG_DEBUG("coll ",
               ccl_coll_type_to_str(param.ctype),
               ", local_proc_count ",
