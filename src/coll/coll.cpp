@@ -116,9 +116,11 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     // as `send_size`. We don't have to use `event` API because calls to oneCCL API
     // will never overlap in the scope of a single thread.
     if (!param.send_counts.empty()) {
-        ccl::profile::itt::task_begin(ccl_coll_type_to_str(param.ctype),
-                                      "send_size",
-                                      param.send_counts[0] * param.dtype.size());
+        auto send_size = std::accumulate(param.send_counts.begin(),
+                                         param.send_counts.end(),
+                                         decltype(param.send_counts)::value_type(0)) *
+                         param.dtype.size();
+        ccl::profile::itt::task_begin(ccl_coll_type_to_str(param.ctype), "send_size", send_size);
     }
     else {
         ccl::profile::itt::task_begin(ccl_coll_type_to_str(param.ctype));
