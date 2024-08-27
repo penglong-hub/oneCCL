@@ -105,7 +105,7 @@ function parse_arguments() {
         "-horovod-tests" )
             ENABLE_HOROVOD_TESTS="yes"
             ;;
-        "-pytorch_tests" )
+        "-pytorch-tests" )
             ENABLE_PYTORCH_TESTS="yes"
             ;;
         "-torch_ccl_tests" )
@@ -150,7 +150,7 @@ function print_help() {
     "<options>:\n" \
     "-ccl-examples:                run examples\n" \
     "-horovod-tests:               run Horovod tests"\
-    "-pytorch_tests:               run PyTorch tests"\
+    "-pytorch-tests:               run PyTorch tests"\
     "-torch_ccl_tests:             run Torch-ccl tests"\
     "-modulefile_tests:            run modulefile tests\n" \
     "-functional-tests:            run functional tests\n" \
@@ -345,6 +345,19 @@ function run_horovod_tests() {
 
     return $err
 }
+
+function run_pytorch_tests() {
+    if [[ ${ENABLE_PYTORCH_TESTS} == "no" ]]
+    then
+	return
+    fi
+
+    local err=0
+
+    ${CURRENT_WORK_DIR}/scripts/framework/pytorch/run.sh -mode ${fw_run_mode} || err=$?
+
+    return $err
+}
 #==============================================================================
 #                              MAIN
 #==============================================================================
@@ -358,3 +371,4 @@ run_examples_tests || (echo "ERROR: Examples tests FAILED with code $?"; exit 5)
 run_reg_tests || (echo "ERROR: Regression tests FAILED with code $?"; exit 5)
 run_valgrind_check || (echo "ERROR: Valgrind check FAILED with code $?"; exit 5)
 run_horovod_tests || (echo "ERROR: Horovod tests FAILED with code $?"; exit 5)
+run_pytorch_tests || (echo "ERROR: PyTorch tests FAILED with code $?"; exit 5)
