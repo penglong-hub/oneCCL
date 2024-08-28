@@ -747,7 +747,12 @@ ccl::status ccl_coll_build_topo_reduce_fill(ccl_sched* sched,
             LOG_DEBUG("topo/scale_up/intra: use ze_a2a_pipeline_read_write_entry");
 
             // Read block size used to offset send buffer.
-            const size_t read_block_count = count / pair_comm->size() / even_comm->size();
+            size_t read_block_count = count / pair_comm->size();
+            if (pair_comm->rank() == pair_comm->size() - 1) {
+                read_block_count += count % pair_comm->size();
+            }
+            read_block_count = read_block_count / even_comm->size();
+
             // Offset inside a read block.
             const size_t read_block_inner_offset = 0;
 
