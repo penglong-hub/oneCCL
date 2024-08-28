@@ -56,6 +56,8 @@ static constexpr unsigned max_entry_name_length = 64;
 __itt_domain* domain = __itt_domain_create("oneCCL::API");
 thread_local std::unordered_map<const char*, __itt_string_handle*> string_cache;
 
+// Start `itt_task` with specified name. The `name` argument should be a static string literal
+// for performance reasons.
 void task_begin(const char* name) {
     auto it = string_cache.find(name);
     if (it == string_cache.end()) {
@@ -64,6 +66,8 @@ void task_begin(const char* name) {
     __itt_task_begin(domain, __itt_null, __itt_null, string_cache[name]);
 }
 
+// Start `itt_task` with specified name and metadata field containing `uint64_t` value.
+// The `name` argument should be a static string literal for performance reasons.
 void task_begin(const char* name, const char* meta_name, uint64_t value) {
     auto it = string_cache.find(name);
     if (it == string_cache.end()) {
@@ -117,6 +121,8 @@ void set_thread_name(const std::string& name) {
     __itt_thread_set_name(name.c_str());
 }
 
+// Fetch or create a new `__itt_event` object for tracing events in code.
+// The `name` argument should be a static string literal for performance reasons.
 __itt_event event_get(const char* name) {
     if (ccl::global_data::env().itt_level == 0) {
         return invalid_event;
