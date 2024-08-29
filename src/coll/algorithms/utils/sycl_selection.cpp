@@ -79,6 +79,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     if (param.ctype == ccl_coll_allreduce) {
         RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
                         "Allreduce only supports sum reduction");
+        RETURN_FALSE_IF(!is_single_node, "Allreduce requires single node");
         RETURN_FALSE_IF(
             (is_single_node && comm_size != local_proc_count) ||
                 (!is_single_node && param.comm->get_node_comm()->size() != local_proc_count),
@@ -87,7 +88,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 
     // Conditions specific to allgatherv
     if (param.ctype == ccl_coll_allgatherv) {
-        RETURN_FALSE_IF(!is_single_node, "Allgatherv require single node");
+        RETURN_FALSE_IF(!is_single_node, "Allgatherv requires single node");
         RETURN_FALSE_IF(comm_size != local_proc_count,
                         "Allgatherv requires comm size to match local proc count");
     }
