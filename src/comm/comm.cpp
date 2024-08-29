@@ -517,6 +517,56 @@ ccl_scaleout_device_bufs::~ccl_scaleout_device_bufs() {
     }
 }
 
+ccl_scaleout_device_bufs::ccl_scaleout_device_bufs(const ccl_scaleout_device_bufs& other)
+        : buf_size(other.buf_size),
+          index(other.index),
+          device(other.device) {
+    sycl::queue q(device);
+
+    for (int i = 0; i < buf_count; ++i) {
+        if (other.device_bufs[i] != nullptr) {
+            device_bufs[i] = sycl::malloc_device(buf_size, q);
+            q.memcpy(device_bufs[i], other.device_bufs[i], buf_size).wait();
+        }
+        else {
+            device_bufs[i] = nullptr;
+        }
+    }
+}
+
+ccl_scaleout_device_bufs& ccl_scaleout_device_bufs::operator=(
+    const ccl_scaleout_device_bufs& other) {
+    if (this == &other) {
+        return *this;
+    }
+
+    for (int i = 0; i < buf_count; ++i) {
+        if (device_bufs[i] != nullptr) {
+            sycl::queue q(device);
+            sycl::free(device_bufs[i], q);
+            device_bufs[i] = nullptr;
+        }
+    }
+
+    buf_size = other.buf_size;
+    index = other.index;
+    device = other.device;
+
+    sycl::queue q(device);
+
+    for (int i = 0; i < buf_count; ++i) {
+        if (other.device_bufs[i] != nullptr) {
+            device_bufs[i] = sycl::malloc_device(buf_size, q);
+            q.memcpy(device_bufs[i], other.device_bufs[i], buf_size).wait();
+        }
+        else {
+            device_bufs[i] = nullptr;
+        }
+    }
+
+    return *this;
+}
+
 void ccl_scaleout_pipeline_bufs::allocate_pipe_chunks(int num_bufs) {
     assert(num_chunk_buffs == num_bufs);
     if (send_pipe_buffer)
