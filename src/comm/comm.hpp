@@ -209,7 +209,10 @@ private:
 
 class alignas(CACHELINE_SIZE) ccl_scaleout_pipeline_bufs {
 public:
+    ccl_scaleout_pipeline_bufs() = default;
     ~ccl_scaleout_pipeline_bufs();
+    ccl_scaleout_pipeline_bufs(const ccl_scaleout_pipeline_bufs& other);
+    ccl_scaleout_pipeline_bufs& operator=(const ccl_scaleout_pipeline_bufs& other);
     void** get_scaleout_send_pipeline_bufs(int num_bufs) {
         allocate_pipe_chunks(num_bufs);
         return (void**)send_pipe_chunks;
