@@ -571,8 +571,8 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
                   ", mode: ",
                   to_string(mode));
 
-        auto group_copy = group;
-        group_copy->set_sync_obj(groups_sync_obj);
+        auto moved_group = std::move(group);
+        moved_group->set_sync_obj(groups_sync_obj);
         size_t this_chunk_count = bytes / dtype_size;
         LOG_DEBUG("Count: ", this_chunk_count);
 
@@ -585,14 +585,14 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
                  rbuf,
                  this_chunk_count,
                  sync_obj,
-                 group_copy,
+                 moved_group,
                  offset,
                  combined_recv_count,
                  fill_op_lambda](ccl_sched* s) {
                     s->inherit_ze_managers_from(sched);
                     s->set_init_ze_hook_sync_obj(sync_obj);
                     s->set_ze_commands_bypass_flag(false);
-                    s->set_group(std::move(group_copy));
+                    s->set_group(std::move(moved_group));
 
                     fill_op_lambda(s, sbuf, rbuf, this_chunk_count, offset, combined_recv_count);
                 },
@@ -613,7 +613,7 @@ ccl::status ccl_build_topo_uniform_buff_size_op(
         is_parallelizable_chunks &=
             ccl_is_ptr_aligned(reinterpret_cast<uintptr_t>(rbuf.get_ptr()), mem_align);
         if (!is_parallelizable_chunks) {
-            group->disable_parallel_execution();
+            moved_group->disable_parallel_execution();
         }
     }
 
