@@ -163,7 +163,7 @@ env_data::env_data()
 #ifdef ENABLE_DEBUG //TODO: MLSL-2664
           enable_sycl_kernels(0),
 #else // ENABLE_DEBUG
-          enable_sycl_kernels(0),
+          enable_sycl_kernels(1),
 #endif // ENABLE_DEBUG
 
           sycl_ccl_barrier(0),
@@ -212,6 +212,7 @@ env_data::env_data()
 #endif // CCL_ENABLE_SYCL
           enable_p2p_access(CCL_ENV_INT_NOT_SPECIFIED),
           enable_fabric_vertex_connection_check(1),
+          enable_wa_fabric_vertex_connection_check(0),
 
 #ifdef CCL_ENABLE_MPI
           mpi_lib_path(),
@@ -546,6 +547,7 @@ void env_data::parse() {
     p.env_2_topo(CCL_TOPO_COLOR, topo_color_names, topo_color);
     p.env_2_type(CCL_TOPO_P2P_ACCESS, enable_p2p_access);
     p.env_2_type(CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK, enable_fabric_vertex_connection_check);
+    p.env_2_type(CCL_TOPO_WA_FABRIC_VERTEX_CONNECTION_CHECK, enable_wa_fabric_vertex_connection_check);
 
 #ifdef CCL_ENABLE_MPI
     p.env_2_type(CCL_MPI_LIBRARY_PATH, mpi_lib_path);
@@ -963,6 +965,7 @@ void env_data::print(int rank) {
                                                               : CCL_ENV_STR_NOT_SPECIFIED);
 
     LOG_INFO(CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK, ": ", enable_fabric_vertex_connection_check);
+    LOG_INFO(CCL_TOPO_WA_FABRIC_VERTEX_CONNECTION_CHECK, ": ", enable_wa_fabric_vertex_connection_check);
     LOG_INFO(
         CCL_KERNEL_PATH, ": ", (!kernel_path.empty()) ? kernel_path : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_KERNEL_DEBUG, ": ", kernel_debug);

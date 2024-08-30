@@ -31,12 +31,14 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         sycl::event sycl_e;
         std::vector<sycl::event> dep_events = get_sycl_events(deps);
         if (send_buf != recv_buf) {
+            LOG_DEBUG("single rank: out-of-place case, coll: reduce_scatter");
             sycl_e = q.submit([=](sycl::handler& h) {
                 h.depends_on(dep_events);
                 h.memcpy(recv_buf, send_buf, recv_count * ccl_dtype.size());
             });
         }
         else {
+            LOG_DEBUG("single rank: inplace case, coll: reduce_scatter");
             sycl_e = submit_wait_on_events(q, dep_events);
         }
         return ccl::event::create_from_native(sycl_e);
@@ -445,16 +447,11 @@ ccl::event reduce_scatter_sycl(sycl::queue& q,
                                size_t recv_count,
                                datatype dtype,
                                reduction reduction,
-                               const ccl::communicator& comm,
-                               const stream& op_stream,
+                               ccl_comm* comm,
+                               ccl_stream* op_stream,
                                const reduce_scatter_attr& attr,
                                const vector_class<event>& deps,
                                bool& done) {
-    ccl::impl_dispatch disp;
-    std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
-    ccl_comm* comm_ = (ccl_comm*)(disp_comm.get());
-    ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
-
     if (recv_count == 0) {
         done = true;
         auto sycl_events = get_sycl_events(deps);
@@ -464,13 +461,13 @@ ccl::event reduce_scatter_sycl(sycl::queue& q,
 
     bool is_single_node = false;
     if (ccl::global_data::env().backend == backend_mode::native) {
-        const ccl::topo_manager& topo_manager = comm_->get_topo_manager();
+        const ccl::topo_manager& topo_manager = comm->get_topo_manager();
         is_single_node = topo_manager.is_single_node;
     }
 
     // ESIMD scale-up does not support sub-communicators
     if (ccl::global_data::env().sycl_esimd) {
-        int ppn = is_single_node ? comm_->size() : comm_->get_node_comm()->size();
+        int ppn = is_single_node ? comm->size() : comm->get_node_comm()->size();
         if (ppn != ccl::global_data::get().get_local_proc_count() && ppn != 1) {
             done = false;
             ccl::event ev;
@@ -481,13 +478,13 @@ ccl::event reduce_scatter_sycl(sycl::queue& q,
     if (is_single_node && ccl::global_data::env().sycl_single_node_algorithm) {
         LOG_DEBUG("reduce_scatter is_single_node");
         return reduce_scatter_sycl_single_node(
-            q, send_buf, recv_buf, recv_count, dtype, reduction, comm_, global_stream, deps, done);
+            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, deps, done);
     }
 
     CCL_THROW_IF_NOT(q.is_in_order(), "SYCL queue must be in-order");
 
     return reduce_scatter_sycl_multi_node(
-        q, send_buf, recv_buf, recv_count, dtype, reduction, comm_, global_stream, deps, done);
+        q, send_buf, recv_buf, recv_count, dtype, reduction, comm, op_stream, deps, done);
 }
 
 } // namespace v1

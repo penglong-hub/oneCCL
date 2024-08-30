@@ -48,6 +48,13 @@
 #include "unordered_coll/unordered_coll.hpp"
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+#include "coll/algorithms/utils/sycl_selection.hpp"
+#include "coll/algorithms/allreduce/sycl/allreduce_sycl.hpp"
+#include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.hpp"
+#include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 ccl_request* exec_single_rank_inplace_coll(const ccl_coll_param& param) {
     std::vector<sycl::event> events{};
     for (size_t idx = 0; idx < param.deps.size(); idx++) {
@@ -1016,6 +1023,63 @@ ccl_request* ccl_allgather_impl(const void* send_buf,
     return req;
 }
 
+ccl::event ccl_allgatherv(const void* send_buf,
+                          size_t send_count,
+                          void* recv_buf,
+                          const ccl::vector_class<size_t>& recv_counts,
+                          ccl::datatype dtype,
+                          const ccl_coll_attr& attr,
+                          ccl_comm* comm,
+                          const ccl_stream* stream,
+                          const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_allgatherv,
+                                                          send_count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          recv_buf,
+                                                          ccl::reduction::custom,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
+
+    if (can_use_sycl_kernels(param)) {
+        LOG_DEBUG("|CCL_SYCL| allgatherv selects sycl-kernels send_count: ",
+                  send_count,
+                  ", datatype: ",
+                  dtype);
+
+        bool done = false;
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
+        ccl::event ccl_event = ccl::allgather_sycl(q,
+                                                   send_buf,
+                                                   send_count,
+                                                   recv_buf,
+                                                   recv_counts,
+                                                   dtype,
+                                                   comm,
+                                                   op_stream,
+                                                   dummy_unused_attr,
+                                                   deps,
+                                                   done);
+        if (done) {
+            if (ccl::global_data::env().enable_op_sync) {
+                ccl_event.wait();
+            }
+            return ccl_event;
+        }
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    ccl_request* req = ccl_allgatherv_impl(
+        send_buf, send_count, recv_buf, recv_counts.data(), dtype, attr, comm, stream, deps);
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
 ccl_request* ccl_allgatherv_impl(const void* send_buf,
                                  size_t send_count,
                                  void* recv_buf,
@@ -1033,6 +1097,61 @@ ccl_request* ccl_allgatherv_impl(const void* send_buf,
     return req;
 }
 
+ccl::event ccl_allreduce(const void* send_buf,
+                         void* recv_buf,
+                         size_t count,
+                         ccl::datatype dtype,
+                         ccl::reduction reduction,
+                         const ccl_coll_attr& attr,
+                         ccl_comm* comm,
+                         const ccl_stream* stream,
+                         const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_allreduce,
+                                                          count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          recv_buf,
+                                                          reduction,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
+
+    if (can_use_sycl_kernels(param)) {
+        LOG_DEBUG(
+            "|CCL_SYCL| allreduce selects sycl-kernels count: ", count, ", datatype: ", dtype);
+
+        bool done = false;
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::allreduce_attr>();
+        ccl::event ccl_event = allreduce_sycl(q,
+                                              send_buf,
+                                              recv_buf,
+                                              count,
+                                              dtype,
+                                              reduction,
+                                              comm,
+                                              const_cast<ccl_stream*>(stream),
+                                              dummy_unused_attr,
+                                              deps,
+                                              done);
+        if (done) {
+            if (ccl::global_data::env().enable_op_sync) {
+                ccl_event.wait();
+            }
+            return ccl_event;
+        }
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    ccl_request* req =
+        ccl_allreduce_impl(send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
 ccl_request* ccl_allreduce_impl(const void* send_buf,
                                 void* recv_buf,
                                 size_t count,
@@ -1045,10 +1164,9 @@ ccl_request* ccl_allreduce_impl(const void* send_buf,
     ccl_coll_param param = ccl_coll_param::create_allreduce_param(
         send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
 
-    // TODO: skip_scheduler code should go here...
-
     auto req = ccl_coll_create(param, attr);
-    LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req, " count ", count);
+    LOG_DEBUG(
+        "coll ", ccl_coll_type_to_str(param.ctype), " created, req ", stream, " count ", count);
     return req;
 }
 
@@ -1064,7 +1182,8 @@ ccl_request* ccl_alltoall_impl(const void* send_buf,
         send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
 
     auto req = ccl_coll_create(param, attr);
-    LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req, " count ", count);
+    LOG_DEBUG(
+        "coll ", ccl_coll_type_to_str(param.ctype), " created, req ", stream, " count ", count);
     return req;
 }
 
@@ -1162,6 +1281,63 @@ ccl_request* ccl_reduce_impl(const void* send_buf,
     auto req = ccl_coll_create(param, attr);
     LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;
+}
+
+ccl::event ccl_reduce_scatter(const void* send_buf,
+                              void* recv_buf,
+                              size_t recv_count,
+                              ccl::datatype dtype,
+                              ccl::reduction reduction,
+                              const ccl_coll_attr& attr,
+                              ccl_comm* comm,
+                              const ccl_stream* stream,
+                              const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_reduce_scatter,
+                                                          recv_count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          recv_buf,
+                                                          reduction,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
+
+    if (can_use_sycl_kernels(param)) {
+        LOG_DEBUG("|CCL_SYCL| reduce_scatter selects sycl-kernels recv_count: ",
+                  recv_count,
+                  ", datatype: ",
+                  dtype)
+        bool done = false;
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
+        ccl::event ccl_event = reduce_scatter_sycl(q,
+                                                   send_buf,
+                                                   recv_buf,
+                                                   recv_count,
+                                                   dtype,
+                                                   reduction,
+                                                   comm,
+                                                   const_cast<ccl_stream*>(stream),
+                                                   dummy_unused_attr,
+                                                   deps,
+                                                   done);
+        if (done) {
+            if (ccl::global_data::env().enable_op_sync) {
+                ccl_event.wait();
+            }
+            return ccl_event;
+        }
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    ccl_request* req = ccl_reduce_scatter_impl(
+        send_buf, recv_buf, recv_count, dtype, reduction, attr, comm, stream, deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
 }
 
 ccl_request* ccl_reduce_scatter_impl(const void* send_buf,

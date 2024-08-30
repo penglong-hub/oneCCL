@@ -29,6 +29,8 @@ struct ccl_selector_param {
     ccl_stream* stream = nullptr;
     void* buf = nullptr;
 
+    ccl::reduction reduction = ccl::reduction::custom;
+
     const size_t* send_counts = nullptr;
     const size_t* recv_counts = nullptr;
     int is_vector_buf = 0;
@@ -42,6 +44,39 @@ struct ccl_selector_param {
     ccl_coll_algo hint_algo = {};
 
     bool is_scaleout = false;
+
+    static ccl_selector_param create(ccl_coll_type ctype,
+                                     size_t count,
+                                     ccl::datatype dtype,
+                                     ccl_comm* comm,
+                                     ccl_stream* stream,
+                                     void* buf,
+                                     ccl::reduction reduction,
+                                     bool is_vector_buf,
+                                     bool is_sycl_buf,
+                                     int peer_rank,
+                                     ccl_coll_algo hint_algo,
+                                     bool is_scaleout) {
+        ccl_selector_param param;
+        param.ctype = ctype;
+        param.count = count;
+        param.dtype = ccl::global_data::get().dtypes->get(dtype);
+        param.reduction = reduction;
+        param.comm = comm;
+        param.stream = stream;
+        param.buf = buf;
+        param.is_vector_buf = is_vector_buf;
+
+#ifdef CCL_ENABLE_SYCL
+        param.is_sycl_buf = is_sycl_buf;
+#endif
+
+        param.peer_rank = peer_rank;
+        param.hint_algo = hint_algo;
+        param.is_scaleout = is_scaleout;
+
+        return param;
+    }
 };
 
 template <ccl_coll_type coll_id>

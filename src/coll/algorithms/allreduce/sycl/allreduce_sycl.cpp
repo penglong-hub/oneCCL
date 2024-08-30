@@ -34,12 +34,14 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         sycl::event sycl_e;
         std::vector<sycl::event> dep_events = get_sycl_events(deps);
         if (send_buf != recv_buf) {
+            LOG_DEBUG("single rank: out-of-place case, coll: allreduce");
             sycl_e = q.submit([=](sycl::handler& h) {
                 h.depends_on(dep_events);
                 h.memcpy(recv_buf, send_buf, count * ccl_dtype.size());
             });
         }
         else {
+            LOG_DEBUG("single rank: inplace case, coll: allreduce");
             sycl_e = submit_wait_on_events(q, dep_events);
         }
         return ccl::event::create_from_native(sycl_e);
@@ -156,17 +158,12 @@ event allreduce_sycl(sycl::queue& q,
                      size_t count,
                      datatype dtype,
                      reduction reduction,
-                     const communicator& comm,
-                     const stream& op_stream,
+                     ccl_comm* global_comm,
+                     ccl_stream* global_stream,
                      const allreduce_attr& attr,
                      const vector_class<event>& deps,
                      bool& done) {
     done = true;
-    ccl::impl_dispatch disp;
-    std::shared_ptr<ccl::comm_interface> disp_comm = disp(comm);
-    ccl_comm* global_comm = static_cast<ccl_comm*>(disp_comm.get());
-    ccl_stream* global_stream = get_stream_ptr(disp(op_stream));
-
     bool is_single_node = false;
     if (ccl::global_data::env().backend == backend_mode::native) {
         const ccl::topo_manager& topo_manager = global_comm->get_topo_manager();

@@ -122,6 +122,16 @@ ccl_request* ccl_allgather_impl(const void* send_buf,
                                 const ccl_stream* stream,
                                 const std::vector<ccl::event>& deps);
 
+ccl::event ccl_allgatherv(const void* send_buf,
+                          size_t send_count,
+                          void* recv_buf,
+                          const ccl::vector_class<size_t>& recv_counts,
+                          ccl::datatype dtype,
+                          const ccl_coll_attr& attr,
+                          ccl_comm* comm,
+                          const ccl_stream* stream,
+                          const std::vector<ccl::event>& deps);
+
 ccl_request* ccl_allgatherv_impl(const void* send_buf,
                                  size_t send_count,
                                  void* recv_buf,
@@ -131,6 +141,16 @@ ccl_request* ccl_allgatherv_impl(const void* send_buf,
                                  ccl_comm* comm,
                                  const ccl_stream* stream,
                                  const std::vector<ccl::event>& deps);
+
+ccl::event ccl_allreduce(const void* send_buf,
+                         void* recv_buf,
+                         size_t count,
+                         ccl::datatype dtype,
+                         ccl::reduction reduction,
+                         const ccl_coll_attr& attr,
+                         ccl_comm* comm,
+                         const ccl_stream* stream,
+                         const std::vector<ccl::event>& deps);
 
 ccl_request* ccl_allreduce_impl(const void* send_buf,
                                 void* recv_buf,
@@ -194,6 +214,16 @@ ccl_request* ccl_reduce_impl(const void* send_buf,
                              ccl_comm* comm,
                              const ccl_stream* stream,
                              const std::vector<ccl::event>& deps);
+
+ccl::event ccl_reduce_scatter(const void* send_buf,
+                              void* recv_buf,
+                              size_t recv_count,
+                              ccl::datatype dtype,
+                              ccl::reduction reduction,
+                              const ccl_coll_attr& attr,
+                              ccl_comm* comm,
+                              const ccl_stream* stream,
+                              const std::vector<ccl::event>& deps);
 
 ccl_request* ccl_reduce_scatter_impl(const void* send_buf,
                                      void* recv_buf,
