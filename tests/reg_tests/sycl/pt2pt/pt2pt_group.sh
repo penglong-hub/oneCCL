@@ -13,15 +13,20 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG}
 
 sizes="2 4"
 transports="mpi ofi"
+algos="direct topo offload"
+# currently CCL_ZE_PT2PT_READ=0 is not supported for group API
 
 # case with 4 ranks
-for transport in ${transports}
+for algo in ${algos}
 do
-    for size in ${sizes}
+    for transport in ${transports}
     do
-        cmd="CCL_ATL_TRANSPORT=${transport}"
-        cmd+=" mpiexec -l -n ${size} ${PATH_TO_BINFILE} gpu > ${TEST_LOG} 2>&1"
-        run_cmd "${cmd}"
-        check_log ${TEST_LOG}
+        for size in ${sizes}
+        do
+            cmd="CCL_ATL_TRANSPORT=${transport} CCL_SEND=${algo} CCL_RECV=${algo}"
+            cmd+=" mpiexec -l -n ${size} ${PATH_TO_BINFILE} gpu > ${TEST_LOG} 2>&1"
+            run_cmd "${cmd}"
+            check_log ${TEST_LOG}
+        done
     done
 done

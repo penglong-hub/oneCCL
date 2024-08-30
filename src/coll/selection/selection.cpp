@@ -448,6 +448,7 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
         auto peer_rank_color = param.comm->get_topo_manager().get_intra_card_color(param.peer_rank);
 
         if (rank_color == peer_rank_color && !ccl::global_data::env().ze_pt2pt_read) {
+            // TODO: store this and then load back
             ccl::global_data::env().ze_pt2pt_read = 1;
             LOG_DEBUG("pt2pt: force read algo for within card execution case:"
                       " { color: ",
@@ -462,10 +463,11 @@ bool ccl_can_use_topo_algo(const ccl_selector_param& param) {
                       " }");
         }
 #endif // CCL_ENABLE_SYCL
+
+        RETURN_FALSE_IF(
+            group_impl::is_group_active && ccl::global_data::env().atl_transport == ccl_atl_ofi,
+            "ofi transport is not supported for group API");
     }
-    RETURN_FALSE_IF(group_impl::is_group_active &&
-                        (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send),
-                    "topo send and recv is not supported group API");
 
     return true;
 }

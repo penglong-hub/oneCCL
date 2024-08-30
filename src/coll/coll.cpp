@@ -144,7 +144,9 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     // there is no ordering requirement unless dependencies are explicitly provided and which we
     // handle as well.
     bool is_queue_in_order = ccl::is_queue_in_order(param.stream);
-    if (is_queue_in_order) {
+    // We don't need a barrier for the recieve operation inside a group unless it is the 1st operation in the group
+    if (is_queue_in_order && (!group_impl::is_group_active || group_impl::first_group_op ||
+                              param.ctype != ccl_coll_recv)) {
         // TODO: it would be nice to pass here all the dependencies as parameters to submit_barrier
         // and get a single event to use later.
         try {
@@ -193,10 +195,8 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 
     ccl::global_data& data = ccl::global_data::get();
 
-    if (group_impl::is_group_active) {
-        if (param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) {
-            LOG_DEBUG("group API is applied for: ", ccl_coll_type_to_str(param.ctype));
-        }
+    if (group_impl::is_group_active && param.is_pt2pt) {
+        LOG_DEBUG("group API is applied for: ", ccl_coll_type_to_str(param.ctype));
     }
 
     ccl_selector_param selector_param{};
