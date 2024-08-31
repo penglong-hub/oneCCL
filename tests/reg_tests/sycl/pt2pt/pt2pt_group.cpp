@@ -143,6 +143,13 @@ int main(int argc, char* argv[]) {
     }
     ccl::group_end();
 
+    // this is needed to check async pt2pt correctness
+    q.submit([&](handler& h) {
+        h.parallel_for(sendcount, [=](auto id) {
+            send_buf[id] = send_buf[id] = rank * size + id + 1;
+        });
+    });
+
     // Copy data back to host for verification
     std::vector<int> host_recv_buf(total_recvcount);
     q.memcpy(host_recv_buf.data(), recv_buf, total_recvcount * sizeof(int)).wait();
