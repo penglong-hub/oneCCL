@@ -638,6 +638,8 @@ ccl::status ccl_coll_build_topo_allgatherv_fill(ccl_sched* sched,
             // already available in recv_buf and we can use in_place
             // but own copy from send_buf to recv_buf is going on
             const bool is_scaleout = r2r_rank != r2r_comm->rank();
+            // TODO MLSL-3006: support allgatherv scaleout with async deps
+            sched->set_deps_is_barrier(sched->is_deps_barrier() || is_scaleout);
 
             // copy data from even_comm peers (xelink) that they recieved during scaleout
             // and write the copied data to pair_comm peer (mdfi)
