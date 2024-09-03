@@ -43,14 +43,14 @@ int main(int argc, char *argv[]) {
 
     /* create buffers */
     size_t count = rank + 1;
-    vector<int> send_buf_host(count * size);
+    std::vector<int> send_buf_host(count * size);
 
     /* rank 0 receives nothing */
     size_t recv_size = rank == 0 ? 0 : (size * (size - 1) / 2);
-    vector<int> recv_buf_host(recv_size);
+    std::vector<int> recv_buf_host(recv_size);
 
-    vector<size_t> send_counts(size, count);
-    vector<size_t> recv_counts(size);
+    std::vector<size_t> send_counts(size, count);
+    std::vector<size_t> recv_counts(size);
 
     for (int i = 1; i < size; i++) {
         recv_counts[i] = (rank == 0) ? 0 : i + 1;
@@ -93,13 +93,13 @@ int main(int argc, char *argv[]) {
 
     for (i = 0; i < recv_size; i++) {
         if (recv_buf_host[i] != rank) {
-            cout << "FAILED\n";
+            std::cout << "FAILED\n";
             break;
         }
     }
 
     if (i == recv_size) {
-        cout << "PASSED\n";
+        std::cout << "PASSED\n";
     }
 
     return 0;

@@ -307,7 +307,7 @@ sycl::queue create_gpu_queue() {
                 rethrow_exception(e);
             }
             catch (std::exception const& e) {
-                cout << "failure\n";
+                std::cout << "failure\n";
             }
         }
     };

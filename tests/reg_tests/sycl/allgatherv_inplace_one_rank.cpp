@@ -55,7 +55,7 @@ int main(int argc, char *argv[]) {
     /* create stream */
     auto stream = ccl::create_stream(q);
     for (auto elem_count : elem_counts) {
-        cout << "check elem_count: " << elem_count << "\n";
+        std::cout << "check elem_count: " << elem_count << "\n";
 
         /* create buffers */
         std::vector<int *> recv_bufs;
@@ -130,10 +130,10 @@ int main(int argc, char *argv[]) {
                         fail_counter++;
                         if (print_errors) {
                             // could probably be more efficient, but it's just test
-                            cout << "rank " << rank << ", elem_count: " << elem_count
-                                 << ", unexpected value at rank " << recv_rank << " element " << id
-                                 << ": " << check_buf_acc[elem_id] << ", expected "
-                                 << expected_buf_acc[elem_id] << "\n ";
+                            std::cout << "rank " << rank << ", elem_count: " << elem_count
+                                      << ", unexpected value at rank " << recv_rank << " element "
+                                      << id << ": " << check_buf_acc[elem_id] << ", expected "
+                                      << expected_buf_acc[elem_id] << "\n ";
                         }
                         break;
                     }
@@ -182,7 +182,7 @@ int main(int argc, char *argv[]) {
                 s += "\n";
             }
 
-            cout << "rank " << rank << " " << s;
+            std::cout << "rank " << rank << " " << s;
         }
         for (size_t i = 0; i < recv_bufs.size(); ++i) {
             sycl::free(recv_bufs[i], q);
@@ -194,11 +194,11 @@ int main(int argc, char *argv[]) {
     } // for elem_counts
 
     if (fail_counter) {
-        cout << "FAILED\n";
+        std::cout << "FAILED\n";
         return -1;
     }
     else {
-        cout << "PASSED\n";
+        std::cout << "PASSED\n";
         return 0;
     }
 }

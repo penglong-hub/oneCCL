@@ -70,8 +70,7 @@ public:
         v_end[i] = std::chrono::steady_clock::now();
     }
     double get_us(uint32_t i) const {
-        using namespace std::chrono;
-        return duration_cast<microseconds>(v_end[i] - v_start[i]).count();
+        return std::chrono::duration_cast<std::chrono::microseconds>(v_end[i] - v_start[i]).count();
     }
     int size() const {
         return steps_per_instance;

@@ -30,7 +30,7 @@ int main(int argc, char* argv[]) {
     }
 
     if (size < 3) {
-        cout << "test expects >= 3 ranks\n";
+        std::cout << "test expects >= 3 ranks\n";
         return -1;
     }
 
@@ -135,12 +135,12 @@ int main(int argc, char* argv[]) {
         sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
         for (size_t i = 0; i < total_recv; i++) {
             if (check_buf_acc[i] == -1) {
-                cout << "FAILED: unexpected value at idx " << i << "\n";
+                std::cout << "FAILED: unexpected value at idx " << i << "\n";
                 return -1;
             }
         }
     }
 
-    cout << "PASSED\n";
+    std::cout << "PASSED\n";
     return 0;
 }

@@ -32,8 +32,8 @@ void run_gpu_backend(user_options_t& options) {
         // oneCCL spec defines attr identifiers that may be used to fill operation
         // attribute objects. It means for every pair of op, we have to keep own unique attr
         // because we may have conflicts between 2 different pairs with one common attr.
-        auto attr = create_attr(options.cache, count, to_string(0));
-        auto attr1 = create_attr(options.cache, count, to_string(1));
+        auto attr = create_attr(options.cache, count, std::to_string(0));
+        auto attr1 = create_attr(options.cache, count, std::to_string(1));
 
         for (size_t iter_idx = 0; iter_idx < (options.warmup_iters + options.iters); iter_idx++) {
             // init the buffer

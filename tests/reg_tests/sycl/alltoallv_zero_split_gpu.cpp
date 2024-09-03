@@ -14,7 +14,7 @@
 #include "sycl_base.hpp"
 
 int main(int argc, char *argv[]) {
-    string device_name = "gpu";
+    std::string device_name = "gpu";
 
     int size = 0;
     int rank = 0;
@@ -59,8 +59,8 @@ int main(int argc, char *argv[]) {
         return r >= 0 && r < border;
     };
 
-    vector<size_t> send_counts(size, 0);
-    vector<size_t> recv_counts(size, 0);
+    std::vector<size_t> send_counts(size, 0);
+    std::vector<size_t> recv_counts(size, 0);
     size_t total_send_counts = 0;
     for (size_t i = 0; i < send_counts.size(); i++) {
         if (is_activate(rank) && is_activate(i)) {
@@ -77,12 +77,12 @@ int main(int argc, char *argv[]) {
         total_receive_counts += recv_counts[i];
     }
 
-    vector<int> send_buf_host(total_send_counts, -1);
+    std::vector<int> send_buf_host(total_send_counts, -1);
     for (size_t i = 0; i < total_send_counts; ++i) {
         int rankp1 = rank + 1;
         send_buf_host[i] = rankp1 * rankp1 + i;
     }
-    vector<int> recv_buf_host(total_receive_counts, 0);
+    std::vector<int> recv_buf_host(total_receive_counts, 0);
     size_t send_bytes = send_buf_host.size() * sizeof(int);
     size_t recv_bytes = recv_buf_host.size() * sizeof(int);
 
@@ -96,17 +96,17 @@ int main(int argc, char *argv[]) {
     utils::dump_vec(recv_counts, "recvcounts");
 
     if (send_buf_device == nullptr) {
-        cout << "send buf device is nullptr\n";
+        std::cout << "send buf device is nullptr\n";
     }
     else {
-        cout << "send buf device is not nullptr\n";
+        std::cout << "send buf device is not nullptr\n";
     }
 
     if (recv_buf_device == nullptr) {
-        cout << "recv buf device is nullptr\n";
+        std::cout << "recv buf device is nullptr\n";
     }
     else {
-        cout << "recv buf device is not nullptr\n";
+        std::cout << "recv buf device is not nullptr\n";
     }
 
     /* invoke alltoallv */
@@ -131,12 +131,12 @@ int main(int argc, char *argv[]) {
             int foreign_rankp1 = i + 1;
             int value = foreign_rankp1 * foreign_rankp1 + rank;
             if (recv_buf_host[i] != value) {
-                cout << "FAILED\n";
+                std::cout << "FAILED\n";
                 break;
             }
         }
         if (i == total_receive_counts) {
-            cout << "PASSED\n";
+            std::cout << "PASSED\n";
         }
     }
 

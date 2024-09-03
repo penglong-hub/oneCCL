@@ -64,7 +64,7 @@ int main(int argc, char* argv[]) {
     void* recv_buf_fp32_device = malloc_device(buf_size, q);
 
     auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
-    string match_id = "_len_" + to_string(count);
+    string match_id = "_len_" + std::to_string(count);
 
     attr.set<ccl::operation_attr_id::match_id>(ccl::string_class(match_id));
     attr.set<ccl::operation_attr_id::to_cache>(true);
@@ -97,15 +97,15 @@ int main(int argc, char* argv[]) {
         if (rank == 0) {
             for (size_t idx = 0; idx < count; idx++) {
                 if (recv_buf[idx] != sum) {
-                    cout << "Error at " << idx << ", val = " << recv_buf[idx] << ", iter = " << j
-                         << ", waiting for " << sum << "\n";
-                    cout << "FAILED\n";
+                    std::cout << "Error at " << idx << ", val = " << recv_buf[idx]
+                              << ", iter = " << j << ", waiting for " << sum << "\n";
+                    std::cout << "FAILED\n";
                     return -1;
                 }
             }
         }
     }
 
-    cout << "PASSED\n";
+    std::cout << "PASSED\n";
     return 0;
 }

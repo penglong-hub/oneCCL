@@ -20,9 +20,9 @@ using namespace sycl;
 
 int main(int argc, char const* argv[]) {
     if (argc != 2) {
-        cout << "usage ./mixed_allreduce [device]\n";
-        cout << "device could be 'cpu' or 'gpu'\n";
-        cout << "example: ./mixed_allreduce cpu\n";
+        std::cout << "usage ./mixed_allreduce [device]\n";
+        std::cout << "device could be 'cpu' or 'gpu'\n";
+        std::cout << "example: ./mixed_allreduce cpu\n";
         exit(1);
     }
     string device_name = argv[1];
@@ -71,7 +71,7 @@ int main(int argc, char const* argv[]) {
     /* create stream */
     auto stream = ccl::create_stream(q);
 
-    vector<int> send_buf_host(count, 1);
+    std::vector<int> send_buf_host(count, 1);
 
     // only rank 0 has value of 0.
     if (rank == 0) {
@@ -89,7 +89,7 @@ int main(int argc, char const* argv[]) {
     send_str.pop_back();
     send_str += "]";
 
-    cout << "send_buf: " << send_str << "\n";
+    std::cout << "send_buf: " << send_str << "\n";
 
     q.memcpy(send_buf_device, send_buf_host.data(), nBytes);
     q.wait();
@@ -122,7 +122,7 @@ int main(int argc, char const* argv[]) {
     for (size_t i = 0; i < count; i++) {
         auto actual_value = send_buf_host[i];
         if (actual_value != expect_value) {
-            cout << "FAILED\n";
+            std::cout << "FAILED\n";
             return -1;
         }
         actual_str += std::to_string(actual_value) + ",";
@@ -134,9 +134,9 @@ int main(int argc, char const* argv[]) {
     expect_str.pop_back();
     expect_str += "]";
 
-    cout << "actual: " << actual_str << "\n";
-    cout << "expect: " << expect_str << "\n";
+    std::cout << "actual: " << actual_str << "\n";
+    std::cout << "expect: " << expect_str << "\n";
 
-    cout << "PASSED\n";
+    std::cout << "PASSED\n";
     return 0;
 }

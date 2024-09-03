@@ -31,9 +31,9 @@ inline void parse_args(int argc, char* argv[]) {
                 }
             }
             else {
-                cout << "Wrong comm create mode:" << argv[arg_num] << std::endl;
-                cout << "Choose mode: direct or reverse" << std::endl;
-                cout << "Exampe: mpirun -n 2 ./multi_comms -c reverse" << std::endl;
+                std::cout << "Wrong comm create mode:" << argv[arg_num] << std::endl;
+                std::cout << "Choose mode: direct or reverse" << std::endl;
+                std::cout << "Exampe: mpirun -n 2 ./multi_comms -c reverse" << std::endl;
                 exit(1);
             }
             arg_num++;
@@ -47,9 +47,9 @@ inline void parse_args(int argc, char* argv[]) {
                 reorder_ranks = true;
             }
             else {
-                cout << "Wrong rank order mode:" << argv[arg_num] << std::endl;
-                cout << "Choose mode: direct or reorder" << std::endl;
-                cout << "Exampe: mpirun -n 2 ./multi_comms -o direct" << std::endl;
+                std::cout << "Wrong rank order mode:" << argv[arg_num] << std::endl;
+                std::cout << "Choose mode: direct or reorder" << std::endl;
+                std::cout << "Exampe: mpirun -n 2 ./multi_comms -o direct" << std::endl;
                 exit(1);
             }
             arg_num++;
@@ -63,17 +63,18 @@ inline void parse_args(int argc, char* argv[]) {
                 parallel_comm = true;
             }
             else {
-                cout << "Wrong multi comms mode:" << argv[arg_num] << std::endl;
-                cout << "Choose mode: 0 or 1" << std::endl;
-                cout << "Exampe: mpirun -n 2 ./multi_comms -p 1" << std::endl;
+                std::cout << "Wrong multi comms mode:" << argv[arg_num] << std::endl;
+                std::cout << "Choose mode: 0 or 1" << std::endl;
+                std::cout << "Exampe: mpirun -n 2 ./multi_comms -p 1" << std::endl;
                 exit(1);
             }
             arg_num++;
         }
     }
 
-    cout << "arguments: comm_sizes: " << utils::vec_to_string(comm_sizes)
-         << ", reorder_ranks: " << reorder_ranks << ", parallel_comm: " << parallel_comm << "\n";
+    std::cout << "arguments: comm_sizes: " << utils::vec_to_string(comm_sizes)
+              << ", reorder_ranks: " << reorder_ranks << ", parallel_comm: " << parallel_comm
+              << "\n";
 }
 
 int main(int argc, char* argv[]) {
@@ -115,7 +116,7 @@ int main(int argc, char* argv[]) {
     ccl_rank = mpi_rank;
     for (int comm_size : comm_sizes) {
         iter_idx++;
-        cout << "check comm_size: " << comm_size << "\n";
+        std::cout << "check comm_size: " << comm_size << "\n";
 
         /* create kvs */
         ccl::shared_ptr_class<ccl::kvs> kvs;
@@ -157,14 +158,14 @@ int main(int argc, char* argv[]) {
         auto dev = ccl::create_device(q.get_device());
         auto ctx = ccl::create_context(q.get_context());
 
-        cout << "before create_communicator: comm_size: " << comm_size
-             << ", comm_rank: " << ccl_rank << "\n";
+        std::cout << "before create_communicator: comm_size: " << comm_size
+                  << ", comm_rank: " << ccl_rank << "\n";
         comms.push_back(ccl::create_communicator(comm_size, ccl_rank, dev, ctx, kvs));
-        cout << "after create_communicator: comm_size: " << comm_size << ", comm_rank: " << ccl_rank
-             << "\n";
+        std::cout << "after create_communicator: comm_size: " << comm_size
+                  << ", comm_rank: " << ccl_rank << "\n";
 
         if (comm_size != comms.back().size()) {
-            cout << "FAILED unexpected comm_size " << comms.back().size() << "\n";
+            std::cout << "FAILED unexpected comm_size " << comms.back().size() << "\n";
             fail_counter++;
         }
 
@@ -172,7 +173,7 @@ int main(int argc, char* argv[]) {
         auto stream = ccl::create_stream(q);
 
         for (auto elem_count : elem_counts) {
-            cout << "check elem_count: " << elem_count << "\n";
+            std::cout << "check elem_count: " << elem_count << "\n";
 
             /* allreduce and doesn't support zero-sized buffers so don't check this scenario*/
             bool skip_allreduce = (elem_count == 0);
@@ -252,7 +253,7 @@ int main(int argc, char* argv[]) {
             /* invoke allgather */
             auto allgather_attr = ccl::create_operation_attr<ccl::allgather_attr>();
 
-            cout << "before allgather, comm_size: " << comm_size << "\n";
+            std::cout << "before allgather, comm_size: " << comm_size << "\n";
             ccl::allgather(allgather_send_buf,
                            allgather_recv_buf,
                            elem_count,
@@ -261,12 +262,12 @@ int main(int argc, char* argv[]) {
                            allgather_attr,
                            deps)
                 .wait();
-            cout << "after allgather, comm_size: " << comm_size << "\n";
+            std::cout << "after allgather, comm_size: " << comm_size << "\n";
 
             /* invoke allgatherv */
             auto allgatherv_attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
 
-            cout << "before allgatherv, comm_size: " << comm_size << "\n";
+            std::cout << "before allgatherv, comm_size: " << comm_size << "\n";
             ccl::allgatherv(allgatherv_send_buf,
                             elem_count,
                             allgatherv_recv_buf,
@@ -276,13 +277,13 @@ int main(int argc, char* argv[]) {
                             allgatherv_attr,
                             deps)
                 .wait();
-            cout << "after allgatherv, comm_size: " << comm_size << "\n";
+            std::cout << "after allgatherv, comm_size: " << comm_size << "\n";
 
             /* invoke allreduce */
             if (!skip_allreduce) {
                 auto allreduce_attr = ccl::create_operation_attr<ccl::allreduce_attr>();
 
-                cout << "before allreduce, comm_size: " << comm_size << "\n";
+                std::cout << "before allreduce, comm_size: " << comm_size << "\n";
                 ccl::allreduce(allreduce_send_buf,
                                allreduce_recv_buf,
                                elem_count,
@@ -292,13 +293,13 @@ int main(int argc, char* argv[]) {
                                allreduce_attr,
                                deps)
                     .wait();
-                cout << "after allreduce, comm_size: " << comm_size << "\n";
+                std::cout << "after allreduce, comm_size: " << comm_size << "\n";
             }
 
             /* invoke alltoallv */
             auto alltoallv_attr = ccl::create_operation_attr<ccl::alltoallv_attr>();
 
-            cout << "before alltoallv, comm_size: " << comm_size << "\n";
+            std::cout << "before alltoallv, comm_size: " << comm_size << "\n";
             ccl::alltoallv(alltoallv_send_buf,
                            alltoallv_send_counts,
                            alltoallv_recv_buf,
@@ -308,17 +309,17 @@ int main(int argc, char* argv[]) {
                            alltoallv_attr,
                            deps)
                 .wait();
-            cout << "after alltoallv, comm_size: " << comm_size << "\n";
+            std::cout << "after alltoallv, comm_size: " << comm_size << "\n";
 
             /* invoke bcast */
-            cout << "before bcast, comm_size: " << comm_size << "\n";
+            std::cout << "before bcast, comm_size: " << comm_size << "\n";
             ccl::broadcast(bcast_buf, elem_count, root, comms.back(), stream).wait();
-            cout << "after bcast, comm_size: " << comm_size << "\n";
+            std::cout << "after bcast, comm_size: " << comm_size << "\n";
 
             /* invoke reduce */
             auto reduce_attr = ccl::create_operation_attr<ccl::reduce_attr>();
 
-            cout << "before reduce, comm_size: " << comm_size << "\n";
+            std::cout << "before reduce, comm_size: " << comm_size << "\n";
             ccl::reduce(reduce_send_buf,
                         reduce_recv_buf,
                         elem_count,
@@ -329,12 +330,12 @@ int main(int argc, char* argv[]) {
                         reduce_attr,
                         deps)
                 .wait();
-            cout << "after reduce, comm_size: " << comm_size << "\n";
+            std::cout << "after reduce, comm_size: " << comm_size << "\n";
 
             /* invoke reduce_scatter */
             auto reduce_scatter_attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
 
-            cout << "before reduce_scatter, comm_size: " << comm_size << "\n";
+            std::cout << "before reduce_scatter, comm_size: " << comm_size << "\n";
             ccl::reduce_scatter(reduce_scatter_send_buf,
                                 reduce_scatter_recv_buf,
                                 elem_count,
@@ -344,23 +345,23 @@ int main(int argc, char* argv[]) {
                                 reduce_scatter_attr,
                                 deps)
                 .wait();
-            cout << "after reduce_scatter, comm_size: " << comm_size << "\n";
+            std::cout << "after reduce_scatter, comm_size: " << comm_size << "\n";
 
             /* open result buffers and check their correctness on the device side */
             /* NOTE: sycl buffers can't be empty so for the elem_count == 0 case 
                 allocate single-element buffer */
-            buffer<int> allgather_check_buf((elem_count ? elem_count : 1) * comm_size);
-            buffer<int> allgatherv_check_buf((elem_count ? elem_count : 1) * comm_size);
-            buffer<int> allreduce_check_buf(elem_count ? elem_count : 1);
-            buffer<int> alltoallv_check_buf((elem_count ? elem_count : 1) * comm_size);
-            buffer<int> bcast_check_buf(elem_count ? elem_count : 1);
-            buffer<int> reduce_check_buf(elem_count ? elem_count : 1);
-            buffer<int> reduce_scatter_check_buf(elem_count ? elem_count : 1);
+            sycl::buffer<int> allgather_check_buf((elem_count ? elem_count : 1) * comm_size);
+            sycl::buffer<int> allgatherv_check_buf((elem_count ? elem_count : 1) * comm_size);
+            sycl::buffer<int> allreduce_check_buf(elem_count ? elem_count : 1);
+            sycl::buffer<int> alltoallv_check_buf((elem_count ? elem_count : 1) * comm_size);
+            sycl::buffer<int> bcast_check_buf(elem_count ? elem_count : 1);
+            sycl::buffer<int> reduce_check_buf(elem_count ? elem_count : 1);
+            sycl::buffer<int> reduce_scatter_check_buf(elem_count ? elem_count : 1);
             q.submit([&](auto& h) {
-                accessor allreduce_check_buf_acc(allreduce_check_buf, h, write_only);
-                accessor bcast_check_buf_acc(bcast_check_buf, h, write_only);
-                accessor reduce_check_buf_acc(reduce_check_buf, h, write_only);
-                accessor reduce_scatter_check_buf_acc(
+                sycl::accessor allreduce_check_buf_acc(allreduce_check_buf, h, sycl::write_only);
+                sycl::accessor bcast_check_buf_acc(bcast_check_buf, h, sycl::write_only);
+                sycl::accessor reduce_check_buf_acc(reduce_check_buf, h, sycl::write_only);
+                sycl::accessor reduce_scatter_check_buf_acc(
                     reduce_scatter_check_buf, h, sycl::write_only);
                 h.parallel_for(elem_count, [=](auto id) {
                     if (!skip_allreduce) {
@@ -434,26 +435,27 @@ int main(int argc, char* argv[]) {
 
             /* print out the result of the test on the host side */
             {
-                host_accessor allgather_check_buf_acc(allgather_check_buf, read_only);
-                host_accessor allgatherv_check_buf_acc(allgatherv_check_buf, read_only);
-                host_accessor allreduce_check_buf_acc(allreduce_check_buf, read_only);
-                host_accessor alltoallv_check_buf_acc(alltoallv_check_buf, read_only);
-                host_accessor bcast_check_buf_acc(bcast_check_buf, read_only);
-                host_accessor reduce_check_buf_acc(reduce_check_buf, read_only);
-                host_accessor reduce_scatter_check_buf_acc(reduce_scatter_check_buf, read_only);
+                sycl::host_accessor allgather_check_buf_acc(allgather_check_buf, sycl::read_only);
+                sycl::host_accessor allgatherv_check_buf_acc(allgatherv_check_buf, sycl::read_only);
+                sycl::host_accessor allreduce_check_buf_acc(allreduce_check_buf, sycl::read_only);
+                sycl::host_accessor alltoallv_check_buf_acc(alltoallv_check_buf, sycl::read_only);
+                sycl::host_accessor bcast_check_buf_acc(bcast_check_buf, sycl::read_only);
+                sycl::host_accessor reduce_check_buf_acc(reduce_check_buf, sycl::read_only);
+                sycl::host_accessor reduce_scatter_check_buf_acc(reduce_scatter_check_buf,
+                                                                 sycl::read_only);
                 size_t i;
                 for (i = 0; i < elem_count; i++) {
                     int j;
                     for (j = 0; j < comm_size; j++) {
                         if (allgather_check_buf_acc[i * comm_size + j] == -1) {
-                            cout << "FAILED allgather at idx " << i * comm_size + j << "\n";
+                            std::cout << "FAILED allgather at idx " << i * comm_size + j << "\n";
                             fail_counter++;
                             break;
                         }
                     }
                     for (j = 0; j < comm_size; j++) {
                         if (allgatherv_check_buf_acc[i * comm_size + j] == -1) {
-                            cout << "FAILED allgatherv at idx " << i * comm_size + j << "\n";
+                            std::cout << "FAILED allgatherv at idx " << i * comm_size + j << "\n";
                             fail_counter++;
                             break;
                         }
@@ -464,14 +466,14 @@ int main(int argc, char* argv[]) {
                     }
 
                     if (!skip_allreduce && allreduce_check_buf_acc[i] == -1) {
-                        cout << "FAILED allreduce at idx " << i << "\n";
+                        std::cout << "FAILED allreduce at idx " << i << "\n";
                         fail_counter++;
                         break;
                     }
 
                     for (j = 0; j < comm_size; j++) {
                         if (alltoallv_check_buf_acc[i * comm_size + j] == -1) {
-                            cout << "FAILED alltoallv at idx " << i * comm_size + j << "\n";
+                            std::cout << "FAILED alltoallv at idx " << i * comm_size + j << "\n";
                             fail_counter++;
                             break;
                         }
@@ -482,27 +484,27 @@ int main(int argc, char* argv[]) {
                     }
 
                     if (bcast_check_buf_acc[i] == -1) {
-                        cout << "FAILED bcast at idx " << i << "\n";
+                        std::cout << "FAILED bcast at idx " << i << "\n";
                         fail_counter++;
                         break;
                     }
 
                     if (reduce_check_buf_acc[i] == -1) {
-                        cout << "FAILED reduce at idx " << i << "\n";
+                        std::cout << "FAILED reduce at idx " << i << "\n";
                         fail_counter++;
                         break;
                     }
 
                     if (reduce_scatter_check_buf_acc[i] == -1) {
-                        cout << "FAILED reduce_scatter at idx " << i << "\n";
+                        std::cout << "FAILED reduce_scatter at idx " << i << "\n";
                         fail_counter++;
                         break;
                     }
                 }
 
                 if (i == elem_count) {
-                    cout << "PASSED for comm_size " << comm_size << " and elem_count " << elem_count
-                         << "\n";
+                    std::cout << "PASSED for comm_size " << comm_size << " and elem_count "
+                              << elem_count << "\n";
                 }
             }
 
@@ -526,11 +528,11 @@ int main(int argc, char* argv[]) {
     kvses.clear();
 
     if (fail_counter) {
-        cout << "FAILED, counter " << fail_counter << "\n";
+        std::cout << "FAILED, counter " << fail_counter << "\n";
         return -1;
     }
     else {
-        cout << "PASSED\n";
+        std::cout << "PASSED\n";
         return 0;
     }
 
