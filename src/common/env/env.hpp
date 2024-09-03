@@ -218,6 +218,7 @@ public:
     size_t sycl_pipeline_chunk_size;
     bool sycl_enable_pipeline_gpu_rdma;
     bool sycl_enable_direct_gpu_rdma;
+    bool sycl_sub_communicator;
     ccl::utils::alloc_mode sycl_scaleout_buf_alloc_mode;
 #endif // CCL_ENABLE_SYCL
 
