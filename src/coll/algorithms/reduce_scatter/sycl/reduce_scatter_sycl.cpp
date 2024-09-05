@@ -332,8 +332,8 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
     if (node_comm->size() == 1 || (comm->size() < 4 && total_size <= 131072)) {
         // for small scale, call MPI directly
         bool direct = false;
-        if (ccl::global_data::env().sycl_reduce_scatter_scaleout_direct ||
-            (r2r_comm->size() < 4 && recv_count * ccl_dtype.size() * r2r_comm->size() <= 131072)) {
+        if ((r2r_comm->size() < 4 && recv_count * ccl_dtype.size() * r2r_comm->size() <= 131072) &&
+            ccl::global_data::env().atl_transport != ccl_atl_ofi) {
             direct = true;
         }
         ev = reduce_scatter_scaleout_sycl(
@@ -408,8 +408,9 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
     evs.clear();
     evs.push_back(std::move(ev));
     bool direct = false;
-    if (ccl::global_data::env().sycl_reduce_scatter_scaleout_direct ||
-        (r2r_comm->size() < 4 && recv_count * ccl_dtype.size() * r2r_comm->size() <= 131072)) {
+    if (recv_count * ccl_dtype.size() * r2r_comm->size() <=
+            ccl::global_data::env().sycl_reduce_scatter_scaleout_direct_threshold &&
+        ccl::global_data::env().atl_transport != ccl_atl_ofi) {
         direct = true;
     }
     ev = reduce_scatter_scaleout_sycl(

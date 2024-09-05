@@ -89,27 +89,25 @@ sycl::event pipe_sendrecv_rdma(sycl::queue& q,
     recv_e = q.submit([=](sycl::handler& h) {
         h.depends_on(deps);
         h.host_task([=]() {
-            atl_req_t recv_req;
+            atl_req_t& recv_req = comm->get_pipeline_recv_req();
             ATL_CALL_THROW_IF_ERROR(atl_comm->recv(
                 ep_idx, recv_pipe_chunks[chunk_index], recv_size, src, recvtag, recv_req));
-            comm->set_pipeline_recv_req(recv_req);
         });
     });
     // post send (rdma)
     send_e = q.submit([=](sycl::handler& h) {
         h.depends_on(deps);
         h.host_task([=]() {
-            atl_req_t send_req;
+            atl_req_t& send_req = comm->get_pipeline_send_req();
             ATL_CALL_THROW_IF_ERROR(
                 atl_comm->send(ep_idx, send_buf, send_size, dest, sendtag, send_req));
-            comm->set_pipeline_send_req(send_req);
         });
     });
     recv_done_e = q.submit([=](sycl::handler& h) {
         h.depends_on({ recv_e, send_e });
         h.host_task([=]() {
-            atl_req_t send_req = comm->get_pipeline_send_req();
-            atl_req_t recv_req = comm->get_pipeline_recv_req();
+            atl_req_t& send_req = comm->get_pipeline_send_req();
+            atl_req_t& recv_req = comm->get_pipeline_recv_req();
             ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, recv_req));
             if (!recv_req.is_completed) {
                 ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, recv_req));
@@ -135,7 +133,8 @@ sycl::event pipe_sendrecv_rdma(sycl::queue& q,
         recv_e = q.submit([=](sycl::handler& h) {
             h.depends_on(recv_done_e);
             h.host_task([=]() {
-                atl_req_t send_req, recv_req;
+                atl_req_t& send_req = comm->get_pipeline_send_req();
+                atl_req_t& recv_req = comm->get_pipeline_recv_req();
                 ATL_CALL_THROW_IF_ERROR(atl_comm->send(ep_idx,
                                                        (char*)send_buf + idx * send_chunk_size,
                                                        send_size,
@@ -144,8 +143,6 @@ sycl::event pipe_sendrecv_rdma(sycl::queue& q,
                                                        send_req));
                 ATL_CALL_THROW_IF_ERROR(atl_comm->recv(
                     ep_idx, recv_pipe_chunks[chunk_index], recv_size, src, recvtag, recv_req));
-                comm->set_pipeline_send_req(send_req);
-                comm->set_pipeline_recv_req(recv_req);
             });
         });
         // copy for receive for prev chunk
@@ -159,8 +156,8 @@ sycl::event pipe_sendrecv_rdma(sycl::queue& q,
         recv_done_e = q.submit([=](sycl::handler& h) {
             h.depends_on({ recv_e, recv_copy_e });
             h.host_task([=]() {
-                atl_req_t send_req = comm->get_pipeline_send_req();
-                atl_req_t recv_req = comm->get_pipeline_recv_req();
+                atl_req_t& send_req = comm->get_pipeline_send_req();
+                atl_req_t& recv_req = comm->get_pipeline_recv_req();
                 ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, recv_req));
                 if (!recv_req.is_completed) {
                     ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, recv_req));
@@ -251,20 +248,18 @@ sycl::event pipe_sendrecv_plain(sycl::queue& q,
     recv_e = q.submit([=](sycl::handler& h) {
         h.depends_on(deps);
         h.host_task([=]() {
-            atl_req_t recv_req;
+            atl_req_t& recv_req = comm->get_pipeline_recv_req();
             ATL_CALL_THROW_IF_ERROR(atl_comm->recv(
                 ep_idx, recv_pipe_chunks[chunk_index], recv_size, src, recvtag, recv_req));
-            comm->set_pipeline_recv_req(recv_req);
         });
     });
     // post send after copy is done
     send_e = q.submit([=](sycl::handler& h) {
         h.depends_on(send_copy_e);
         h.host_task([=]() {
-            atl_req_t send_req;
+            atl_req_t& send_req = comm->get_pipeline_send_req();
             ATL_CALL_THROW_IF_ERROR(atl_comm->send(
                 ep_idx, send_pipe_chunks[chunk_index], send_size, dest, sendtag, send_req));
-            comm->set_pipeline_send_req(send_req);
         });
     });
     // start copy next chunk for send
@@ -281,8 +276,8 @@ sycl::event pipe_sendrecv_plain(sycl::queue& q,
     recv_done_e = q.submit([=](sycl::handler& h) {
         h.depends_on({ send_copy_e, recv_e, send_e });
         h.host_task([=]() {
-            atl_req_t send_req = comm->get_pipeline_send_req();
-            atl_req_t recv_req = comm->get_pipeline_recv_req();
+            atl_req_t& send_req = comm->get_pipeline_send_req();
+            atl_req_t& recv_req = comm->get_pipeline_recv_req();
             ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, send_req));
             //if (!send_req.is_completed) {
             //    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, send_req));
@@ -308,13 +303,12 @@ sycl::event pipe_sendrecv_plain(sycl::queue& q,
         recv_e = q.submit([=](sycl::handler& h) {
             h.depends_on(recv_done_e);
             h.host_task([=]() {
-                atl_req_t send_req, recv_req;
+                atl_req_t& send_req = comm->get_pipeline_send_req();
+                atl_req_t& recv_req = comm->get_pipeline_recv_req();
                 ATL_CALL_THROW_IF_ERROR(atl_comm->recv(
                     ep_idx, recv_pipe_chunks[chunk_index], recv_size, src, recvtag, recv_req));
                 ATL_CALL_THROW_IF_ERROR(atl_comm->send(
                     ep_idx, send_pipe_chunks[chunk_index], send_size, dest, sendtag, send_req));
-                comm->set_pipeline_send_req(send_req);
-                comm->set_pipeline_recv_req(recv_req);
             });
         });
         // copy for receive for prev chunk
@@ -335,8 +329,8 @@ sycl::event pipe_sendrecv_plain(sycl::queue& q,
         recv_done_e = q.submit([=](sycl::handler& h) {
             h.depends_on({ recv_e, recv_copy_e, send_copy_e });
             h.host_task([=]() {
-                atl_req_t send_req = comm->get_pipeline_send_req();
-                atl_req_t recv_req = comm->get_pipeline_recv_req();
+                atl_req_t& send_req = comm->get_pipeline_send_req();
+                atl_req_t& recv_req = comm->get_pipeline_recv_req();
                 ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, recv_req));
                 if (!recv_req.is_completed) {
                     ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, recv_req));
@@ -358,13 +352,12 @@ sycl::event pipe_sendrecv_plain(sycl::queue& q,
         recv_e = q.submit([=](sycl::handler& h) {
             h.depends_on(recv_done_e);
             h.host_task([=]() {
-                atl_req_t send_req, recv_req;
+                atl_req_t& send_req = comm->get_pipeline_send_req();
+                atl_req_t& recv_req = comm->get_pipeline_recv_req();
                 ATL_CALL_THROW_IF_ERROR(atl_comm->recv(
                     ep_idx, recv_pipe_chunks[chunk_index], recv_size, src, recvtag, recv_req));
                 ATL_CALL_THROW_IF_ERROR(atl_comm->send(
                     ep_idx, send_pipe_chunks[chunk_index], send_size, dest, sendtag, send_req));
-                comm->set_pipeline_send_req(send_req);
-                comm->set_pipeline_recv_req(recv_req);
             });
         });
     }
@@ -381,8 +374,8 @@ sycl::event pipe_sendrecv_plain(sycl::queue& q,
         recv_done_e = q.submit([=](sycl::handler& h) {
             h.depends_on({ recv_e, recv_copy_e });
             h.host_task([=]() {
-                atl_req_t send_req = comm->get_pipeline_send_req();
-                atl_req_t recv_req = comm->get_pipeline_recv_req();
+                atl_req_t& send_req = comm->get_pipeline_send_req();
+                atl_req_t& recv_req = comm->get_pipeline_recv_req();
                 ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, send_req));
                 if (!send_req.is_completed) {
                     ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, send_req));

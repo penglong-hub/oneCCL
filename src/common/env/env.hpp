@@ -194,7 +194,7 @@ public:
     size_t sycl_reduce_scatter_small_threshold;
     size_t sycl_reduce_scatter_medium_threshold;
     size_t sycl_reduce_scatter_scaleout_threshold;
-    bool sycl_reduce_scatter_scaleout_direct;
+    size_t sycl_reduce_scatter_scaleout_direct_threshold;
 
     bool sycl_allgatherv_tmp_buf;
     size_t sycl_allgatherv_small_threshold;

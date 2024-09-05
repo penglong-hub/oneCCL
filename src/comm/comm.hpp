@@ -318,21 +318,14 @@ public:
         return m_scaleout_pipeline_bufs.get_scaleout_recv_pipeline_bufs(num_bufs);
     }
 
-    atl_req_t get_pipeline_send_req() {
+    atl_req_t& get_pipeline_send_req() {
         return pipeline_send_req;
     }
 
-    atl_req_t get_pipeline_recv_req() {
+    atl_req_t& get_pipeline_recv_req() {
         return pipeline_recv_req;
     }
 
-    void set_pipeline_send_req(const atl_req_t& s) {
-        pipeline_send_req = s;
-    }
-
-    void set_pipeline_recv_req(const atl_req_t& s) {
-        pipeline_recv_req = s;
-    }
 #endif // CCL_ENABLE_SYCL
 
     std::shared_ptr<atl_base_comm> atl_comm;
@@ -592,21 +585,14 @@ public:
         return comm_impl->get_scaleout_recv_pipeline_bufs(num_bufs);
     }
 
-    atl_req_t get_pipeline_send_req() {
+    atl_req_t& get_pipeline_send_req() {
         return comm_impl->get_pipeline_send_req();
     }
 
-    atl_req_t get_pipeline_recv_req() {
+    atl_req_t& get_pipeline_recv_req() {
         return comm_impl->get_pipeline_recv_req();
     }
 
-    void set_pipeline_send_req(const atl_req_t& s) {
-        return comm_impl->set_pipeline_send_req(s);
-    }
-
-    void set_pipeline_recv_req(const atl_req_t& s) {
-        return comm_impl->set_pipeline_recv_req(s);
-    }
 #endif // CCL_ENABLE_SYCL
 
     // collectives operation declarations
