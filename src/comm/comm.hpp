@@ -200,11 +200,12 @@ public:
     size_t get_scaleout_device_buf_size();
 
 private:
+    sycl::device& get_device() const;
+
     static constexpr int buf_count = 2;
     size_t buf_size = 0;
     void* device_bufs[buf_count] = { nullptr, nullptr };
     int index = 0;
-    sycl::device device;
 };
 
 class alignas(CACHELINE_SIZE) ccl_scaleout_pipeline_bufs {
