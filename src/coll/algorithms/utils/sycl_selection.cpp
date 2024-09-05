@@ -95,8 +95,6 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 
     // Conditions specific to reduce_scatter
     if (param.ctype == ccl_coll_reduce_scatter) {
-        RETURN_FALSE_IF(comm_size != local_proc_count,
-                        "Reduce_scatter require comm size to match local proc count");
         RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
                         "Reduce_scatter only supports sum reduction");
     }
