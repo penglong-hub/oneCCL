@@ -130,6 +130,33 @@ constexpr const char* CCL_KVS_MODE = "CCL_KVS_MODE";
  * By-default: "120"
  */
 constexpr const char* CCL_KVS_CONNECTION_TIMEOUT = "CCL_KVS_CONNECTION_TIMEOUT";
+/**
+ * @brief Set whether to use MPI_Allgather or custom implementation while creating a communicator.
+ *
+ * @details
+ * "<value>": \n
+ * "0" - use only custom implementation of allgather \n
+ * "1" - use MPI_Allgather whenever possible \n
+ *
+ * By-default: "1"
+ */
+constexpr const char* CCL_KVS_MPI_ALLGATHER = "CCL_KVS_MPI_ALLGATHER";
+/**
+ * @brief Set whether to use mpi ranks directly while creating a communicator.
+ * In general, MPI_COMM_WORLD rank does not have to be the same as CCL communicator rank.
+ * Therefore, we need to gather MPI rank of all participants while creating a communicator.
+ * If user decide to use MPI rank and CCL rank as same, then they can set this CVAR to 1,
+ * and CCL can skip gathering MPI rank of all participants and use the information that
+ * CCL rank is same as MPI rank while creating communicator.
+ *
+ * @details
+ * "<value>": \n
+ * "0" - collect mpi ranks from everyone \n
+ * "1" - use mpi ranks directly without collecting \n
+ *
+ * By-default: "0"
+ */
+constexpr const char* CCL_KVS_USE_MPI_RANKS = "CCL_KVS_USE_MPI_RANKS";
 /** @} */
 
 constexpr const char* CCL_ATL_TRANSPORT = "CCL_ATL_TRANSPORT";
