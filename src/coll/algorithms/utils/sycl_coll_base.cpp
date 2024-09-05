@@ -46,6 +46,36 @@ std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *com
     return { sched, exchange_entry };
 }
 
+static int get_num_queues(sycl::queue q, int ordinal) {
+    sycl::device dev = q.get_device();
+    ze_device_handle_t ze_dev = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(dev);
+
+    uint32_t queue_group_count = 0;
+    ze_result_t result =
+        zeDeviceGetCommandQueueGroupProperties(ze_dev, &queue_group_count, nullptr);
+    if (result != ZE_RESULT_SUCCESS) {
+        LOG_WARN("zeDeviceGetCommandQueueGroupProperties failed");
+        return 0;
+    }
+
+    if (ordinal < queue_group_count) {
+        ze_command_queue_group_properties_t *queueProperties =
+            (ze_command_queue_group_properties_t *)malloc(
+                sizeof(ze_command_queue_group_properties_t) * queue_group_count);
+        result =
+            zeDeviceGetCommandQueueGroupProperties(ze_dev, &queue_group_count, queueProperties);
+        if (result != ZE_RESULT_SUCCESS) {
+            LOG_WARN("zeDeviceGetCommandQueueGroupProperties failed");
+            return 0;
+        }
+        free(queueProperties);
+        return queueProperties[ordinal].numQueues;
+    }
+    else {
+        return 0;
+    }
+}
+
 static sycl::queue create_sycl_queue(sycl::queue q, int ordinal, int index) {
     // TODO: should we use the parameter q or a new queue?
     sycl::device dev = q.get_device();
@@ -70,7 +100,7 @@ static sycl::queue create_sycl_queue(sycl::queue q, int ordinal, int index) {
     ze_result_t result =
         zeCommandListCreateImmediate(ze_ctx, ze_dev, &Qdescriptor, &ze_imm_cmd_list);
     if (result != ZE_RESULT_SUCCESS) {
-        std::cerr << "zeCommandQueueCreate failed\n";
+        LOG_WARN("zeCommandQueueCreate (", ordinal, ",", index, ") failed, returning same queue");
         return q;
     }
 
@@ -100,8 +130,8 @@ static sycl::queue create_sycl_queue(sycl::queue q, int ordinal, int index) {
                                                                   InteropContext);
 }
 
-// TODO: find the number of link copy engines using L0 APIs
-static constexpr int num_lce = 7;
+// number of link copy engines
+static int num_lce;
 
 // main copy engine
 static sycl::queue &get_q_me() {
@@ -110,8 +140,8 @@ static sycl::queue &get_q_me() {
 }
 
 // link copy engine
-static std::array<sycl::queue, num_lce> &get_q_le() {
-    static std::array<sycl::queue, num_lce> q_le;
+static std::vector<sycl::queue> &get_q_le() {
+    static std::vector<sycl::queue> q_le;
     return q_le;
 }
 
@@ -119,8 +149,11 @@ static void create_copy_engine_queues(sycl::queue q) {
     auto q_me = get_q_me();
     auto q_le = get_q_le();
 
+    num_lce = get_num_queues(q, 2);
+    LOG_DEBUG("number of link engines : ", num_lce);
+
     for (int i = 0; i < num_lce; i++) {
-        q_le[i] = create_sycl_queue(q, 2, i);
+        q_le.push_back(create_sycl_queue(q, 2, i));
     }
     q_me = create_sycl_queue(q, 1, 0);
 }
