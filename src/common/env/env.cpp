@@ -213,7 +213,7 @@ env_data::env_data()
           topo_color(topo_color_mode::fixed),
 #endif // CCL_ENABLE_SYCL
           enable_p2p_access(CCL_ENV_INT_NOT_SPECIFIED),
-          enable_fabric_vertex_connection_check(1),
+          enable_fabric_vertex_connection_check(0),
           enable_wa_fabric_vertex_connection_check(0),
 
 #ifdef CCL_ENABLE_MPI
