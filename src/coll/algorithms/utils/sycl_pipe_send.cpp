@@ -118,17 +118,15 @@ sycl::event pipe_sendrecv_rdma(sycl::queue& q,
             }
         });
     });
-
     for (idx = 1; idx < nchunks; idx++) {
-        int send_size = send_chunk_size;
-        int next_send_size = (idx + 1 == nchunks - 1 ? total_send_size - send_chunk_size * (idx + 1)
-                                                     : send_chunk_size);
-        int recv_size = recv_chunk_size;
-        int next_recv_size = (idx + 1 == nchunks - 1 ? total_recv_size - recv_chunk_size * (idx + 1)
-                                                     : recv_chunk_size);
+        send_size =
+            (idx == nchunks - 1 ? total_send_size - send_chunk_size * idx : send_chunk_size);
+        recv_size =
+            (idx == nchunks - 1 ? total_recv_size - recv_chunk_size * idx : recv_chunk_size);
+
         chunk_index = idx % num_chunk_buffs;
-        next_chunk_index = (chunk_index + 1) % num_chunk_buffs;
         prev_chunk_index = (chunk_index + num_chunk_buffs - 1) % num_chunk_buffs;
+
         // post send and recv
         recv_e = q.submit([=](sycl::handler& h) {
             h.depends_on(recv_done_e);
@@ -169,15 +167,12 @@ sycl::event pipe_sendrecv_rdma(sycl::queue& q,
             });
         });
     }
-
-    // copy for recv for previous chunk
-    int prev_recv_size = total_recv_size > recv_chunk_size ? recv_chunk_size : total_recv_size;
-    prev_chunk_index = (idx - 1) % num_chunk_buffs;
+    // copy for recv for last chunk (recv_size is already calculated)
     recv_copy_e = q_rcopy.submit([=](sycl::handler& h) {
         h.depends_on(recv_done_e);
-        h.memcpy((char*)recv_buf + (idx - 1) * recv_chunk_size,
-                 recv_pipe_chunks[prev_chunk_index],
-                 prev_recv_size);
+        h.memcpy((char*)recv_buf + (nchunks - 1) * recv_chunk_size,
+                 recv_pipe_chunks[chunk_index],
+                 recv_size);
     });
 
     return recv_copy_e;
@@ -290,10 +285,10 @@ sycl::event pipe_sendrecv_plain(sycl::queue& q,
     });
 
     for (idx = 1; idx < nchunks - 1; idx++) {
-        int send_size = send_chunk_size;
+        send_size = send_chunk_size;
         int next_send_size = (idx + 1 == nchunks - 1 ? total_send_size - send_chunk_size * (idx + 1)
                                                      : send_chunk_size);
-        int recv_size = recv_chunk_size;
+        recv_size = recv_chunk_size;
         int next_recv_size = (idx + 1 == nchunks - 1 ? total_recv_size - recv_chunk_size * (idx + 1)
                                                      : recv_chunk_size);
         chunk_index = idx % num_chunk_buffs;

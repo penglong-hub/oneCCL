@@ -79,7 +79,6 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     if (param.ctype == ccl_coll_allreduce) {
         RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
                         "Allreduce only supports sum reduction");
-        RETURN_FALSE_IF(!is_single_node, "Allreduce requires single node");
         RETURN_FALSE_IF(
             (is_single_node && comm_size != local_proc_count) ||
                 (!is_single_node && param.comm->get_node_comm()->size() != local_proc_count),
