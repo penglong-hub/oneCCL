@@ -1,20 +1,14 @@
 #include "coll/algorithms/utils/sycl_selection.hpp"
 
 bool can_use_sycl_kernels(const ccl_selector_param& param) {
+#ifdef CCL_ENABLE_SYCL
+    RETURN_FALSE_IF(!param.comm->get_env()->get_enable_topo_algo(), "topo (sycl) algo is disabled");
+#else // CCL_ENABLE_SYCL
+    return false;
+#endif // CCL_ENABLE_SYCL
     auto supported_colls = { ccl_coll_allgatherv, ccl_coll_allreduce, ccl_coll_reduce_scatter };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
                     "coll is not supported");
-    // if user specified algo explicitly as e.g. direct, topo and etc.,
-    // then it should fallback from sycl kernels to requested algo by user.
-    // Otherwise, it should use sycl kernels. This is a temporary solution,
-    // until we will have a proper algo selection for sycl kernels like
-    // adding sycl_algo field to ccl_coll_algo and add that logic in selector part.
-    RETURN_FALSE_IF(((ccl::global_data::env().allreduce_algo_raw.length() != 0) ||
-                     (ccl::global_data::env().allgatherv_algo_raw.length() != 0) ||
-                     (ccl::global_data::env().reduce_scatter_algo_raw.length() != 0)),
-                    "algo of coll: ",
-                    ccl_coll_type_to_str(param.ctype),
-                    " is specified explicitly not be sycl algo");
 
     // these fields are not expected to be set for sycl kernels
     CCL_THROW_IF_NOT(!param.is_vector_buf, "unexpected is_vector_buf value");
@@ -23,22 +17,22 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     CCL_THROW_IF_NOT(!param.is_scaleout, "unexpected is_scaleout value");
 
     size_t local_proc_count = ccl::global_data::get().get_local_proc_count();
-    int comm_size = param.comm->size();
-
-    if (local_proc_count > 1) {
-        // if a tile has a proc, the other tile on 2-tile systems should have it as well
-        // case when subsequent cards use a single tile but other cards use two tiles
-        // e. g. 2 2 2 2 1 1
-        // is not possible due to how procs are allocated
-        RETURN_FALSE_IF(local_proc_count % 2 == 1);
-    }
-
     LOG_DEBUG("coll ",
               ccl_coll_type_to_str(param.ctype),
               ", local_proc_count ",
               local_proc_count,
               ", comm ",
               param.comm->to_string());
+
+    if (param.comm->get_node_comm()->size() % 2 == 1) {
+        // if a tile has a proc, the other tile on 2-tile systems should have it as well
+        // case when subsequent cards use a single tile but other cards use two tiles
+        // e. g. 2 2 2 2 1 1
+        // is not possible due to how procs are allocated.
+        // odd count of ranks on a node should be on a single plane
+        RETURN_FALSE_IF(param.comm->get_even_comm()->size() != param.comm->get_node_comm()->size(),
+                        "ranks on a node with odd count not on a single plane");
+    }
 
     RETURN_FALSE_IF(!checkers::is_gpu_stream(param), "non-gpu stream is not supported");
     RETURN_FALSE_IF(!checkers::is_device_buf(param), "non-device buffers is not supported");
@@ -77,19 +71,14 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 
     // Conditions specific to allreduce
     if (param.ctype == ccl_coll_allreduce) {
+        RETURN_FALSE_IF(!is_single_node, "Allreduce requires single node");
         RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
                         "Allreduce only supports sum reduction");
-        RETURN_FALSE_IF(
-            (is_single_node && comm_size != local_proc_count) ||
-                (!is_single_node && param.comm->get_node_comm()->size() != local_proc_count),
-            "Allreduce condition for single/multi-node not met");
     }
 
     // Conditions specific to allgatherv
     if (param.ctype == ccl_coll_allgatherv) {
         RETURN_FALSE_IF(!is_single_node, "Allgatherv requires single node");
-        RETURN_FALSE_IF(comm_size != local_proc_count,
-                        "Allgatherv requires comm size to match local proc count");
     }
 
     // Conditions specific to reduce_scatter
@@ -108,6 +97,12 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         "multi-card ",
                         ccl_coll_type_to_str(param.ctype),
                         " is not supported for family1");
+    }
+
+    if (param.comm->get_node_comm()->size() != local_proc_count) {
+        CCL_ASSERT(param.comm->get_node_comm()->size() < local_proc_count);
+        RETURN_FALSE_IF(!ccl::global_data::env().sycl_sub_communicator,
+                        "SYCL kernels are not enabled for sub-communicators");
     }
 
     if (checkers::is_unknown_device_family(param)) {

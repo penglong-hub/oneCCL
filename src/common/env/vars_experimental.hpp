@@ -330,5 +330,15 @@ constexpr const char* CCL_SYCL_SCALEOUT_BUF_ALLOC_MODE = "CCL_SYCL_SCALEOUT_BUF_
 constexpr const char* CCL_SYCL_PIPELINE_CHUNK_SIZE = "CCL_SYCL_PIPELINE_CHUNK_SIZE";
 constexpr const char* CCL_SYCL_ENABLE_PIPELINE_GPU_RDMA = "CCL_SYCL_ENABLE_PIPELINE_GPU_RDMA";
 constexpr const char* CCL_SYCL_ENABLE_DIRECT_GPU_RDMA = "CCL_SYCL_ENABLE_DIRECT_GPU_RDMA";
+/*
+ * @brief Specify whether to enable sycl kenels with sub-communicators
+ *
+ * @details While using sub-communicators provide an option to disable sycl kernels
+ *
+ * "<value>" : "0", "1"
+ *
+ * By-default: "1 (enabled)"
+ */
+constexpr const char* CCL_SYCL_SUB_COMMUICATOR = "CCL_SYCL_SUB_COMMUICATOR";
 
 #endif // CCL_ENABLE_SYCL
