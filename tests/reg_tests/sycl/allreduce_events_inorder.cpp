@@ -11,9 +11,9 @@
 using namespace std;
 using namespace sycl;
 
-const char *const GREEN = "\033[1;32m";
-const char *const BOLD = "\033[1m";
-const char *const RESET = "\033[0m";
+const char *const GREEN = (getenv("NO_COLOR")) ? "" : "\033[1;32m";
+const char *const BOLD = (getenv("NO_COLOR")) ? "" : "\033[1m";
+const char *const RESET = (getenv("NO_COLOR")) ? "" : "\033[0m";
 
 /* -------------------------------------------------------------------------- */
 /*                              Helper structures                             */
