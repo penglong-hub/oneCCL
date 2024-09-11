@@ -1,6 +1,7 @@
 #include "coll/algorithms/utils/sycl_selection.hpp"
 
 bool can_use_sycl_kernels(const ccl_selector_param& param) {
+// TODO: mitigate overhead added by can_use_sycl_kernels
 #ifdef CCL_ENABLE_SYCL
     RETURN_FALSE_IF(!param.comm->get_env()->get_enable_topo_algo(), "topo (sycl) algo is disabled");
 #else // CCL_ENABLE_SYCL
@@ -71,6 +72,13 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 
     // Conditions specific to allreduce
     if (param.ctype == ccl_coll_allreduce) {
+        RETURN_FALSE_IF(!ccl::global_data::env().allreduce_algo_raw.empty() &&
+                            ccl::global_data::env().allreduce_algo_raw != "topo",
+                        "algo of coll: ",
+                        ccl_coll_type_to_str(param.ctype),
+                        " is specified explicitly as: ",
+                        ccl::global_data::env().allreduce_algo_raw,
+                        " not supported");
         RETURN_FALSE_IF(!is_single_node, "Allreduce requires single node");
         RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
                         "Allreduce only supports sum reduction");
@@ -78,11 +86,25 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 
     // Conditions specific to allgatherv
     if (param.ctype == ccl_coll_allgatherv) {
+        RETURN_FALSE_IF(!ccl::global_data::env().allgatherv_algo_raw.empty() &&
+                            ccl::global_data::env().allgatherv_algo_raw != "topo",
+                        "algo of coll: ",
+                        ccl_coll_type_to_str(param.ctype),
+                        " is specified explicitly as: ",
+                        ccl::global_data::env().allgatherv_algo_raw,
+                        " not supported");
         RETURN_FALSE_IF(!is_single_node, "Allgatherv requires single node");
     }
 
     // Conditions specific to reduce_scatter
     if (param.ctype == ccl_coll_reduce_scatter) {
+        RETURN_FALSE_IF(!ccl::global_data::env().reduce_scatter_algo_raw.empty() &&
+                            ccl::global_data::env().reduce_scatter_algo_raw != "topo",
+                        "algo of coll: ",
+                        ccl_coll_type_to_str(param.ctype),
+                        " is specified explicitly as: ",
+                        ccl::global_data::env().reduce_scatter_algo_raw,
+                        " not supported");
         RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
                         "Reduce_scatter only supports sum reduction");
     }
