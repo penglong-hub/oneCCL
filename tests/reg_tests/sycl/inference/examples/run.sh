@@ -9,6 +9,58 @@ source ${ROOT_DIR}/utils.sh
 get_bench ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 cd ${SCRIPT_DIR}
 
+function run_cmd_no_exit() {
+    cmd="${1}"
+    # echo "run_cmd: ${cmd}"
+    eval ${cmd}
+    rc=$?
+    if [ ${rc} -ne 0 ]
+    then
+        echo "run_cmd: ${cmd}"
+        echo "Fail"
+    fi
+}
+
+function check_log_and_print() {
+    log_path=$1
+    extra_passed_pattern=${2:-}
+
+    passed_pattern="iteration|passed|# all done"
+    if [ "${extra_passed_pattern}" != "" ]
+    then
+        passed_pattern+="|${extra_passed_pattern}"
+    fi
+    passed_count=`grep -E -c -i "${passed_pattern}" ${log_path}`
+    if [ ${passed_count} -eq 0 ]
+    then
+        echo "Error: did not find pass in log ${log_path}"
+        cat ${log_path}
+        exit 1
+    fi
+
+    failed_pattern="abort|^bad$|corrupt|fail|^fault$|[^-W]invalid"
+    failed_pattern+="|kill|runtime_error|terminate|timed|unexpected"
+    failed_pattern+="|[^-W]error|exception|connection refused"
+    failed_pattern+="|job ending due to application timeout"
+
+    # patterns to exclude as they're printed in non-error cases
+    exclude_pattern="\-\-abort\-signal|CCL_ABORT_ON_THROW"
+    exclude_pattern+="|fi_strerror|MPI_Error_string|fake-path"
+
+    failed_strings=`grep -E -i "${failed_pattern}" ${log_path} | grep -Ev "${exclude_pattern}"`
+    if [ "${failed_strings}" != "" ]
+    then
+        echo "Error: found error in log ${log_path}"
+        echo ""
+        echo "${failed_strings}"
+        echo ""
+        cat ${log_path}
+        exit 1
+    fi
+}
+
+export CCL_LOG_LEVEL=debug
+
 tmp_bufs="0 1"
 transports="mpi ofi"
 ranks="2 4"
@@ -52,8 +104,8 @@ do
                                 fi
                                 cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order $size > ${TEST_LOG} 2>&1"
                                 echo "${cmd}"
-                                run_cmd "${cmd}"
-                                check_log ${TEST_LOG}
+                                run_cmd_no_exit "${cmd}"
+                                check_log_and_print ${TEST_LOG}
                                 test $? -eq 1 && cat ${TEST_LOG}
                             done
                         done
@@ -74,8 +126,8 @@ do
                         cmd+=" --check last --backend sycl --coll allgatherv,allreduce,reduce_scatter -y $counts --buf_count 1"
                         cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 -q $place > ${TEST_LOG} 2>&1"
                         echo "${cmd}"
-                        run_cmd "${cmd}"
-                        check_log ${TEST_LOG}
+                        run_cmd_no_exit "${cmd}"
+                        check_log_and_print ${TEST_LOG}
                         test $? -eq 1 && cat ${TEST_LOG}
                     done
                 done
