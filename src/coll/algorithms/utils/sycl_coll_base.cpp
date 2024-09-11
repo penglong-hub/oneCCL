@@ -5,7 +5,7 @@
 
 // sync_ptrs is used for counting in local kernel_barrier
 static size_t *sync_ptrs = nullptr;
-constexpr int sync_ptrs_count = 2;
+constexpr int sync_ptrs_count = 3;
 
 // three tmp buffers - 1: work_buf, 2: tmp_send_buf, 3: tmp_recv_buf
 constexpr int tmp_bufs_count = 3;
