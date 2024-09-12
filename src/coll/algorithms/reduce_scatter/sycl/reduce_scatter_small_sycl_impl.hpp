@@ -36,7 +36,8 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
     // for data sizes not contained within the sections, divide single kernel
     // into multiple kernels to avoid deadlocks when sycl thread > hw threads
     // currently a maximum of 2048 threads are used in each sections.
-    const size_t sec_1 = std::min(2048ul, hw_threads) * 8; // 8 byte vectors
+    const size_t sec_0 = std::min(2048ul, hw_threads);
+    const size_t sec_1 = sec_0 * 8; // 8 byte vectors
     const size_t sec_2 = sec_1 * 2; // 16 byte vectors
     const size_t sec_3 = sec_2 * 2; // 32 byte vectors
 
@@ -142,6 +143,10 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
         else {
             kernel_event = memcpy_reduce_sum.template operator()<1>();
         }
+    }
+    else if (count * dsize <= sec_0) {
+        // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
+        kernel_event = reduce_sum_invoke.template operator()<1, 16, 1, 1>(dep_events);
     }
     else if (count * dsize <= sec_1) {
         constexpr int vec_size = get_num_elements<T, 8>();
