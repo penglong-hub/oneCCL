@@ -112,6 +112,8 @@ inline void comm_barrier(ccl_barrier_data barrier_data,
         atomic_p += 1;
     }
 
+    sycl::atomic_fence(sycl::memory_order::acq_rel, sycl::memory_scope::device);
+
     // wait for all remote ranks to update the local count
     if (sidx == 0) {
         sycl::atomic_ref<size_t,
