@@ -200,7 +200,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
     else if (!use_full_vector) {
         // if sycl threads are not more than hw threads we can
         // use single kernel that executes barrier internally
-        if (count <= hw_threads) {
+        if (count <= sec_0) {
             // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
             kernel_event = gather_invoke.template operator()<1, 32, 1, 1>(dep_events);
         }
