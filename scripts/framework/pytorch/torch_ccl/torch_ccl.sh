@@ -20,10 +20,11 @@ DEFAULT_SCRIPT_WORK_DIR="${SCRIPT_DIR}/work_dir_${current_date}"
 ONECCL_BASE_DIR=$(realpath ${SCRIPTS_ROOT_DIR}/../)
 
 # up to date wheels are available here https://wiki.ith.intel.com/pages/viewpage.action?pageId=2700391422
+# this site is used right now https://wiki.ith.intel.com/display/mlpcdlval/24ww36+IPEX+PVC
 TORCH_CCL_BRANCH="public_master"
 TORCH_CCL_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.torch-ccl.git"
-TORCH_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/releases/2024.0/IPEX_2.1.10+xpu/RC3/py39/torch-2.1.0a0+cxx11.abi-cp39-cp39-linux_x86_64.whl"
-IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/releases/2024.0/IPEX_2.1.10+xpu/RC3/py39/intel_extension_for_pytorch-2.1.10+xpu-cp39-cp39-linux_x86_64.whl"
+TORCH_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/torch-2024.08.20.bab266a9f1-cp310-cp310-linux_x86_64.whl"
+IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/intel_extension_for_pytorch-2024.08.15.7097d97a7-cp310-cp310-linux_x86_64.whl"
 
 WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl files
 
@@ -39,7 +40,7 @@ ONECCL_BRANCH="master"
 ONECCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl.git"
 
 CONDA_ONSHARE_DIR="/p/pdsd/scratch/Software/miniforge"
-CONDA_PACKAGES="python=3.9 setuptools=58.5.3"
+CONDA_PACKAGES="python=3.10 setuptools=58.5.3"
 
 DEFAULT_DOWNLOAD_CONDA="0"
 DEFAULT_CREATE_CONDA="0"
@@ -93,6 +94,13 @@ set_run_env() {
 
     # IMPI
     export I_MPI_DEBUG=12
+
+    # GCC
+    gcc_root=/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-12.4.0/
+    export PATH="$gcc_root/bin:$PATH"
+    export LIBRARY_PATH="$gcc_root/lib64:$LIBRARY_PATH"
+    export LD_LIBRARY_PATH="$gcc_root/lib64:$LD_LIBRARY_PATH"
+    export CPATH="$gcc_root/include/c++/12.4.0/:$CPATH"
 }
 
 print_run_env() {
@@ -666,6 +674,13 @@ main() {
 
     create_conda ${CONDA_PACKAGES}
     activate_conda
+
+    gcc_root=/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-12.4.0/
+    export PATH="$gcc_root/bin:$PATH"
+    export LIBRARY_PATH="$gcc_root/lib64:$LIBRARY_PATH"
+    export LD_LIBRARY_PATH="$gcc_root/lib64:$LD_LIBRARY_PATH"
+    export PATH="$gcc_root/bin:$PATH"
+    export CPATH="$gcc_root/include/c++/12.4.0/:$CPATH"
 
     download_fw
     install_fw
