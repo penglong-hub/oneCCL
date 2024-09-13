@@ -79,7 +79,6 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().allreduce_algo_raw,
                         " not supported");
-        RETURN_FALSE_IF(!is_single_node, "Allreduce requires single node");
         RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
                         "Allreduce only supports sum reduction");
     }
