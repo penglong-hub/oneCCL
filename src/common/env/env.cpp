@@ -74,6 +74,7 @@ env_data::env_data()
           worker_count(1),
           worker_offload(true),
           worker_wait(true),
+          worker_affinity_set(0),
 #ifdef CCL_ENABLE_MPI
           atl_transport(ccl_atl_mpi),
 #else // CCL_ENABLE_MPI
@@ -180,7 +181,7 @@ env_data::env_data()
           sycl_scaleout_host_buf_size(1024 * 1024 * 1024),
           sycl_scaleout_device_buf_size(1024 * 1024 * 1024),
           sycl_kernels_line_size(128),
-          sycl_scaleout_buf_alloc_mode(ccl::utils::alloc_mode::memalign),
+          sycl_scaleout_buf_alloc_mode(ccl::utils::alloc_mode::hwloc),
           sycl_pipeline_chunk_size(2097152),
           sycl_enable_pipeline_gpu_rdma(0),
           sycl_enable_direct_gpu_rdma(0),
@@ -1295,6 +1296,7 @@ int env_data::env_2_worker_affinity(int local_proc_idx, int local_proc_count) {
 
     CCL_THROW_IF_NOT(parse_affinity(env_to_parse, worker_affinity, affinity_size),
                      "failed to parse worker affinity");
+    worker_affinity_set = true;
 
     return 1;
 }
