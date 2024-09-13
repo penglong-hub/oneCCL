@@ -228,7 +228,7 @@ check_dpcpp_path()
 {
     if [ -z "${SYCL_BUNDLE_ROOT}" ]
     then
-        SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/ccl/tmp/2025.0"
+        SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/ccl/tmp_latest"
         echo "WARNING: SYCL_BUNDLE_ROOT is not defined, will be used default: ${SYCL_BUNDLE_ROOT}"
     fi
     source ${SYCL_BUNDLE_ROOT}/env/vars.sh intel64
@@ -247,7 +247,7 @@ check_icc_path()
 {
     if [ -z "${ICC_BUNDLE_ROOT}" ]
     then
-        ICC_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/ccl/tmp/2025.0"
+        ICC_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/ccl/tmp_latest"
         echo "WARNING: ICC_BUNDLE_ROOT is not defined, will be used default: ${ICC_BUNDLE_ROOT}"
     fi
     source ${ICC_BUNDLE_ROOT}/env/vars.sh intel64
@@ -257,7 +257,7 @@ check_icx_path()
 {
     if [ -z "${ICX_BUNDLE_ROOT}" ]
     then
-        ICX_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/ccl/tmp/2025.0"
+        ICX_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/ccl/tmp_latest"
         echo "WARNING: ICX_BUNDLE_ROOT is not defined, will be used default: ${ICX_BUNDLE_ROOT}"
     fi
     source ${ICX_BUNDLE_ROOT}/env/vars.sh intel64
