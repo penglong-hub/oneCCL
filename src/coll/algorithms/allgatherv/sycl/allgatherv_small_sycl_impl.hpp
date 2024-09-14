@@ -107,7 +107,8 @@ ccl::event allgatherv_small_impl(const void* send_buf,
     // for data sizes not contained within the sections, divide single kernel
     // into multiple kernels to avoid deadlocks when sycl thread > hw threads.
     // currently a maximum of 2048 threads are used in each sections.
-    const size_t sec_1 = std::min(2048ul, hw_threads) * 8; // 8 byte vectors
+    const size_t sec_0 = std::min(2048ul, hw_threads);
+    const size_t sec_1 = sec_0 * 8; // 8 byte vectors
     const size_t sec_2 = sec_1 * 2; // 16 byte vectors
     const size_t sec_3 = sec_2 * 2; // 32 byte vectors
 
@@ -199,13 +200,17 @@ ccl::event allgatherv_small_impl(const void* send_buf,
     else if (!use_full_vector) {
         // if sycl threads are not more than hw threads we can
         // use single kernel that executes barrier internally
-        if (count <= hw_threads) {
+        if (count <= sec_0) {
             // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
             kernel_event = gather_invoke.template operator()<1, 32, 1, 1>(dep_events);
         }
         else {
             kernel_event = memcpy_gather.template operator()<1>();
         }
+    }
+    else if (count * dsize <= sec_0) {
+        // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
+        kernel_event = gather_invoke.template operator()<1, 32, 1, 1>(dep_events);
     }
     else if (count * dsize <= sec_1) {
         constexpr int vec_size = get_num_elements<T, 8>();

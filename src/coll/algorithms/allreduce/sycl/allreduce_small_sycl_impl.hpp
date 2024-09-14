@@ -127,7 +127,8 @@ ccl::event allreduce_small_impl(const void *send_buf,
     // and help to contain number of sycl thread <= hw threads.
     // for data sizes not contained within the sections, divide single kernel
     // currently a maximum of 2048 threads are used in each sections.
-    const size_t sec_1 = std::min(2048ul, hw_threads) * 8; // 8 byte vectors
+    const size_t sec_0 = std::min(2048ul, hw_threads);
+    const size_t sec_1 = sec_0 * 8; // 8 byte vectors
     const size_t sec_2 = sec_1 * 2; // 16 byte vectors
 
     // use full vector (>= 8 bytes) if buffers are 4 byte aligned
@@ -225,13 +226,17 @@ ccl::event allreduce_small_impl(const void *send_buf,
     else if (!use_full_vector) {
         // if sycl threads are not more than hw threads we can
         // use single kernel that executes barrier internally
-        if (count <= hw_threads) {
+        if (count <= sec_0) {
             // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
             kernel_event = reduce_sum_invoke.template operator()<1, 32, 1, 1>(dep_events);
         }
         else {
             kernel_event = memcpy_reduce_sum.template operator()<1>();
         }
+    }
+    else if (count * dsize <= sec_0) {
+        // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
+        kernel_event = reduce_sum_invoke.template operator()<1, 16, 1, 1>(dep_events);
     }
     else if (count * dsize <= sec_1) {
         constexpr int vec_size = get_num_elements<T, 8>();
@@ -245,14 +250,12 @@ ccl::event allreduce_small_impl(const void *send_buf,
     }
     else {
         if (comm_size <= 2) {
-            // sycl::vec is available only upto 32 bytes, so use sycl::marray.
-            // better option may be to use marray of vec, but using just marray seems easier
             if (count * dsize <= sec_2 * 8) {
-                constexpr int vec_size = get_num_elements<T, 16 * 8>();
+                constexpr int vec_size = get_num_elements<T, 16>();
                 // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
-                using AT = sycl::marray<T, vec_size>;
+                using AT = sycl::marray<sycl::vec<T, vec_size>, 8>;
                 kernel_event =
-                    reduce_sum_invoke.template operator()<vec_size, 16, 1, 1, AT>(dep_events);
+                    reduce_sum_invoke.template operator()<vec_size * 8, 32, 1, 1, AT>(dep_events);
             }
             // using marray of size more than 128 is slower than splitting kernels
             // use read_all kernel for 2 ranks since read_all with 2 ranks does not increase data
@@ -296,9 +299,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
             }
 
             size_t *sync_ptr = get_sync_ptr(true);
-            size_t *sync_ptr_next = get_sync_ptr(true);
             ccl_barrier_data barrier_data = node_comm->barrier_inc();
-            ccl_barrier_data barrier_data_next = node_comm->barrier_inc();
 
             kernel_event = q.submit([=](sycl::handler &h) {
                 h.depends_on(dep_events);
@@ -316,15 +317,17 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                                                           count,
                                                                           count_per_rank,
                                                                           it);
+                    });
+            });
 
-                        // local barrier within gpu
-                        kernel_barrier(sync_ptr_next, it);
+            ccl_barrier_data barrier_data_next = node_comm->barrier_inc();
+            kernel_event = q.submit([=](sycl::handler &h) {
+                h.depends_on(kernel_event);
+                h.parallel_for(
+                    sycl::nd_range<1>(kernel_size, wg_size),
+                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
                         // global communication barrier across ranks
                         comm_barrier(barrier_data_next, it);
-                        // reset local barrier counter
-                        if (it.get_global_linear_id() == 0) {
-                            *sync_ptr_next = 0;
-                        }
 
                         // <vec_size, multiplier>
                         copy_data<T, vec_size, N>(recv_buf, local_tmp_buf, count, it);
