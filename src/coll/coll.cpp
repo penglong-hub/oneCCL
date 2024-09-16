@@ -228,7 +228,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     // enable cache mode for direct algorithms (all the collectives) to reduce the overhead
     if (ccl::global_data::env().atl_transport == ccl_atl_mpi &&
         ccl_is_direct_algo(selector_param) && attr.to_cache == 0 &&
-        ccl::global_data::env().enable_sync_coll
+        ccl::global_data::env().enable_sync_coll && ccl::global_data::env().enable_auto_cache
 #ifdef CCL_ENABLE_SYCL
         && !attr.is_sycl_buf
 #endif // CCL_ENABLE_SYCL

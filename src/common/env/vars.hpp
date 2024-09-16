@@ -190,7 +190,27 @@ constexpr const char* CCL_ATL_SEND_PROXY = "CCL_ATL_SEND_PROXY";
 constexpr const char* CCL_ATL_SYNC_COLL = "CCL_ATL_SYNC_COLL";
 constexpr const char* CCL_ATL_EXTRA_EP = "CCL_ATL_EXTRA_EP";
 constexpr const char* CCL_ATL_CACHE = "CCL_ATL_CACHE";
-
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set this environment variable to enable cache model automatically for synchronous collectives with direct algorithms.
+ * @details
+ * Syntax \n
+ * CCL_ENABLE_AUTO_CACHE="<value>"\n
+ * \n
+ * Arguments\n
+ * "<value>"	Description\n
+ * 	- 0	Does not allow enabling cache model automatically.\n
+ * 	- 1	Allows enabling cache model automatically (default).\n
+ * \n
+ *
+ *
+ * By-default: "1"
+ */
+constexpr const char* CCL_ENABLE_AUTO_CACHE = "CCL_ENABLE_AUTO_CACHE";
+/**  @} */
 constexpr const char* CCL_MNIC = "CCL_MNIC";
 constexpr const char* CCL_MNIC_NAME = "CCL_MNIC_NAME";
 constexpr const char* CCL_MNIC_COUNT = "CCL_MNIC_COUNT";
