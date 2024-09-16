@@ -584,7 +584,8 @@ void env_data::parse() {
             Dl_info info;
             if (dladdr((void*)ccl::get_library_version, &info)) {
                 char libccl_path[PATH_MAX];
-                std::strncpy(libccl_path, info.dli_fname, PATH_MAX);
+                std::strncpy(libccl_path, info.dli_fname, PATH_MAX - 1);
+                libccl_path[PATH_MAX - 1] = '\0';
 
                 char* libccl_dir = dirname(libccl_path);
                 ccl_root = dirname(libccl_dir);
