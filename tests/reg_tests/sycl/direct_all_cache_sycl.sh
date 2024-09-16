@@ -24,6 +24,7 @@ do
             for backend in ${backends}
             do
                 cmd="CCL_ATL_TRANSPORT=${transport}"
+                cmd+=" CCL_ATL_SYNC_COLL=1"
                 cmd+=" CCL_ALLGATHER=direct"
                 cmd+=" CCL_ALLGATHERV=direct"
                 cmd+=" CCL_ALLREDUCE=direct"
