@@ -200,6 +200,15 @@ constexpr const char* CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD = "CCL_SYCL_ALLGATHERV
 constexpr const char* CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD = "CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD";
 
 /**
+ * @brief Specify the threshold for the scaleout algorithm in allgatherv
+ *
+ * @details Set the threshold in bytes to specify the scaleout algorithm in the allgatherv
+ * collective. Default value is 0. "<value>"" : ">=0"
+ *
+ */
+constexpr const char* CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD = "CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD";
+
+/**
  * @brief Enable the use of persistent temporary buffer in allreduce
  *
  * @details Setting this environment variable to 1 enables the use of a persistent temporary

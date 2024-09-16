@@ -1033,6 +1033,10 @@ ExpOneCCLvars \- Experimental OneCCL Environment Variables
 .br
 .RI "Specify the threshold for the medium size algorithm in allgatherv\&. "
 .ti -1c
+.RI "\fBCCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD\fP"
+.br
+.RI "Specify the threshold for the scaleout algorithm in allgatherv \&. "
+.ti -1c
 .RI "\fBCCL_SYCL_ALLREDUCE_TMP_BUF\fP"
 .br
 .RI "Enable the use of persistent temporary buffer in allreduce\&. "
@@ -1106,6 +1110,10 @@ Specify the threshold for the medium size algorithm in allgatherv\&. Set the thr
 
 .PP
 Specify the threshold for the small size algorithm in allgatherv\&. Set the threshold in bytes to specify the small size algorithm in the allgatherv collective\&. Default value is 131072\&. '<value>'' : '>=0" 
+.SS "CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD"
+
+.PP
+Specify the threshold for the scaleout algorithm in allgatherv\&. Default value is 0\&. '<value>'' : '>=0"
 .SS "CCL_SYCL_ALLGATHERV_TMP_BUF"
 
 .PP

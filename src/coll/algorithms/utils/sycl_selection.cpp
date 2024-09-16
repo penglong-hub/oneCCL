@@ -93,7 +93,6 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().allgatherv_algo_raw,
                         " not supported");
-        RETURN_FALSE_IF(!is_single_node, "Allgatherv requires single node");
     }
 
     // Conditions specific to reduce_scatter
