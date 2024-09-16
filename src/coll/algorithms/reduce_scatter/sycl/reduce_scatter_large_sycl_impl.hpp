@@ -83,11 +83,9 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     constexpr int pipeline_size = 2;
 
     const bool is_multi_tile = pair_comm_size > 1;
-    const bool is_aligned = (recv_count * dsize) % ccl::global_data::env().kernel_mem_align == 0;
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
-    // use tmp buf when the count is not aligned with kernel_mem_align
-    const bool is_use_tmp = ccl::global_data::env().sycl_reduce_scatter_tmp_buf || !use_full_vector ||
-                            (!is_aligned && ccl::global_data::env().sycl_auto_use_tmp_buf);
+    const bool is_use_tmp = ccl::global_data::env().sycl_reduce_scatter_tmp_buf ||
+                            (!use_full_vector && ccl::global_data::env().sycl_auto_use_tmp_buf);
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
 
     std::array<void *, MAX_GPUS> l_mdfi_send_ptrs, l_xelink_work_ptrs, l_send_ptrs, l_send_ptrs_orig,
