@@ -799,6 +799,17 @@ hvd_test() {
         fi
     fi
 
+    # ---------------------------------------------------------------------------- #
+    #              WARNING: Horovod/PT tests are currently disenabled              #
+    # ---------------------------------------------------------------------------- #
+    #
+    # REASON: There's an error inside 'hvd_allreduce_pt.py', resulting in such error:
+    # Traceback (most recent call last):
+    #   File "/home/sys_oneccl/cloudbees/workspace/workspace/ccl-github/1597/testspace/horovod/pt/0/release/scripts/framework/horovod/work_dir_pt_mpich_0/horovod/benchmark/hvd_allreduce_pt.py", line 47, in <module>
+    #     intel_extension_for_pytorch.xpu.set_device(hvd.local_rank())
+    # AttributeError: module 'intel_extension_for_pytorch.xpu' has no attribute 'set_device'
+    CHECK_HVD_PT="0"
+
     if [[ ${CHECK_HVD_PT} = "1" ]]
     then
         echo_log "============================= Basic Horovod/PT test =================================="
