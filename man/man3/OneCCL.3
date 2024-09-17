@@ -2,7 +2,7 @@
 .ad l
 .nh
 .SH NAME
-OneCCLvars \- OneCCL Environment Variables
+OneCCLvars
 .SH SYNOPSIS
 .br
 .PP
@@ -49,6 +49,10 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "Set this environment variable to enable the OFI shared memory provider for communication between ranks in the same node of host (CPU) buffers\&. 
 .br
 \&. "
+.ti -1c
+.RI "\fBCCL_ENABLE_AUTO_CACHE\fP"
+.br
+.RI "Set this environment variable to enable cache model automatically for synchronous collectives with direct algorithms\&. "
 .ti -1c
 .RI "\fBCCL_ALLGATHER\fP"
 .br
@@ -568,6 +572,32 @@ Set the suffix for DRM render device names\&. This environment variable specifie
 Example value: '-customsuffix'
 .PP
 By-default: '-render' 
+.SS "CCL_ENABLE_AUTO_CACHE"
+
+.PP
+Set this environment variable to enable cache model automatically for synchronous collectives with direct algorithms\&. Syntax 
+.br
+CCL_ENABLE_AUTO_CACHE='<value>'
+.br
+
+.br
+Arguments
+.br
+'<value>' Description
+.br
+.IP "\(bu" 2
+0 Does not allow enabling cache model automatically\&.
+.br
+
+.IP "\(bu" 2
+1 Allows enabling cache model automatically (default)\&.
+.br
+
+.br
+
+.PP
+.PP
+By-default: '1' 
 .SS "CCL_KVS_CONNECTION_TIMEOUT"
 
 .PP
@@ -1002,9 +1032,7 @@ Generated automatically by Doxygen for Intel® oneAPI Collective Communications 
 .ad l
 .nh
 .SH NAME
-ExpOneCCLvars \- Experimental OneCCL Environment Variables
-.PP
- \- Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed\&.  
+ExpOneCCLvars \- Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed\&.  
 
 .SH SYNOPSIS
 .br

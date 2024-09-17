@@ -128,6 +128,31 @@ Description<br />
 By-default: &quot;0&quot; 
         
 
+## CCL_ENABLE_AUTO_CACHE
+
+
+Set this environment variable to enable cache model automatically for synchronous collectives with direct algorithms. 
+        
+
+
+Syntax <br />
+CCL_ENABLE_AUTO_CACHE=&quot;&lt;value&gt;&quot;<br />
+<br />
+Arguments<br />
+&quot;&lt;value&gt;&quot; Description<br />
+
+ - 0 Does not allow enabling cache model automatically.<br />
+
+
+ - 1 Allows enabling cache model automatically (default).<br />
+<br />
+
+
+
+
+By-default: &quot;1&quot; 
+        
+
 ## CCL_ALLGATHER
 
 
