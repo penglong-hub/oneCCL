@@ -508,9 +508,15 @@ ccl::event allgatherv_large_impl(const void* send_buf,
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const size_t dsize = ccl_dtype.size();
 
+    // TODO : generalize constraints for different hardware.
+    // kernels with remote access is best performant at 64 bytes alignment (sycl_kernels_line_size/2) on PVC
+    const size_t align_size = ccl::global_data::env().sycl_kernels_line_size / 2;
+    const bool is_aligned = (send_count * dsize) % align_size == 0;
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
-    const bool use_tmp_buf = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
-                             (!use_full_vector && ccl::global_data::env().sycl_auto_use_tmp_buf);
+    // use tmp buf when data count bytes is not 64 byte aligned
+    // since tmp buf version performs better in that case
+    const bool is_tmp_used = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
+                             ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
 
     ccl::event e;
     // TODO: copy engines currently does not support tmp buf
@@ -518,7 +524,7 @@ ccl::event allgatherv_large_impl(const void* send_buf,
         e = allgatherv_large_impl_ipc_ce<T>(
             send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
     }
-    else if (!use_tmp_buf) {
+    else if (!is_tmp_used) {
         e = allgatherv_large_impl_ipc<T, N, vec_size_use>(
             send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
     }

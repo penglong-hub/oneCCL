@@ -16,12 +16,17 @@ ccl::event allgatherv_large(const void* send_buf,
     const size_t dsize = ccl::global_data::get().dtypes->get(dtype).size();
     // use full vector (>= 8 bytes) if buffers and data size are 4 byte aligned
     bool use_full_vector = can_use_full_vector(send_buf, recv_buf, send_count * dsize);
+    // TODO : generalize constraints for different hardware.
+    // kernels with remote access is best performant at 64 bytes alignment (sycl_kernels_line_size/2) on PVC
+    const size_t align_size = ccl::global_data::env().sycl_kernels_line_size / 2;
+    const bool is_aligned = (send_count * dsize) % align_size == 0;
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
+    // use tmp buf when data count bytes is not 64 byte aligned
     // since tmp buf version performs better in that case
-    const bool is_use_tmp = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
-                            (!use_full_vector && ccl::global_data::env().sycl_auto_use_tmp_buf);
+    const bool is_tmp_used = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
+                             ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
 
-    if (is_use_tmp) {
+    if (is_tmp_used) {
         CCL_THROW_IF_NOT(!ccl::global_data::env().sycl_copy_engine,
                          "allgatherv using copy engines not supported with tmp buffer");
 
@@ -37,7 +42,7 @@ ccl::event allgatherv_large(const void* send_buf,
     }
 
     // if tmp buffer is not used, perform ipc exchange on send and recv buffer
-    if (!is_use_tmp) {
+    if (!is_tmp_used) {
         std::vector<void*> ptrs{ (void*)send_buf, recv_buf }; // index 0 and 1
         auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
 

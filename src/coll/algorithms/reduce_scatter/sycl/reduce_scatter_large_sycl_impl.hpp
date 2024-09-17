@@ -83,9 +83,17 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     constexpr int pipeline_size = 2;
 
     const bool is_multi_tile = pair_comm_size > 1;
+
+    // TODO : generalize constraints for different hardware.
+    // kernels with remote access is best performant at 64 bytes alignment (sycl_kernels_line_size/2) on PVC
+    const size_t align_size = ccl::global_data::env().sycl_kernels_line_size / 2;
+    const bool is_aligned = (recv_count * dsize) % align_size == 0;
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
-    const bool is_use_tmp = ccl::global_data::env().sycl_reduce_scatter_tmp_buf ||
-                            (!use_full_vector && ccl::global_data::env().sycl_auto_use_tmp_buf);
+    // use tmp buf when data count bytes is not 64 byte aligned
+    // since tmp buf version performs better in that case
+    const bool is_tmp_used = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
+                             ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
+
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
 
     std::array<void *, MAX_GPUS> l_mdfi_send_ptrs, l_xelink_work_ptrs, l_send_ptrs;
@@ -149,7 +157,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             l_cp_src_ptrs_next[i] = (char *)l_cp_src_ptrs[i] + chunk_size;
             l_cp_dst_ptrs_next[i] = (char *)tmp_bufs[pipeline_index_next] + offset_tmp;
 
-            l_mdfi_send_ptrs[i] = (char *)mdfi_ptr_rd + (is_use_tmp ? mdfi_offset_tmp : offset);
+            l_mdfi_send_ptrs[i] = (char *)mdfi_ptr_rd + (is_tmp_used ? mdfi_offset_tmp : offset);
             l_send_ptrs[i] = (char *)send_buf + offset;
             l_xelink_work_ptrs[i] = (char *)xelink_work_bufs[pipeline_index][i];
 
@@ -167,7 +175,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
         // pipeline prologue
         // this data copy can also be done from the main kernel as first step with a guard of nc == 0
         bool is_deps_added = false;
-        if (is_use_tmp && nc == 0 && is_multi_tile) {
+        if (is_tmp_used && nc == 0 && is_multi_tile) {
             constexpr int vec_size_cp = use_full_vector ? vec_size : 1;
             const size_t work_group_size_cp = use_full_vector ? work_group_size : 32;
             const size_t sub_group_size_cp = use_full_vector ? sub_group_size : 32;
@@ -201,7 +209,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             const size_t kernel_threads_curr = data_count / vec_size + data_count % vec_size;
             const size_t kernel_threads_prev =
                 nc > 0 ? data_count_prev / vec_size + data_count_prev % vec_size : 0;
-            const size_t kernel_threads_next = is_use_tmp && nc < num_chunks - 1 && is_multi_tile
+            const size_t kernel_threads_next = is_tmp_used && nc < num_chunks - 1 && is_multi_tile
                                                    ? data_count_next / vec_size + data_count_next % vec_size
                                                    : 0;
             const size_t kernel_threads =
@@ -231,7 +239,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             it);
                     }
 
-                    if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
+                    if (is_tmp_used && nc < num_chunks - 1 && is_multi_tile) {
                         copy_data<T, N, vec_size, subgroup_api>(
                             l_cp_dst_ptrs_next, l_cp_src_ptrs_next, data_count_next, it);
                     }
