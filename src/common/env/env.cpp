@@ -165,7 +165,7 @@ env_data::env_data()
           sycl_allgatherv_tmp_buf(0),
           sycl_allgatherv_small_threshold(131072),
           sycl_allgatherv_medium_threshold(2097152),
-          sycl_allgatherv_scaleout_threshold(0),
+          sycl_allgatherv_scaleout_threshold(1048576),
 #ifdef ENABLE_DEBUG //TODO: MLSL-2664
           enable_sycl_kernels(0),
 #else // ENABLE_DEBUG
