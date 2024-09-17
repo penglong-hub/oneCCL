@@ -47,6 +47,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/allgatherv/sycl/allgatherv_small_sycl.cpp
         coll/algorithms/allgatherv/sycl/allgatherv_medium_sycl.cpp
         coll/algorithms/allgatherv/sycl/allgatherv_large_sycl.cpp
+        coll/algorithms/allgatherv/sycl/allgatherv_scaleout_sycl.cpp
 
         coll/algorithms/allreduce/sycl/allreduce_small_sycl.cpp
         coll/algorithms/allreduce/sycl/allreduce_medium_sycl.cpp
