@@ -203,7 +203,7 @@ constexpr const char* CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD = "CCL_SYCL_ALLGATHER
  * @brief Specify the threshold for the scaleout algorithm in allgatherv
  *
  * @details Set the threshold in bytes to specify the scaleout algorithm in the allgatherv
- * collective. Default value is 0. "<value>"" : ">=0"
+ * collective. Default value is 1048576. "<value>"" : ">=0"
  *
  */
 constexpr const char* CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD = "CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD";

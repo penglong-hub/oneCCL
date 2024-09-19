@@ -1104,7 +1104,7 @@ Specify the threshold for the scaleout algorithm in allgatherv.
 
 
 
-Set the threshold in bytes to specify the max message size for the sycl scaleout phase of the allgatherv collective. Default value is 0. 
+Set the threshold in bytes to specify the max message size for the sycl scaleout phase of the allgatherv collective. Default value is 1048576. 
 
 
 ## CCL_SYCL_ALLREDUCE_TMP_BUF
