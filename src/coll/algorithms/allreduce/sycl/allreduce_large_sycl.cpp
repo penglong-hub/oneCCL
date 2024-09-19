@@ -94,6 +94,18 @@ ccl::event allreduce_large(const void *send_buf,
 
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
 
+    if (is_use_tmp) {
+        // global rank of pair_comm neighbors should be adjacent for using tmp buffer
+        // i.e. the ranks can be 2,3 or 3,2 but not 1,3
+        CCL_ASSERT(pair_comm->size() <= 2);
+        if (pair_comm->size() == 2) {
+            const int rank_diff = pair_comm->get_node_rank(0) - pair_comm->get_node_rank(1);
+            CCL_THROW_IF_NOT(
+                abs(rank_diff) == 1,
+                "communicator rank reordering not allowed with tmp buffer, set CCL_SYCL_ALLREDUCE_TMP_BUF=0 and CCL_SYCL_AUTO_USE_TMP_BUF=0");
+        }
+    }
+
     if (!is_use_tmp) {
         std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
         auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);

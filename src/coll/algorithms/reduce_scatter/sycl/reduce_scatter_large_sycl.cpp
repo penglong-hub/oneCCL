@@ -75,11 +75,21 @@ ccl::event reduce_scatter_large(const void *send_buf,
     const size_t dsize = ccl::global_data::get().dtypes->get(dtype).size();
     // use full vector (>= 8 bytes) if buffers and data size are 4 byte aligned
     bool use_full_vector = can_use_full_vector(send_buf, recv_buf, recv_count * dsize);
-    const bool is_aligned = (recv_count * dsize) % ccl::global_data::env().kernel_mem_align == 0;
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
-    // use tmp buf when the count is not aligned with kernel_mem_align
-    const bool is_use_tmp = ccl::global_data::env().sycl_reduce_scatter_tmp_buf || !use_full_vector ||
-                            (!is_aligned && ccl::global_data::env().sycl_auto_use_tmp_buf);
+    const bool is_use_tmp = ccl::global_data::env().sycl_reduce_scatter_tmp_buf ||
+                            (!use_full_vector && ccl::global_data::env().sycl_auto_use_tmp_buf);
+
+    if (is_use_tmp) {
+        // global rank of pair_comm neighbors should be adjacent for using tmp buffer
+        // i.e. the ranks can be 2,3 or 3,2 but not 1,3
+        CCL_ASSERT(pair_comm->size() <= 2);
+        if (pair_comm->size() == 2) {
+            const int rank_diff = pair_comm->get_node_rank(0) - pair_comm->get_node_rank(1);
+            CCL_THROW_IF_NOT(
+                abs(rank_diff) == 1,
+                "communicator rank reordering not allowed with tmp buffer, set CCL_SYCL_REDUCE_SCATTER_TMP_BUF=0 and CCL_SYCL_AUTO_USE_TMP_BUF=0");
+        }
+    }
 
     if (!is_use_tmp) {
         std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1

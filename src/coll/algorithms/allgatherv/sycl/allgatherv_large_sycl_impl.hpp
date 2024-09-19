@@ -507,14 +507,10 @@ ccl::event allgatherv_large_impl(const void* send_buf,
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const size_t dsize = ccl_dtype.size();
-    const bool is_aligned = (send_count * dsize) % ccl::global_data::env().kernel_mem_align == 0;
 
-    // do not use tmp_buf when copy engines are used
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
-    // use tmp buf when the count is not aligned with kernel_mem_align
-    const bool use_tmp_buf = !ccl::global_data::env().sycl_copy_engine &&
-                             (ccl::global_data::env().sycl_allgatherv_tmp_buf || !use_full_vector ||
-                              (!is_aligned && ccl::global_data::env().sycl_auto_use_tmp_buf));
+    const bool use_tmp_buf = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
+                             (!use_full_vector && ccl::global_data::env().sycl_auto_use_tmp_buf);
 
     ccl::event e;
     // TODO: copy engines currently does not support tmp buf

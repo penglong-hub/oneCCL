@@ -78,7 +78,7 @@ inline void parse_args(int argc, char* argv[]) {
 }
 
 int main(int argc, char* argv[]) {
-    std::list<size_t> elem_counts = { 0, 17, 1024, 262145 };
+    std::list<size_t> elem_counts = { 0, 17, 1024, 262145, 8000001 };
 
     int mpi_size = 0;
     int mpi_rank = 0;
