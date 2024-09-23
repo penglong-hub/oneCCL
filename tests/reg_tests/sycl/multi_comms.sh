@@ -51,6 +51,13 @@ do
                         cmd+=" CCL_REDUCE_SCATTER=${algo}"
                         cmd+=" CCL_ATL_TRANSPORT=${transport}"
                         cmd+=" CCL_BARRIER_SYNC=${sync_barrier}"
+
+                        # TODO: MLSL-3304 enable rank reordering
+                        if [ ${rank_order_mode} == "reorder" ]
+                        then
+                            cmd+=" CCL_SYCL_AUTO_USE_TMP_BUF=0"
+                        fi
+
                         cmd+=" mpiexec -l -n 4 -ppn 4 ${SCRIPT_DIR}/${BINFILE}"
                         cmd+=" -c ${comm_size_mode}"
                         cmd+=" -o ${rank_order_mode}"
