@@ -485,7 +485,7 @@ sycl::device& ccl_scaleout_device_bufs::get_device() const {
 }
 
 void* ccl_scaleout_device_bufs::get_scaleout_device_buf(sycl::queue& q) {
-    auto device = get_device();
+    auto& device = get_device();
     if (!device_bufs[index]) {
         CCL_THROW_IF_NOT(get_scaleout_device_buf_size() > 0,
                          "CCL_SCALEOUT_HOST_BUF_SIZE must be greater than zero");
@@ -527,7 +527,7 @@ ccl_scaleout_device_bufs::~ccl_scaleout_device_bufs() {
         return;
     }
 
-    auto device = get_device();
+    auto& device = get_device();
     sycl::queue q(device);
     for (void* sycl_buf : sycl_bufs) {
         sycl::free(sycl_buf, q);
@@ -537,7 +537,7 @@ ccl_scaleout_device_bufs::~ccl_scaleout_device_bufs() {
 ccl_scaleout_device_bufs::ccl_scaleout_device_bufs(const ccl_scaleout_device_bufs& other)
         : buf_size(other.buf_size),
           index(other.index) {
-    auto device = get_device();
+    auto& device = get_device();
     device = other.get_device();
 
     sycl::queue q(other.get_device());
@@ -566,7 +566,7 @@ ccl_scaleout_device_bufs& ccl_scaleout_device_bufs::operator=(
         }
     }
 
-    auto device = get_device();
+    auto& device = get_device();
     sycl::queue previous_device_queue(device);
     for (void* sycl_buf : sycl_bufs) {
         sycl::free(sycl_buf, previous_device_queue);
