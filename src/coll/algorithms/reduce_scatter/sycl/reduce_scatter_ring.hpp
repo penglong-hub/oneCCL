@@ -228,7 +228,7 @@ inline sycl::event reduce_scatter_ring_blocking(sycl::queue &q,
 }
 
 template <typename T>
-inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue q,
+inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
                                                         const void *send_buf,
                                                         void *recv_buf,
                                                         size_t count,
@@ -270,11 +270,14 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue q,
     }
 
     // use an out-of-order queue
-    static sycl::queue q_worker(q.get_device());
+#ifndef ENABLE_DEBUG
+    static
+#endif
+        sycl::queue q_worker(q.get_device());
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
-    auto reduce_invoke = [=]<int VS, int SGS>(sycl::queue q,
+    auto reduce_invoke = [=]<int VS, int SGS>(sycl::queue &q,
                                               void *in1,
                                               void *in2,
                                               void *out,
