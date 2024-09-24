@@ -1191,8 +1191,8 @@ CCL_PROCESS_LAUNCHER
      - Description
    * - ``hydra``
      - Uses the MPI hydra job launcher. The default value.
-   * - ``torch``
-     - Uses a torch job launcher.
+   * - ``torchrun``
+     - Uses a torchrun as a job launcher (https://pytorch.org/docs/stable/elastic/run.html).
    * - ``pmix``
      - Is used with the PALS job launcher that uses the pmix API. The ``mpiexec`` command should be similar to:
 
