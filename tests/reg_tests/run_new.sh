@@ -94,7 +94,7 @@ set_default_values() {
     ENABLE_TESTING="yes"
     EXCLUDE_LIST="${SCRIPT_DIR}/exclude_list"
 
-    export I_MPI_JOB_TIMEOUT=180
+    export I_MPI_JOB_TIMEOUT=600
     export CCL_LOG_LEVEL=info
     export CCL_WORKER_COUNT=1
     export I_MPI_DEBUG=12

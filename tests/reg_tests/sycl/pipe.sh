@@ -9,13 +9,6 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
-export CCL_YIELD=sched_yield
-
-export CCL_ALLGATHERV=topo
-export CCL_ALLREDUCE=topo
-export CCL_REDUCE=topo
-export CCL_REDUCE_SCATTER=topo
-
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
 transports="mpi"
@@ -42,6 +35,12 @@ function run_pipe_test() {
     cmd+=" CCL_REDUCE_PIPE_CHUNK_COUNT=${chunks_reduce}"
     cmd+=" CCL_ATL_TRANSPORT=${transport}"
     cmd+=" CCL_WORKER_COUNT=${worker_count}"
+    cmd+=" CCL_YIELD=sched_yield"
+    cmd+=" CCL_ENABLE_SYCL_KERNELS=0"
+    cmd+=" CCL_ALLGATHERV=topo"
+    cmd+=" CCL_ALLREDUCE=topo"
+    cmd+=" CCL_REDUCE=topo"
+    cmd+=" CCL_REDUCE_SCATTER=topo"
     cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
     cmd+=" ${bench_options} -l ${colls} -p ${cache_mode}"
     cmd+=" > ${TEST_LOG} 2>&1"

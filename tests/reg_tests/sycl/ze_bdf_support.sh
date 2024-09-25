@@ -7,11 +7,6 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
-export CCL_ALLGATHERV=topo
-export CCL_ALLREDUCE=topo
-export CCL_ALLTOALLV=topo
-export CCL_BCAST=topo
-export CCL_REDUCE=topo
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
 proc_counts="2 4"
@@ -33,7 +28,12 @@ do
             cmd="CCL_ZE_DRM_BDF_SUPPORT=${drm_bdf_support_mode}"
             cmd+=" SYCL_PI_LEVEL_ZERO_USE_IMMEDIATE_COMMANDLISTS=${imm_cmd_list}"
             cmd+=" ZE_FLAT_DEVICE_HIERARCHY=COMPOSITE"
-            cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
+            cmd+=" CCL_ALLGATHERV=topo"
+            cmd+=" CCL_ALLREDUCE=topo"
+            cmd+=" CCL_ALLTOALLV=topo"
+            cmd+=" CCL_CCL_BCAST=topo"
+            cmd+=" CCL_REDUCE=topo"
+            cmd+=" mpiexec -l -n ${proc_count} -ppn $proc_count ${SCRIPT_DIR}/benchmark"
             cmd+=" ${bench_options} -l ${colls}"
             cmd+=" > ${TEST_LOG} 2>&1"
             run_cmd "${cmd}"
