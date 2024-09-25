@@ -349,9 +349,6 @@ function set_pvc_environment()
     export CCL_TOPO_WA_FABRIC_VERTEX_CONNECTION_CHECK=1
     # enable module caching to prevent CI slowdown
     export CCL_KERNEL_MODULE_CACHE=1
-    # MPI crashes with libfaric, remove this export once IMPI-4891 is fixed
-    # for removing: MLSL-3199
-    export FI_HMEM=system
 }
 
 function set_aurora_environment()
