@@ -1,3 +1,20 @@
-# Documentation owner and reviewer
-/doc/      @emekhnet
-*.md       @emekhnet
+# Documentation owners and reviewers
+doc/        @Maria1Petrova @ranukund
+*.md        @Maria1Petrova
+man/        @nikitaxgusev @srirajpaul
+
+# TTP files
+third-party*    @Maria1Petrova
+
+# Tests & examples
+tests/    @nikitaxgusev @srirajpaul
+examples/    @nikitaxgusev @srirajpaul
+
+# Infrastructure and tools
+.github/    @Maria1Petrova @nikitaxgusev
+
+# Build & dev infrastructure
+cmake/    @nikitaxgusev @srirajpaul
+
+# C++ code
+src/    @nikitaxgusev @srirajpaul
