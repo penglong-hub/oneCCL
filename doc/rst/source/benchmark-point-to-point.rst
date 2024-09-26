@@ -1,5 +1,5 @@
-Benchmark User Guide
-=====================
+oneCCL Benchmark Point-to-Point User Guide
+==========================================
 
 oneCCL provides two benchmarks for performance measurement of the point-to-point operations in oneCCL: 
 
@@ -36,7 +36,7 @@ CPU-GPU
 
 1. Configure your environment.
 
-   * Source the SYCL compiler. See the `documentation <https://www.intel.com/content/www/us/en/docs/dpcpp-cpp-compiler/get-started-guide/current/overview.html>`_ for the instructions.
+   * Source the Intel(R) oneAPI DPC++/C++ Compiler. See the `documentation <https://www.intel.com/content/www/us/en/docs/dpcpp-cpp-compiler/get-started-guide/current/overview.html>`_ for the instructions.
    * Source the installed oneCCL library for the CPU-GPU support:
 
      .. code::
@@ -58,13 +58,13 @@ To run ``ccl_latency`` or ``ccl_bw``, use the following commands:
 
 .. code::
 
-   mpirun –n 2 –ppn <P> ccl_latency [arguments]   
+   mpirun -n 2 -ppn <P> ccl_latency [arguments]   
 
-   mpirun –n 2 –ppn <P> ccl_bw [arguments] 
+   mpirun -n 2 -ppn <P> ccl_bw [arguments] 
 
 Where:
 
-* ``2`` is the overall number of processes (this benchmark runs only with two processes).  
+* ``2`` is the number of processes (this benchmark runs only with two processes).  
 
 * ``N`` is the number of processes within a node. For this benchmark, ``<P>`` can only be ``1`` or ``2``. When ``N==1``, it indicates there is a single process on each node and the benchmark runs across nodes. When ``N==2``, it indicates both processes are on the same node.
 
