@@ -26,7 +26,7 @@ then
 fi
 ARTEFACT_ROOT_DIR="/p/pdsd/scratch/jenkins/artefacts"
 ARTEFACT_DIR="${ARTEFACT_ROOT_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}/"
-CCL_ONEAPI_DIR="/p/pdsd/scratch/Uploads/CCL_oneAPI/"
+CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi/2025"
 ONEAPI_DIR=${CCL_ONEAPI_DIR}
 SOFTWARE_DIR="/p/pdsd/scratch/Software/"
 HOSTNAME=`hostname -s`
@@ -317,7 +317,7 @@ function set_ats_environment()
 
     ATS_WORKSPACE_DIR="/home/sys_ctlab/jenkins/workspace/workspace/"
     ATS_ARTEFACT_DIR="${ATS_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
-    CCL_ONEAPI_DIR="/home/sys_ctlab/oneapi/2024"
+    CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi/2025"
     CCL_ONEAPI_MPI_DIR="/home/sys_ctlab/oneapi_prerelease"
     export BUILD_COMPILER_TYPE="dpcpp"
     export IMPI_PATH="${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/2024/"
@@ -334,7 +334,7 @@ function set_pvc_environment()
 {
     PVC_WORKSPACE_DIR="/home/sys_oneccl/cloudbees/workspace/workspace"
     PVC_ARTEFACT_DIR="${PVC_WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
-    CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi/2024"
+    CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi/2025"
     CCL_ONEAPI_MPI_DIR="/home/sys_oneccl/oneapi_prerelease"
     export BUILD_COMPILER_TYPE="dpcpp"
     export IMPI_PATH="${CCL_ONEAPI_MPI_DIR}/mpi_oneapi/2024/"
@@ -380,7 +380,7 @@ function set_cpu_environment()
 {
     WORKSPACE_DIR="/home/sys_oneccl/cloudbees/workspace/workspace"
     ARTEFACT_DIR="${WORKSPACE_DIR}/${BUILDER_NAME}/${MLSL_BUILD_ID}"
-    CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi/2024"
+    CCL_ONEAPI_DIR="/home/sys_oneccl/oneapi/2025"
     CCL_ONEAPI_MPI_DIR="/home/sys_oneccl/oneapi_prerelease/"
 
     if [[ -z ${CCL_ROOT} ]]
@@ -695,6 +695,8 @@ function run_horovod_tests()
     # IPEX has a dependency for mkl and tbb
     source ${CCL_ONEAPI_DIR}/onemkl/mkl/latest/env/vars.sh
     source ${CCL_ONEAPI_DIR}/tbb_oneapi/tbb/latest/env/vars.sh
+    source ${CCL_ONEAPI_DIR}/intel-pti-dev/pti/latest/env/vars.sh
+    source ${CCL_ONEAPI_DIR}/dnnl/dnnl/latest/env/vars.sh
 
     run_hvd_rn50_test "${fw}" "${enable_mpich}"
 
@@ -746,6 +748,7 @@ function run_torch_ccl_tests()
 
     source ${CCL_ONEAPI_DIR}/onemkl/mkl/latest/env/vars.sh
     source ${CCL_ONEAPI_DIR}/tbb_oneapi/tbb/latest/env/vars.sh
+    source ${CCL_ONEAPI_DIR}/intel-pti-dev/pti/latest/env/vars.sh
 
     TORCH_CCL_WORK_DIR="${CURRENT_WORK_DIR}/scripts/framework/pytorch/torch_ccl/work_dir_torch_ccl"
     pushd ${CURRENT_WORK_DIR}/scripts/framework/pytorch/torch_ccl/

@@ -70,10 +70,17 @@ set_run_env() {
     export SYCL_PI_LEVEL_ZERO_BATCH_SIZE=1 # WA for NaN failure on A0/A1 stepping: CMPLRLLVM-35731
     export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
     # export SYCL_PI_LEVEL_ZERO_TRACK_INDIRECT_ACCESS_MEMORY=1 # not needed since CCL commit 5141eaf70630b364c708cae9eb664511db51dc05
+
+    # GCC
+    gcc_root=/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-12.4.0/
+    export PATH="$gcc_root/bin:$PATH"
+    export LIBRARY_PATH="$gcc_root/lib64:$LIBRARY_PATH"
+    export LD_LIBRARY_PATH="$gcc_root/lib64:$LD_LIBRARY_PATH"
+    export CPATH="$gcc_root/include/c++/12.4.0/:$CPATH"
 }
 
 CONDA_ONSHARE_DIR="/p/pdsd/scratch/Software/miniforge"
-CONDA_PACKAGES="python=3.9 setuptools=58.5.3"
+CONDA_PACKAGES="python=3.10 setuptools=58.5.3"
 
 CCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl"
 HOROVOD_BASE_LINK="github.com/intel-innersource/frameworks.ai.horovod.git"
@@ -87,21 +94,21 @@ WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl f
 
 if [ -z "$ITEX_LIB_LINK" ]
 then
-    ITEX_LIB_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2024_weekly/ww25/39/intel_extension_for_tensorflow_lib-2.16.0.0.2-cp39-cp39-linux_x86_64.whl"
+    ITEX_LIB_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/acceptance/compiler/PVC/2024/ww34/sles/intel_extension_for_tensorflow_lib-2.16.0.0.2-cp310-cp310-linux_x86_64.whl"
 fi
 
 ITEX_LIB_NAME=`basename $ITEX_LIB_LINK`
 
 if [ -z "$ITEX_LINK" ]
 then
-    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/weekly/multi_aot_atsm_pvc/2024_weekly/ww25/39/intel_extension_for_tensorflow-2.16.0.0-cp39-cp39-linux_x86_64.whl"
+    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/acceptance/compiler/PVC/2024/ww34/sles/intel_extension_for_tensorflow-2.16.0.0-cp310-cp310-linux_x86_64.whl"
 fi
 
 ITEX_NAME=`basename $ITEX_LINK`
 
 if [ -z "$PT_LINK" ]
 then
-    PT_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2024/ww13/py39/torch-2.1.0a0+gitc61d29a-cp39-cp39-linux_x86_64.whl"
+    PT_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/torch-2024.08.20.bab266a9f1-cp310-cp310-linux_x86_64.whl"
 fi
 
 if [ -z "$IPEX_DEEPSPEED_LINK" ]
@@ -111,12 +118,12 @@ fi
 
 if [ -z "$IPEX_LINK" ]
 then
-    IPEX_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2024/ww13/py39/intel_extension_for_pytorch-2.1.30+gitcdec5e9-cp39-cp39-linux_x86_64.whl"
+    IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/intel_extension_for_pytorch-2024.08.15.7097d97a7-cp310-cp310-linux_x86_64.whl"
 fi
 
 if [ -z "$TV_LINK" ]
 then
-    TV_LINK="https://ubit-artifactory-sh.intel.com/artifactory/aipc_releases-sh-local/gpu-new/validation/IPEX/weekly/PVC/2024/ww13/py39/torchvision-0.16.2+c6f3977-cp39-cp39-linux_x86_64.whl"
+    TV_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/torchvision-2024.05.20.126fc22ce3-cp310-cp310-linux_x86_64.whl"
 fi
 
 PT_NAME=`basename $PT_LINK`
@@ -792,6 +799,17 @@ hvd_test() {
         fi
     fi
 
+    # ---------------------------------------------------------------------------- #
+    #              WARNING: Horovod/PT tests are currently disenabled              #
+    # ---------------------------------------------------------------------------- #
+    #
+    # REASON: There's an error inside 'hvd_allreduce_pt.py', resulting in such error:
+    # Traceback (most recent call last):
+    #   File "/home/sys_oneccl/cloudbees/workspace/workspace/ccl-github/1597/testspace/horovod/pt/0/release/scripts/framework/horovod/work_dir_pt_mpich_0/horovod/benchmark/hvd_allreduce_pt.py", line 47, in <module>
+    #     intel_extension_for_pytorch.xpu.set_device(hvd.local_rank())
+    # AttributeError: module 'intel_extension_for_pytorch.xpu' has no attribute 'set_device'
+    CHECK_HVD_PT="0"
+
     if [[ ${CHECK_HVD_PT} = "1" ]]
     then
         echo_log "============================= Basic Horovod/PT test =================================="
@@ -986,10 +1004,6 @@ install_fw() {
         # Since agama-prq-17, a TF library newer than 2.8.0 has not been uploaded on the mlpc website
         python -m pip install tensorflow==2.16.0rc0
     fi
-
-    source /p/pdsd/opt/EM64T-LIN/oneapi_ccl_horovod/dnnl/latest/env/vars.sh
-    source /p/pdsd/opt/EM64T-LIN/oneapi_ccl_horovod/tbb/latest/env/vars.sh
-    source /p/pdsd/opt/EM64T-LIN/oneapi_ccl_horovod/mkl/latest/env/vars.sh
 
     echo_log "\n=== install cmake ===\n"
     pip install cmake
