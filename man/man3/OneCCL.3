@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Tue Aug 6 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Thu Sep 26 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -35,6 +35,14 @@ OneCCLvars \- OneCCL Environment Variables
 .RI "\fBCCL_KVS_CONNECTION_TIMEOUT\fP"
 .br
 .RI "Set the timeout for setting up connections during kvs initialization\&. "
+.ti -1c
+.RI "\fBCCL_KVS_MPI_ALLGATHER\fP"
+.br
+.RI "Set whether to use MPI_Allgather or custom implementation while creating a communicator\&. "
+.ti -1c
+.RI "\fBCCL_KVS_USE_MPI_RANKS\fP"
+.br
+.RI "Set whether to use mpi ranks directly while creating a communicator\&. In general, MPI_COMM_WORLD rank does not have to be the same as CCL communicator rank\&. Therefore, we need to gather MPI rank of all participants while creating a communicator\&. If user decide to use MPI rank and CCL rank as same, then they can set this CVAR to 1, and CCL can skip gathering MPI rank of all participants and use the information that CCL rank is same as MPI rank while creating communicator\&. "
 .ti -1c
 .RI "\fBCCL_ATL_SHM\fP"
 .br
@@ -578,6 +586,26 @@ Select the mechanism to collect ranks while creating a communicator\&. '<value>'
 KVS implemention with sockets is used to collect the rank information while creating communicator by default\&. 
 .br
  By-default: '0' 
+.SS "CCL_KVS_MPI_ALLGATHER"
+
+.PP
+Set whether to use MPI_Allgather or custom implementation while creating a communicator\&. '<value>': 
+.br
+'0' - use only custom implementation of allgather 
+.br
+'1' - use MPI_Allgather whenever possible 
+.br
+ By-default: '1' 
+.SS "CCL_KVS_USE_MPI_RANKS"
+
+.PP
+Set whether to use mpi ranks directly while creating a communicator\&. In general, MPI_COMM_WORLD rank does not have to be the same as CCL communicator rank\&. Therefore, we need to gather MPI rank of all participants while creating a communicator\&. If user decide to use MPI rank and CCL rank as same, then they can set this CVAR to 1, and CCL can skip gathering MPI rank of all participants and use the information that CCL rank is same as MPI rank while creating communicator\&. '<value>': 
+.br
+'0' - collect mpi ranks from everyone 
+.br
+'1' - use mpi ranks directly without collecting 
+.br
+ By-default: '0' 
 .SS "CCL_LOCAL_RANK"
 
 .PP
@@ -970,7 +998,7 @@ By-default: '536870912'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Tue Aug 6 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Thu Sep 26 2024" "Version 2021.14.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -1035,7 +1063,7 @@ ExpOneCCLvars \- Experimental OneCCL Environment Variables
 .ti -1c
 .RI "\fBCCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD\fP"
 .br
-.RI "Specify the threshold for the scaleout algorithm in allgatherv \&. "
+.RI "Specify the threshold for the scaleout algorithm in allgatherv\&. "
 .ti -1c
 .RI "\fBCCL_SYCL_ALLREDUCE_TMP_BUF\fP"
 .br
@@ -1053,6 +1081,10 @@ ExpOneCCLvars \- Experimental OneCCL Environment Variables
 .br
 .RI "Specify the maximum threshold for the Allreduce Sycl scale-out algorithm\&. "
 .ti -1c
+.RI "\fBCCL_SYCL_ALLREDUCE_SCALEOUT_DIRECT_THRESHOLD\fP"
+.br
+.RI "Specify the maximum threshold for the Allreduce Sycl scale-out direct algorithm\&. "
+.ti -1c
 .RI "\fBCCL_SYCL_REDUCE_SCATTER_TMP_BUF\fP"
 .br
 .RI "Enable the use of persistent temporary buffer in reduce_scatter\&. "
@@ -1064,6 +1096,10 @@ ExpOneCCLvars \- Experimental OneCCL Environment Variables
 .RI "\fBCCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD\fP"
 .br
 .RI "Specify the threshold for the medium size algorithm in reduce_scatter\&. "
+.ti -1c
+.RI "\fBCCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD\fP"
+.br
+.RI "Specify the threshold for the Sycl scaleout algorithm in reduce-scatter\&. "
 .in -1c
 .SH "Detailed Description"
 .PP 
@@ -1106,14 +1142,14 @@ By-default: '1'
 
 .PP
 Specify the threshold for the medium size algorithm in allgatherv\&. Set the threshold in bytes to specify the medium size algorithm in the allgatherv collective\&. Default value is 2097152\&. '<value>'' : '>=0" 
+.SS "CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD"
+
+.PP
+Specify the threshold for the scaleout algorithm in allgatherv\&. Set the threshold in bytes to specify the scaleout algorithm in the allgatherv collective\&. Default value is 1048576\&. '<value>'' : '>=0" 
 .SS "CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD"
 
 .PP
 Specify the threshold for the small size algorithm in allgatherv\&. Set the threshold in bytes to specify the small size algorithm in the allgatherv collective\&. Default value is 131072\&. '<value>'' : '>=0" 
-.SS "CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD"
-
-.PP
-Specify the threshold for the scaleout algorithm in allgatherv\&. Default value is 1048576\&. '<value>'' : '>=0"
 .SS "CCL_SYCL_ALLGATHERV_TMP_BUF"
 
 .PP
@@ -1126,10 +1162,14 @@ By-default: '0 (disabled)'
 
 .PP
 Specify the threshold for the medium size algorithm in allreduce\&. Set the threshold in bytes to specify the medium size algorithm in the allreduce collective\&. Default value is 16777216\&. '<value>'' : '>=0" 
+.SS "CCL_SYCL_ALLREDUCE_SCALEOUT_DIRECT_THRESHOLD"
+
+.PP
+Specify the maximum threshold for the Allreduce Sycl scale-out direct algorithm\&. Set the threshold in bytes to specify the Sycl scaleout direct algorithm (call MPI_allreduce directly) in the allreduce collective\&. Default value is 1048576\&. '<value>'' : '>=0" 
 .SS "CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD"
 
 .PP
-Specify the maximum threshold for the Allreduce Sycl scale-out algorithm\&. Set the threshold in bytes to specify the Sycl scaleout algorithm in the allreduce collective\&. Default value is 8388608\&. '<value>'' : '>=0" 
+Specify the maximum threshold for the Allreduce Sycl scale-out algorithm\&. Set the threshold in bytes to specify the Sycl scaleout algorithm in the allreduce collective\&. Default value is 1048576\&. '<value>'' : '>=0" 
 .SS "CCL_SYCL_ALLREDUCE_SMALL_THRESHOLD"
 
 .PP
@@ -1146,6 +1186,10 @@ By-default: '0 (disabled)'
 
 .PP
 Specify the threshold for the medium size algorithm in reduce_scatter\&. Set the threshold in bytes to specify the medium size algorithm in the reduce_scatter collective\&. Default value is 67108864\&. '<value>'' : '>=0" 
+.SS "CCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD"
+
+.PP
+Specify the threshold for the Sycl scaleout algorithm in reduce-scatter\&. Set the threshold in bytes to specify the Sycl scaleout algorithm in the reduce-scatter collective\&. Default value is 4294967296\&. '<value>'' : '>=0" 
 .SS "CCL_SYCL_REDUCE_SCATTER_SMALL_THRESHOLD"
 
 .PP
