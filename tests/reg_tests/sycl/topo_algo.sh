@@ -56,6 +56,7 @@ do
                             cmd+=" CCL_ZE_BIDIR_ALGO=${bidir_algo_mode}"
                             cmd+=" CCL_KERNEL_1S_USE_COPY_OPS=${copy_ops_mode}"
                             cmd+=" CCL_ATL_TRANSPORT=${transport}"
+                            cmd+=" CCL_ENABLE_SYCL_KERNELS=0"
                             cmd+=" SYCL_PI_LEVEL_ZERO_USE_IMMEDIATE_COMMANDLISTS=${imm_cmd_list}"
                             cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
                             cmd+=" ${bench_options} -l ${colls} -p ${cache_mode}"
