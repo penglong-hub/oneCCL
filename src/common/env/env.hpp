@@ -88,6 +88,7 @@ public:
     size_t worker_count;
     bool worker_offload;
     bool worker_wait;
+    bool worker_affinity_set;
     std::vector<ssize_t> worker_affinity;
     std::vector<ssize_t> worker_mem_affinity;
 
