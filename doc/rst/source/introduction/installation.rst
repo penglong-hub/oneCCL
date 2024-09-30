@@ -21,7 +21,7 @@ Installation using Command Line Interface
 
 To install |product_short| using command line interface (CLI), follow these steps:
 
-#. 1.	Clone the OneCCL git repository:
+#. Clone the OneCCL git repository:
 
    ::
 
@@ -99,7 +99,7 @@ You can customize CLI-based installation (for example, you can specify the direc
      make -j VERBOSE=1 install
 
 Learn More
-*********
+***********
 - `oneCCL Get Started Guide <https://www.intel.com/content/www/us/en/docs/oneccl/get-started-guide/current/overview.html>`_
 - `oneCCL GitHub Source Code Repository <https://github.com/oneapi-src/oneCCL>`_
 - `oneCCL Documentation <https://oneapi-src.github.io/oneCCL/>`_
