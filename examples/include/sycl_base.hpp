@@ -547,8 +547,8 @@ inline sycl::event submit_barrier(sycl::queue queue) {
 
 enum class queue_type { in_order, out_of_order };
 
-inline string convert_queue_type(queue_type val) {
-    static unordered_map<queue_type, string> convert = {
+inline std::string convert_queue_type(queue_type val) {
+    static std::unordered_map<queue_type, std::string> convert = {
         { queue_type::in_order, "in_order" }, { queue_type::out_of_order, "out_of_order" }
     };
     return convert[val];
@@ -635,7 +635,10 @@ struct test_args {
 };
 
 // returns true if the queue is successfully created, otherwise false
-inline bool create_test_sycl_queue(const std::string& type, int rank, queue& q, test_args& args) {
+inline bool create_test_sycl_queue(const std::string& type,
+                                   int rank,
+                                   sycl::queue& q,
+                                   test_args& args) {
     sycl::property_list props;
 
     if (args.queue == queue_type::in_order) {
@@ -650,25 +653,25 @@ inline bool create_test_sycl_queue(const std::string& type, int rank, queue& q, 
 
 inline bool check_example_args(int argc, char* argv[]) {
     if (argc < 3) {
-        cout << "usage: " << argv[0] << " <device_type> <alloc_type>\n";
-        cout << "device_type: 'cpu' or 'gpu'\n";
-        cout << "alloc_type: 'host', 'device', or 'shared'\n";
-        cout << "example: " << argv[0] << " cpu shared\n";
+        std::cout << "usage: " << argv[0] << " <device_type> <alloc_type>\n";
+        std::cout << "device_type: 'cpu' or 'gpu'\n";
+        std::cout << "alloc_type: 'host', 'device', or 'shared'\n";
+        std::cout << "example: " << argv[0] << " cpu shared\n";
         return false;
     }
 
-    string device_type = argv[1];
-    string alloc_type = argv[2];
+    std::string device_type = argv[1];
+    std::string alloc_type = argv[2];
 
     if (device_type != "cpu" && device_type != "gpu") {
-        cout << "error: Invalid device '" << device_type << "'.\n";
-        cout << "device_type must be either 'cpu' or 'gpu'.\n";
+        std::cout << "error: Invalid device '" << device_type << "'.\n";
+        std::cout << "device_type must be either 'cpu' or 'gpu'.\n";
         return false;
     }
 
     if (alloc_type != "host" && alloc_type != "device" && alloc_type != "shared") {
-        cout << "error: Invalid alloc_type '" << alloc_type << "'.\n";
-        cout << "alloc_type must be either 'host', 'device', or 'shared'.\n";
+        std::cout << "error: Invalid alloc_type '" << alloc_type << "'.\n";
+        std::cout << "alloc_type must be either 'host', 'device', or 'shared'.\n";
         return false;
     }
 

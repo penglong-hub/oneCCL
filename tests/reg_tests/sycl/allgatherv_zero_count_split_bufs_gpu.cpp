@@ -20,6 +20,12 @@ int main(int argc, char *argv[]) {
     atexit(mpi_finalize);
 
     test_args args(argc, argv, rank);
+
+    // setting the queue type as out_or_order manually until the hangup problem
+    // with in_order queue is fixed. see:
+    // https://jira.devtools.intel.com/projects/MLSL/issues/MLSL-3351
+    args.queue = queue_type::out_of_order;
+
     sycl::queue q;
     if (!create_test_sycl_queue("gpu", rank, q, args))
         return -1;
