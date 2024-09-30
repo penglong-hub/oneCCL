@@ -25,7 +25,7 @@ To build the benchmark, complete the following steps:
       source <oneCCL install dir>/ccl/latest/env/vars.sh --ccl-configuration=cpu
 
 2. Navigate to ``<oneCCL install dir>/share/doc/ccl/examples``
-3. Build the benchmark with the following command:
+3. Build the benchmark using the following command:
 
    .. code::
 
@@ -122,7 +122,7 @@ Point-to-Point Benchmark Arguments
        .. note::  The ``-t`` and ``-f`` options specify the count in the number of elements. Therefore, the total number of bytes is obtained by multiplying the number of elements by the number of bytes of the data type. For instance, when using ``-f 128`` and data type ``fp32``, the total amount of bytes is 512 bytes (``128 element count * 4 bytes FP32``). ``ccl_latency``/``ccl_bw run`` and report performance for message sizes that correspond to the ``-t`` and ``-f`` arguments and all message sizes that are power of two in between these two numbers. 
    * - ``-y``, ``--elem_counts``
      - Specify a list with the number of elements used for the collective, such as ``[-y 4,8,32,131072]``.
-     - The default value is  between 1 and 33554432 and all powers of two in between.  
+     - The default value is  between ``1`` and ``33554432`` and all powers of two in between.  
    * - ``-c``, ``--check``
      - Check for correctness. The possible values are ``off`` (disable checking), ``last`` (check the last iteration), and ``all`` (check all the iterations).
      - ``last``
@@ -165,12 +165,12 @@ CPU
    mpirun –n 2 -ppn <P> ccl_latency -b cpu -i 20 -f 1024 -t 67108864
   | mpirun –n 2 -ppn <P> ccl_bw -b cpu -i 20 -f 1024 -t 67108864   
 
-The above command runs: 
+The preceding command: 
 
-* The ccl_latency/ccl_bw benchmark  
-* With a total of 2 processes (this benchmark only supports two processes) 
-* With P processes per node, where P can be 1 if running on two different nodes or 2 when running on a single node.  
-* Using CPU buffers 
-* 20 iterations 
-* With element count from 1024 to 67108864 (ccl_latency will run with all the powers on two in that range) 
+* Runs The ccl_latency/ccl_bw benchmark  
+* Contains a total of two processes (this benchmark only supports two processes) 
+* Contains P processes per node, where P can be 1 if running on two different nodes or 2 when running on a single node
+* Uses CPU buffers 
+* Uses 20 iterations 
+* Uses element count from 1024 to 67108864 (``ccl_latency`` will run with the power of two in that range) 
 
