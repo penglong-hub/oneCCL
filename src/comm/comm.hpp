@@ -178,7 +178,10 @@ private:
 
 class alignas(CACHELINE_SIZE) ccl_scaleout_host_bufs {
 public:
+    ccl_scaleout_host_bufs() = default;
     ~ccl_scaleout_host_bufs();
+    ccl_scaleout_host_bufs(const ccl_scaleout_host_bufs&) = delete;
+    ccl_scaleout_host_bufs& operator=(const ccl_scaleout_host_bufs&) = delete;
     void* get_scaleout_host_buf();
     size_t get_scaleout_host_buf_size();
 
