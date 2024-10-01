@@ -109,8 +109,14 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
                                    bool& done,
                                    bool direct,
                                    bool is_cpu_buffers) {
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+
     if (direct) {
         bool copy_to_host = ccl::global_data::env().sycl_enable_direct_gpu_rdma ? false : true;
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_begin("allreduce_scaleout_sycl_simple", "send_size", count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
+        LOG_DEBUG("|CCL_SYCL| allreduce scaleout selects simple (direct) kernel, count:", count, " datatype: ", dtype);
         return allreduce_scaleout_sycl_simple(q,
                                               send_buf,
                                               recv_buf,
@@ -122,10 +128,20 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
                                               done,
                                               copy_to_host,
                                               is_cpu_buffers);
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
     }
     else {
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_begin("allreduce_scaleout_sycl_ring", "send_size", count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
+        LOG_DEBUG("|CCL_SYCL| allreduce scaleout selects ring kernel, count:", count, " datatype: ", dtype);
         sycl::event e = allreduce_scaleout_sycl_ring(
             q, send_buf, recv_buf, count, dtype, reduction, comm, deps, original_deps, done);
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
         return ccl::event::create_from_native(e);
     }
 }
