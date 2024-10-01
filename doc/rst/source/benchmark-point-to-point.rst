@@ -146,15 +146,15 @@ The following example shows how to run ``ccl_latency`` with the GPU buffers:
    mpirun -n 2 -ppn <P> ccl_bw -b gpu -i 20 -f 1024 -t 67108864 -e 1 
 
 
-The above commands run: 
+The above commands: 
 
-* The ccl_latency or the ccl_bw benchmark  
-* With a total of 2 processes (this benchmark only supports two processes) 
-* With P processes per node, where P can be 1 if running on two different nodes or 2 when running on a single node.  
-* Using GPU buffers 
-* 20 iterations 
-* With element count from 1024 to 67108864 ( will run with all the powers of two in that range) 
-* In-order queue.  
+* Runs the ``ccl_latency`` or the ``ccl_bw`` benchmark  
+* Contains a total of two processes (this benchmark only supports two processes) 
+* Uses P processes per node, where P can be ``1`` if running on two different nodes or ``2`` when running on a single node
+* Uses GPU buffers 
+* Uses 20 iterations 
+* Uses element count from ``1024`` to ``67108864`` (``ccl_latency`` or ``ccl_bw`` will run with the powers of two in that range) 
+* Have in-order queue 
 
 
 CPU
@@ -167,10 +167,10 @@ CPU
 
 The preceding command: 
 
-* Runs The ccl_latency/ccl_bw benchmark  
+* Runs the ``ccl_latency/ccl_bw`` benchmark  
 * Contains a total of two processes (this benchmark only supports two processes) 
-* Contains P processes per node, where P can be 1 if running on two different nodes or 2 when running on a single node
+* Contains P processes per node, where ``P`` can be ``1`` if running on two different nodes or ``2`` when running on a single node
 * Uses CPU buffers 
 * Uses 20 iterations 
-* Uses element count from 1024 to 67108864 (``ccl_latency`` will run with the power of two in that range) 
+* Uses element count from ``1024`` to ``67108864`` (``ccl_latency`` will run with the power of two in that range) 
 
