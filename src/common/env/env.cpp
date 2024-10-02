@@ -91,6 +91,7 @@ env_data::env_data()
           enable_atl_cache(1),
           enable_sync_coll(0),
           enable_extra_ep(0),
+          enable_auto_cache(1),
 
           mnic_type(ATL_MNIC_NONE),
           mnic_count(CCL_ENV_SIZET_NOT_SPECIFIED),
@@ -375,6 +376,7 @@ void env_data::parse() {
     p.env_2_type(CCL_ATL_CACHE, enable_atl_cache);
     p.env_2_type(CCL_ATL_SYNC_COLL, enable_sync_coll);
     p.env_2_type(CCL_ATL_EXTRA_EP, enable_extra_ep);
+    p.env_2_type(CCL_ENABLE_AUTO_CACHE, enable_auto_cache);
 
     p.env_2_enum(CCL_MNIC, mnic_type_names, mnic_type);
     p.env_2_type(CCL_MNIC_NAME, mnic_name_raw);
@@ -784,6 +786,7 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_ATL_CACHE, ": ", enable_atl_cache);
     LOG_DEBUG(CCL_ATL_SYNC_COLL, ": ", enable_sync_coll);
     LOG_DEBUG(CCL_ATL_EXTRA_EP, ": ", enable_extra_ep);
+    LOG_DEBUG(CCL_ENABLE_AUTO_CACHE, ": ", enable_auto_cache);
 
     LOG_INFO(CCL_MNIC, ": ", str_by_enum(mnic_type_names, mnic_type));
     LOG_INFO(

@@ -227,7 +227,12 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     // observe a large overhead when invoking direct algorithms with cache mode disabled
     // enable cache mode for direct algorithms (all the collectives) to reduce the overhead
     if (ccl::global_data::env().atl_transport == ccl_atl_mpi &&
-        ccl_is_direct_algo(selector_param) && attr.to_cache == 0) {
+        ccl_is_direct_algo(selector_param) && attr.to_cache == 0 &&
+        ccl::global_data::env().enable_sync_coll && ccl::global_data::env().enable_auto_cache
+#ifdef CCL_ENABLE_SYCL
+        && !attr.is_sycl_buf
+#endif // CCL_ENABLE_SYCL
+    ) {
         if (param.ctype != ccl_coll_send && param.ctype != ccl_coll_recv) {
             // need to set up match_id if match_id is used for caching and it is empty
             // set up the match_id similarly as in ccl_sched_key_hasher
@@ -242,7 +247,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                                 << ccl::utils::enum_to_underlying(param.dtype.idx()) << "_"
                                 << ccl::utils::enum_to_underlying(param.reduction) << "_"
                                 << param.send_count << "_" << param.count << "_" << param.root
-                                << "_" << param.send_buf << "_" << param.recv_buf << "_"
+                                << "_" << param.send_bufs[0] << "_" << param.recv_bufs[0] << "_"
                                 << param.comm << "_" << attr.reduction_fn << "_" << send_counts_sum
                                 << "_" << recv_counts_sum;
                 attr.match_id = match_id_stream.str();

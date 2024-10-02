@@ -104,6 +104,7 @@ public:
     bool enable_atl_cache;
     bool enable_sync_coll;
     bool enable_extra_ep;
+    bool enable_auto_cache;
 
     atl_mnic_t mnic_type;
     std::string mnic_name_raw;
