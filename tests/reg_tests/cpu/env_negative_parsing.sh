@@ -39,7 +39,8 @@ done
 
 for env_value_unknown in ${env_values_unknown}
 do
-    cmd="${env_value_unknown}"
+    cmd="CCL_LOG_LEVEL=debug "
+    cmd+="${env_value_unknown}"
     cmd+=" mpiexec -l -n 1 -ppn 1"
     cmd+=" ${SCRIPT_DIR}/${test} > ${TEST_LOG} 2>&1"
     run_cmd "${cmd}"

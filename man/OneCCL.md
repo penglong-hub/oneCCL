@@ -75,6 +75,32 @@ Set the timeout for setting up connections during kvs initialization.
 By-default: &quot;120&quot; 
         
 
+## CCL_KVS_MPI_ALLGATHER
+
+
+Set whether to use MPI_Allgather or custom implementation while creating a communicator. 
+        
+
+
+&quot;&lt;value&gt;&quot;: <br />
+&quot;0&quot; - use only custom implementation of allgather <br />
+&quot;1&quot; - use MPI_Allgather whenever possible <br />
+ By-default: &quot;1&quot; 
+        
+
+## CCL_KVS_USE_MPI_RANKS
+
+
+Set whether to use mpi ranks directly while creating a communicator. In general, MPI_COMM_WORLD rank does not have to be the same as CCL communicator rank. Therefore, we need to gather MPI rank of all participants while creating a communicator. If user decide to use MPI rank and CCL rank as same, then they can set this CVAR to 1, and CCL can skip gathering MPI rank of all participants and use the information that CCL rank is same as MPI rank while creating communicator. 
+        
+
+
+&quot;&lt;value&gt;&quot;: <br />
+&quot;0&quot; - collect mpi ranks from everyone <br />
+&quot;1&quot; - use mpi ranks directly without collecting <br />
+ By-default: &quot;0&quot; 
+        
+
 ## CCL_ATL_SHM
 
 
@@ -1100,12 +1126,12 @@ Set the threshold in bytes to specify the medium size algorithm in the allgather
 ## CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD
 
 
-Specify the threshold for the scaleout algorithm in allgatherv.
+Specify the threshold for the scaleout algorithm in allgatherv. 
+        
 
 
-
-Set the threshold in bytes to specify the max message size for the sycl scaleout phase of the allgatherv collective. Default value is 1048576. 
-
+Set the threshold in bytes to specify the scaleout algorithm in the allgatherv collective. Default value is 1048576. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
 
 ## CCL_SYCL_ALLREDUCE_TMP_BUF
 
@@ -1146,7 +1172,17 @@ Specify the maximum threshold for the Allreduce Sycl scale-out algorithm.
         
 
 
-Set the threshold in bytes to specify the Sycl scaleout algorithm in the allreduce collective. Default value is 8388608. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+Set the threshold in bytes to specify the Sycl scaleout algorithm in the allreduce collective. Default value is 1048576. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
+## CCL_SYCL_ALLREDUCE_SCALEOUT_DIRECT_THRESHOLD
+
+
+Specify the maximum threshold for the Allreduce Sycl scale-out direct algorithm. 
+        
+
+
+Set the threshold in bytes to specify the Sycl scaleout direct algorithm (call MPI_allreduce directly) in the allreduce collective. Default value is 1048576. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
         
 
 ## CCL_SYCL_REDUCE_SCATTER_TMP_BUF
@@ -1179,6 +1215,16 @@ Specify the threshold for the medium size algorithm in reduce_scatter.
 
 
 Set the threshold in bytes to specify the medium size algorithm in the reduce_scatter collective. Default value is 67108864. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
+        
+
+## CCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD
+
+
+Specify the threshold for the Sycl scaleout algorithm in reduce-scatter. 
+        
+
+
+Set the threshold in bytes to specify the Sycl scaleout algorithm in the reduce-scatter collective. Default value is 4294967296. &quot;&lt;value&gt;&quot;&quot; : &quot;&gt;=0&quot; 
         
 
 

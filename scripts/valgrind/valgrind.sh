@@ -93,7 +93,7 @@ check_environment()
 
 set_debug_impi_env_and_timeout()
 {
-    export I_MPI_JOB_TIMEOUT=600
+    export I_MPI_JOB_TIMEOUT=1200
     source $I_MPI_ROOT/env/vars.sh --i_mpi_library_kind=debug
     IMPI_DEBUG_CHECK=$?
     if [ "$IMPI_DEBUG_CHECK" != "0" ]

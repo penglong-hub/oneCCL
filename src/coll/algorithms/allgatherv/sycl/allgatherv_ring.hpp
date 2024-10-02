@@ -115,7 +115,10 @@ inline sycl::event allgatherv_ring_nonblocking(sycl::queue& q,
         send_buf, send_count, recv_buf, recv_counts.data(), ccl_dtype.size(), rank, world);
 
     // use an out-of-order queue
-    sycl::queue q_worker(q.get_device());
+#ifndef ENABLE_DEBUG
+    static
+#endif
+        sycl::queue q_worker(q.get_device());
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
