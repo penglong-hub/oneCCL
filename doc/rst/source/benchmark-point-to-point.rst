@@ -148,12 +148,12 @@ The following example shows how to run ``ccl_latency`` with the GPU buffers:
 
 The above commands: 
 
-* Runs the ``ccl_latency`` or the ``ccl_bw`` benchmark  
-* Contains a total of two processes (this benchmark only supports two processes) 
-* Uses P processes per node, where P can be ``1`` if running on two different nodes or ``2`` when running on a single node
-* Uses GPU buffers 
-* Uses 20 iterations 
-* Uses element count from ``1024`` to ``67108864`` (``ccl_latency`` or ``ccl_bw`` will run with the powers of two in that range) 
+* Run the ``ccl_latency`` or the ``ccl_bw`` benchmark  
+* Contain a total of two processes (this benchmark only supports two processes) 
+* Use P processes per node, where P can be ``1`` if running on two different nodes or ``2`` when running on a single node
+* Use GPU buffers 
+* Use 20 iterations 
+* Use element count from ``1024`` to ``67108864`` (``ccl_latency`` or ``ccl_bw`` will run with the powers of two in that range) 
 * Have in-order queue 
 
 
