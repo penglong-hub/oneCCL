@@ -91,7 +91,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
     // use tmp buf when data count bytes is not 64 byte aligned
     // since tmp buf version performs better in that case
-    const bool is_tmp_used = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
+    const bool is_tmp_used = ccl::global_data::env().sycl_reduce_scatter_tmp_buf ||
                              ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
 
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
