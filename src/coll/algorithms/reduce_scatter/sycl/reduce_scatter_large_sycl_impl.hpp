@@ -51,10 +51,7 @@ void inline read_reduce_write(std::array<void *, MAX_GPUS> pair_ptrs,
 }
 
 //TODO : currently full vector size (8 bytes) is not used for non 4 byte aligned data,
-// instead we copy data to a tmp buffer and also use 4 byte vectors in reduce kernel.
-// for non-inplace : we can copy data to a tmp_buffer and use 8 byte vectors for reduce kernel.
-// for inplace : we cannot use 8 byte vectors in reduce kernel and therefore it may be better
-//               to remove the copy to tmp buffer and use 4 byte vectors everywhere.
+// check whether we can copy data to a tmp_buffer and use 8 byte vectors for reduce kernel.
 
 // NE is the number of ranks in even_comm and
 // NP is the number of ranks in pair_comm
@@ -83,6 +80,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     constexpr int pipeline_size = 2;
 
     const bool is_multi_tile = pair_comm_size > 1;
+    const bool is_multi_gpu = even_comm_size > 1;
 
     // TODO : generalize constraints for different hardware.
     // kernels with remote access is best performant at 64 bytes alignment (sycl_kernels_line_size/2) on PVC
@@ -159,7 +157,10 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
             l_mdfi_send_ptrs[i] = (char *)mdfi_ptr_rd + (is_tmp_used ? mdfi_offset_tmp : offset);
             l_send_ptrs[i] = (char *)send_buf + offset;
-            l_xelink_work_ptrs[i] = (char *)xelink_work_bufs[pipeline_index][i];
+            // for single gpu, we dont need to write to a tmp buffer and reduce,
+            // instead we can directly write to the recv buffer
+            l_xelink_work_ptrs[i] =
+                is_multi_gpu ? (char *)xelink_work_bufs[pipeline_index][i] : (char *)recv_buf + chunk_offset;
 
             l_work_ptrs[i] = (char *)work_bufs[pipeline_index][i];
         }
@@ -228,7 +229,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                     read_reduce_write<T, N, vec_size>(
                         l_mdfi_send_ptrs, l_send_ptrs, l_xelink_work_ptrs, is_multi_tile, data_count, it);
 
-                    if (nc > 0) {
+                    if (nc > 0 && is_multi_gpu) {
                         reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
                                                             l_recv_ptr_prev,
                                                             nullptr,
@@ -255,7 +256,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
         // pipeline epilogue
         // this reduction can also be done from the main kernel as last step with a guard of nc == num_chunks - 1
-        if (nc == num_chunks - 1) {
+        if (nc == num_chunks - 1 && is_multi_gpu) {
             work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
 
             const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
