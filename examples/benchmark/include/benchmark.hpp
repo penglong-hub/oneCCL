@@ -27,7 +27,7 @@
 #include "bf16.hpp"
 #include "coll.hpp"
 
-/* free letters: k v z */
+/* free letters: k z */
 void print_help_usage(const char* app) {
     PRINT("\nUSAGE:\n"
           "\t%s [OPTIONS]\n\n"
@@ -57,6 +57,7 @@ void print_help_usage(const char* app) {
           "\t[-d,--dtype <datatypes list/all>]: %s\n"
           "\t[-r,--reduction <reductions list/all>]: %s\n"
           "\t[-o,--csv_filepath <file to store CSV-formatted data into>]: %s\n"
+          "\t[-v,--verbosity <show verbose timing information with level>]: %d\n"
           "\t[-x,--ext <show additional information>]: %s\n"
           "\t[-h,--help]\n\n"
           "example:\n\t--coll allgatherv,allreduce --backend host --elem_counts 64,1024\n",
@@ -87,6 +88,7 @@ void print_help_usage(const char* app) {
           DEFAULT_DTYPES_LIST,
           DEFAULT_REDUCTIONS_LIST,
           DEFAULT_CSV_FILEPATH,
+          DEFAULT_VERBOSITY,
           ext_values_names[DEFAULT_EXT_VALUES].c_str());
 }
 
@@ -542,7 +544,7 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
 
     char short_options[1024] = { 0 };
 
-    const char* base_options = "b:i:w:j:n:f:t:c:p:q:o:s:l:d:r:y:x:h";
+    const char* base_options = "b:i:w:j:n:f:t:c:p:q:o:s:l:d:r:y:v:x:h";
     memcpy(short_options, base_options, strlen(base_options));
 
 #ifdef CCL_ENABLE_NUMA
@@ -581,6 +583,7 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
         { "dtype", required_argument, nullptr, 'd' },
         { "reduction", required_argument, nullptr, 'r' },
         { "csv_filepath", required_argument, nullptr, 'o' },
+        { "verbosity", required_argument, nullptr, 'v' },
         { "ext", required_argument, nullptr, 'x' },
         { "help", no_argument, nullptr, 'h' },
         { nullptr, 0, nullptr, 0 } // required at end of array.
@@ -708,6 +711,7 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
                 should_parse_reductions = true;
                 break;
             case 'o': options.csv_filepath = std::string(optarg); break;
+            case 'v': options.verbosity = atoi(optarg); break;
             case 'x':
                 if (set_ext_info(optarg, options.show_additional_info)) {
                     PRINT("failed to parse 'ext' option");
@@ -835,6 +839,7 @@ void print_user_options(const user_options_t& options, const ccl::communicator& 
                   "\n  check:           %s"
                   "\n  cache:           %d"
                   "\n  inplace:         %d"
+                  "\n  verbosity:       %d"
 #ifdef CCL_ENABLE_NUMA
                   "\n  numa_node:       %s"
 #endif // CCL_ENABLE_NUMA
@@ -862,6 +867,7 @@ void print_user_options(const user_options_t& options, const ccl::communicator& 
                   check_values_str.c_str(),
                   options.cache_ops,
                   options.inplace,
+                  options.verbosity,
 #ifdef CCL_ENABLE_NUMA
                   (options.numa_node == DEFAULT_NUMA_NODE)
                       ? DEFAULT_NUMA_NODE_STR
