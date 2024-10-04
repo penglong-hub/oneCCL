@@ -70,7 +70,7 @@ You can customize CLI-based installation (for example, you can specify the direc
 
     cmake .. -DCMAKE_INSTALL_PREFIX=</path/to/installation/directory>
 
-  If no ``-DCMAKE_INSTALL_PREFIX`` is specified, |product_short| is installed into the ``_install`` subdirectory of the current build directory (the default installation path will be ``ccl/build/_install``).
+  If no ``-DCMAKE_INSTALL_PREFIX`` is specified, |product_short| is installed into the ``_install`` subdirectory of the current build directory (the default installation path will be ``oneCCL/build/_install``).
 
 * To specify the **compiler**, modify the ``cmake`` command:
 
