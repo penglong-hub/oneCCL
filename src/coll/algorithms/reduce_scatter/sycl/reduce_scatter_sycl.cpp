@@ -265,7 +265,7 @@ static sycl::event rearrange(sycl::queue& q,
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     size_t total_size = recv_count * ccl_dtype.size() * nodes * ppn;
 
-    if (total_size <= 536870912) {
+    if (total_size <= 1073741824) {
         // single sycl kernel only works on the full buffer
         int align4 = ccl_dtype.size() >= 4 || is_aligned(send_buf, recv_count * ccl_dtype.size(), 4);
         auto lambda = [&]<typename T>() {
@@ -302,6 +302,17 @@ static sycl::event rearrange(sycl::queue& q,
         e = transpose(q, send_buf, staging_buf, recv_count, displ, block_count, dtype, nodes, ppn, dep_events);
     }
     return e;
+}
+
+static inline bool select_direct(size_t size, int comm_size) {
+    bool direct = false;
+    if (comm_size >= 64 || size <= ccl::global_data::env().sycl_reduce_scatter_scaleout_direct_threshold) {
+        direct = true;
+    }
+    if (ccl::global_data::env().atl_transport != ccl_atl_mpi) {
+        direct = false;
+    }
+    return direct;
 }
 
 //#define PRINT_TIMING
@@ -345,11 +356,8 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
     // only do scale-out or small message sizes
     if (node_comm->size() == 1 || (comm->size() < 4 && total_size <= 131072)) {
         // for small scale, call MPI directly
-        bool direct = false;
-        if ((r2r_comm->size() < 4 && recv_count * ccl_dtype.size() * r2r_comm->size() <= 131072) &&
-            ccl::global_data::env().atl_transport != ccl_atl_ofi) {
-            direct = true;
-        }
+        bool direct = select_direct(recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size()) &&
+                      (r2r_comm->size() >= 64 || r2r_comm->size() < 4);
         ev = reduce_scatter_scaleout_sycl(
             q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, done, direct);
         return ev;
@@ -454,12 +462,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         // scale out
         evs.clear();
         evs.push_back(std::move(ev));
-        bool direct = false;
-        if (pack_count * ccl_dtype.size() * r2r_comm->size() <=
-                ccl::global_data::env().sycl_reduce_scatter_scaleout_direct_threshold &&
-            ccl::global_data::env().atl_transport != ccl_atl_ofi) {
-            direct = true;
-        }
+        bool direct = select_direct(pack_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size());
         void* scaleout_recv_buf = (char*)recv_buf + displ * ccl_dtype.size();
         ev = reduce_scatter_scaleout_sycl(
             q, scaleup_buf, scaleout_recv_buf, pack_count, dtype, reduction, r2r_comm.get(), evs, done, direct);
