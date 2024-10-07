@@ -27,7 +27,7 @@ To install |product_short| using command line interface (CLI), follow these step
 
       git clone https://github.com/oneapi-src/oneCCL.git
 
-#. Navigate to the ``ccl`` folder:
+#. Navigate to the oneCCL folder:
 
    ::
 
