@@ -41,10 +41,11 @@
    env-variables.rst
 
 .. toctree::
-   :maxdepth: 1
+   :maxdepth: 2
    :caption: Benchmark User Guide
 
    benchmark.rst
+   benchmark-point-to-point.rst
 
 .. toctree::
    :hidden: 

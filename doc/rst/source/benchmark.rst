@@ -1,11 +1,12 @@
-Benchmark User Guide
-=====================
+oneCCL Benchmark Collective User Guide
+======================================
 
 The oneCCL benchmark provides performance measurements for the collective operations in oneCCL, such as:
 
 * ``allreduce``
 * ``reduce``
 * ``allgather``
+* ``allgatherv``
 * ``alltoall``
 * ``alltoallv``
 * ``reduce-scatter``
@@ -62,7 +63,7 @@ To run the benchmark, use the following command:
 
 .. code::
 
-   mpirun -np <N> -ppn <P> benchmark [arguments]
+   mpirun -n <N> -ppn <P> benchmark [arguments]
 
 Where:
 
@@ -101,8 +102,8 @@ The benchmark accepts the following arguments:
      - Default Value
    * - ``-b``, ``--backend``
      - Specify the backend. The possible values are host and sycl. For a CPU-only build, the backend is automatically set to host, and only the host option is available. 
-       For a CPU-GPU build, host and sycl options are available, and sycl is the default value. The host value allocates buffers in the host (CPU) memory, while the sycl value allocates buffers in the device (GPU) memory.
-     -  ``sycl``
+       For a CPU-GPU build, host and sycl options are available, and sycl is the default value. The host value allocates buffers in the host (CPU) memory, while the sycl value allocates buffers in the host (CPU) or device (GPU) memory.
+     -  ``sycl`` for CPU-GPU build and ``host`` for CPU build
    * - ``-i``, ``--iters``
      - Specify the number of iterations executed by the benchmark.
      - ``16``
@@ -124,8 +125,8 @@ The benchmark accepts the following arguments:
      - Specify the maximum number of elements used for the collective.
      - ``128``
    * - ``-y``, ``-y, --elem_counts``
-     - 	Specify a list with the number of elements used for the collective, , such as ``[-y 4, 8, 32, 131072]``.
-     - ``[0 1 2 4 8 16 32 64 128]``
+     - 	Specify a list with the number of elements used for the collective, such as ``[-y 4,8,32,131072]``.
+     - ``[-y 0,1,2,4,8,16,32,64,128]``
    * - ``-c``, ``--check``
      - Check for correctness. The possible values are ``off`` (disable checking), ``last`` (check the last iteration), and ``all`` (check all the iterations).
      - ``last``
