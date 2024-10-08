@@ -50,6 +50,108 @@ void inline read_reduce_write(std::array<void *, MAX_GPUS> pair_ptrs,
     }
 }
 
+template <typename T, int N, int vec_size>
+sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> send_bufs,
+                                             void *recv_buf,
+                                             size_t count,
+                                             ccl::reduction reduction,
+                                             std::shared_ptr<ccl_comm> comm,
+                                             sycl::queue &q,
+                                             std::vector<sycl::event> deps,
+                                             size_t offset = 0) {
+    std::array<void *, MAX_NODE_RANKS> src_ptrs;
+    for (int i = 0; i < N; i++) {
+        src_ptrs[i] = (char *)send_bufs[i] + offset;
+    }
+    void *recv_ptr = (char *)recv_buf + offset;
+    sycl::event work_event = q.submit([=](sycl::handler &h) {
+        h.depends_on(deps);
+        const int work_group_size = 16;
+        const int sub_group_size = 16;
+        ccl_kernel_barrier_data dummy_kbd;
+        ccl_comm_barrier_data dummy_cbd = comm->barrier_data();
+        const size_t kernel_threads = count / vec_size + count % vec_size;
+        const size_t kernel_size = ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
+        h.parallel_for(
+            sycl::nd_range<1>(kernel_size, work_group_size),
+            [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
+                reduce_sum<T, N, vec_size, 1, 0, 0>(
+                    nullptr, recv_ptr, nullptr, src_ptrs, src_ptrs, dummy_kbd, dummy_cbd, count, it);
+            });
+    });
+    return work_event;
+}
+
+// find how much offset the pointers have with alignment
+// returns the offset if all pointers have same offset or else returns 0
+inline size_t get_alignment_offset(std::array<void *, MAX_NODE_RANKS> ptrs, int N, int alignment) {
+    const size_t align_offset = reinterpret_cast<uintptr_t>(ptrs[0]) % alignment;
+    for (int i = 1; i < N; i++) {
+        if (reinterpret_cast<uintptr_t>(ptrs[i]) % alignment != align_offset) {
+            return 0;
+        }
+    }
+    return align_offset;
+}
+
+template <typename T, int N, int vec_size>
+ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
+                                         void *recv_buf,
+                                         size_t recv_count,
+                                         ccl::datatype dtype,
+                                         ccl::reduction reduction,
+                                         ccl_comm *comm,
+                                         ccl_stream *global_stream,
+                                         const ccl::vector_class<ccl::event> &deps) {
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    const int dsize = ccl_dtype.size();
+    sycl::queue q = global_stream->get_native_stream();
+    const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+    CCL_THROW_IF_NOT(node_comm->size() == N,
+                     "SYCL reduce_scatter read algo is only implemented for single GPU case");
+
+    const int rank = node_comm->rank();
+    const size_t offset_rank = rank * recv_count * dsize;
+    std::array<void *, MAX_NODE_RANKS> src_ptrs;
+    std::vector<sycl::event> dep_events = get_sycl_events(deps);
+    sycl::event barrier_event, dep_event, work_event;
+    for (int idx = 0; idx < N; idx++) {
+        if (idx == rank) {
+            src_ptrs[idx] = (char *)send_buf + offset_rank;
+        }
+        else {
+            src_ptrs[idx] = (char *)mdfi_ptr_rd + offset_rank;
+        }
+    }
+
+    // currently peeling is supported if all ranks has same alignment offset
+    const size_t align_offset = get_alignment_offset(src_ptrs, N, ccl::global_data::env().sycl_kernels_line_size);
+    size_t offset_byte = 0, offset_count = 0;
+    if (align_offset != 0) {
+        offset_byte = ccl::utils::get_aligned_offset_byte(
+            src_ptrs[0], recv_count * dsize, ccl::global_data::env().sycl_kernels_line_size);
+        offset_count = offset_byte / dsize;
+    }
+
+    barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+
+    // perform kernel on the peeled first unaligned small chunk
+    if (offset_byte != 0) {
+        dep_event = reduce_scatter_large_read_invoke<T, N, 1>(
+            src_ptrs, recv_buf, offset_count, reduction, node_comm, q, { barrier_event });
+    }
+    else {
+        dep_event = barrier_event;
+    }
+
+    // perform kernel on the aligned large chunk
+    work_event = reduce_scatter_large_read_invoke<T, N, vec_size>(
+        src_ptrs, recv_buf, recv_count - offset_count, reduction, node_comm, q, { dep_event }, offset_byte);
+
+    return ccl::event::create_from_native(work_event);
+}
+
 //TODO : currently full vector size (8 bytes) is not used for non 4 byte aligned data,
 // check whether we can copy data to a tmp_buffer and use 8 byte vectors for reduce kernel.
 
@@ -81,6 +183,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
     const bool is_multi_tile = pair_comm_size > 1;
     const bool is_multi_gpu = even_comm_size > 1;
+    const bool is_single_gpu = even_comm_size == 1;
 
     // TODO : generalize constraints for different hardware.
     // kernels with remote access is best performant at 64 bytes alignment (sycl_kernels_line_size/2) on PVC
@@ -89,8 +192,17 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
     // use tmp buf when data count bytes is not 64 byte aligned
     // since tmp buf version performs better in that case
-    const bool is_tmp_used = ccl::global_data::env().sycl_reduce_scatter_tmp_buf ||
-                             ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
+    bool is_tmp_used = ccl::global_data::env().sycl_reduce_scatter_tmp_buf ||
+                       ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
+    if (is_single_gpu) {
+        is_tmp_used = ccl::global_data::env().sycl_reduce_scatter_tmp_buf;
+    }
+
+    if (is_single_gpu && !is_tmp_used) {
+        constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
+        return reduce_scatter_large_read_ipc<T, NP, vec_size>(
+            send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, deps);
+    }
 
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
 
