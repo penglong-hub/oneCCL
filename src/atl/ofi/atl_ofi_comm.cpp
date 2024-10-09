@@ -2,51 +2,17 @@
 #include "atl/util/pm/pmi_resizable_rt/pmi_resizable_simple.h"
 #include "atl/util/pm/pmi_rt/pmi_simple.h"
 #include "atl/util/pm/pmi_resizable_rt/pmi_resizable/kvs/internal_kvs.h"
-#include "atl/util/pm/pmi_resizable_rt/pmi_resizable.h"
 #include "atl/util/pm/pmi_resizable_rt/pmi_resizable_simple_internal.h"
 #include "atl/ofi/atl_ofi.hpp"
 #include "exec/exec.hpp"
 
 atl_ofi_comm::atl_ofi_comm() {
-    char* pm_type_str = getenv(PM_TYPE);
-
-    if (pm_type_str) {
-        if (strstr(pm_type_str, PM_RT_VAL_SIMPLE)) {
-            pmi = std::shared_ptr<ipmi>(new pmi_simple());
-        }
-        else if (strstr(pm_type_str, PM_RT_VAL_RESIZABLE)) {
-            std::shared_ptr<ikvs_wrapper> k(new internal_kvs());
-            pmi = std::shared_ptr<ipmi>(new pmi_resizable(k));
-        }
-        else {
-            LOG_ERROR("unknown ", PM_TYPE, ": ", pm_type_str);
-        }
-    }
-    else {
-        pmi = std::shared_ptr<ipmi>(new pmi_simple());
-    }
-
+    pmi = std::shared_ptr<ipmi>(new pmi_simple());
     CCL_THROW_IF_NOT(init_transport(true) == ATL_STATUS_SUCCESS, "init transport failed");
 }
 
 atl_ofi_comm::atl_ofi_comm(std::shared_ptr<ikvs_wrapper> k) {
-    char* pm_type_str = getenv(PM_TYPE);
-
-    if (pm_type_str) {
-        if (strstr(pm_type_str, PM_RT_VAL_SIMPLE)) {
-            pmi = std::shared_ptr<ipmi>(new pmi_simple());
-        }
-        else if (strstr(pm_type_str, PM_RT_VAL_RESIZABLE)) {
-            pmi = std::shared_ptr<ipmi>(new pmi_resizable(k));
-        }
-        else {
-            LOG_ERROR("unknown ", PM_TYPE, ": ", pm_type_str);
-        }
-    }
-    else {
-        pmi = std::shared_ptr<ipmi>(new pmi_simple());
-    }
-
+    pmi = std::shared_ptr<ipmi>(new pmi_simple());
     CCL_THROW_IF_NOT(init_transport(true) == ATL_STATUS_SUCCESS, "init transport failed");
 }
 
