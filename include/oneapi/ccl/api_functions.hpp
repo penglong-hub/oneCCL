@@ -367,23 +367,24 @@ namespace v1 {
 
 /****************** GROUP CALLS ********************/
 
-/** @defgroup Group Calls
+/** @defgroup group_calls
  * @{
  */
-/** @} */ // end of Group Calls
-
 /**
- * \ingroup Group Calls
- * \brief group_start() initiates a group call of all
- *        ccl collective operations
+ * \ingroup group_calls
+ * \brief group_start() starts a group call. You can use the group_start() function 
+ * to initiate a group call operation which indicates that 
+ * successive operations should not get blocked due to CPU synchronization.
  */
 void CCL_API group_start();
 /**
- * \ingroup Group Calls
- * \brief group_end() finalize a group call of all submitted
- *        ccl collective operations
+ * \ingroup group_calls
+ * \brief group_end() ends a group call. The group_end() call returns when all the operations 
+ * between group_start() and group_end() have been enqueued for execution, 
+ * but not necessarily completed.
  */
 void CCL_API group_end();
+/** @} */ // end of group_calls
 
 /******************** OPERATION ********************/
 
