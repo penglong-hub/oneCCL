@@ -68,15 +68,16 @@ static int get_num_queues(sycl::queue q, int ordinal) {
             LOG_WARN("zeDeviceGetCommandQueueGroupProperties failed");
             return 0;
         }
+        int n = queueProperties[ordinal].numQueues;
         free(queueProperties);
-        return queueProperties[ordinal].numQueues;
+        return n;
     }
     else {
         return 0;
     }
 }
 
-static sycl::queue create_sycl_queue(sycl::queue q, int ordinal, int index) {
+static sycl::queue create_sycl_queue(sycl::queue &q, int ordinal, int index) {
     // TODO: should we use the parameter q or a new queue?
     sycl::device dev = q.get_device();
     sycl::context ctx = q.get_context();
@@ -104,16 +105,16 @@ static sycl::queue create_sycl_queue(sycl::queue q, int ordinal, int index) {
         return q;
     }
 
+#if 0
     sycl::backend_input_t<sycl::backend::ext_oneapi_level_zero, sycl::device> InteropDeviceInput{
         ze_dev
     };
     sycl::device InteropDevice =
         sycl::make_device<sycl::backend::ext_oneapi_level_zero>(InteropDeviceInput);
+#endif
 
     sycl::backend_input_t<sycl::backend::ext_oneapi_level_zero, sycl::context> InteropContextInput{
-        ze_ctx,
-        std::vector<sycl::device>(1, InteropDevice),
-        sycl::ext::oneapi::level_zero::ownership::keep
+        ze_ctx, std::vector<sycl::device>(1, dev), sycl::ext::oneapi::level_zero::ownership::keep
     };
     sycl::context InteropContext =
         sycl::make_context<sycl::backend::ext_oneapi_level_zero>(InteropContextInput);
@@ -122,7 +123,7 @@ static sycl::queue create_sycl_queue(sycl::queue q, int ordinal, int index) {
     //  ze_cmd_queue, InteropDevice, sycl::ext::oneapi::level_zero::ownership::keep};
 
     sycl::backend_input_t<sycl::backend::ext_oneapi_level_zero, sycl::queue> InteropQueueInputCL{
-        ze_imm_cmd_list, InteropDevice, sycl::ext::oneapi::level_zero::ownership::keep
+        ze_imm_cmd_list, dev, sycl::ext::oneapi::level_zero::ownership::keep
     };
 
     //return sycl::make_queue<sycl::backend::ext_oneapi_level_zero>(InteropQueueInputCQ, InteropContext);
