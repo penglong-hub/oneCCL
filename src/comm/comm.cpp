@@ -622,6 +622,7 @@ void ccl_scaleout_pipeline_bufs::allocate_pipe_chunks(int num_bufs) {
                     CCL_REG_MSG_ALIGNMENT, num_chunk_buffs * chunk_size, numa_node_os_idx);
                 break;
             }
+            [[fallthrough]];
         }
         case ccl::utils::alloc_mode::memalign: {
             // internally, CCL_MALLOC calls posix_memalign
@@ -651,7 +652,9 @@ void ccl_scaleout_pipeline_bufs::allocate_pipe_chunks(int num_bufs) {
 }
 
 ccl_scaleout_pipeline_bufs::~ccl_scaleout_pipeline_bufs() {
-    if (send_pipe_buffer) {
+    if (!send_pipe_buffer || !recv_pipe_buffer)
+        return;
+    try {
         auto& global_data = ccl::global_data::get();
         if (global_data.ze_data->external_pointer_registration_enabled) {
             global_data.ze_data->release_imported_pointer(send_pipe_buffer);
@@ -665,6 +668,7 @@ ccl_scaleout_pipeline_bufs::~ccl_scaleout_pipeline_bufs() {
                     global_data.hwloc_wrapper->dealloc_memory(recv_pipe_buffer);
                     break;
                 }
+                [[fallthrough]];
             };
             case ccl::utils::alloc_mode::memalign: {
                 CCL_FREE(send_pipe_buffer);
@@ -678,6 +682,10 @@ ccl_scaleout_pipeline_bufs::~ccl_scaleout_pipeline_bufs() {
                 // destructors cannot throw exceptions
                 LOG_ERROR("unexpected alloc_mode");
         }
+    }
+    catch (const std::exception& e) {
+        // printing warning since we are towards the end of execution
+        LOG_WARN("exception caught in the destructor of scaleout pipeline buffers: ", e.what());
     }
 }
 
