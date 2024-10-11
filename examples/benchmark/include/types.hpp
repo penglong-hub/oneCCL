@@ -123,6 +123,7 @@ typedef struct user_options_t {
     int inplace;
     size_t ranks_per_proc; // not exposed in bench options
     int numa_node;
+    int verbosity;
 #ifdef CCL_ENABLE_SYCL
     sycl_dev_type_t sycl_dev_type;
     int sycl_root_dev;
@@ -154,6 +155,7 @@ typedef struct user_options_t {
         inplace = DEFAULT_INPLACE;
         ranks_per_proc = DEFAULT_RANKS_PER_PROC;
         numa_node = DEFAULT_NUMA_NODE;
+        verbosity = DEFAULT_VERBOSITY;
 #ifdef CCL_ENABLE_SYCL
         sycl_dev_type = DEFAULT_SYCL_DEV_TYPE;
         sycl_root_dev = DEFAULT_SYCL_ROOT_DEV;

@@ -83,6 +83,7 @@ typedef struct bench_init_attr {
     sycl_mem_type_t sycl_mem_type;
     sycl_usm_type_t sycl_usm_type;
 #endif
+    int verbosity;
 } bench_init_attr;
 
 template <class OutDtype, class InDtype = OutDtype>

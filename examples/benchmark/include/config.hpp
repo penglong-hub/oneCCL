@@ -42,4 +42,5 @@
 #define DEFAULT_COLL_LIST       "allreduce"
 #define DEFAULT_DTYPES_LIST     "float32"
 #define DEFAULT_REDUCTIONS_LIST "sum"
+#define DEFAULT_VERBOSITY       (0)
 #define DEFAULT_CSV_FILEPATH    ""
