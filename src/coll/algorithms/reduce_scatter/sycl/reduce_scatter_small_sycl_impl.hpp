@@ -80,7 +80,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
 
         size_t* sync_ptr = get_sync_ptr(true);
         // if global barrier is not used, then do not increment the barrier counter
-        ccl_barrier_data barrier_data = GB ? node_comm->barrier_inc() : node_comm->barrier_data();
+        ccl_comm_barrier_data comm_barrier_data = GB ? node_comm->barrier_inc() : node_comm->barrier_data();
 
         sycl::event local_event = q.submit([=](sycl::handler& h) {
             h.depends_on(l_dep_events);
@@ -93,7 +93,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                                                   remote_ptrs_offset,
                                                                   remote_ptrs_offset,
                                                                   sync_ptr,
-                                                                  barrier_data,
+                                                                  comm_barrier_data,
                                                                   count,
                                                                   it);
                 });

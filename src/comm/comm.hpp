@@ -87,7 +87,7 @@ private:
 #ifdef CCL_ENABLE_SYCL
 constexpr size_t MAX_NODE_RANKS =
     ccl::topo_manager::max_ranks_per_card * ccl::topo_manager::max_ranks_per_plane;
-class alignas(CACHELINE_SIZE) ccl_barrier_data {
+class alignas(CACHELINE_SIZE) ccl_comm_barrier_data {
 private:
     int m_rank;
     int m_size;
@@ -98,7 +98,7 @@ private:
 public:
     static constexpr int slots = 3;
 
-    ccl_barrier_data(int rank, int size) : m_rank(rank), m_size(size) {}
+    ccl_comm_barrier_data(int rank, int size) : m_rank(rank), m_size(size) {}
 
     int rank() const {
         return m_rank;
@@ -268,11 +268,11 @@ public:
     void reset(int rank, int size);
 
 #ifdef CCL_ENABLE_SYCL
-    ccl_barrier_data barrier_data() const {
+    ccl_comm_barrier_data barrier_data() const {
         return m_barrier_data;
     }
 
-    ccl_barrier_data barrier_inc(const size_t n) {
+    ccl_comm_barrier_data barrier_inc(const size_t n) {
         m_barrier_data.inc(n);
         return m_barrier_data;
     };
@@ -341,7 +341,7 @@ private:
 
     ccl_double_tree m_dtree;
 #ifdef CCL_ENABLE_SYCL
-    ccl_barrier_data m_barrier_data;
+    ccl_comm_barrier_data m_barrier_data;
     ccl_tmp_bufs m_tmp_buf;
     ccl_scaleout_host_bufs m_scaleout_host_bufs;
     ccl_scaleout_device_bufs m_scaleout_device_bufs;
@@ -538,11 +538,11 @@ public:
     }
 
 #ifdef CCL_ENABLE_SYCL
-    ccl_barrier_data barrier_data() const {
+    ccl_comm_barrier_data barrier_data() const {
         return comm_impl->barrier_data();
     }
 
-    ccl_barrier_data barrier_inc(const size_t n = 1) {
+    ccl_comm_barrier_data barrier_inc(const size_t n = 1) {
         return comm_impl->barrier_inc(n);
     }
 

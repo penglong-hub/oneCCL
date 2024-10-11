@@ -29,7 +29,7 @@ void inline gather(const void* send,
                    std::array<void*, MAX_NODE_RANKS> out,
                    std::array<void*, MAX_NODE_RANKS> in,
                    size_t* sync_ptr,
-                   const ccl_barrier_data barrier_data,
+                   const ccl_comm_barrier_data comm_barrier_data,
                    const size_t count,
                    const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
@@ -55,7 +55,7 @@ void inline gather(const void* send,
 
     if (use_global_barrier) {
         // global communication barrier across ranks
-        comm_barrier(barrier_data, it);
+        comm_barrier(comm_barrier_data, it);
     }
 
     // reset local barrier counter
@@ -151,7 +151,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
 
         size_t* sync_ptr = get_sync_ptr(true);
         // if global barrier is not used, then do not increment the barrier counter
-        ccl_barrier_data barrier_data = GB ? node_comm->barrier_inc() : node_comm->barrier_data();
+        ccl_comm_barrier_data comm_barrier_data = GB ? node_comm->barrier_inc() : node_comm->barrier_data();
 
         sycl::event local_event = q.submit([=](sycl::handler& h) {
             h.depends_on(sycl_deps);
@@ -159,7 +159,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
                 sycl::nd_range<1>(kernel_size, wg_size),
                 [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
                     gather<T, N, VS, use_block, LB, GB>(
-                        send_buf, local_tmp_buf, out_ptrs, remote_ptrs, sync_ptr, barrier_data, count, it);
+                        send_buf, local_tmp_buf, out_ptrs, remote_ptrs, sync_ptr, comm_barrier_data, count, it);
                 });
         });
         return local_event;

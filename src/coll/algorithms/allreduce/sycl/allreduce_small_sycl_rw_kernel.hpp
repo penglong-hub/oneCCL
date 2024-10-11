@@ -39,7 +39,7 @@ void inline reduce_sum_general(const void *send,
                                std::array<void *, MAX_NODE_RANKS> in,
                                std::array<void *, MAX_NODE_RANKS> out,
                                size_t *sync_ptr,
-                               const ccl_barrier_data barrier_data,
+                               const ccl_comm_barrier_data comm_barrier_data,
                                const size_t count_cp,
                                const size_t count_red,
                                const sycl::nd_item<1> it) {
@@ -56,7 +56,7 @@ void inline reduce_sum_general(const void *send,
 
     if (use_global_barrier) {
         // global communication barrier across ranks
-        comm_barrier(barrier_data, it);
+        comm_barrier(comm_barrier_data, it);
     }
 
     // reset local barrier counter

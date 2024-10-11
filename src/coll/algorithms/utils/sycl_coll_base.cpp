@@ -187,7 +187,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
     static bool is_initial_invocation = true;
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
-    ccl_barrier_data bd = node_comm->barrier_data();
+    ccl_comm_barrier_data bd = node_comm->barrier_data();
 
     // if communicator is used for first time then do ipc exchage
     // to get remote ptrs used for barrier counting and remote tmp bufs
@@ -200,7 +200,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         sycl::queue q_worker(q.get_device());
 
         // alloc sync pointers to be used for global comm_barrier across ranks
-        constexpr int num_slots = ccl_barrier_data::slots;
+        constexpr int num_slots = ccl_comm_barrier_data::slots;
         const size_t ptr_count = num_slots * sub_comms.size();
         size_t *ptrs = sycl::malloc_device<size_t>(ptr_count, q);
         q.memset(ptrs, 0, ptr_count * sizeof(size_t)).wait();
@@ -336,7 +336,7 @@ sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
         });
     }
     else {
-        ccl_barrier_data barrier_data = comm->barrier_inc();
+        ccl_comm_barrier_data barrier_data = comm->barrier_inc();
         e = q.submit([=](sycl::handler &h) {
             h.depends_on(dep_events);
             h.parallel_for(

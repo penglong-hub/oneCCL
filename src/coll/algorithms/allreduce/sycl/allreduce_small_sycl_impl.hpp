@@ -51,7 +51,7 @@ void inline reduce_sum(const void *send,
                        std::array<void *, MAX_NODE_RANKS> in,
                        std::array<void *, MAX_NODE_RANKS> out,
                        size_t *sync_ptr,
-                       const ccl_barrier_data barrier_data,
+                       const ccl_comm_barrier_data comm_barrier_data,
                        const size_t count,
                        const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
@@ -78,7 +78,7 @@ void inline reduce_sum(const void *send,
 
     if (use_global_barrier) {
         // global communication barrier across ranks
-        comm_barrier(barrier_data, it);
+        comm_barrier(comm_barrier_data, it);
     }
 
     // reset local barrier counter
@@ -168,7 +168,8 @@ ccl::event allreduce_small_impl(const void *send_buf,
 
         size_t *sync_ptr = get_sync_ptr(true);
         // if global barrier is not used, then do not increment the barrier counter
-        ccl_barrier_data barrier_data = GB ? node_comm->barrier_inc() : node_comm->barrier_data();
+        ccl_comm_barrier_data comm_barrier_data =
+            GB ? node_comm->barrier_inc() : node_comm->barrier_data();
 
         sycl::event local_event = q.submit([=](sycl::handler &h) {
             h.depends_on(l_dep_events);
@@ -182,7 +183,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                                                       remote_ptrs,
                                                                       remote_ptrs,
                                                                       sync_ptr,
-                                                                      barrier_data,
+                                                                      comm_barrier_data,
                                                                       count,
                                                                       it);
                 });
@@ -299,7 +300,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
             }
 
             size_t *sync_ptr = get_sync_ptr(true);
-            ccl_barrier_data barrier_data = node_comm->barrier_inc();
+            ccl_comm_barrier_data comm_barrier_data = node_comm->barrier_inc();
 
             kernel_event = q.submit([=](sycl::handler &h) {
                 h.depends_on(dep_events);
@@ -313,21 +314,21 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                                                           remote_ptrs_rank,
                                                                           remote_ptrs_rank,
                                                                           sync_ptr,
-                                                                          barrier_data,
+                                                                          comm_barrier_data,
                                                                           count,
                                                                           count_per_rank,
                                                                           it);
                     });
             });
 
-            ccl_barrier_data barrier_data_next = node_comm->barrier_inc();
+            ccl_comm_barrier_data comm_barrier_data_next = node_comm->barrier_inc();
             kernel_event = q.submit([=](sycl::handler &h) {
                 h.depends_on(kernel_event);
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, wg_size),
                     [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
                         // global communication barrier across ranks
-                        comm_barrier(barrier_data_next, it);
+                        comm_barrier(comm_barrier_data_next, it);
 
                         // <vec_size, multiplier>
                         copy_data<T, vec_size, N>(recv_buf, local_tmp_buf, count, it);
