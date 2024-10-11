@@ -219,6 +219,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
             h.depends_on(work_event);
 
+            ccl_kernel_barrier_data dummy_kbd;
             ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
 
             h.parallel_for(
@@ -233,7 +234,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             nullptr,
                                                             l_work_ptrs_prev,
                                                             l_work_ptrs_prev,
-                                                            nullptr,
+                                                            dummy_kbd,
                                                             dummy_cbd,
                                                             data_count_prev,
                                                             it);
@@ -260,6 +261,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
+
+            ccl_kernel_barrier_data dummy_kbd;
             ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
 
             work_event = q_use.submit([=](sycl::handler &h) {
@@ -273,7 +276,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             nullptr,
                                                             l_work_ptrs,
                                                             l_work_ptrs,
-                                                            nullptr,
+                                                            dummy_kbd,
                                                             dummy_cbd,
                                                             data_count,
                                                             it);

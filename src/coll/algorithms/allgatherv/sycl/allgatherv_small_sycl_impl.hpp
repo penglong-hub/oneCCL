@@ -28,7 +28,7 @@ void inline gather(const void* send,
                    void* tmp,
                    std::array<void*, MAX_NODE_RANKS> out,
                    std::array<void*, MAX_NODE_RANKS> in,
-                   size_t* sync_ptr,
+                   ccl_kernel_barrier_data kernel_barrier_data,
                    const ccl_comm_barrier_data comm_barrier_data,
                    const size_t count,
                    const sycl::nd_item<1> it) {
@@ -50,7 +50,7 @@ void inline gather(const void* send,
         }
 
         // local barrier within gpu
-        kernel_barrier(sync_ptr, it);
+        kernel_barrier(kernel_barrier_data.get_sync_ptr(), it);
     }
 
     if (use_global_barrier) {
@@ -60,7 +60,7 @@ void inline gather(const void* send,
 
     // reset local barrier counter
     if (use_local_barrier && idx == 0) {
-        *sync_ptr = 0;
+        kernel_barrier_data.reset_sync_data();
     }
 
     if (use_block && idx < packed_count) {
@@ -149,7 +149,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
             out_ptrs[i] = (char*)recv_buf + i * count * dsize;
         }
 
-        size_t* sync_ptr = get_sync_ptr(true);
+        ccl_kernel_barrier_data kernel_barrier_data = get_kernel_barrier_data().inc_slot();
         // if global barrier is not used, then do not increment the barrier counter
         ccl_comm_barrier_data comm_barrier_data = GB ? node_comm->barrier_inc() : node_comm->barrier_data();
 
@@ -158,8 +158,14 @@ ccl::event allgatherv_small_impl(const void* send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, wg_size),
                 [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
-                    gather<T, N, VS, use_block, LB, GB>(
-                        send_buf, local_tmp_buf, out_ptrs, remote_ptrs, sync_ptr, comm_barrier_data, count, it);
+                    gather<T, N, VS, use_block, LB, GB>(send_buf,
+                                                        local_tmp_buf,
+                                                        out_ptrs,
+                                                        remote_ptrs,
+                                                        kernel_barrier_data,
+                                                        comm_barrier_data,
+                                                        count,
+                                                        it);
                 });
         });
         return local_event;

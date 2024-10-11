@@ -4,8 +4,7 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 
 // sync_ptrs is used for counting in local kernel_barrier
-static size_t *sync_ptrs = nullptr;
-constexpr int sync_ptrs_count = 3;
+static ccl_kernel_barrier_data kernel_barrier_data;
 
 // three tmp buffers - 1: work_buf, 2: tmp_send_buf, 3: tmp_recv_buf
 constexpr int tmp_bufs_count = 3;
@@ -214,8 +213,9 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             create_copy_engine_queues(q);
 
             // allocate sync_ptrs for local kernel barrier
-            sync_ptrs = sycl::malloc_device<size_t>(sync_ptrs_count, q);
-            q.memset(sync_ptrs, 0, sync_ptrs_count * sizeof(size_t)).wait();
+            size_t *sync_ptrs = sycl::malloc_device<size_t>(ccl_kernel_barrier_data::slots, q);
+            q.memset(sync_ptrs, 0, ccl_kernel_barrier_data::slots * sizeof(size_t)).wait();
+            get_kernel_barrier_data().set_sync_ptrs(sync_ptrs);
 
             //set up temp buf to be used for large collectives
             const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
@@ -286,11 +286,8 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
     }
 }
 
-size_t *get_sync_ptr(bool is_next) {
-    assert(sync_ptrs != nullptr);
-    static size_t count = 0;
-    size_t index = (is_next ? ++count : count) % sync_ptrs_count;
-    return sync_ptrs + index;
+ccl_kernel_barrier_data &get_kernel_barrier_data() {
+    return kernel_barrier_data;
 }
 
 void *get_tmp_buf(int index) {
