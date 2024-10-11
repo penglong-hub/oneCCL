@@ -85,24 +85,6 @@ ccl::event broadcast_small_impl(const void* send_buf,
         return local_event;
     };
 
-    // VS : vec_size, SGS : sub_group_size
-    auto copy_invoke = [=, &q]<int VS, int SGS>(std::vector<sycl::event> sycl_deps) {
-        constexpr int vec_size = VS, wg_size = SGS, sg_size = SGS;
-        const size_t kernel_threads = count / vec_size + count % vec_size;
-        const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
-
-        sycl::event local_event = q.submit([=](sycl::handler& h) {
-            h.depends_on(sycl_deps);
-            h.parallel_for(
-                sycl::nd_range<1>(kernel_size, wg_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
-                    // <vec_size, multiplier>
-                    copy_data<T, VS, 1>(recv_buf, local_tmp_buf, count, it);
-                });
-        });
-        return local_event;
-    };
-
     // VS : vec_size
     auto broadcast_memcpy = [=, &q]<int VS>(std::vector<sycl::event> sycl_deps) {
         if (comm_rank == root) {
@@ -112,7 +94,11 @@ ccl::event broadcast_small_impl(const void* send_buf,
         }
         sycl::event barrier_event = invoke_barrier(node_comm, q, sycl_deps, use_cpu_barrier);
         if (comm_rank != root || comm_rank == root && !inplace) {
-            return copy_invoke.template operator()<VS, 32>({ barrier_event });
+            sycl::event copy_event = q.submit([=](sycl::handler& h) {
+                h.depends_on(dep_events);
+                h.memcpy(recv_buf, local_tmp_buf, dsize * count);
+            });
+            return copy_event;
         }
         else {
             return barrier_event;
