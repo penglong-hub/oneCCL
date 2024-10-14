@@ -247,9 +247,11 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                                 << ccl::utils::enum_to_underlying(param.dtype.idx()) << "_"
                                 << ccl::utils::enum_to_underlying(param.reduction) << "_"
                                 << param.send_count << "_" << param.count << "_" << param.root
-                                << "_" << param.send_bufs[0] << "_" << param.recv_bufs[0] << "_"
-                                << param.comm << "_" << attr.reduction_fn << "_" << send_counts_sum
-                                << "_" << recv_counts_sum;
+                                << "_" << param.comm << "_" << attr.reduction_fn << "_"
+                                << send_counts_sum << "_" << recv_counts_sum;
+                if (param.ctype != ccl_coll_barrier) {
+                    match_id_stream << "_" << param.send_bufs[0] << "_" << param.recv_bufs[0];
+                }
                 attr.match_id = match_id_stream.str();
             }
             attr.to_cache = 1;
