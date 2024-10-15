@@ -199,12 +199,19 @@ atl_status_t atl_ofi::init(int* argc,
         ctx.max_retry_count = ATL_OFI_MAX_RETRY_COUNT;
     }
 
+    // Assuming that ATL_PROGRESS_POLL mode was introduced for the sake of performance
+    // in host scenarios. For device scenarios we prefer asynchronous approach and thus
+    // using ATL_PROGRESS_CHECK mode.
+#ifdef CCL_ENABLE_SYCL
+    ctx.progress_mode = ATL_PROGRESS_CHECK;
+#else // CCL_ENABLE_SYCL
     if ((coord.global_count == coord.local_count) && (coord.global_count <= 4)) {
         ctx.progress_mode = ATL_PROGRESS_CHECK;
     }
     else {
         ctx.progress_mode = ATL_PROGRESS_POLL;
     }
+#endif // CCL_ENABLE_SYCL
 
     progress_mode_env = getenv(ATL_PROGRESS_MODE_ENV);
     if (progress_mode_env) {
@@ -585,8 +592,15 @@ atl_status_t atl_ofi::wait(atl_ep_t& ep, atl_req_t& req) {
     ret = ATL_STATUS_SUCCESS;
     ofi_req = ((atl_ofi_req_t*)req.internal);
 
-    while ((ofi_req->comp_state != ATL_OFI_COMP_COMPLETED) &&
-           ((ret = poll(ep)) == ATL_STATUS_SUCCESS)) {
+    if (ctx.progress_mode == ATL_PROGRESS_CHECK) {
+        while ((ofi_req->comp_state != ATL_OFI_COMP_COMPLETED) &&
+               ((ret = check(ep, req)) == ATL_STATUS_SUCCESS)) {
+        }
+    }
+    else {
+        while ((ofi_req->comp_state != ATL_OFI_COMP_COMPLETED) &&
+               ((ret = poll(ep)) == ATL_STATUS_SUCCESS)) {
+        }
     }
 
     req.is_completed = 1;
