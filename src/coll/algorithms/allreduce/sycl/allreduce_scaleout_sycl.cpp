@@ -105,6 +105,7 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
                                    ccl::reduction reduction,
                                    ccl_comm* comm,
                                    const ccl::vector_class<ccl::event>& deps,
+                                   bool original_deps,
                                    bool& done,
                                    bool direct,
                                    bool is_cpu_buffers) {
@@ -124,7 +125,7 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
     }
     else {
         sycl::event e = allreduce_scaleout_sycl_ring(
-            q, send_buf, recv_buf, count, dtype, reduction, comm, deps, done);
+            q, send_buf, recv_buf, count, dtype, reduction, comm, deps, original_deps, done);
         return ccl::event::create_from_native(e);
     }
 }

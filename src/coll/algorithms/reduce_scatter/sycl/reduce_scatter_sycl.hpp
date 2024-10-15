@@ -51,6 +51,7 @@ ccl::event reduce_scatter_scaleout_sycl(sycl::queue& q,
                                         ccl::reduction reduction,
                                         ccl_comm* comm,
                                         const ccl::vector_class<ccl::event>& deps,
+                                        bool original_deps,
                                         bool& done,
                                         bool direct = false,
                                         bool is_cpu_buffers = false);

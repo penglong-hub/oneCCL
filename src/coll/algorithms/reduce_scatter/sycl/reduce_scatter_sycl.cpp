@@ -359,7 +359,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         bool direct = select_direct(recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size()) &&
                       (r2r_comm->size() >= 64 || r2r_comm->size() < 4);
         ev = reduce_scatter_scaleout_sycl(
-            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, done, direct);
+            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, true, done, direct);
         return ev;
     }
 
@@ -464,8 +464,17 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         evs.push_back(std::move(ev));
         bool direct = select_direct(pack_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size());
         void* scaleout_recv_buf = (char*)recv_buf + displ * ccl_dtype.size();
-        ev = reduce_scatter_scaleout_sycl(
-            q, scaleup_buf, scaleout_recv_buf, pack_count, dtype, reduction, r2r_comm.get(), evs, done, direct);
+        ev = reduce_scatter_scaleout_sycl(q,
+                                          scaleup_buf,
+                                          scaleout_recv_buf,
+                                          pack_count,
+                                          dtype,
+                                          reduction,
+                                          r2r_comm.get(),
+                                          evs,
+                                          false,
+                                          done,
+                                          direct);
         CCL_ASSERT(done);
 
 #ifdef PRINT_TIMING

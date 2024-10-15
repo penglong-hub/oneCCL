@@ -97,6 +97,7 @@ inline sycl::event allgatherv_ring_nonblocking(sycl::queue& q,
                                                ccl::datatype dtype,
                                                ccl_comm* comm,
                                                const ccl::vector_class<ccl::event>& deps,
+                                               bool original_deps,
                                                bool& done) {
     sycl::event sycl_e, copy_event;
     int world = comm->size();
@@ -114,22 +115,28 @@ inline sycl::event allgatherv_ring_nonblocking(sycl::queue& q,
     bool in_place = ccl::is_allgatherv_inplace(
         send_buf, send_count, recv_buf, recv_counts.data(), ccl_dtype.size(), rank, world);
 
-    // use an out-of-order queue
-#ifndef ENABLE_DEBUG
-    static
-#endif
-        sycl::queue q_worker(q.get_device());
-
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
     if (!in_place) {
-        copy_event = q_worker.submit([=](sycl::handler& h) {
+        copy_event = q.submit([=](sycl::handler& h) {
             h.depends_on(dep_events);
             h.memcpy((char*)recv_buf + offsets[rank], send_buf, send_size);
         });
         dep_events.clear();
         dep_events.push_back(std::move(copy_event));
     }
+    else if (original_deps) {
+        sycl::event e = submit_wait_on_events(q, dep_events);
+        dep_events.clear();
+        dep_events.push_back(std::move(e));
+    }
+
+    // use an out-of-order queue
+#ifndef ENABLE_DEBUG
+    static
+#endif
+        sycl::queue q_worker(q.get_device());
+
     // send my buffer
     void *send_ptr, *recv_ptr;
     size_t send_block_count, recv_block_count;
@@ -200,6 +207,7 @@ inline sycl::event allgatherv_scaleout_sycl_ring(sycl::queue& q,
                                                  ccl::datatype dtype,
                                                  ccl_comm* comm,
                                                  const ccl::vector_class<ccl::event>& deps,
+                                                 bool original_deps,
                                                  bool& done) {
     auto lambda = [&]<typename T>() {
         if (ccl::global_data::env().enable_op_sync) {
@@ -208,7 +216,7 @@ inline sycl::event allgatherv_scaleout_sycl_ring(sycl::queue& q,
         }
         else {
             return allgatherv_ring_nonblocking<T>(
-                q, send_buf, send_count, recv_buf, recv_counts, dtype, comm, deps, done);
+                q, send_buf, send_count, recv_buf, recv_counts, dtype, comm, deps, original_deps, done);
         }
     };
 

@@ -153,6 +153,7 @@ ccl::event reduce_scatter_scaleout_sycl(sycl::queue& q,
                                         ccl::reduction reduction,
                                         ccl_comm* comm,
                                         const ccl::vector_class<ccl::event>& deps,
+                                        bool original_deps,
                                         bool& done,
                                         bool direct,
                                         bool is_cpu_buffers) {
@@ -162,7 +163,8 @@ ccl::event reduce_scatter_scaleout_sycl(sycl::queue& q,
             q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, done, copy_to_host, is_cpu_buffers);
     }
     else {
-        sycl::event e = reduce_scatter_ring(q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, done);
+        sycl::event e = reduce_scatter_ring(
+            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, original_deps, done);
         return ccl::event::create_from_native(e);
     }
 }

@@ -56,6 +56,7 @@ inline sycl::event allreduce_ring_nonblocking(sycl::queue &q,
                                               reduction reduction,
                                               ccl_comm *comm,
                                               const ccl::vector_class<ccl::event> &deps,
+                                              bool original_deps,
                                               bool &done) {
     int world = comm->size();
     int rank = comm->rank();
@@ -66,7 +67,7 @@ inline sycl::event allreduce_ring_nonblocking(sycl::queue &q,
 
     void *recv_local_buf = (char *)recv_buf + rank * main_block_count * ccl_dtype.size();
     sycl::event rs_event = reduce_scatter_ring_nonblocking_impl<T>(
-        q, send_buf, recv_local_buf, count, dtype, reduction, comm, deps, done);
+        q, send_buf, recv_local_buf, count, dtype, reduction, comm, deps, original_deps, done);
 
     ccl::event rs_ccl_event = ccl::event::create_from_native(rs_event);
     std::vector<ccl::event> vector_events;
@@ -77,8 +78,16 @@ inline sycl::event allreduce_ring_nonblocking(sycl::queue &q,
     recv_counts.push_back(last_block_count);
 
     void *send_local_buf = recv_local_buf;
-    sycl::event ag_event = allgatherv_ring_nonblocking<T>(
-        q, send_local_buf, ag_send_count, recv_buf, recv_counts, dtype, comm, vector_events, done);
+    sycl::event ag_event = allgatherv_ring_nonblocking<T>(q,
+                                                          send_local_buf,
+                                                          ag_send_count,
+                                                          recv_buf,
+                                                          recv_counts,
+                                                          dtype,
+                                                          comm,
+                                                          vector_events,
+                                                          false /* original_deps */,
+                                                          done);
 
     done = true;
     return ag_event;
@@ -92,6 +101,7 @@ inline sycl::event allreduce_scaleout_sycl_ring(sycl::queue &q,
                                                 reduction reduction,
                                                 ccl_comm *comm,
                                                 const ccl::vector_class<ccl::event> &deps,
+                                                bool original_deps,
                                                 bool &done) {
     auto lambda = [&]<typename T>() {
         if (ccl::global_data::env().enable_op_sync) {
@@ -100,7 +110,7 @@ inline sycl::event allreduce_scaleout_sycl_ring(sycl::queue &q,
         }
         else {
             return allreduce_ring_nonblocking<T>(
-                q, send_buf, recv_buf, count, dtype, reduction, comm, deps, done);
+                q, send_buf, recv_buf, count, dtype, reduction, comm, deps, original_deps, done);
         }
     };
 
