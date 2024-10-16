@@ -12,13 +12,14 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG}
 transports="mpi"
 proc_counts="2"
 
-bench_options="-w 1 -i 4 -l allreduce -c all -b host -t 1048576 -d float16"
+bench_options="-w 1 -i 4 -l allreduce -c all -b host -t 1048576 -d bfloat16,float16"
 
 for transport in ${transports}
 do
     for proc_count in ${proc_counts}
     do
         cmd="CCL_ATL_TRANSPORT=${transport}"
+        cmd+=" CCL_ATL_MPI_BF16=1"
         cmd+=" CCL_ATL_MPI_FP16=1"
         cmd+=" CCL_ALLREDUCE=direct"
         cmd+=" mpiexec -l -n ${proc_count} -ppn ${proc_count}"
