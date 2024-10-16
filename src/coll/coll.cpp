@@ -1170,8 +1170,7 @@ ccl_request* ccl_allreduce_impl(const void* send_buf,
         send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
 
     auto req = ccl_coll_create(param, attr);
-    LOG_DEBUG(
-        "coll ", ccl_coll_type_to_str(param.ctype), " created, req ", stream, " count ", count);
+    LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req, " count ", count);
     return req;
 }
 
@@ -1187,8 +1186,7 @@ ccl_request* ccl_alltoall_impl(const void* send_buf,
         send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
 
     auto req = ccl_coll_create(param, attr);
-    LOG_DEBUG(
-        "coll ", ccl_coll_type_to_str(param.ctype), " created, req ", stream, " count ", count);
+    LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req, " count ", count);
     return req;
 }
 
