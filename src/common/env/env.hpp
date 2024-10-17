@@ -205,6 +205,7 @@ public:
     size_t sycl_allreduce_medium_threshold;
     size_t sycl_allreduce_scaleout_threshold;
     size_t sycl_allreduce_scaleout_direct_threshold;
+    bool sycl_allreduce_scaleout_rabenseifner;
 
     bool sycl_reduce_scatter_tmp_buf;
     size_t sycl_reduce_scatter_small_threshold;

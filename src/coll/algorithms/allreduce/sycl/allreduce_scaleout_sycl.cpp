@@ -3,6 +3,7 @@
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 #include "coll/algorithms/allreduce/sycl/allreduce_sycl.hpp"
 #include "coll/algorithms/allreduce/sycl/allreduce_ring.hpp"
+#include "coll/algorithms/allreduce/sycl/allreduce_rabenseifner.hpp"
 #endif // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 
 ccl::event allreduce_scaleout_sycl_simple(sycl::queue& q,
@@ -138,16 +139,32 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
         return e;
     }
     else {
+        sycl::event e;
+        done = false;
+        if (ccl::global_data::env().sycl_allreduce_scaleout_rabenseifner) {
 #ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_begin(
-            "allreduce_scaleout_sycl_ring", "send_size", count * ccl_dtype.size());
+            ccl::profile::itt::task_begin(
+                "allreduce_scaleout_sycl_rabenseifner", "send_size", count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
-        LOG_DEBUG("|CCL_SYCL| allreduce scaleout selects ring kernel, count:",
-                  count,
-                  " datatype: ",
-                  dtype);
-        sycl::event e = allreduce_scaleout_sycl_ring(
-            q, send_buf, recv_buf, count, dtype, reduction, comm, deps, original_deps, done);
+            LOG_DEBUG("|CCL_SYCL| allreduce scaleout selects rabenseifner kernel, count:",
+                      count,
+                      " datatype: ",
+                      dtype);
+            e = allreduce_scaleout_sycl_rabenseifner(
+                q, send_buf, recv_buf, count, dtype, reduction, comm, deps, original_deps, done);
+        }
+        if (!done) {
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_begin(
+                "allreduce_scaleout_sycl_ring", "send_size", count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
+            LOG_DEBUG("|CCL_SYCL| allreduce scaleout selects ring kernel, count:",
+                      count,
+                      " datatype: ",
+                      dtype);
+            e = allreduce_scaleout_sycl_ring(
+                q, send_buf, recv_buf, count, dtype, reduction, comm, deps, original_deps, done);
+        }
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT

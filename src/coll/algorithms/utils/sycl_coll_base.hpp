@@ -267,6 +267,38 @@ sycl::event pipe_sendrecv(sycl::queue &q,
                           const ccl::vector_class<sycl::event> &deps,
                           bool use_rdma = false);
 
+sycl::event sendrecv_rdma(sycl::queue &q,
+                          const void *send_buf,
+                          size_t send_count,
+                          int dest,
+                          int sendtag,
+                          void *recv_buf,
+                          size_t recv_count,
+                          int src,
+                          int recvtag,
+                          ccl::datatype dtype,
+                          size_t nchunks,
+                          ccl_comm *comm,
+                          const ccl::vector_class<sycl::event> &deps);
+
+sycl::event gpu_send_plain(sycl::queue &q,
+                           const void *send_buf,
+                           size_t send_count,
+                           int dest,
+                           int sendtag,
+                           ccl::datatype dtype,
+                           ccl_comm *comm,
+                           const ccl::vector_class<sycl::event> &deps);
+
+sycl::event gpu_recv_plain(sycl::queue &q,
+                           void *recv_buf,
+                           size_t recv_count,
+                           int src,
+                           int recvtag,
+                           ccl::datatype dtype,
+                           ccl_comm *comm,
+                           const ccl::vector_class<sycl::event> &deps);
+
 class ccl_kernel_barrier_data {
 public:
     static constexpr int slots = 3;

@@ -206,6 +206,7 @@ public:
     ccl_scaleout_host_bufs(const ccl_scaleout_host_bufs&) = delete;
     ccl_scaleout_host_bufs& operator=(const ccl_scaleout_host_bufs&) = delete;
     void* get_scaleout_host_buf();
+    void put_scaleout_host_buf(const void* buf);
     size_t get_scaleout_host_buf_size();
 
 private:
@@ -324,6 +325,10 @@ public:
 
     void* get_scaleout_host_buf() {
         return m_scaleout_host_bufs.get_scaleout_host_buf();
+    }
+
+    void put_scaleout_host_buf(const void* buf) {
+        return m_scaleout_host_bufs.put_scaleout_host_buf(buf);
     }
 
     size_t get_scaleout_host_buf_size() {
@@ -641,6 +646,9 @@ public:
 
     void* get_scaleout_host_buf() {
         return comm_impl->get_scaleout_host_buf();
+    }
+    void put_scaleout_host_buf(const void* buf) {
+        return comm_impl->put_scaleout_host_buf(buf);
     }
     size_t get_scaleout_host_buf_size() {
         return comm_impl->get_scaleout_host_buf_size();
