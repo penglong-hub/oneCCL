@@ -284,6 +284,28 @@ extern ccl_logger logger;
         } \
     }
 
+// Only output log info on root
+#define LOG_INFO_ROOT(...) \
+    { \
+        if (logger.is_root()) { \
+            if (logger.get_log_level() >= ccl_log_level::info) { \
+                logger.info("|CCL_INFO| ", ##__VA_ARGS__); \
+            } \
+        } \
+        else { \
+            if (logger.get_log_level() >= ccl_log_level::debug) { \
+                logger.debug("|CCL_DEBUG| ", \
+                             basedir_static(__FILE__), \
+                             ":", \
+                             __LINE__, \
+                             " ", \
+                             __FUNCTION__, \
+                             ": ", \
+                             ##__VA_ARGS__); \
+            } \
+        } \
+    }
+
 #define LOG_DEBUG(...) \
     { \
         if (logger.get_log_level() >= ccl_log_level::debug) { \
