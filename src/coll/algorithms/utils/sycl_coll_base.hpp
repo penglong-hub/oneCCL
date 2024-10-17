@@ -528,10 +528,17 @@ inline bool can_use_full_vector(const void *send_buf,
 }
 
 inline sycl::event submit_wait_on_events(sycl::queue q, const std::vector<sycl::event> &deps) {
-    return q.submit([=](sycl::handler &h) {
-        h.depends_on(deps);
-        h.single_task([]() {});
-    });
+    if (deps.size() == 0) {
+        //if (deps.size() == 1)
+        //    q.ext_oneapi_set_external_event(deps[0]);
+        return q.ext_oneapi_get_last_event();
+    }
+    else {
+        return q.submit([=](sycl::handler &h) {
+            h.depends_on(deps);
+            h.single_task([]() {});
+        });
+    }
 }
 
 // call by ESIMD kernel
