@@ -71,6 +71,10 @@ global_data_desc::global_data_desc() {
     }
     LOG_DEBUG("found devices: ", devices.size());
 
+    if (devices.size() > 0) {
+        LOG_INFO("Total hardware threads: ", devices[0].total_threads);
+    }
+
     cache = std::make_unique<ze::cache>(global_data::env().worker_count);
 
     topo_manager::detect_tune_port_count(devices);

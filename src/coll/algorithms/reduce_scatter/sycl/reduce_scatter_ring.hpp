@@ -255,7 +255,8 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
     // to make sure that buffer con hold the larges possible block
     size_t buf_size = last_block_size;
     // align an allocation size up to 4 bytes, to have a better vector reduction
-    size_t aligned_buf_size = (buf_size + 3) / 4 * 4;
+    int typesize = std::max(4, (int)ccl_dtype.size());
+    size_t aligned_buf_size = (buf_size + typesize - 1) / typesize * typesize;
     void *buffers[2] = { NULL };
     int to_free = 0;
     if (world > 2 || in_place) {
@@ -265,6 +266,7 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
         else {
             buffers[0] = sycl::malloc_device(aligned_buf_size * 2, q);
             to_free = 1;
+            LOG_WARN("reduce_scatter_ring_nonblocking device buffer not big enough");
         }
         buffers[1] = (char *)buffers[0] + aligned_buf_size;
     }
@@ -317,6 +319,7 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
     // calculate the number of chunks required for pipeline
     size_t nchunks;
     pipe_prep(main_block_count, last_block_count, ccl_dtype.size(), nchunks);
+    LOG_DEBUG("Reduce_scatter ring block_count: ", main_block_count, " nchunks: ", nchunks);
 
     int index = 0;
     int iter = 0;
@@ -391,6 +394,7 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
     if (world > 2 || in_place) {
         if (to_free) {
             sycl_e = q.submit([=](sycl::handler &h) {
+                h.depends_on(sycl_e);
                 h.host_task([=]() {
                     sycl::free(buffers[0], q);
                 });
