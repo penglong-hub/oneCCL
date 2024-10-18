@@ -87,6 +87,7 @@ check_dpcpp()
     if [ "${COMPILER_INSTALL_CHECK}" != "0" ]
     then
         echo "Warning: DPCPP compiler wasn't found, Will be used default: ${SYCL_BUNDLE_ROOT}"
+        source ${SYCL_BUNDLE_ROOT}/../../umf/latest/env/vars.sh
         source ${SYCL_BUNDLE_ROOT}/env/vars.sh
     fi
 }
