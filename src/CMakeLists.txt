@@ -183,6 +183,7 @@ set(CCL_SRC
     common/api_wrapper/ofi_api_wrapper.cpp
     common/api_wrapper/pmix_api_wrapper.cpp
     common/api_wrapper/umf_api_wrapper.cpp
+    common/api_wrapper/openmp_wrapper.cpp
 
     comp/bf16/bf16.cpp
     comp/bf16/bf16_intrisics.cpp
@@ -415,3 +416,5 @@ if (ENABLE_MPI)
     install(DIRECTORY ${DEPS_DIR}/mpi/licensing/
             DESTINATION ${CCL_INSTALL_LICENSE}/mpi/)
 endif()
+
+add_subdirectory(ext)

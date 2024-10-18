@@ -1,3 +1,4 @@
+#include "common/api_wrapper/openmp_wrapper.hpp"
 #include "oneapi/ccl/types.hpp"
 #include "oneapi/ccl/aliases.hpp"
 
@@ -1154,6 +1155,13 @@ ccl::event ccl_allreduce(const void* send_buf,
         }
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+
+    if (ccl::openmp_lib_ops.allreduce != nullptr) {
+        ccl::openmp_lib_ops.allreduce(
+            send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(nullptr));
+    }
+
     ccl_request* req =
         ccl_allreduce_impl(send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
     return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));

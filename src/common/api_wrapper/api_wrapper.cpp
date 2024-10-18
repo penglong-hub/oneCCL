@@ -9,6 +9,7 @@
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
 #endif //CCL_ENABLE_MPI
 #include "common/api_wrapper/ofi_api_wrapper.hpp"
+#include "common/api_wrapper/openmp_wrapper.hpp"
 
 #include <dlfcn.h>
 
@@ -68,6 +69,9 @@ void api_wrappers_init() {
 #endif // CCL_ENABLE_UMF
 
 #endif //CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    if (!openmp_api_init()) {
+        ccl::openmp_lib_ops.allreduce = nullptr;
+    }
 }
 
 void api_wrappers_fini() {
@@ -81,6 +85,7 @@ void api_wrappers_fini() {
     umf_api_fini();
 #endif // CCL_ENABLE_UMF
 #endif //CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    openmp_api_fini();
 }
 
 void load_library(lib_info_t& info) {
@@ -105,7 +110,14 @@ void load_library(lib_info_t& info) {
     void** ops = (void**)((void*)info.ops);
     auto fn_names = info.fn_names;
     for (size_t i = 0; i < fn_names.size(); ++i) {
-        ops[i] = dlsym(info.handle, fn_names[i].c_str());
+        if (info.direct) {
+            ops[i] = dlsym(info.handle, fn_names[i].c_str());
+        }
+        else {
+            auto indirect_symbol = reinterpret_cast<ccl::indirect_symbol_fn_t>(
+                dlsym(info.handle, fn_names[i].c_str()));
+            ops[i] = indirect_symbol();
+        }
         CCL_THROW_IF_NOT(ops[i], "dlsym is failed on: ", fn_names[i], ", error: ", dlerror());
         LOG_TRACE("dlsym loaded of ", fn_names.size(), " - ", i + 1, ": ", fn_names[i]);
     }

@@ -6,7 +6,7 @@
 namespace ccl {
 
 lib_info_t mpi_lib_info;
-mpi_lib_ops_t mpi_lib_ops;
+mpi_lib_ops_t CCL_API mpi_lib_ops;
 
 bool mpi_api_init() {
     bool ret = true;
