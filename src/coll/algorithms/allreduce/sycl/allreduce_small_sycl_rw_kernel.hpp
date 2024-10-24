@@ -38,8 +38,8 @@ void inline reduce_sum_general(const void *send,
                                void *tmp,
                                std::array<void *, MAX_NODE_RANKS> in,
                                std::array<void *, MAX_NODE_RANKS> out,
-                               size_t *sync_ptr,
-                               const ccl_barrier_data barrier_data,
+                               ccl_kernel_barrier_data kernel_barrier_data,
+                               const ccl_comm_barrier_data comm_barrier_data,
                                const size_t count_cp,
                                const size_t count_red,
                                const sycl::nd_item<1> it) {
@@ -51,17 +51,17 @@ void inline reduce_sum_general(const void *send,
         copy_data<T, vec_size, M>(tmp, send, count_cp, it);
 
         // local barrier within gpu
-        kernel_barrier(sync_ptr, it);
+        kernel_barrier(kernel_barrier_data.get_sync_ptr(), it);
     }
 
     if (use_global_barrier) {
         // global communication barrier across ranks
-        comm_barrier(barrier_data, it);
+        comm_barrier(comm_barrier_data, it);
     }
 
     // reset local barrier counter
     if (use_local_barrier && idx == 0) {
-        *sync_ptr = 0;
+        kernel_barrier_data.reset_sync_data();
     }
 
     const size_t packed_count = count_red / vec_size;

@@ -123,6 +123,9 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
         CCL_ASSERT(param.comm->get_node_comm()->size() < local_proc_count);
         RETURN_FALSE_IF(!ccl::global_data::env().sycl_sub_communicator,
                         "SYCL kernels are not enabled for sub-communicators");
+
+        RETURN_FALSE_IF(ccl::global_data::env().sycl_esimd,
+                        "SYCL ESIMD kernels are not enabled for sub-communicators");
     }
 
     if (checkers::is_unknown_device_family(param)) {

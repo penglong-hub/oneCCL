@@ -64,7 +64,8 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
         const int work_group_size = 16;
         const int sub_group_size = 16;
 
-        ccl_barrier_data bd = node_comm->barrier_data();
+        ccl_kernel_barrier_data dummy_kbd;
+        ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
         const size_t kernel_threads = count_use / vec_size + count_use % vec_size;
         const size_t kernel_size =
             ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
@@ -72,8 +73,15 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
             [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
-                reduce_sum<T, N, vec_size, 1, 0, 0, 0>(
-                    nullptr, nullptr, nullptr, src_ptrs, dst_ptrs, nullptr, bd, count_use, it);
+                reduce_sum<T, N, vec_size, 1, 0, 0, 0>(nullptr,
+                                                       nullptr,
+                                                       nullptr,
+                                                       src_ptrs,
+                                                       dst_ptrs,
+                                                       dummy_kbd,
+                                                       dummy_cbd,
+                                                       count_use,
+                                                       it);
             });
     });
     barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -171,7 +179,8 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
             const int work_group_size = 16;
             const int sub_group_size = 16;
 
-            ccl_barrier_data bd = node_comm->barrier_data();
+            ccl_kernel_barrier_data dummy_kbd;
+            ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
             const size_t kernel_threads = count_use / vec_size + count_use % vec_size;
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
@@ -184,8 +193,8 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                                            nullptr,
                                                            l_src_ptrs,
                                                            l_dst_ptrs,
-                                                           nullptr,
-                                                           bd,
+                                                           dummy_kbd,
+                                                           dummy_cbd,
                                                            count_use,
                                                            it);
                 });
@@ -442,7 +451,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
             h.depends_on(work_event);
 
-            ccl_barrier_data barrier_data = node_comm->barrier_data();
+            ccl_kernel_barrier_data dummy_kbd;
+            ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
@@ -461,8 +471,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                             nullptr,
                                                             l_work_ptrs_prev,
                                                             l_work_ptrs_prev,
-                                                            nullptr,
-                                                            barrier_data,
+                                                            dummy_kbd,
+                                                            dummy_cbd,
                                                             data_count_prev,
                                                             it);
                     }
@@ -481,8 +491,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                  nullptr,
                                                                  l_node_send_ptrs,
                                                                  l_node_send_ptrs,
-                                                                 nullptr,
-                                                                 barrier_data,
+                                                                 dummy_kbd,
+                                                                 dummy_cbd,
                                                                  rem_count,
                                                                  it);
                     }
@@ -558,7 +568,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
             const size_t kernel_size_rw =
                 ((kernel_threads_rw + work_group_size - 1) / work_group_size) * work_group_size;
 
-            ccl_barrier_data barrier_data = node_comm->barrier_data();
+            ccl_kernel_barrier_data dummy_kbd;
+            ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
 
             work_event = q_use.submit([=](sycl::handler &h) {
                 h.depends_on(work_event);
@@ -571,8 +582,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                             nullptr,
                                                             l_work_ptrs,
                                                             l_work_ptrs,
-                                                            nullptr,
-                                                            barrier_data,
+                                                            dummy_kbd,
+                                                            dummy_cbd,
                                                             data_count,
                                                             it);
                     });

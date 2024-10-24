@@ -85,7 +85,7 @@ inline void kernel_barrier(size_t *sync_ptr, const sycl::nd_item<1> it) {
 }
 
 // communication barrier across ranks (gpus)
-inline void comm_barrier(ccl_barrier_data barrier_data,
+inline void comm_barrier(ccl_comm_barrier_data barrier_data,
                          const sycl::nd_item<1> it,
                          const bool use_gpu = true) {
     if (!use_gpu)

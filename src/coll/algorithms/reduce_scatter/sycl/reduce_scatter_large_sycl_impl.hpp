@@ -91,7 +91,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
     // use tmp buf when data count bytes is not 64 byte aligned
     // since tmp buf version performs better in that case
-    const bool is_tmp_used = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
+    const bool is_tmp_used = ccl::global_data::env().sycl_reduce_scatter_tmp_buf ||
                              ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
 
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
@@ -219,7 +219,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
             h.depends_on(work_event);
 
-            ccl_barrier_data barrier_data = node_comm->barrier_data();
+            ccl_kernel_barrier_data dummy_kbd;
+            ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
@@ -233,8 +234,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             nullptr,
                                                             l_work_ptrs_prev,
                                                             l_work_ptrs_prev,
-                                                            nullptr,
-                                                            barrier_data,
+                                                            dummy_kbd,
+                                                            dummy_cbd,
                                                             data_count_prev,
                                                             it);
                     }
@@ -260,7 +261,9 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
-            ccl_barrier_data barrier_data = node_comm->barrier_data();
+
+            ccl_kernel_barrier_data dummy_kbd;
+            ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
 
             work_event = q_use.submit([=](sycl::handler &h) {
                 h.depends_on(work_event);
@@ -273,8 +276,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             nullptr,
                                                             l_work_ptrs,
                                                             l_work_ptrs,
-                                                            nullptr,
-                                                            barrier_data,
+                                                            dummy_kbd,
+                                                            dummy_cbd,
                                                             data_count,
                                                             it);
                     });

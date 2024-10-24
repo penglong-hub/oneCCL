@@ -219,13 +219,48 @@ sycl::event pipe_sendrecv(sycl::queue &q,
                           const ccl::vector_class<sycl::event> &deps,
                           bool use_rdma = false);
 
+class ccl_kernel_barrier_data {
+public:
+    static constexpr int slots = 3;
+
+    ccl_kernel_barrier_data() = default;
+    ccl_kernel_barrier_data(const ccl_kernel_barrier_data &) = default;
+    ccl_kernel_barrier_data &operator=(const ccl_kernel_barrier_data &) = default;
+
+    void set_sync_ptrs(size_t *ptrs) {
+        m_sync_ptrs = ptrs;
+    }
+
+    // advance to the next slot
+    ccl_kernel_barrier_data inc_slot(int count = 1) {
+        m_count += count;
+        return *this;
+    }
+
+    // get current slot pointer
+    size_t *get_sync_ptr() const {
+        size_t curr_slot = m_count % slots;
+        return m_sync_ptrs + curr_slot;
+    }
+
+    // reset data in the farthest slot
+    void reset_sync_data() {
+        size_t reset_slot = (m_count + (slots - 1)) % slots;
+        m_sync_ptrs[reset_slot] = 0;
+    }
+
+private:
+    size_t *m_sync_ptrs;
+    size_t m_count = 0;
+};
+
 std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *comm,
                                                                    ccl_stream *stream,
                                                                    std::vector<void *> ptrs);
 
 void coll_init(ccl_comm *comm, ccl_stream *stream);
 
-size_t *get_sync_ptr(bool is_next);
+ccl_kernel_barrier_data &get_kernel_barrier_data();
 
 void *get_tmp_buf(int index);
 
