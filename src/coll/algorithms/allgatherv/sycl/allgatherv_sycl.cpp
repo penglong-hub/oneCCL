@@ -195,8 +195,18 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
     std::vector<event> evs;
 
     if (r2r_comm->size() > 1) {
-        ev = allgatherv_scaleout_sycl(
-            q, send_buf, send_count, scaleout_buf, recv_scaleout_counts, dtype, r2r_comm, deps, done, true, false);
+        ev = allgatherv_scaleout_sycl(q,
+                                      send_buf,
+                                      send_count,
+                                      scaleout_buf,
+                                      recv_scaleout_counts,
+                                      dtype,
+                                      r2r_comm,
+                                      deps,
+                                      true,
+                                      done,
+                                      true,
+                                      false);
         if (!done) {
             LOG_INFO("allgatherv_sycl scaleout was not done -- falling back");
             return ev;

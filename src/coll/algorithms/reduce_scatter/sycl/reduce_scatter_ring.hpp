@@ -236,6 +236,7 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
                                                         reduction reduction,
                                                         ccl_comm *comm,
                                                         const vector_class<event> &deps,
+                                                        bool original_deps,
                                                         bool &done) {
     sycl::event sycl_e;
     int world = comm->size();
@@ -271,13 +272,19 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
         buffers[1] = (char *)buffers[0] + aligned_buf_size;
     }
 
+    std::vector<sycl::event> dep_events = get_sycl_events(deps);
+    // in case deps is from user, set up wait event for the out of order queue
+    if (original_deps) {
+        sycl_e = submit_wait_on_events(q, dep_events);
+        dep_events.clear();
+        dep_events.push_back(std::move(sycl_e));
+    }
+
     // use an out-of-order queue
 #ifndef ENABLE_DEBUG
     static
 #endif
         sycl::queue q_worker(q.get_device());
-
-    std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
     auto reduce_invoke = [=]<int VS, int SGS>(sycl::queue &q,
                                               void *in1,
@@ -418,10 +425,11 @@ inline sycl::event reduce_scatter_ring_nonblocking(sycl::queue &q,
                                                    reduction reduction,
                                                    ccl_comm *comm,
                                                    const vector_class<event> &deps,
+                                                   bool original_deps,
                                                    bool &done) {
     size_t total_count = recv_count * comm->size();
     return reduce_scatter_ring_nonblocking_impl<T>(
-        q, send_buf, recv_buf, total_count, dtype, reduction, comm, deps, done);
+        q, send_buf, recv_buf, total_count, dtype, reduction, comm, deps, original_deps, done);
 }
 
 inline sycl::event reduce_scatter_ring(sycl::queue &q,
@@ -432,11 +440,12 @@ inline sycl::event reduce_scatter_ring(sycl::queue &q,
                                        reduction reduction,
                                        ccl_comm *comm,
                                        const vector_class<event> &deps,
+                                       bool original_deps,
                                        bool &done) {
     auto lambda = [&]<typename T>() {
         if (!ccl::global_data::env().enable_op_sync) {
             return reduce_scatter_ring_nonblocking<T>(
-                q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, done);
+                q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, original_deps, done);
         }
         else {
             return reduce_scatter_ring_blocking<T>(

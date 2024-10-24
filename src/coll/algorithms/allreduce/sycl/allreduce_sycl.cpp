@@ -203,6 +203,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                      reduction,
                                      global_comm,
                                      deps,
+                                     true, /* original_deps */
                                      done,
                                      direct,
                                      false /*is_cpu_buffers*/);
@@ -300,6 +301,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          reduction,
                                          r2r_comm,
                                          evs,
+                                         false, /* original_deps */
                                          done,
                                          direct,
                                          false /*is_cpu_buffers*/);
@@ -355,6 +357,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                      reduction,
                                      global_comm,
                                      counts_per_rank ? evs : deps,
+                                     counts_per_rank ? false : true,
                                      done,
                                      true /*direct*/,
                                      false /*is_cpu_buffers*/);
