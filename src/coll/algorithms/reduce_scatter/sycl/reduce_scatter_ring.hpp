@@ -281,10 +281,7 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
     }
 
     // use an out-of-order queue
-#ifndef ENABLE_DEBUG
-    static
-#endif
-        sycl::queue q_worker(q.get_device());
+    sycl::queue q_worker(q.get_device());
 
     auto reduce_invoke = [=]<int VS, int SGS>(sycl::queue &q,
                                               void *in1,
