@@ -3,6 +3,7 @@
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <cstdint>
 #include <system_error>
 
 #include <sycl/sycl.hpp>
@@ -441,6 +442,8 @@ ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
             break;
         case ccl::datatype::float32: e = lambda.template operator()<float, NE, NP>(); break;
         case ccl::datatype::int32: e = lambda.template operator()<int, NE, NP>(); break;
+        case ccl::datatype::int64: e = lambda.template operator()<int64_t, NE, NP>(); break;
+        case ccl::datatype::uint64: e = lambda.template operator()<uint64_t, NE, NP>(); break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
     }
     return e;
@@ -645,6 +648,7 @@ constexpr inline size_t get_num_elements() {
     }
     else {
         // use 4 bytes when full vector cannot be used
-        return 4 / sizeof(T);
+        size_t size = 4 / sizeof(T);
+        return size > 0 ? size : 1;
     }
 }

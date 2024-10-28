@@ -76,7 +76,8 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     bool is_dtype_supported =
         (param.dtype.idx() == ccl::datatype::float16 ||
          param.dtype.idx() == ccl::datatype::bfloat16 ||
-         param.dtype.idx() == ccl::datatype::float32 || param.dtype.idx() == ccl::datatype::int32);
+         param.dtype.idx() == ccl::datatype::float32 || param.dtype.idx() == ccl::datatype::int32 ||
+         param.dtype.idx() == ccl::datatype::int64 || param.dtype.idx() == ccl::datatype::uint64);
 
     // Common conditions for all collective operations
     RETURN_FALSE_IF(!ccl::global_data::env().enable_sycl_kernels, "SYCL kernels are not enabled");
