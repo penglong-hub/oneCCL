@@ -82,6 +82,7 @@ check_dpcpp() {
         export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/latest"
         echo "WARNING: SYCL_BUNDLE_ROOT is not defined, will be used default: ${SYCL_BUNDLE_ROOT}"
     fi
+    source ${SYCL_BUNDLE_ROOT}/../../umf/latest/env/vars.sh
     source ${SYCL_BUNDLE_ROOT}/env/vars.sh intel64
 }
 
