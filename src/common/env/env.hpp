@@ -56,6 +56,16 @@ enum class process_launcher_mode {
     none
 };
 
+enum ccl_selection_border_type {
+    ccl_selection_border_left,
+    ccl_selection_border_right,
+    ccl_selection_border_both
+};
+
+template <typename algo_group_type>
+using ccl_selection_table_t =
+    std::map<size_t, std::pair<algo_group_type, ccl_selection_border_type>>;
+
 namespace ccl {
 
 class env_data {
@@ -116,6 +126,8 @@ public:
        so hide it inside algorithm_selector module
        and store only raw strings in env_data
     */
+    std::shared_ptr<ccl_selection_table_t<ccl_coll_recv_algo>> fallback_recv, store_fallback_recv;
+    std::shared_ptr<ccl_selection_table_t<ccl_coll_send_algo>> fallback_send, store_fallback_send;
     bool enable_algo_fallback;
     // main algorithm selection
     std::string allgather_algo_raw;
