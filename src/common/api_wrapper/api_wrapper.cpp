@@ -71,6 +71,7 @@ void api_wrappers_init() {
 #endif //CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     if (!openmp_api_init()) {
         ccl::openmp_lib_ops.allreduce = nullptr;
+        ccl::openmp_lib_ops.thread_num = nullptr;
     }
 }
 

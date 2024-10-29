@@ -1,5 +1,7 @@
 #pragma once
 
+#if defined(CCL_ENABLE_MPI)
+
 #include "coll/coll_param.hpp"
 #include "oneapi/ccl.hpp"
 #include "oneapi/ccl/types.hpp"
@@ -16,6 +18,7 @@ typedef struct openmp_lib_ops {
                       ccl_comm* comm,
                       const ccl_stream* stream,
                       const std::vector<ccl::event>& deps);
+    int (*thread_num)();
 } openmp_lib_ops_t;
 
 static std::vector<std::string> openmp_fn_names = {
@@ -23,6 +26,7 @@ static std::vector<std::string> openmp_fn_names = {
     // to be visible externally (i.e from libccl.so).
     // Please see ccl.map for more details.
     "ccl_openmp_allreduce",
+    "ccl_openmp_thread_num"
 };
 
 extern openmp_lib_ops_t openmp_lib_ops;
@@ -31,3 +35,5 @@ bool openmp_api_init();
 void openmp_api_fini();
 
 } // namespace ccl
+
+#endif //CCL_ENABLE_MPI

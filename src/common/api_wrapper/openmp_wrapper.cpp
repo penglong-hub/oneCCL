@@ -1,6 +1,8 @@
 #include "common/api_wrapper/api_wrapper.hpp"
 #include "common/api_wrapper/openmp_wrapper.hpp"
 
+#if defined(CCL_ENABLE_MPI)
+
 namespace ccl {
 
 lib_info_t openmp_lib_info;
@@ -25,3 +27,5 @@ bool openmp_api_init() {
 void openmp_api_fini() {}
 
 } // namespace ccl
+
+#endif //CCL_ENABLE_MPI

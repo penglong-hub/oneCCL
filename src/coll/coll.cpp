@@ -48,6 +48,9 @@
 #include "sched/sched_timer.hpp"
 #include "unordered_coll/unordered_coll.hpp"
 
+#include "atl/mpi/atl_mpi.hpp"
+#include "common/api_wrapper/mpi_api_wrapper.hpp"
+
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 #include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/allreduce/sycl/allreduce_sycl.hpp"
@@ -225,37 +228,61 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         attr.to_cache = 0;
     }
 
-    // observe a large overhead when invoking direct algorithms with cache mode disabled
-    // enable cache mode for direct algorithms (all the collectives) to reduce the overhead
+    // r2r_comm.size() == 1 means single node
     if (ccl::global_data::env().atl_transport == ccl_atl_mpi &&
-        ccl_is_direct_algo(selector_param) && attr.to_cache == 0 &&
-        ccl::global_data::env().enable_sync_coll && ccl::global_data::env().enable_auto_cache
+        ccl_is_direct_algo(selector_param) && ccl::global_data::env().enable_sync_coll
 #ifdef CCL_ENABLE_SYCL
-        && !attr.is_sycl_buf
+        && !attr.is_sycl_buf && !checkers::is_device_buf(selector_param)
 #endif // CCL_ENABLE_SYCL
     ) {
-        if (param.ctype != ccl_coll_send && param.ctype != ccl_coll_recv) {
-            // need to set up match_id if match_id is used for caching and it is empty
-            // set up the match_id similarly as in ccl_sched_key_hasher
-            if (ccl::global_data::env().cache_key_type == ccl_cache_key_match_id &&
-                attr.match_id.empty()) {
-                size_t send_counts_sum =
-                    std::accumulate(param.send_counts.begin(), param.send_counts.end(), size_t(0));
-                size_t recv_counts_sum =
-                    std::accumulate(param.recv_counts.begin(), param.recv_counts.end(), size_t(0));
-                std::stringstream match_id_stream;
-                match_id_stream << param.ctype << "_"
-                                << ccl::utils::enum_to_underlying(param.dtype.idx()) << "_"
-                                << ccl::utils::enum_to_underlying(param.reduction) << "_"
-                                << param.send_count << "_" << param.count << "_" << param.root
-                                << "_" << param.comm << "_" << attr.reduction_fn << "_"
-                                << send_counts_sum << "_" << recv_counts_sum;
-                if (param.ctype != ccl_coll_barrier) {
-                    match_id_stream << "_" << param.send_bufs[0] << "_" << param.recv_bufs[0];
-                }
-                attr.match_id = match_id_stream.str();
+#ifdef CCL_ENABLE_MPI
+        // invoke allreduce with openmp threads
+        if (param.ctype == ccl_coll_allreduce && ccl::openmp_lib_ops.allreduce != nullptr &&
+            ccl::openmp_lib_ops.thread_num != nullptr &&
+            param.comm->get_r2r_comm().get()->size() == 1 &&
+            atl_mpi_ctx::get_lib_attr().type == atl_mpi_ctx::ATL_MPI_LIB_IMPI) {
+            // requires I_MPI_THREAD_RUNTIME=openmp
+            if (ccl::openmp_lib_ops.thread_num() > 0) {
+                ccl::openmp_lib_ops.allreduce(param.send_bufs[0],
+                                              param.recv_bufs[0],
+                                              param.send_counts[0],
+                                              param.dtype.idx(),
+                                              param.reduction,
+                                              attr,
+                                              param.comm,
+                                              param.stream,
+                                              param.deps);
+                // returned nullptr will be used to create an empty and completed event
+                return nullptr;
             }
-            attr.to_cache = 1;
+        }
+#endif // CCL_ENABLE_MPI
+        if (attr.to_cache == 0 && ccl::global_data::env().enable_auto_cache) {
+            // observe a large overhead when invoking direct algorithms with cache mode disabled
+            // enable cache mode for direct algorithms (all the collectives) to reduce the overhead
+            if (param.ctype != ccl_coll_send && param.ctype != ccl_coll_recv) {
+                // need to set up match_id if match_id is used for caching and it is empty
+                // set up the match_id similarly as in ccl_sched_key_hasher
+                if (ccl::global_data::env().cache_key_type == ccl_cache_key_match_id &&
+                    attr.match_id.empty()) {
+                    size_t send_counts_sum = std::accumulate(
+                        param.send_counts.begin(), param.send_counts.end(), size_t(0));
+                    size_t recv_counts_sum = std::accumulate(
+                        param.recv_counts.begin(), param.recv_counts.end(), size_t(0));
+                    std::stringstream match_id_stream;
+                    match_id_stream
+                        << param.ctype << "_" << ccl::utils::enum_to_underlying(param.dtype.idx())
+                        << "_" << ccl::utils::enum_to_underlying(param.reduction) << "_"
+                        << param.send_count << "_" << param.count << "_" << param.root << "_"
+                        << param.comm << "_" << attr.reduction_fn << "_" << send_counts_sum << "_"
+                        << recv_counts_sum;
+                    if (param.ctype != ccl_coll_barrier) {
+                        match_id_stream << "_" << param.send_bufs[0] << "_" << param.recv_bufs[0];
+                    }
+                    attr.match_id = match_id_stream.str();
+                }
+                attr.to_cache = 1;
+            }
         }
     }
 
@@ -1155,12 +1182,6 @@ ccl::event ccl_allreduce(const void* send_buf,
         }
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-
-    if (ccl::openmp_lib_ops.allreduce != nullptr) {
-        ccl::openmp_lib_ops.allreduce(
-            send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
-        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(nullptr));
-    }
 
     ccl_request* req =
         ccl_allreduce_impl(send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
