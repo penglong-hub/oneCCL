@@ -221,8 +221,8 @@ env_data::env_data()
 
 #ifdef CCL_ENABLE_MPI
           mpi_lib_path(),
-          mpi_bf16_native(0),
-          mpi_fp16_native(0),
+          mpi_bf16_native(1),
+          mpi_fp16_native(1),
 #endif // CCL_ENABLE_MPI
           ofi_lib_path(),
 
