@@ -97,12 +97,11 @@ int main(int argc, char* argv[]) {
 
     atexit(mpi_finalize);
 
-    sycl::property_list props{ sycl::property::queue::in_order{} };
-    queue q;
+    test_args args(argc, argv, mpi_rank);
+    sycl::queue q;
 
-    if (!create_sycl_queue("gpu", mpi_rank, q, props)) {
+    if (!create_test_sycl_queue("gpu", mpi_rank, q, args))
         return -1;
-    }
 
     std::vector<ccl::shared_ptr_class<ccl::kvs>> kvses;
     std::vector<ccl::communicator> comms;

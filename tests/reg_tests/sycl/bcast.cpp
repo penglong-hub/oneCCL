@@ -10,43 +10,6 @@
 using namespace std;
 using namespace sycl;
 
-struct test_args {
-    int argc;
-    char **argv;
-    uint32_t queue_type;
-
-    test_args(int argc, char *argv[]) : argc(argc), argv(argv), queue_type(1) {}
-
-    void print(int rank) const {
-        if (rank == 0) {
-            std::cout << "queue_type: " << queue_type << "\n\n";
-        }
-    }
-
-    inline void parse() {
-        std::unordered_map<std::string, std::string> args_map;
-        // parse command line arguments
-        for (int i = 1; i < argc; ++i) {
-            std::string arg = argv[i];
-            if (arg.substr(0, 2) == "--") {
-                arg = arg.substr(2);
-                if (i + 1 < argc && argv[i + 1][0] != '-') {
-                    args_map[arg] = argv[i + 1];
-                    ++i;
-                }
-                else {
-                    args_map[arg] = "";
-                }
-            }
-        }
-
-        if (args_map.find("queue") != args_map.end()) {
-            std::string type_str = args_map["queue"];
-            queue_type = std::stoi(type_str);
-        }
-    }
-};
-
 int main(int argc, char *argv[]) {
     int size = 0;
     int rank = 0;
@@ -57,21 +20,10 @@ int main(int argc, char *argv[]) {
 
     atexit(mpi_finalize);
 
-    test_args args(argc, argv);
-    args.parse();
-    args.print(rank);
-
-    sycl::property_list props;
-
-    if (args.queue_type) {
-        props = { sycl::property::queue::in_order{}, sycl::property::queue::enable_profiling{} };
-    }
-    else {
-        props = { sycl::property::queue::enable_profiling{} };
-    }
+    test_args args(argc, argv, rank);
 
     sycl::queue q;
-    if (!create_sycl_queue("gpu", rank, q, props))
+    if (!create_test_sycl_queue("gpu", rank, q, args))
         return -1;
 
     buf_allocator<unsigned char> allocator(q);
@@ -112,7 +64,7 @@ int main(int argc, char *argv[]) {
     auto attr = ccl::create_operation_attr<ccl::broadcast_attr>();
 
     while (i < 300) {
-        if (args.queue_type) {
+        if (args.queue == queue_type::in_order) {
             ccl::broadcast(send_buf, byte_count, ccl::datatype::int8, 0, comm, stream).wait();
         }
         else {

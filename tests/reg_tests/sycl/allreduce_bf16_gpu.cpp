@@ -15,18 +15,10 @@
 
 using namespace std;
 
-int main() {
-    const size_t count = COUNT;
+int main(int argc, char* argv[]) {
+    size_t count = COUNT;
 
     size_t idx = 0;
-
-    float send_buf[count];
-    float recv_buf[count];
-
-    short send_buf_bf16[count];
-    short recv_buf_bf16[count];
-
-    const size_t bf16_buf_size = sizeof(short) * count;
 
     ccl::init();
 
@@ -37,10 +29,23 @@ int main() {
 
     atexit(mpi_finalize);
 
-    sycl::queue q;
-    if (!create_sycl_queue("gpu", rank, q)) {
-        return -1;
+    test_args args(argc, argv, rank);
+
+    if (args.count != args.DEFAULT_COUNT) {
+        count = args.count;
     }
+
+    float send_buf[count];
+    float recv_buf[count];
+
+    short send_buf_bf16[count];
+    short recv_buf_bf16[count];
+
+    const size_t bf16_buf_size = sizeof(short) * count;
+
+    sycl::queue q;
+    if (!create_test_sycl_queue("gpu", rank, q, args))
+        return -1;
 
     ccl::shared_ptr_class<ccl::kvs> kvs;
     ccl::kvs::address_type main_addr;

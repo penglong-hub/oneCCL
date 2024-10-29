@@ -18,15 +18,23 @@
 using namespace std;
 using namespace sycl;
 
-int main(int argc, char const* argv[]) {
-    if (argc != 2) {
-        std::cout << "usage ./mixed_allreduce [device]\n";
-        std::cout << "device could be 'cpu' or 'gpu'\n";
-        std::cout << "example: ./mixed_allreduce cpu\n";
+int main(int argc, char* argv[]) {
+    if (argc < 2) {
+        cout << "usage ./allreduce_mixed_bufs [device]\n";
+        cout << "device could be 'cpu' or 'gpu'\n";
+        cout << "example: ./allreduce_mixed_bufs cpu\n";
         exit(1);
     }
+
     string device_name = argv[1];
-    const size_t count = 4;
+
+    if (device_name != "cpu" && device_name != "gpu") {
+        cout << "error: Invalid device '" << device_name << "'.\n";
+        cout << "device must be either 'cpu' or 'gpu'.\n";
+        exit(1);
+    }
+
+    size_t count = 4;
 
     int size = 0;
     int rank = 0;
@@ -40,10 +48,16 @@ int main(int argc, char const* argv[]) {
     atexit(mpi_finalize);
 
     auto gpu_devices = create_sycl_gpu_devices(false);
-    sycl::queue q;
-    if (!create_sycl_queue(device_name, rank, q)) {
-        return -1;
+
+    test_args args(argc, argv, rank);
+    if (args.count != args.DEFAULT_COUNT) {
+        count = args.count;
     }
+
+    sycl::queue q;
+    if (!create_test_sycl_queue(device_name, rank, q, args))
+        return -1;
+
     auto sycl_ctx = q.get_context();
     auto sycl_dev = q.get_device();
 

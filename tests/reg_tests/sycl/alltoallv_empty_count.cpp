@@ -12,7 +12,7 @@
 // the correct data.
 // TODO: once we add more tests, move some common parts out of this test
 int main(int argc, char* argv[]) {
-    const size_t count = 1000;
+    size_t count = 1000;
 
     int size;
     int rank;
@@ -24,10 +24,15 @@ int main(int argc, char* argv[]) {
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     atexit(mpi_finalize);
 
-    sycl::queue q;
-    if (!create_sycl_queue("gpu", rank, q)) {
-        return -1;
+    test_args args(argc, argv, rank);
+
+    if (args.count != args.DEFAULT_COUNT) {
+        count = args.count;
     }
+
+    sycl::queue q;
+    if (!create_test_sycl_queue("gpu", rank, q, args))
+        return -1;
 
     if (size < 3) {
         std::cout << "test expects >= 3 ranks\n";

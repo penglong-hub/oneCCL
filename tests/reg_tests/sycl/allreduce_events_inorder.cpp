@@ -20,7 +20,6 @@ const char *const RESET = (getenv("NO_COLOR")) ? "" : "\033[0m";
 /* -------------------------------------------------------------------------- */
 
 enum class exec_mode { single_allreduce, multi_allreduce, sequence_parallel };
-enum class queue_desc { in_order, out_of_order };
 
 struct attrs_group {
     vector<ccl::allreduce_attr> allreduce = {};
@@ -37,13 +36,6 @@ string convert_arg(bool val) {
     }
 }
 
-string convert_arg(queue_desc val) {
-    static unordered_map<queue_desc, string> convert = {
-        { queue_desc::in_order, "in_order" }, { queue_desc::out_of_order, "out_of_order" }
-    };
-    return convert[val];
-}
-
 string convert_arg(exec_mode val) {
     static unordered_map<exec_mode, string> convert = {
         { exec_mode::single_allreduce, "single_allreduce" },
@@ -55,7 +47,7 @@ string convert_arg(exec_mode val) {
 
 struct run_args {
     exec_mode mode = exec_mode::multi_allreduce;
-    queue_desc queue_type = queue_desc::in_order;
+    queue_type queue_type = queue_type::in_order;
     string data_type = "fp32";
     size_t count = 2 * 1024 * 1024; // 8mb of floats
     size_t iter_count = 20;
@@ -76,7 +68,7 @@ struct run_args {
         ss << GREEN << "Using parameters: \n" << RESET;
 
         print_arg(ss, "mode", convert_arg(mode));
-        print_arg(ss, "queue-type", convert_arg(queue_type));
+        print_arg(ss, "queue-type", convert_queue_type(queue_type));
         print_arg(ss, "data-type", data_type);
         print_arg(ss, "count", count);
         print_arg(ss, "iter-count", iter_count);
@@ -147,10 +139,10 @@ bool process_args(int argc, char *argv[], run_args &test_args) {
             case 'q':
                 // 0 and 1 values are supported for backwards compatibilit
                 if (std::string(optarg) == "in_order" || std::string(optarg) == "1") {
-                    test_args.queue_type = queue_desc::in_order;
+                    test_args.queue_type = queue_type::in_order;
                 }
                 else if (std::string(optarg) == "out_of_order" || std::string(optarg) == "0") {
-                    test_args.queue_type = queue_desc::out_of_order;
+                    test_args.queue_type = queue_type::out_of_order;
                 }
                 else {
                     std::cerr << "Invalid queue type specified." << std::endl;
@@ -191,7 +183,7 @@ void print_help() {
                "-q, --queue-type",
                "<\"in_order\"/\"out_of_order\">",
                "SYCL command queue type",
-               convert_arg(args.queue_type));
+               convert_queue_type(args.queue_type));
     print_line(ss,
                "-t, --data-type",
                "<\"fp32\"/\"fp16\"/\"bf16\">",
@@ -251,7 +243,7 @@ optional<tuple<int, int, queue, unique_ptr<ccl::communicator>, unique_ptr<ccl::s
     atexit(mpi_finalize);
 
     sycl::property_list props;
-    if (args.queue_type == queue_desc::in_order) {
+    if (args.queue_type == queue_type::in_order) {
         props = { sycl::property::queue::in_order{}, sycl::property::queue::enable_profiling{} };
     }
     else {
@@ -480,7 +472,7 @@ void submit_vertically(
             vector<std::shared_ptr<compute_result>> &computation_list =
                 computation_pipelines[kernel_idx];
             vector<event> deps = {};
-            if (!computation_list.empty() && args.queue_type == queue_desc::out_of_order) {
+            if (!computation_list.empty() && args.queue_type == queue_type::out_of_order) {
                 deps.push_back(computation_list.back()->get_event());
             }
 

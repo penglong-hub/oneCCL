@@ -17,16 +17,8 @@ using namespace std;
 
 int main(int argc, char* argv[]) {
     size_t count = COUNT;
-    if (argc > 1) {
-        count = atoi(argv[1]);
-    }
 
     int iter = 5;
-
-    vector<float> send_buf(count);
-    vector<float> recv_buf(count);
-
-    const size_t buf_size = sizeof(float) * count;
 
     ccl::init();
 
@@ -37,10 +29,20 @@ int main(int argc, char* argv[]) {
 
     atexit(mpi_finalize);
 
-    sycl::queue q;
-    if (!create_sycl_queue("gpu", rank, q)) {
-        return -1;
+    test_args args(argc, argv, rank);
+
+    if (args.count != args.DEFAULT_COUNT) {
+        count = args.count;
     }
+
+    vector<float> send_buf(count);
+    vector<float> recv_buf(count);
+
+    const size_t buf_size = sizeof(float) * count;
+
+    sycl::queue q;
+    if (!create_test_sycl_queue("gpu", rank, q, args))
+        return -1;
 
     ccl::shared_ptr_class<ccl::kvs> kvs;
     ccl::kvs::address_type main_addr;
