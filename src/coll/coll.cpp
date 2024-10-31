@@ -56,6 +56,7 @@
 #include "coll/algorithms/allreduce/sycl/allreduce_sycl.hpp"
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.hpp"
 #include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
+#include "coll/algorithms/alltoall/sycl/alltoall_sycl.hpp"
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
@@ -1289,6 +1290,51 @@ ccl_request* ccl_allreduce_impl(const void* send_buf,
     auto req = ccl_coll_create(param, attr);
     LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req, " count ", count);
     return req;
+}
+
+ccl::event ccl_alltoall(const void* send_buf,
+                        void* recv_buf,
+                        size_t count,
+                        ccl::datatype dtype,
+                        const ccl_coll_attr& attr,
+                        ccl_comm* comm,
+                        const ccl_stream* stream,
+                        const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_alltoall,
+                                                          count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          recv_buf,
+                                                          ccl::reduction::custom,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
+
+    if (can_use_sycl_kernels(param)) {
+        LOG_DEBUG(
+            "|CCL_SYCL| alltoall selects sycl-kernels send_count: ", count, ", datatype: ", dtype);
+
+        bool done = false;
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::alltoall_attr>();
+        ccl::event ccl_event = ccl::alltoall_sycl(
+            q, send_buf, recv_buf, count, dtype, comm, op_stream, dummy_unused_attr, deps, done);
+        if (done) {
+            if (ccl::global_data::env().enable_op_sync) {
+                ccl_event.wait();
+            }
+            return ccl_event;
+        }
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    ccl_request* req =
+        ccl_alltoall_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
 }
 
 ccl_request* ccl_alltoall_impl(const void* send_buf,

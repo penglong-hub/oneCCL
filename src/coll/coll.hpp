@@ -131,6 +131,15 @@ ccl_request* ccl_allgather_impl(const void* send_buf,
                                 const ccl_stream* stream,
                                 const std::vector<ccl::event>& deps);
 
+ccl::event ccl_alltoall(const void* send_buf,
+                        void* recv_buf,
+                        size_t count,
+                        ccl::datatype dtype,
+                        const ccl_coll_attr& attr,
+                        ccl_comm* comm,
+                        const ccl_stream* stream,
+                        const std::vector<ccl::event>& deps);
+
 ccl::event ccl_allgatherv(const void* send_buf,
                           size_t send_count,
                           void* recv_buf,

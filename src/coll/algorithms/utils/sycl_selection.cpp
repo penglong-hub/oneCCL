@@ -7,9 +7,11 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 #else // CCL_ENABLE_SYCL
     return false;
 #endif // CCL_ENABLE_SYCL
-    auto supported_colls = {
-        ccl_coll_allgather, ccl_coll_allgatherv, ccl_coll_allreduce, ccl_coll_reduce_scatter
-    };
+    auto supported_colls = { ccl_coll_allgather,
+                             ccl_coll_allgatherv,
+                             ccl_coll_alltoall,
+                             ccl_coll_allreduce,
+                             ccl_coll_reduce_scatter };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
                     "coll is not supported");
 
@@ -106,6 +108,17 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         ccl_coll_type_to_str(param.ctype),
                         " is specified explicitly as: ",
                         ccl::global_data::env().allgatherv_algo_raw,
+                        " not supported");
+    }
+
+    // Conditions specific to alltoall
+    if (param.ctype == ccl_coll_alltoall) {
+        RETURN_FALSE_IF(!ccl::global_data::env().alltoall_algo_raw.empty() &&
+                            ccl::global_data::env().alltoall_algo_raw != "topo",
+                        "algo of coll: ",
+                        ccl_coll_type_to_str(param.ctype),
+                        " is specified explicitly as: ",
+                        ccl::global_data::env().alltoall_algo_raw,
                         " not supported");
     }
 
