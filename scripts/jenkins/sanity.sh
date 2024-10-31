@@ -555,6 +555,12 @@ function run_valgrind_check()
     mkdir -p ${EXAMPLE_WORK_DIR}
     echo "EXAMPLE_WORK_DIR =" $EXAMPLE_WORK_DIR
     cd ${EXAMPLE_WORK_DIR}
+
+    # avoid AVX512 instructions in MPI
+    # some instructions are not supported by valgrind
+    export I_MPI_SHM=bdw_avx2
+    export I_MPI_PLATFORM=bdw
+
     if [[ ${IS_GPU_NODE} = "yes" ]]
     then
         if [[ $(hostname) = *"nnlmpinuc09"* ]]
