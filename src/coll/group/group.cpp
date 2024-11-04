@@ -1,3 +1,4 @@
+#include "coll/coll_util.hpp"
 #include "coll/group/group.hpp"
 #include "common/global/global.hpp"
 
@@ -12,6 +13,7 @@ void group_impl::start() {
     LOG_INFO("group operation is started");
     operation_storage.clear();
     is_group_active = true;
+    ccl::enable_direct_fallback_for_pt2pt();
 }
 
 void group_impl::end() {
@@ -38,6 +40,7 @@ void group_impl::end() {
         ccl::global_data::env().ze_pt2pt_read = store_ze_pt2pt_read;
 #endif // CCL_ENABLE_SYCL
     }
+    ccl::restore_pt2pt_fallback_table();
     LOG_INFO("group operation is ended");
     is_group_active = false;
     operation_storage.clear();
