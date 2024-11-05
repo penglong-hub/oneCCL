@@ -73,6 +73,9 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_bf16.cpp
         coll/algorithms/reduce_scatter/sycl/reduce_scatter_scaleout_sycl.cpp
 
+        coll/algorithms/broadcast/sycl/broadcast_sycl.cpp
+        coll/algorithms/broadcast/sycl/broadcast_small_sycl.cpp
+
         coll/algorithms/utils/sycl_coll_base.cpp
         coll/algorithms/utils/sycl_pipe_send.cpp
         coll/algorithms/utils/sycl_selection.cpp
@@ -121,8 +124,8 @@ set(CCL_SRC
     coll/algorithms/alltoall.cpp
     coll/algorithms/alltoallv.cpp
     coll/algorithms/barrier/barrier.cpp
-    coll/algorithms/bcast.cpp
-    coll/algorithms/broadcast.cpp
+    coll/algorithms/broadcast/bcast.cpp
+    coll/algorithms/broadcast/broadcast.cpp
     coll/algorithms/double_tree_ops.cpp
     coll/algorithms/recv.cpp
     coll/algorithms/reduce.cpp
