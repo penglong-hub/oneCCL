@@ -153,6 +153,31 @@ Arguments<br />
 By-default: &quot;1&quot; 
         
 
+## CCL_ENABLE_OMP_ALLREDUCE
+
+
+Set this environment variable to use openmp threads for synchronous collectives with direct algorithms on host buffers. 
+        
+
+
+Syntax <br />
+CCL_ENABLE_OMP_ALLREDUCE=&quot;&lt;value&gt;&quot;<br />
+<br />
+Arguments<br />
+&quot;&lt;value&gt;&quot; Description<br />
+
+ - 0 Does not use openmp threads for allreduce.<br />
+
+
+ - 1 Use openmp threads for allreduce (default).<br />
+<br />
+
+
+
+
+By-default: &quot;1&quot; 
+        
+
 ## CCL_ALLGATHER
 
 

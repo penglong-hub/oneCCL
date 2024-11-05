@@ -211,6 +211,27 @@ constexpr const char* CCL_ATL_CACHE = "CCL_ATL_CACHE";
  */
 constexpr const char* CCL_ENABLE_AUTO_CACHE = "CCL_ENABLE_AUTO_CACHE";
 /**  @} */
+/**
+ * @addtogroup OneCCLvars
+ * @{
+ */
+/**
+ * @brief Set this environment variable to use openmp threads for synchronous collectives with direct algorithms on host buffers.
+ * @details
+ * Syntax \n
+ * CCL_ENABLE_OMP_ALLREDUCE="<value>"\n
+ * \n
+ * Arguments\n
+ * "<value>"	Description\n
+ * 	- 0	Does not use openmp threads for allreduce.\n
+ * 	- 1	Use openmp threads for allreduce (default).\n
+ * \n
+ *
+ *
+ * By-default: "1"
+ */
+constexpr const char* CCL_ENABLE_OMP_ALLREDUCE = "CCL_ENABLE_OMP_ALLREDUCE";
+/**  @} */
 constexpr const char* CCL_MNIC = "CCL_MNIC";
 constexpr const char* CCL_MNIC_NAME = "CCL_MNIC_NAME";
 constexpr const char* CCL_MNIC_COUNT = "CCL_MNIC_COUNT";

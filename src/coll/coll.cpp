@@ -240,7 +240,8 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         if (param.ctype == ccl_coll_allreduce && ccl::openmp_lib_ops.allreduce != nullptr &&
             ccl::openmp_lib_ops.thread_num != nullptr &&
             param.comm->get_r2r_comm().get()->size() == 1 &&
-            atl_mpi_ctx::get_lib_attr().type == atl_mpi_ctx::ATL_MPI_LIB_IMPI) {
+            atl_mpi_ctx::get_lib_attr().type == atl_mpi_ctx::ATL_MPI_LIB_IMPI &&
+            ccl::global_data::env().enable_omp_allreduce) {
             // requires I_MPI_THREAD_RUNTIME=openmp
             if (ccl::openmp_lib_ops.thread_num() > 0) {
                 ccl::openmp_lib_ops.allreduce(param.send_bufs[0],
