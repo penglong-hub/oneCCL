@@ -398,7 +398,7 @@ private:
     // copy-constructor with explicit comm_id
     ccl_comm(const ccl_comm& src, int comm_id);
 
-    void create_topo_subcomms();
+    void create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm);
 
     ccl_comm* get_impl() {
         return this;
@@ -408,12 +408,13 @@ private:
 
 public:
     ccl_comm* create_subcomm(int color, int key = 0) const;
+    ccl_comm* create_subcomm_split_independent(int color, int key);
 
     std::shared_ptr<ccl_comm> clone_with_new_id(int comm_id);
 
     void allocate_resources();
 
-    ccl::comm_interface_ptr split(int color, int key) override;
+    ccl::comm_interface_ptr split(int color, int key, bool split_external_use = false) override;
 
     std::string to_string() const;
     std::string to_string_ext() const;

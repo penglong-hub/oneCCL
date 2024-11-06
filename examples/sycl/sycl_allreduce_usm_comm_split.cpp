@@ -7,6 +7,9 @@ using namespace sycl;
     Each scenario assigns ranks to specific communicators based on `color`, with `key` controlling ordering
     within each communicator. `key` values are set as `rank % 3`.
 
+    * - Group Members column lists which ranks are part of the same communicator (new_comm) after the split.
+    * - Keys column lists the key values used for ordering within the communicator.
+
     | Scenario     | Ranks   | Color | Keys       | Group Members       | Expected Value per recv_buf[id]             |
     |--------------|---------|-------|------------|---------------------|---------------------------------------------|
     | Scenario 1   | 0, 1, 2 | 1     | 0, 1, 2    | 0, 1, 2             | 6 + 3 * id                                  |
@@ -15,6 +18,9 @@ using namespace sycl;
     | Scenario 2   | 0-3     | 1     | 0, 1, 2, 0 | 0, 1, 2, 3          | All ranks participate together: 10 + 4 * id |
     |--------------|---------|-------|------------|---------------------|---------------------------------------------|
     | Scenario 3   | 0-3     | 0     | 0, 1, 2, 0 | 0, 1, 2, 3          | All ranks participate together: 10 + 4 * id |
+    |--------------|---------|-------|------------|---------------------|---------------------------------------------|
+    | Scenario 4   | 0, 1    | 2     | 0, 1       | 0, 1                | 3 + 2 * id                                  |
+    |              | 2, 3    | 1     | 0, 1       | 2, 3                | 7 + 2 * id                                  |
     |--------------|---------|-------|------------|---------------------|---------------------------------------------|
     | Default      | 0, 2    | 0     | 0, 2       | 0, 2                | 4 + 2 * id                                  |
     |              | 1, 3    | 1     | 1, 0       | 1, 3                | 6 + 2 * id                                  |
@@ -109,6 +115,11 @@ int main(int argc, char* argv[]) {
             // Scenario 3: "0 0 0 0" - All ranks in color 0
             color = 0;
             break;
+        case 4:
+            // Scenario 4: "0,1 comm 2" and "2,3 comm 1"
+            // Group {0, 1} with color 2; Group {2, 3} with color 1
+            color = (rank < 2) ? 2 : 1;
+            break;
         default:
             // Default scenario: "0 1 0 1" - Alternating colors
             color = (rank % 2 == 0) ? 0 : 1;
@@ -169,6 +180,20 @@ int main(int argc, char* argv[]) {
                 sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
                 h.parallel_for(count, [=](auto id) {
                     int expected_value = expected_base_value + (id * 4);
+                    check_buf_acc[id] = (recv_buf[id] != expected_value) ? -1 : 0;
+                });
+            });
+            break;
+        }
+        case 4: {
+            // New scenario 4: Split groups {0, 1} and {2, 3}
+            // Each group computes independently.
+            // Expected values are 3 for color 2 and 7 for color 1
+            int expected_base_value = (color == 2) ? 3 : 7;
+            q.submit([&](auto& h) {
+                sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+                h.parallel_for(count, [=](auto id) {
+                    int expected_value = expected_base_value + (id * 2);
                     check_buf_acc[id] = (recv_buf[id] != expected_value) ? -1 : 0;
                 });
             });

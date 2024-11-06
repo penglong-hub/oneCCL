@@ -144,8 +144,8 @@ std::shared_ptr<atl_base_comm> atl_ofi_comm::comm_split(int color, int key) {
 
 atl_ofi_comm::atl_ofi_comm(atl_ofi_comm* parent, int color) {
     eps = parent->eps;
-    parent_size = parent->parent_size;
-    parent_rank = parent->parent_rank;
+    parent_size = parent->size;
+    parent_rank = parent->rank;
     pmi = parent->pmi;
 
     coord.hostname_hash = transport->get_proc_coord().hostname_hash;

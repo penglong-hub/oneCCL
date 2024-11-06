@@ -136,7 +136,7 @@ do
     done
 done
 
-exec_split_test=$(ls sycl_*_split_test)
+exec_split_test=`ls sycl_*_comm_split_test`
 sizes_split_test="1020 1028 3145732"
 use_cases="0 1 2 3"
 transports="mpi ofi"
