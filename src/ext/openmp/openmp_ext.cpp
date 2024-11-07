@@ -1,4 +1,4 @@
-#ifdef CCL_ENABLE_MPI
+#if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
 
 #include "coll/coll_param.hpp"
 #include "oneapi/ccl.hpp"
@@ -101,4 +101,4 @@ extern "C" CCL_API void* ccl_openmp_allreduce() {
 extern "C" CCL_API void* ccl_openmp_thread_num() {
     return reinterpret_cast<void*>(&omp_get_max_threads);
 }
-#endif // CCL_ENABLE_MPI
+#endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP

@@ -235,7 +235,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         && !attr.is_sycl_buf && !checkers::is_device_buf(selector_param)
 #endif // CCL_ENABLE_SYCL
     ) {
-#ifdef CCL_ENABLE_MPI
+#if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
         // invoke allreduce with openmp threads
         if (param.ctype == ccl_coll_allreduce && ccl::openmp_lib_ops.allreduce != nullptr &&
             ccl::openmp_lib_ops.thread_num != nullptr &&
@@ -257,7 +257,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                 return nullptr;
             }
         }
-#endif // CCL_ENABLE_MPI
+#endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
         if (attr.to_cache == 0 && ccl::global_data::env().enable_auto_cache) {
             // observe a large overhead when invoking direct algorithms with cache mode disabled
             // enable cache mode for direct algorithms (all the collectives) to reduce the overhead

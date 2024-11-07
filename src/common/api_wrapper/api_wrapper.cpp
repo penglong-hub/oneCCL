@@ -69,10 +69,12 @@ void api_wrappers_init() {
 #endif // CCL_ENABLE_UMF
 
 #endif //CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+#if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
     if (!openmp_api_init()) {
         ccl::openmp_lib_ops.allreduce = nullptr;
         ccl::openmp_lib_ops.thread_num = nullptr;
     }
+#endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
 }
 
 void api_wrappers_fini() {
@@ -86,7 +88,9 @@ void api_wrappers_fini() {
     umf_api_fini();
 #endif // CCL_ENABLE_UMF
 #endif //CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+#if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
     openmp_api_fini();
+#endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
 }
 
 void load_library(lib_info_t& info) {

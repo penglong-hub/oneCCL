@@ -1,7 +1,5 @@
 add_library(ccl_openmp SHARED openmp_ext.cpp)
 
-find_package(OpenMP)
-
 target_include_directories(ccl_openmp PUBLIC ${SRC_INCLUDE_DIRS})
 target_link_libraries(ccl_openmp PUBLIC OpenMP::OpenMP_CXX)
 
