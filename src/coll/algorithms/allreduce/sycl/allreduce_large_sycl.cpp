@@ -108,6 +108,8 @@ ccl::event allreduce_large(const void *send_buf,
 
     if (!is_use_tmp) {
         std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
+        // UMF: umf doesn't support user's allocation through the sycl yet.
+        //      Once it is supported, we can use  UMF as exchnage mechanism for allreduce_large
         auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
 
         xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void *)send_buf, sched);

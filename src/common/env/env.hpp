@@ -269,6 +269,11 @@ public:
 #endif // CCL_ENABLE_MPI
     std::string ofi_lib_path;
 
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_UMF)
+    int umf_enable;
+    std::string umf_lib_path;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE && CCL_ENABLE_UMF
+
 #ifdef CCL_ENABLE_SYCL
     std::string kernel_path;
     bool kernel_debug;

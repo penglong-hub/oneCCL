@@ -202,6 +202,54 @@ protected:
     bool initialized;
 };
 
+template <typename T, int N>
+std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
+                                int handle_index,
+                                void *local_ptr,
+                                std::map<int, std::vector<umf_ipc_handle_t>> &ipc_handle_map,
+                                sycl::queue &q,
+                                sycl::device sycl_device,
+                                bool dummy_copy = false) {
+    std::array<T *, N> remote_ptrs;
+    int rank = comm->rank();
+    int size = comm->size();
+    remote_ptrs[rank] = static_cast<T *>(local_ptr);
+
+    for (int i = 1; i < size; ++i) {
+        int peer_rank = (rank + i) % size;
+        int global_peer_rank = comm->get_global_rank(peer_rank);
+
+        if (ipc_handle_map[global_peer_rank].size() <= handle_index) {
+            CCL_THROW("handle_index is not expected: ",
+                      handle_index,
+                      ", count of ipc handles per rank",
+                      ipc_handle_map[global_peer_rank].size(),
+                      ", global peer rank: ",
+                      global_peer_rank);
+        }
+
+        umf_ipc_handle_t ipc_handle = ipc_handle_map[global_peer_rank][handle_index];
+        int dev_id = get_device_index(q, sycl_device);
+        void *ptr = nullptr;
+
+        if (!umf_memory_pools[dev_id]) {
+            if (create_level_zero_pool(
+                    q,
+                    sycl::get_native<sycl::backend::ext_oneapi_level_zero>(sycl_device),
+                    &umf_memory_pools[dev_id]) != 0) {
+                CCL_THROW("Failed to create UMF pool");
+            }
+        }
+
+        umf_result_t umf_result = umfOpenIPCHandle(umf_memory_pools[dev_id], ipc_handle, &ptr);
+        if (umf_result != UMF_RESULT_SUCCESS) {
+            CCL_THROW("Failed to open UMF IPC handle");
+        }
+        remote_ptrs[peer_rank] = static_cast<T *>(ptr);
+    }
+    return remote_ptrs;
+}
+
 void pipe_prep(size_t min_msg_count, size_t max_msg_count, int dsize, size_t &nchunks);
 
 sycl::event pipe_sendrecv(sycl::queue &q,

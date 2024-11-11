@@ -226,6 +226,11 @@ env_data::env_data()
 #endif // CCL_ENABLE_MPI
           ofi_lib_path(),
 
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_UMF)
+          umf_enable(0),
+          umf_lib_path(),
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE && CCL_ENABLE_UMF
+
 #ifdef CCL_ENABLE_SYCL
           kernel_path(),
           kernel_debug(0),
@@ -566,6 +571,11 @@ void env_data::parse() {
     p.env_2_type(CCL_ATL_MPI_FP16, mpi_fp16_native);
 #endif // CCL_ENABLE_MPI
     p.env_2_type(CCL_OFI_LIBRARY_PATH, ofi_lib_path);
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_UMF)
+    p.env_2_type(CCL_UMF_ENABLE, umf_enable);
+    p.env_2_type(CCL_UMF_LIBRARY_PATH, umf_lib_path);
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE && CCL_ENABLE_UMF
 
 #ifdef CCL_ENABLE_SYCL
     p.env_2_type(CCL_KERNEL_PATH, kernel_path);
@@ -986,6 +996,13 @@ void env_data::print(int rank) {
     LOG_INFO(CCL_OFI_LIBRARY_PATH,
              ": ",
              (!ofi_lib_path.empty()) ? ofi_lib_path : CCL_ENV_STR_NOT_SPECIFIED);
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_UMF)
+    LOG_INFO(CCL_UMF_ENABLE, ": ", umf_enable);
+    LOG_INFO(CCL_UMF_LIBRARY_PATH,
+             ": ",
+             (!umf_lib_path.empty()) ? umf_lib_path : CCL_ENV_STR_NOT_SPECIFIED);
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE && CCL_ENABLE_UMF
 
 #ifdef CCL_ENABLE_SYCL
     LOG_INFO(CCL_TOPO_ALGO, ": ", enable_topo_algo);

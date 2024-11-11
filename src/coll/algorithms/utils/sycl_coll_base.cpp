@@ -188,6 +188,8 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     ccl_comm_barrier_data bd = node_comm->barrier_data();
 
+    sycl::queue q = global_stream->get_native_stream();
+
     // if communicator is used for first time then do ipc exchage
     // to get remote ptrs used for barrier counting and remote tmp bufs
     if (!bd.is_set()) {
@@ -248,34 +250,75 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         const int large_buf_ipc_idx = ipc_ptrs.size();
         ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs), std::end(tmp_bufs));
 
-        auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ipc_ptrs);
+#ifdef CCL_ENABLE_UMF
+        if (ccl::global_data::env().umf_enable) {
+            LOG_DEBUG("|UMF|: umf_ipc_exchange");
+            umf_ipc_exchange(comm, global_stream, ipc_ptrs);
 
-        // add comm_barrier sync pointers to each communicator
-        for (size_t i = 0; i < sub_comms.size(); i++) {
-            auto remote_ptrs = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
-                sub_comms[i], i, ipc_ptrs[i], sched, q_worker, 1);
-            sub_comms[i]->set_barrier_ptrs(remote_ptrs);
-        }
-        // get ipc pointers for small tmp buffers and add them to node_comm
-        for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
-            auto remote_ptrs =
-                get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
-            node_comm->set_remote_tmp_bufs(remote_ptrs, i);
-        }
-        // get ipc pointers for large tmp_buffers
-        for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
-            remote_tmp_bufs[i] =
-                get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
-            remote_even_tmp_bufs[i] =
-                get_ipc_ptrs<void, MAX_GPUS>(even_comm, j, ipc_ptrs[j], sched, q_worker, 1);
-            remote_pair_tmp_bufs[i] =
-                get_ipc_ptrs<void, MAX_TILES>(pair_comm, j, ipc_ptrs[j], sched, q_worker, 1);
-        }
+            // add comm_barrier sync pointers to each communicator
+            for (size_t i = 0; i < sub_comms.size(); i++) {
+                auto remote_ptrs = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
+                    sub_comms[i], i, ipc_ptrs[i], ipc_handle_map, q_worker, q.get_device(), 1);
+                sub_comms[i]->set_barrier_ptrs(remote_ptrs);
+            }
 
-        q_worker.wait();
+            // get ipc pointers for small tmp buffers and add them to node_comm
+            for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
+                auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    node_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
+                node_comm->set_remote_tmp_bufs(remote_ptrs, i);
+            }
 
-        delete exchange_entry;
-        delete sched;
+            // get ipc pointers for large tmp_buffers
+            for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
+                remote_tmp_bufs[i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    node_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
+                remote_even_tmp_bufs[i] = get_ipc_ptrs<void, MAX_GPUS>(
+                    even_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
+                remote_pair_tmp_bufs[i] = get_ipc_ptrs<void, MAX_TILES>(
+                    pair_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
+            }
+
+            q_worker.wait();
+        }
+        else {
+#endif // CCL_ENABLE_UMF
+
+            LOG_DEBUG("|SCHED|: do_ipc_exchange: with sched");
+            auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ipc_ptrs);
+
+            // add comm_barrier sync pointers to each communicator
+            for (size_t i = 0; i < sub_comms.size(); i++) {
+                auto remote_ptrs = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
+                    sub_comms[i], i, ipc_ptrs[i], sched, q_worker, 1);
+                sub_comms[i]->set_barrier_ptrs(remote_ptrs);
+            }
+
+            // get ipc pointers for small tmp buffers and add them to node_comm
+            for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
+                auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                node_comm->set_remote_tmp_bufs(remote_ptrs, i);
+            }
+
+            // get ipc pointers for large tmp_buffers
+            for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
+                remote_tmp_bufs[i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                remote_even_tmp_bufs[i] =
+                    get_ipc_ptrs<void, MAX_GPUS>(even_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                remote_pair_tmp_bufs[i] =
+                    get_ipc_ptrs<void, MAX_TILES>(pair_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+            }
+
+            q_worker.wait();
+
+            delete exchange_entry;
+            delete sched;
+
+#ifdef CCL_ENABLE_UMF
+        }
+#endif // CCL_ENABLE_UMF
 
         auto evt = q.submit([=](sycl::handler &h) {
             h.host_task([node_comm]() {

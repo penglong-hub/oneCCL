@@ -81,11 +81,23 @@ global_data_desc::global_data_desc() {
 
     init_external_pointer_registration();
 
+#ifdef CCL_ENABLE_UMF
+    if (ccl::global_data::env().umf_enable) {
+        init_umf_mem_pools(devices);
+    }
+#endif // CCL_ENABLE_UMF
+
     LOG_INFO("initialized level-zero");
 }
 
 global_data_desc::~global_data_desc() {
     LOG_INFO("finalizing level-zero");
+
+#ifdef CCL_ENABLE_UMF
+    if (ccl::global_data::env().umf_enable) {
+        destroy_umf_mem_pools(devices);
+    }
+#endif // CCL_ENABLE_UMF
 
     if (!global_data::env().ze_fini_wa) {
         cache.reset();

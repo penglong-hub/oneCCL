@@ -79,7 +79,12 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/utils/sycl_coll_base.cpp
         coll/algorithms/utils/sycl_pipe_send.cpp
         coll/algorithms/utils/sycl_selection.cpp
+    )
+    if (ENABLE_UMF)
+        list(APPEND EXTENSIONS_SRC
+            umf/ipc.cpp
         )
+    endif(ENABLE_UMF)
 endif(CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
 
 set(CCL_SRC
@@ -177,6 +182,7 @@ set(CCL_SRC
     common/api_wrapper/mpi_api_wrapper.cpp
     common/api_wrapper/ofi_api_wrapper.cpp
     common/api_wrapper/pmix_api_wrapper.cpp
+    common/api_wrapper/umf_api_wrapper.cpp
 
     comp/bf16/bf16.cpp
     comp/bf16/bf16_intrisics.cpp
@@ -313,6 +319,11 @@ endif()
 if (ENABLE_PMIX)
     list(APPEND SRC_INCLUDE_DIRS
          ${PMIX_INCLUDE_DIR})
+endif()
+
+if (ENABLE_UMF)
+    list(APPEND SRC_INCLUDE_DIRS
+         ${UMF_INCLUDE_DIR})
 endif()
 
 list(APPEND SRC_LINK_LIBS

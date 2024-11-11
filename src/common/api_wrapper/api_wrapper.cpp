@@ -1,6 +1,9 @@
 #include "common/api_wrapper/api_wrapper.hpp"
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 #include "common/api_wrapper/ze_api_wrapper.hpp"
+#if defined(CCL_ENABLE_UMF)
+#include "common/api_wrapper/umf_api_wrapper.hpp"
+#endif // CCL_ENABLE_UMF
 #endif //CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 #if defined(CCL_ENABLE_MPI)
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
@@ -51,6 +54,19 @@ void api_wrappers_init() {
     else {
         LOG_INFO("could not initialize level-zero api");
     }
+#if defined(CCL_ENABLE_UMF)
+    if (ccl::global_data::env().backend == backend_mode::native &&
+        ccl::global_data::env().umf_enable) {
+        LOG_INFO("initializing umf api");
+        if (!umf_api_init()) {
+            CCL_THROW("could not initialize umf api");
+        }
+    }
+    else {
+        LOG_INFO("could not initialize umf api");
+    }
+#endif // CCL_ENABLE_UMF
+
 #endif //CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 }
 
@@ -61,6 +77,9 @@ void api_wrappers_fini() {
 #endif //CCL_ENABLE_MPI
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     ze_api_fini();
+#if defined(CCL_ENABLE_UMF)
+    umf_api_fini();
+#endif // CCL_ENABLE_UMF
 #endif //CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 }
 
