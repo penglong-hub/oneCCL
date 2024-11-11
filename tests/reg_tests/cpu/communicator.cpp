@@ -66,7 +66,7 @@ void check_comm_split_by_color(ccl::communicator& comm) {
         int color = comm.rank() % split_by;
         auto attr = ccl::preview::create_comm_split_attr(
             ccl::attr_val<ccl::comm_split_attr_id::color>(color));
-        auto new_comm = comm.split(attr);
+        auto new_comm = comm.split(color, 0);
 
         int comm_size = comm.size();
         int new_comm_size = new_comm.size();
@@ -108,8 +108,8 @@ void check_comm_split_identical(ccl::communicator& comm) {
         int color = comm.rank() % split_by;
         auto attr = ccl::preview::create_comm_split_attr(
             ccl::attr_val<ccl::comm_split_attr_id::color>(color));
-        auto new_comm1 = comm.split(attr);
-        auto new_comm2 = comm.split(attr);
+        auto new_comm1 = comm.split(color, 0);
+        auto new_comm2 = comm.split(color, 0);
 
         if (new_comm1.size() != new_comm2.size()) {
             printf("FAILED (split)\n");
@@ -140,7 +140,7 @@ void check_comm_split_identical(ccl::communicator& comm) {
 void check_comm_split_identical_color(ccl::communicator& comm) {
     auto attr =
         ccl::preview::create_comm_split_attr(ccl::attr_val<ccl::comm_split_attr_id::color>(123));
-    auto new_comm = comm.split(attr);
+    auto new_comm = comm.split(123, 0);
 
     if (new_comm.size() != comm.size()) {
         printf("FAILED (split)\n");

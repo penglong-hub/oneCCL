@@ -104,6 +104,11 @@ communicator communicator::create_communicator(const int size,
     return communicator(std::move(impl));
 }
 
+communicator communicator::split_communicator(const communicator& comm, int color, int key) {
+    LOG_DEBUG("create splitted communicator");
+    return const_cast<communicator&>(comm).split(color, key);
+}
+
 } // namespace v1
 
 } // namespace ccl

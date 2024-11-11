@@ -243,13 +243,21 @@ void ccl_comm::allocate_resources() {
     ccl::global_data::env().print(rank());
 }
 
-ccl::comm_interface_ptr ccl_comm::split(const ccl::comm_split_attr& attr) {
-    if (!attr.is_valid<ccl::comm_split_attr_id::color>()) {
+ccl::comm_interface_ptr ccl_comm::split(int color, int key) {
+    // Check if color and key are within valid range to avoid overflow
+    if (color < 0 || color > std::numeric_limits<int>::max()) {
         CCL_THROW(std::string(__FUNCTION__) +
-                  " - 'color' split attribute for communicator is not set");
+                  " - Invalid 'color' value for communicator split: must be within 0 and " +
+                  std::to_string(std::numeric_limits<int>::max()));
     }
 
-    auto new_comm = create_subcomm(attr.get<ccl::comm_split_attr_id::color>());
+    if (key < 0 || key > std::numeric_limits<int>::max()) {
+        CCL_THROW(std::string(__FUNCTION__) +
+                  " - Invalid 'key' value for communicator split: must be within 0 and " +
+                  std::to_string(std::numeric_limits<int>::max()));
+    }
+
+    auto new_comm = create_subcomm(color, key);
 
     return std::shared_ptr<ccl_comm>(new_comm);
 }

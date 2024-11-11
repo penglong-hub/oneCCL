@@ -75,8 +75,8 @@ CCL_API context communicator::get_context() const {
     return context::create_context(get_impl()->get_context()->get_native());
 }
 
-CCL_API communicator communicator::split(const comm_split_attr& attr) {
-    return communicator(get_impl()->split(attr));
+CCL_API communicator communicator::split(int color, int key) {
+    return communicator(get_impl()->split(color, key));
 }
 
 } // namespace v1

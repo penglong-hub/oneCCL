@@ -80,15 +80,6 @@ stream create_stream() {
 
 namespace preview {
 
-vector_class<communicator> split_communicators(
-    const vector_class<pair_class<communicator, comm_split_attr>>& attrs) {
-    // TODO not implemented
-    throw ccl::exception(std::string(__PRETTY_FUNCTION__) + " - is not implemented");
-
-    // return detail::environment::instance().split_device_communicators(attrs);
-    return {};
-}
-
 /* communicator */
 communicator create_communicator(const comm_attr& attr) {
     return ccl::detail::environment::instance().create_communicator(attr);
@@ -103,6 +94,11 @@ communicator create_communicator(const int size,
 } // namespace preview
 
 namespace v1 {
+/***************** SPLIT COMMUNICATOR *****************/
+communicator split_communicator(const communicator& comm, int color, int key) {
+    return ccl::detail::environment::instance().split_communicator(comm, color, key);
+}
+
 /******************** COMMUNICATOR ********************/
 communicator create_communicator(const int size,
                                  const int rank,

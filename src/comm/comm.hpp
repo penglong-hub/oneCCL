@@ -413,7 +413,7 @@ public:
 
     void allocate_resources();
 
-    ccl::comm_interface_ptr split(const ccl::comm_split_attr& attr) override;
+    ccl::comm_interface_ptr split(int color, int key) override;
 
     std::string to_string() const;
     std::string to_string_ext() const;

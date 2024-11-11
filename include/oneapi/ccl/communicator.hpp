@@ -80,7 +80,7 @@ public:
      */
     context get_context() const;
 
-    communicator split(const comm_split_attr& attr);
+    communicator split(int color, int key);
 
 private:
     friend class ccl::detail::environment;
@@ -121,6 +121,7 @@ private:
                                             int rank,
                                             shared_ptr_class<kvs_interface> kvs,
                                             const comm_attr& attr);
+    static communicator split_communicator(const communicator& comm, int color, int key);
 };
 
 } // namespace v1

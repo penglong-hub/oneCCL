@@ -136,5 +136,30 @@ do
     done
 done
 
+exec_split_test=$(ls sycl_*_split_test)
+sizes_split_test="1020 1028 3145732"
+use_cases="0 1 2 3"
+transports="mpi ofi"
+
+for exec_name in ${exec_split_test}
+do
+    for transport in ${transports}
+    do
+        for size in ${sizes_split_test}
+        do
+            for use_case in ${use_cases}
+            do
+                TEST_LOG="${exec_name}_${transport}_N_4_size_${size}.log"
+                cmd="CCL_ATL_TRANSPORT=${transport} "
+                cmd+="mpiexec.hydra -n 4 -l ./${exec_name} gpu device in_order ${size} ${use_case} > ${TEST_LOG} 2>&1"
+                echo "${cmd}"
+                run_cmd_no_exit "${cmd}"
+                check_log_and_print "${TEST_LOG}"
+                test $? -eq 1 && cat "${TEST_LOG}"
+            done
+        done
+    done
+done
+
 rm -rf *.log
 echo "Pass"

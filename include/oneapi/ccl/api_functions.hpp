@@ -352,18 +352,17 @@ communicator CCL_API create_communicator(int size,
  */
 communicator CCL_API create_communicator(const comm_attr& attr = default_comm_attr);
 
+} // namespace preview
+namespace v1 {
+
+/*************** SPLIT COMMUNICATOR *****************/
 /**
  * \ingroup communicator
  * \brief Splits communicators according to attributes.
  * @param attrs split attributes for local communicators
  * @return vector of communicators
  */
-vector_class<communicator> CCL_API
-split_communicators(const vector_class<pair_class<communicator, comm_split_attr>>& attrs);
-
-} // namespace preview
-
-namespace v1 {
+communicator CCL_API split_communicator(const communicator& comm, int color, int key);
 
 /****************** GROUP CALLS ********************/
 

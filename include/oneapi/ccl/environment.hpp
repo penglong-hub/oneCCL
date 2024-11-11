@@ -219,8 +219,7 @@ public:
         shared_ptr_class<kvs_interface> kvs,
         const comm_attr& attr) const;
 
-    vector_class<communicator> split_communicators(
-        const vector_class<pair_class<communicator, comm_split_attr>>& attrs) const;
+    communicator split_communicator(const communicator& comm, int color, int key) const;
 
 private:
     environment();
