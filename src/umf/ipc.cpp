@@ -71,7 +71,7 @@ void umf_ipc_exchange(ccl_comm* comm, ccl_stream* stream, std::vector<void*> ptr
                 (umf_ipc_handle_t)(ipc_handle)); // Store the handle in the vector
             offset += umf_sizes[handle_idx];
         }
-        ipc_handle_map[rank] = rank_ipc_handles;
+        ipc_handle_map[rank] = std::move(rank_ipc_handles);
     }
 }
 
