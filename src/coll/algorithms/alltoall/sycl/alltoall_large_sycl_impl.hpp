@@ -1,5 +1,6 @@
 #pragma once
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "common/global/global.hpp"
 #include "common/log/log.hpp"
 
 template <typename DataType, size_t N_RANKS>
@@ -133,16 +134,26 @@ ccl::event alltoall_large_impl(const void *send_buf,
     sycl::queue q = global_stream->get_native_stream();
 
     sycl::event barrier_event1 = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+    sycl::event kernel_event;
 
-    sycl::event kernel_event = alltoall_large_read_impl<T, N_RANKS>(
-        // sycl::event kernel_event = alltoall_large_write_impl<T, N_RANKS>(
-        send_buf,
-        recv_buf,
-        count * N_RANKS,
-        dtype,
-        comm,
-        global_stream,
-        barrier_event1);
+    switch (ccl::global_data::env().sycl_alltoall_protocol) {
+        case ccl_sycl_alltoall_protocol::read: {
+            kernel_event = alltoall_large_read_impl<T, N_RANKS>(
+                send_buf, recv_buf, count * N_RANKS, dtype, comm, global_stream, barrier_event1);
+
+            break;
+        }
+        case ccl_sycl_alltoall_protocol::write: {
+            kernel_event = alltoall_large_write_impl<T, N_RANKS>(
+                send_buf, recv_buf, count * N_RANKS, dtype, comm, global_stream, barrier_event1);
+
+            break;
+        }
+        default: {
+            CCL_THROW("unknown alltoall protocol type");
+            break;
+        }
+    }
 
     sycl::event barrier_event2 = invoke_barrier(node_comm, q, { kernel_event }, is_cpu_barrier);
 

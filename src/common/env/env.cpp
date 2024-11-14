@@ -18,6 +18,11 @@
 
 namespace ccl {
 
+static std::map<ccl_sycl_alltoall_protocol, std::string> sycl_alltoall_protocols = {
+    std::make_pair(ccl_sycl_alltoall_protocol::read, "read"),
+    std::make_pair(ccl_sycl_alltoall_protocol::write, "write"),
+};
+
 std::map<ccl_priority_mode, std::string> env_data::priority_mode_names = {
     std::make_pair(ccl_priority_none, "none"),
     std::make_pair(ccl_priority_direct, "direct"),
@@ -296,6 +301,7 @@ env_data::env_data()
           ze_enable(1),
           ze_fini_wa(0),
           ze_multi_workers(0),
+          sycl_alltoall_protocol(ccl_sycl_alltoall_protocol::write),
           enable_ze_auto_tune_ports(1),
           ze_ipc_exchange(ccl::ze::ipc_exchange_mode::pidfd),
 #ifdef ZE_PCI_PROPERTIES_EXT_NAME
@@ -693,6 +699,7 @@ void env_data::parse() {
     p.env_2_type(CCL_ZE_ENABLE, ze_enable);
     p.env_2_type(CCL_ZE_FINI_WA, ze_fini_wa);
     p.env_2_type(CCL_ZE_MULTI_WORKERS, ze_multi_workers);
+    p.env_2_enum(CCL_SYCL_ALLTOALL_PROTOCOL, sycl_alltoall_protocols, sycl_alltoall_protocol);
     p.env_2_type(CCL_ZE_AUTO_TUNE_PORTS, enable_ze_auto_tune_ports);
     p.env_2_enum(CCL_ZE_IPC_EXCHANGE, ze::ipc_exchange_names, ze_ipc_exchange);
     p.env_2_type(CCL_ZE_DRM_BDF_SUPPORT, ze_drm_bdf_support);

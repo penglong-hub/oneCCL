@@ -1143,6 +1143,9 @@ constexpr const char* CCL_ZE_LIBRARY_PATH = "CCL_ZE_LIBRARY_PATH";
 constexpr const char* CCL_ZE_ENABLE = "CCL_ZE_ENABLE";
 constexpr const char* CCL_ZE_FINI_WA = "CCL_ZE_FINI_WA";
 constexpr const char* CCL_ZE_MULTI_WORKERS = "CCL_ZE_MULTI_WORKERS";
+
+// read or write
+constexpr const char* CCL_SYCL_ALLTOALL_PROTOCOL = "CCL_SYCL_ALLTOALL_PROTOCOL";
 /**
  * @addtogroup OneCCLvars
  * @{
