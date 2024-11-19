@@ -30,7 +30,8 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
                                       ccl_comm* comm,
                                       ccl_stream* global_stream,
                                       const vector_class<event>& deps,
-                                      bool& done);
+                                      bool& done,
+                                      bool wait_on_deps = false);
 
 ccl::event allgather_sycl(sycl::queue& q,
                           const void* send_buf,
@@ -62,7 +63,8 @@ ccl::event allgatherv_large(const void* send_buf,
                             ccl::datatype dtype,
                             ccl_comm* comm,
                             ccl_stream* global_stream,
-                            const ccl::vector_class<ccl::event>& deps);
+                            const ccl::vector_class<ccl::event>& deps,
+                            bool wait_on_deps = false);
 
 ccl::event allgatherv_scaleout_sycl(sycl::queue& q,
                                     const void* send_buf,

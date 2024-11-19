@@ -13,7 +13,8 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
                                       ccl_comm* comm,
                                       ccl_stream* global_stream,
                                       const vector_class<event>& deps,
-                                      bool& done) {
+                                      bool& done,
+                                      bool wait_on_deps) {
     ccl::event e;
     done = true;
 
@@ -70,7 +71,8 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
             ccl::profile::itt::task_begin("allgatherv_large", "send_size", send_count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
             LOG_DEBUG("|CCL_SYCL| invoking large allgatherv: count: ", send_count, " datatype: ", dtype);
-            e = allgatherv_large(send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
+            e = allgatherv_large(
+                send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps, wait_on_deps);
             LOG_DEBUG(
                 "|CCL_SYCL| allgatherv selects large kernel: count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT

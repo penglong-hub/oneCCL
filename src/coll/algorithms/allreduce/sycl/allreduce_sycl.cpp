@@ -301,7 +301,8 @@ ccl::event allreduce_sycl_multi_node_ag_phase(sycl::queue& q,
                                         node_comm,
                                         global_stream,
                                         deps,
-                                        done);
+                                        done,
+                                        true /* wait_on_deps */);
         if (!done) {
             // fallback
             LOG_INFO("allreduce_sycl allgatherv was not done -- falling back");

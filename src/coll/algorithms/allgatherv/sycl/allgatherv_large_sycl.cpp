@@ -7,7 +7,8 @@ ccl::event allgatherv_large(const void* send_buf,
                             ccl::datatype dtype,
                             ccl_comm* comm,
                             ccl_stream* global_stream,
-                            const ccl::vector_class<ccl::event>& deps) {
+                            const ccl::vector_class<ccl::event>& deps,
+                            bool wait_on_deps) {
     LOG_DEBUG("invoking allgatherv_large");
 
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
@@ -43,6 +44,14 @@ ccl::event allgatherv_large(const void* send_buf,
 
     // if tmp buffer is not used, perform ipc exchange on send and recv buffer
     if (!is_tmp_used) {
+        // synchronize SYCL host tasks, which can contain MPI calls,
+        // with an MPI call (allgather) in ipc exchange
+        if (wait_on_deps) {
+            std::vector<sycl::event> dep_events = get_sycl_events(deps);
+            for (auto& dep : dep_events) {
+                dep.wait();
+            }
+        }
         std::vector<void*> ptrs{ (void*)send_buf, recv_buf }; // index 0 and 1
         auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
 
