@@ -102,7 +102,7 @@ do
                                 then
                                     continue
                                 fi
-                                cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device in_order $size > ${TEST_LOG} 2>&1"
+                                cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device --queue_type in_order --count $size > ${TEST_LOG} 2>&1"
                                 echo "${cmd}"
                                 run_cmd_no_exit "${cmd}"
                                 check_log_and_print ${TEST_LOG}
