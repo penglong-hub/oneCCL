@@ -93,23 +93,19 @@ void api_wrappers_fini() {
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
 }
 
-void load_library(lib_info_t& info) {
+int load_library(lib_info_t& info) {
     // Check if the path to the library passed in info is correct
     // - if it contains invalid characters log an error and leave the handle empty.
     bool is_invalid_path =
         ((info.path.find("..") != std::string::npos) ||
          (info.path.find("./") != std::string::npos) || (info.path.find("%") != std::string::npos));
     if (is_invalid_path) {
-        LOG_WARN("library path is not valid: ",
-                 info.path.c_str(),
-                 ", error: path contains invalid characters");
-        return;
+        return CCL_LOAD_LB_PATH_ERROR;
     }
 
     info.handle = dlopen(info.path.c_str(), RTLD_LAZY | RTLD_GLOBAL);
     if (!info.handle) {
-        LOG_WARN("could not open the library: ", info.path.c_str(), ", error: ", dlerror());
-        return;
+        return CCL_LOAD_LB_DLOPEN_ERROR;
     }
 
     void** ops = (void**)((void*)info.ops);
@@ -125,6 +121,18 @@ void load_library(lib_info_t& info) {
         }
         CCL_THROW_IF_NOT(ops[i], "dlsym is failed on: ", fn_names[i], ", error: ", dlerror());
         LOG_TRACE("dlsym loaded of ", fn_names.size(), " - ", i + 1, ": ", fn_names[i]);
+    }
+    return CCL_LOAD_LB_SUCCESS;
+}
+
+void print_error(int error, lib_info_t& info) {
+    if (error == CCL_LOAD_LB_PATH_ERROR) {
+        LOG_WARN("library path is not valid: ",
+                 info.path.c_str(),
+                 " - path contains invalid characters");
+    }
+    else if (error == CCL_LOAD_LB_DLOPEN_ERROR) {
+        LOG_WARN("could not open the library: ", info.path.c_str(), " - ", dlerror());
     }
 }
 
