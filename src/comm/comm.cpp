@@ -125,7 +125,7 @@ void ccl_comm::init(int comm_id,
         if (!comm_rank && device_ptr) {
             LOG_INFO("topo_manager:", topo_manager.to_string());
         }
-        create_topo_subcomms();
+        create_topo_subcomms(atl_comm);
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
         // init of fd manager is based on node comm,
         // it initializes for every creation of comm in multi comms case
@@ -209,8 +209,7 @@ ccl_comm* ccl_comm::create(int size, ccl::shared_ptr_class<ccl::kvs_interface> k
     return new ccl_comm(size, get_kvs_wrapper(kvs));
 }
 
-void ccl_comm::create_topo_subcomms() {
-    std::shared_ptr<atl_base_comm> atl_comm = get_atl_comm();
+void ccl_comm::create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm) {
     r2r_comm = std::shared_ptr<ccl_comm>(create_subcomm(atl_comm->get_r2r_color()));
     node_comm = std::shared_ptr<ccl_comm>(create_subcomm(topo_manager.get_host_idx()));
     even_comm = std::shared_ptr<ccl_comm>(
@@ -229,6 +228,35 @@ ccl_comm* ccl_comm::create_subcomm(int color, int key) const {
     return comm;
 }
 
+ccl_comm* ccl_comm::create_subcomm_split_independent(int color, int key) {
+    std::shared_ptr<atl_base_comm> new_atl_comm = get_atl_comm()->comm_split(color, key);
+    ccl_comm* comm = new ccl_comm();
+    comm->device_ptr = this->device_ptr;
+    comm->context_ptr = this->context_ptr;
+
+    // is_sub_communicator is set to false because the function is creating a new communicator
+    // that is not a sub-communicator. This means that the new communicator will have its own
+    // topology manager and subcommunicators, and it will not inherit these from the parent
+    // communicator. This is necessary to ensure that the new communicator is fully independent.
+    comm->init(
+        new_atl_comm->get_comm_id(), new_atl_comm, true /*share_resources*/, false /*subcomm*/);
+
+    LOG_DEBUG("Base rank: ",
+              get_atl_comm()->get_rank(),
+              ", Color: ",
+              color,
+              ", Old size: ",
+              get_atl_comm()->get_size(),
+              " -> New rank: ",
+              new_atl_comm->get_rank(),
+              ", Color: ",
+              color,
+              ", New size: ",
+              new_atl_comm->get_size());
+    LOG_DEBUG("new subcomm: color ", color, ", ", comm->to_string());
+    return comm;
+}
+
 std::shared_ptr<ccl_comm> ccl_comm::clone_with_new_id(int comm_id) {
     return std::shared_ptr<ccl_comm>(new ccl_comm(*this, comm_id));
 }
@@ -243,21 +271,27 @@ void ccl_comm::allocate_resources() {
     ccl::global_data::env().print(rank());
 }
 
-ccl::comm_interface_ptr ccl_comm::split(int color, int key) {
+ccl::comm_interface_ptr ccl_comm::split(int color, int key, bool split_external_use) {
     // Check if color and key are within valid range to avoid overflow
-    if (color < 0 || color > std::numeric_limits<int>::max()) {
+    if (color < 0) {
         CCL_THROW(std::string(__FUNCTION__) +
                   " - Invalid 'color' value for communicator split: must be within 0 and " +
                   std::to_string(std::numeric_limits<int>::max()));
     }
 
-    if (key < 0 || key > std::numeric_limits<int>::max()) {
+    if (key < 0) {
         CCL_THROW(std::string(__FUNCTION__) +
                   " - Invalid 'key' value for communicator split: must be within 0 and " +
                   std::to_string(std::numeric_limits<int>::max()));
     }
 
-    auto new_comm = create_subcomm(color, key);
+    ccl_comm* new_comm = nullptr;
+    if (split_external_use) {
+        new_comm = create_subcomm_split_independent(color, key);
+    }
+    else {
+        new_comm = create_subcomm(color, key);
+    }
 
     return std::shared_ptr<ccl_comm>(new_comm);
 }

@@ -47,6 +47,9 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 #ifdef CCL_ENABLE_SYCL
     // it hangs if we try to use sycl kernels without ze cache
     RETURN_FALSE_IF(ccl::global_data::env().enable_ze_cache == 0, "ze cache is not enabled");
+    RETURN_FALSE_IF(param.comm->get_pair_comm()->size() > 2,
+                    "unsupported pair_comm size: ",
+                    param.comm->get_pair_comm()->size());
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_p2p_access(),
                     "no p2p access between devices");
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_all_vertices_connected(),

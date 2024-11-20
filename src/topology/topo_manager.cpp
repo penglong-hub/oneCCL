@@ -186,6 +186,19 @@ constexpr int topo_manager::max_domain_count;
 void topo_manager::init(std::shared_ptr<atl_base_comm> atl_comm,
                         std::shared_ptr<ccl::device> device,
                         std::shared_ptr<ccl::context> context) {
+    host_info_vec.clear();
+    intra_card_colors.clear();
+    inter_card_colors.clear();
+    uuids.clear();
+    rank_info_vec.clear();
+    domains.clear();
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    ze_rank_info_vec.clear();
+    p2p_matrix.clear();
+    fabric_ports.clear();
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+
     base_init(atl_comm, device, context);
     if (device) {
         // TODO: move intra/inter card logic under ZE define

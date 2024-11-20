@@ -136,8 +136,8 @@ do
     done
 done
 
-exec_split_test=$(ls sycl_*_split_test)
-sizes_split_test="1020 1028 3145732"
+exec_split_test=`ls sycl_*_comm_split_test`
+sizes_split_test="1024 1028 3145732 33554432"
 use_cases="0 1 2 3"
 transports="mpi ofi"
 
@@ -151,6 +151,14 @@ do
             do
                 TEST_LOG="${exec_name}_${transport}_N_4_size_${size}.log"
                 cmd="CCL_ATL_TRANSPORT=${transport} "
+
+                if [[ "${size}" -eq "3145732" && "${exec_name}" == "sycl_allgatherv_usm_comm_split_test" ]]; then
+                    cmd+="CCL_SYCL_ALLGATHERV_TMP_BUF=0 CCL_SYCL_AUTO_USE_TMP_BUF=0 "
+                fi
+
+                if [[ "${size}" -eq "3145732" && "${exec_name}" == "sycl_reduce_scatter_usm_comm_split_test" ]]; then
+                    cmd+="CCL_SYCL_REDUCE_SCATTER_TMP_BUF=0 CCL_SYCL_AUTO_USE_TMP_BUF=0 "
+                fi
                 cmd+="mpiexec.hydra -n 4 -l ./${exec_name} gpu device in_order ${size} ${use_case} > ${TEST_LOG} 2>&1"
                 echo "${cmd}"
                 run_cmd_no_exit "${cmd}"

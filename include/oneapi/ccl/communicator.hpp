@@ -80,7 +80,7 @@ public:
      */
     context get_context() const;
 
-    communicator split(int color, int key);
+    communicator split(int color, int key, bool split_external_use = false);
 
 private:
     friend class ccl::detail::environment;

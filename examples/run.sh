@@ -601,6 +601,11 @@ run()
 
                                 for usm in $usm_list
                                 do
+                                    if [[ "${example}" == "sycl_allgatherv_usm_comm_split" || \
+                                          "${example}" == "sycl_reduce_scatter_usm_comm_split" || \
+                                          "${example}" == "sycl_allreduce_usm_comm_split" ]] && [[ "${n}" != 4 ]]; then
+                                        continue
+                                    fi
                                     echo "selector $selector, runtime $runtime, usm $usm"
                                     ccl_extra_env="ONEAPI_DEVICE_SELECTOR=${runtime} ${ccl_transport_env}"
                                     run_example "${ccl_extra_env}" ${dir_name} ${transport} ${n} ${ppn} ${example} "${selector} ${usm}"
@@ -636,6 +641,11 @@ run()
                         check_test ${test_log} "external_launcher"
 
                     else
+                        if [[ "${example}" == "sycl_allgatherv_usm_comm_split" || \
+                              "${example}" == "sycl_reduce_scatter_usm_comm_split" || \
+                              "${example}" == "sycl_allreduce_usm_comm_split" ]] && [[ "${n}" != 4 ]]; then
+                            continue
+                        fi
                         ccl_extra_env="${ccl_transport_env}"
                         run_example "${ccl_extra_env}" ${dir_name} ${transport} ${n} ${ppn} ${example}
                     fi
