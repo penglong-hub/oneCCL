@@ -102,6 +102,7 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
                                          ccl::reduction reduction,
                                          ccl_comm *comm,
                                          ccl_stream *global_stream,
+                                         sycl_ptrs_type &sycl_ptrs,
                                          const ccl::vector_class<ccl::event> &deps) {
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const int dsize = ccl_dtype.size();
@@ -121,7 +122,7 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
             src_ptrs[idx] = (char *)send_buf + offset_rank;
         }
         else {
-            src_ptrs[idx] = (char *)mdfi_ptr_rd_map[rank] + offset_rank;
+            src_ptrs[idx] = (char *)sycl_ptrs.mdfi_ptr_rd + offset_rank;
         }
     }
 
@@ -165,6 +166,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                      ccl::reduction reduction,
                                      ccl_comm *comm,
                                      ccl_stream *global_stream,
+                                     sycl_ptrs_type &sycl_ptrs,
                                      const ccl::vector_class<ccl::event> &deps) {
     constexpr int N = NE;
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -201,7 +203,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     if (is_single_gpu && !is_tmp_used) {
         constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
         return reduce_scatter_large_read_ipc<T, NP, vec_size>(
-            send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, deps);
+            send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);
     }
 
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
@@ -267,7 +269,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             l_cp_src_ptrs_next[i] = (char *)l_cp_src_ptrs[i] + chunk_size;
             l_cp_dst_ptrs_next[i] = (char *)tmp_bufs[pipeline_index_next] + offset_tmp;
 
-            l_mdfi_send_ptrs[i] = (char *)mdfi_ptr_rd_map[comm->rank()] + (is_tmp_used ? mdfi_offset_tmp : offset);
+            l_mdfi_send_ptrs[i] = (char *)sycl_ptrs.mdfi_ptr_rd + (is_tmp_used ? mdfi_offset_tmp : offset);
             l_send_ptrs[i] = (char *)send_buf + offset;
             // for single gpu, we dont need to write to a tmp buffer and reduce,
             // instead we can directly write to the recv buffer

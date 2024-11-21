@@ -5,19 +5,15 @@
 
 // sync_ptrs is used for counting in local kernel_barrier
 static ccl_kernel_barrier_data kernel_barrier_data;
+static thread_local ccl_kernel_barrier_data thread_kernel_barrier_data;
 
 // three tmp buffers - 1: work_buf, 2: tmp_send_buf, 3: tmp_recv_buf
 constexpr int tmp_bufs_count = 3;
 // tmp_bufs are used as work buf and to copy input/output
-std::map<int, std::array<void *, tmp_bufs_count>> tmp_bufs_map;
+static std::array<void *, tmp_bufs_count> tmp_bufs;
+static thread_local std::array<void *, tmp_bufs_count> thread_tmp_bufs;
 
-static std::map<int, std::array<std::array<void *, MAX_NODE_RANKS>, tmp_bufs_count>>
-    remote_tmp_bufs_map;
-static std::map<int, std::array<std::array<void *, MAX_GPUS>, tmp_bufs_count>>
-    remote_even_tmp_bufs_map;
-static std::map<int, std::array<std::array<void *, MAX_TILES>, tmp_bufs_count>>
-    remote_pair_tmp_bufs_map;
-static std::map<int, bool> is_initial_invocation_map;
+static thread_local bool is_thread_initial_invocation = true;
 size_t tmp_buf_size_per_rank = 0;
 
 std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *comm,
@@ -199,6 +195,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
         std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
         std::vector<std::shared_ptr<ccl_comm>> sub_comms{ node_comm, even_comm, pair_comm };
+        ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
 
         sycl::queue q = global_stream->get_native_stream();
         sycl::queue q_worker(q.get_device());
@@ -218,17 +215,13 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             create_copy_engine_queues(q);
 
             // allocate sync_ptrs for local kernel barrier
-            size_t **sync_ptrs =
-                new size_t *[comm->size()]; // Dynamically allocate an array of pointers
-            sync_ptrs[comm->rank()] =
-                sycl::malloc_device<size_t>(ccl_kernel_barrier_data::slots, q);
+            size_t *sync_ptrs = sycl::malloc_device<size_t>(ccl_kernel_barrier_data::slots, q);
 
             // Initialize memory to zero using memset
-            q.memset(sync_ptrs[comm->rank()], 0, ccl_kernel_barrier_data::slots * sizeof(size_t))
-                .wait();
+            q.memset(sync_ptrs, 0, ccl_kernel_barrier_data::slots * sizeof(size_t)).wait();
 
             // Set the sync_ptrs for the kernel barrier data
-            get_kernel_barrier_data().set_sync_ptrs(sync_ptrs, comm->rank());
+            get_kernel_barrier_data(comm).set_sync_ptrs(sync_ptrs);
 
             //set up temp buf to be used for large collectives
             const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
@@ -243,8 +236,12 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count, q);
 
             for (int i = 0; i < tmp_bufs_count; i++) {
-                tmp_bufs_map[comm->rank()][i] = tmp_buf + i * tmp_buf_size;
+                tmp_bufs[i] = tmp_buf + i * tmp_buf_size;
             }
+        }
+
+        for (int i = 0; i < tmp_bufs_count; i++) {
+            comm_large_tmp_bufs.tmp_bufs[i] = tmp_bufs[i];
         }
 
         // set up temp buf to be used for small collectives
@@ -259,9 +256,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
         // add tmp buf pointers of large buffers
         const int large_buf_ipc_idx = ipc_ptrs.size();
-        ipc_ptrs.insert(std::end(ipc_ptrs),
-                        std::begin(tmp_bufs_map[comm->rank()]),
-                        std::end(tmp_bufs_map[comm->rank()]));
+        ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs), std::end(tmp_bufs));
 
 #ifdef CCL_ENABLE_UMF
         if (ccl::global_data::env().umf_enable) {
@@ -282,13 +277,12 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 node_comm->set_remote_tmp_bufs(remote_ptrs, i);
             }
 
-            for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs_map[comm->rank()].size();
-                 i++, j++) {
-                remote_tmp_bufs_map[comm->rank()][i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+            for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
+                comm_large_tmp_bufs.remote_tmp_bufs[i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
                     node_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
-                remote_even_tmp_bufs_map[comm->rank()][i] = get_ipc_ptrs<void, MAX_GPUS>(
+                comm_large_tmp_bufs.remote_even_tmp_bufs[i] = get_ipc_ptrs<void, MAX_GPUS>(
                     even_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
-                remote_pair_tmp_bufs_map[comm->rank()][i] = get_ipc_ptrs<void, MAX_TILES>(
+                comm_large_tmp_bufs.remote_pair_tmp_bufs[i] = get_ipc_ptrs<void, MAX_TILES>(
                     pair_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
             }
 
@@ -313,13 +307,12 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 node_comm->set_remote_tmp_bufs(remote_ptrs, i);
             }
             // get ipc pointers for large tmp_buffers
-            for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs_map[comm->rank()].size();
-                 i++, j++) {
-                remote_tmp_bufs_map[comm->rank()][i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+            for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
+                comm_large_tmp_bufs.remote_tmp_bufs[i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
                     node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
-                remote_even_tmp_bufs_map[comm->rank()][i] =
+                comm_large_tmp_bufs.remote_even_tmp_bufs[i] =
                     get_ipc_ptrs<void, MAX_GPUS>(even_comm, j, ipc_ptrs[j], sched, q_worker, 1);
-                remote_pair_tmp_bufs_map[comm->rank()][i] =
+                comm_large_tmp_bufs.remote_pair_tmp_bufs[i] =
                     get_ipc_ptrs<void, MAX_TILES>(pair_comm, j, ipc_ptrs[j], sched, q_worker, 1);
             }
 
@@ -358,6 +351,7 @@ void coll_initExt(ccl_comm *comm,
         std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
         std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
         std::vector<std::shared_ptr<ccl_comm>> sub_comms{ node_comm, even_comm, pair_comm };
+        ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
 
         sycl::queue q = global_stream->get_native_stream();
         sycl::queue q_worker(q.get_device());
@@ -372,21 +366,17 @@ void coll_initExt(ccl_comm *comm,
         std::vector<void *> ipc_ptrs{ ptrs, ptrs + num_slots, ptrs + 2 * num_slots };
 
         // do one-time initializations
-        if (!is_next_invocation[node_comm->rank()]) {
-            is_next_invocation[node_comm->rank()] = true;
+        if (is_thread_initial_invocation) {
+            is_thread_initial_invocation = false;
 
             // allocate sync_ptrs for local kernel barrier
-            size_t **sync_ptrs =
-                new size_t *[comm->size()]; // Dynamically allocate an array of pointers
-            sync_ptrs[comm->rank()] =
-                sycl::malloc_device<size_t>(ccl_kernel_barrier_data::slots, q);
+            size_t *sync_ptrs = sycl::malloc_device<size_t>(ccl_kernel_barrier_data::slots, q);
 
             // Initialize memory to zero using memset
-            q.memset(sync_ptrs[comm->rank()], 0, ccl_kernel_barrier_data::slots * sizeof(size_t))
-                .wait();
+            q.memset(sync_ptrs, 0, ccl_kernel_barrier_data::slots * sizeof(size_t)).wait();
 
             // Set the sync_ptrs for the kernel barrier data
-            get_kernel_barrier_data().set_sync_ptrs(sync_ptrs, comm->rank());
+            get_kernel_barrier_data(comm).set_sync_ptrs(sync_ptrs);
 
             //set up temp buf to be used for large collectives
             const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
@@ -398,11 +388,16 @@ void coll_initExt(ccl_comm *comm,
             char *tmp_buf = sycl::aligned_alloc_device<char>(
                 CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count, q);
             for (int i = 0; i < tmp_bufs_count; i++) {
-                tmp_bufs_map[comm->rank()][i] = tmp_buf + i * tmp_buf_size;
+                thread_tmp_bufs[i] = tmp_buf + i * tmp_buf_size;
             }
         }
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+
+        for (int i = 0; i < tmp_bufs_count; i++) {
+            comm_large_tmp_bufs.tmp_bufs[i] = thread_tmp_bufs[i];
+        }
+
         // set up temp buf to be used for small collectives
         const int small_buf_ipc_idx = ipc_ptrs.size();
         char *tmp_buf = sycl::aligned_alloc_device<char>(
@@ -418,8 +413,8 @@ void coll_initExt(ccl_comm *comm,
         const int large_buf_ipc_idx = ipc_ptrs.size();
 
         ipc_ptrs.insert(std::end(ipc_ptrs),
-                        std::begin(tmp_bufs_map[comm->rank()]),
-                        std::end(tmp_bufs_map[comm->rank()]));
+                        std::begin(comm_large_tmp_bufs.tmp_bufs),
+                        std::end(comm_large_tmp_bufs.tmp_bufs));
         ccl::global_data::get().shared_data->do_ipc_exchangeExt(
             comm, hash_table, global_stream, ipc_ptrs);
         pthread_barrier_wait(
@@ -443,14 +438,14 @@ void coll_initExt(ccl_comm *comm,
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
         // get ipc pointers for large tmp_buffers
-        for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs_map[comm->rank()].size(); i++, j++) {
-            remote_tmp_bufs_map[comm->rank()][i] =
+        for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
+            comm_large_tmp_bufs.remote_tmp_bufs[i] =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
                     node_comm, hash_table, 0 /*node*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
-            remote_even_tmp_bufs_map[comm->rank()][i] =
+            comm_large_tmp_bufs.remote_even_tmp_bufs[i] =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_GPUS>(
                     even_comm, hash_table, 1 /*even*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
-            remote_pair_tmp_bufs_map[comm->rank()][i] =
+            comm_large_tmp_bufs.remote_pair_tmp_bufs[i] =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, 2>(
                     pair_comm, hash_table, 2 /*pair*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
         }
@@ -462,48 +457,32 @@ void coll_initExt(ccl_comm *comm,
         &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
 }
 
-ccl_kernel_barrier_data &get_kernel_barrier_data() {
-    return kernel_barrier_data;
+ccl_kernel_barrier_data &get_kernel_barrier_data(ccl_comm *comm) {
+    return comm->is_multi_thread_instance() ? thread_kernel_barrier_data : kernel_barrier_data;
 }
 
 void *get_tmp_buf(int index, ccl_comm *comm) {
-    auto it = tmp_bufs_map.find(comm->rank());
-    if (it != tmp_bufs_map.end() && index < tmp_bufs_count) {
-        return it->second[index];
-    }
-    else {
-        CCL_THROW("unexpected get_tmp_buf");
-    }
+    ccl_comm *node_comm = comm->get_node_comm().get();
+    ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
+    return comm_large_tmp_bufs.tmp_bufs[index];
 }
 
 std::array<void *, MAX_NODE_RANKS> get_remote_node_tmp_buf(int index, ccl_comm *comm) {
-    auto it = remote_tmp_bufs_map.find(comm->rank());
-    if (it != remote_tmp_bufs_map.end() && index < tmp_bufs_count) {
-        return it->second[index];
-    }
-    else {
-        CCL_THROW("unexpected get_remote_even_tmp_buf");
-    }
+    ccl_comm *node_comm = comm->get_node_comm().get();
+    ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
+    return comm_large_tmp_bufs.remote_tmp_bufs[index];
 }
 
 std::array<void *, MAX_GPUS> get_remote_even_tmp_buf(int index, ccl_comm *comm) {
-    auto it = remote_even_tmp_bufs_map.find(comm->rank());
-    if (it != remote_even_tmp_bufs_map.end() && index < tmp_bufs_count) {
-        return it->second[index];
-    }
-    else {
-        CCL_THROW("unexpected get_remote_even_tmp_buf");
-    }
+    ccl_comm *node_comm = comm->get_node_comm().get();
+    ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
+    return comm_large_tmp_bufs.remote_even_tmp_bufs[index];
 }
 
 std::array<void *, MAX_TILES> get_remote_pair_tmp_buf(int index, ccl_comm *comm) {
-    auto it = remote_pair_tmp_bufs_map.find(comm->rank());
-    if (it != remote_pair_tmp_bufs_map.end() && index < tmp_bufs_count) {
-        return it->second[index];
-    }
-    else {
-        CCL_THROW("unexpected get_remote_pair_tmp_buf");
-    }
+    ccl_comm *node_comm = comm->get_node_comm().get();
+    ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
+    return comm_large_tmp_bufs.remote_pair_tmp_bufs[index];
 }
 
 size_t get_tmp_buf_size_per_rank() {

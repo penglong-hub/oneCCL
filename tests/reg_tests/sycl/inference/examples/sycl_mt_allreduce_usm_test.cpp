@@ -38,6 +38,7 @@ void* thread_func(void* arg) {
     int group_size = -1;
     ccl::shared_ptr_class<ccl::kvs> kvs;
 
+    int group_sum = 0;
     // Find rank in the group and group size
     for (size_t i = 0; i < params->thread_groups->size(); ++i) {
         auto& group = (*params->thread_groups)[i];
@@ -46,6 +47,8 @@ void* thread_func(void* arg) {
             rank_in_group = std::distance(group.begin(), it);
             group_size = group.size();
             kvs = (*params->kvss)[i];
+            for (int g = 0; g < group_size; g++)
+                group_sum += (group[g] + 1);
             break;
         }
     }
@@ -76,7 +79,7 @@ void* thread_func(void* arg) {
     // Initialize send buffer on the device side
     auto e = q.submit([&](auto& h) {
         h.parallel_for(count, [=](auto id) {
-            send_buf[id] = 24;
+            send_buf[id] = 24 * (global_thread_id + 1);
         });
     });
     deps.push_back(ccl::create_event(e));
@@ -127,7 +130,7 @@ void* thread_func(void* arg) {
     bool is_correct = true;
     {
         host_accessor check_buf_acc1(check_buf1, read_only);
-        int expected_value = 24 * group_size;
+        int expected_value = 24 * group_sum;
         for (int i = 0; i < count; ++i) {
             if (check_buf_acc1[i] != expected_value) {
                 std::cerr << "Error: Recv_buf of global_thread_id " << global_thread_id

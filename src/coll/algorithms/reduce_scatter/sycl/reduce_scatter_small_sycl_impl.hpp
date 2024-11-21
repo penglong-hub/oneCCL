@@ -93,7 +93,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
             remote_ptrs_offset[i] = (char*)remote_ptrs[i] + comm_rank * count * dsize;
         }
 
-        ccl_kernel_barrier_data kernel_barrier_data = get_kernel_barrier_data().inc_slot();
+        ccl_kernel_barrier_data kernel_barrier_data = get_kernel_barrier_data(comm).inc_slot();
         // if global barrier is not used, then do not increment the barrier counter
         ccl_comm_barrier_data comm_barrier_data = GB ? node_comm->barrier_inc() : node_comm->barrier_data();
 

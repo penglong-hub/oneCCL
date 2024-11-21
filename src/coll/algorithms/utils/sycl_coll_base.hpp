@@ -275,8 +275,8 @@ public:
     ccl_kernel_barrier_data(const ccl_kernel_barrier_data &) = default;
     ccl_kernel_barrier_data &operator=(const ccl_kernel_barrier_data &) = default;
 
-    void set_sync_ptrs(size_t **ptrs, int rank) {
-        m_sync_ptrs = ptrs[rank]; // Assign rank-specific sync_ptr
+    void set_sync_ptrs(size_t *ptrs) {
+        m_sync_ptrs = ptrs;
     }
 
     // advance to the next slot
@@ -311,7 +311,7 @@ void coll_initExt(ccl_comm *comm,
                   std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> &hash_table,
                   ccl_stream *global_stream);
 
-ccl_kernel_barrier_data &get_kernel_barrier_data();
+ccl_kernel_barrier_data &get_kernel_barrier_data(ccl_comm *comm);
 
 size_t *get_sync_ptr(bool is_next, ccl_comm *comm = nullptr);
 

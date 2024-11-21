@@ -13,6 +13,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                           ccl::reduction reduction,
                                           ccl_comm *comm,
                                           ccl_stream *global_stream,
+                                          sycl_ptrs_type &sycl_ptrs,
                                           const ccl::vector_class<ccl::event> &deps,
                                           const bool is_single_plane) {
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -50,11 +51,11 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
             dst_ptrs[idx] = (char *)recv_buf + offset_rank;
         }
         else {
-            src_ptrs[idx] = (is_single_plane ? (char *)xelink_ptrs_rd_map[comm->rank()][idx]
-                                             : (char *)mdfi_ptr_rd_map[comm->rank()]) +
+            src_ptrs[idx] = (is_single_plane ? (char *)sycl_ptrs.xelink_ptrs_rd[idx]
+                                             : (char *)sycl_ptrs.mdfi_ptr_rd) +
                             offset_rank;
-            dst_ptrs[idx] = (is_single_plane ? (char *)xelink_ptrs_wr_map[comm->rank()][idx]
-                                             : (char *)mdfi_ptr_wr_map[comm->rank()]) +
+            dst_ptrs[idx] = (is_single_plane ? (char *)sycl_ptrs.xelink_ptrs_wr[idx]
+                                             : (char *)sycl_ptrs.mdfi_ptr_wr) +
                             offset_rank;
         }
     }
@@ -98,6 +99,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                           ccl::reduction reduction,
                                           ccl_comm *comm,
                                           ccl_stream *global_stream,
+                                          sycl_ptrs_type &sycl_ptrs,
                                           const ccl::vector_class<ccl::event> &deps,
                                           const bool is_single_plane) {
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -151,11 +153,11 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                 l_dst_ptrs[idx] = (char *)dst_tmp_ptr + offset_rank;
             }
             else {
-                l_src_ptrs[idx] = (is_single_plane ? (char *)xelink_ptrs_rd_map[comm->rank()][idx]
-                                                   : (char *)mdfi_ptr_rd_map[comm->rank()]) +
+                l_src_ptrs[idx] = (is_single_plane ? (char *)sycl_ptrs.xelink_ptrs_rd[idx]
+                                                   : (char *)sycl_ptrs.mdfi_ptr_rd) +
                                   offset_rank;
-                l_dst_ptrs[idx] = (is_single_plane ? (char *)xelink_ptrs_wr_map[comm->rank()][idx]
-                                                   : (char *)mdfi_ptr_wr_map[comm->rank()]) +
+                l_dst_ptrs[idx] = (is_single_plane ? (char *)sycl_ptrs.xelink_ptrs_wr[idx]
+                                                   : (char *)sycl_ptrs.mdfi_ptr_wr) +
                                   offset_rank;
             }
         }
@@ -226,6 +228,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                 ccl::reduction reduction,
                                 ccl_comm *comm,
                                 ccl_stream *global_stream,
+                                sycl_ptrs_type &sycl_ptrs,
                                 const ccl::vector_class<ccl::event> &deps) {
     constexpr int N = NE;
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -260,22 +263,54 @@ ccl::event allreduce_large_impl(const void *send_buf,
             // For more than 2 ranks, the performance of RW algo with TMP buffer
             // is slightly worse than pipelined implementation
             if (is_single_gpu) {
-                return allreduce_large_read_write_tmp<T, NP, vec_size>(
-                    send_buf, recv_buf, count, dtype, reduction, comm, global_stream, deps, false);
+                return allreduce_large_read_write_tmp<T, NP, vec_size>(send_buf,
+                                                                       recv_buf,
+                                                                       count,
+                                                                       dtype,
+                                                                       reduction,
+                                                                       comm,
+                                                                       global_stream,
+                                                                       sycl_ptrs,
+                                                                       deps,
+                                                                       false);
             }
             if (is_single_plane) {
-                return allreduce_large_read_write_tmp<T, NE, vec_size>(
-                    send_buf, recv_buf, count, dtype, reduction, comm, global_stream, deps, true);
+                return allreduce_large_read_write_tmp<T, NE, vec_size>(send_buf,
+                                                                       recv_buf,
+                                                                       count,
+                                                                       dtype,
+                                                                       reduction,
+                                                                       comm,
+                                                                       global_stream,
+                                                                       sycl_ptrs,
+                                                                       deps,
+                                                                       true);
             }
         }
         if (!is_use_tmp) {
             if (is_single_gpu) {
-                return allreduce_large_read_write_ipc<T, NP, vec_size>(
-                    send_buf, recv_buf, count, dtype, reduction, comm, global_stream, deps, false);
+                return allreduce_large_read_write_ipc<T, NP, vec_size>(send_buf,
+                                                                       recv_buf,
+                                                                       count,
+                                                                       dtype,
+                                                                       reduction,
+                                                                       comm,
+                                                                       global_stream,
+                                                                       sycl_ptrs,
+                                                                       deps,
+                                                                       false);
             }
             if (is_single_plane) {
-                return allreduce_large_read_write_ipc<T, NE, vec_size>(
-                    send_buf, recv_buf, count, dtype, reduction, comm, global_stream, deps, true);
+                return allreduce_large_read_write_ipc<T, NE, vec_size>(send_buf,
+                                                                       recv_buf,
+                                                                       count,
+                                                                       dtype,
+                                                                       reduction,
+                                                                       comm,
+                                                                       global_stream,
+                                                                       sycl_ptrs,
+                                                                       deps,
+                                                                       true);
             }
         }
     }
@@ -348,7 +383,9 @@ ccl::event allreduce_large_impl(const void *send_buf,
         const size_t data_count_prev = chunk_size / dsize;
         const size_t data_count_prev_2 = chunk_size / dsize;
         for (int i = 0; i < even_comm_size; i++) {
-            int global_rank = i * pair_comm_size + pair_comm->rank();
+            int global_rank = comm->is_multi_thread_instance()
+                                  ? i * pair_comm_size + pair_comm->rank()
+                                  : even_comm->get_node_rank(i);
             // TODO: is there a better way to find the pair_neighbor global rank
             int global_rank_neighbor = (global_rank / pair_comm_size) * pair_comm_size;
             if (global_rank % pair_comm_size == 0) {
@@ -369,7 +406,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
             // read_reduce_write
             l_mdfi_send_ptrs[i] =
-                (char *)mdfi_ptr_rd_map[comm->rank()] + (is_use_tmp ? mdfi_offset_tmp : offset);
+                (char *)sycl_ptrs.mdfi_ptr_rd + (is_use_tmp ? mdfi_offset_tmp : offset);
             l_send_ptrs[i] = (char *)send_buf + offset;
             l_xelink_work_wr_ptrs[i] = (char *)xelink_work_bufs_wr[pipeline_index][i];
 
@@ -380,7 +417,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
             l_xelink_work_rd_ptrs[i] = (char *)xelink_work_bufs_rd[pipeline_index][i];
             l_recv_ptrs[i] = (char *)recv_buf + offset;
             l_mdfi_recv_ptrs[i] =
-                (char *)mdfi_ptr_wr_map[comm->rank()] + (is_use_tmp ? mdfi_offset_tmp : offset);
+                (char *)sycl_ptrs.mdfi_ptr_wr + (is_use_tmp ? mdfi_offset_tmp : offset);
 
             l_recv_cp_src_ptrs[i] = (char *)tmp_bufs_recv[pipeline_index] + offset_tmp;
             l_recv_cp_dst_ptrs[i] = (char *)recv_buf + offset_neigh;
@@ -643,9 +680,9 @@ ccl::event allreduce_large_impl(const void *send_buf,
             // offsets for read_write kernel
             const int global_rank = even_comm->get_node_rank(i);
             const size_t offset_bytes = recv_bytes * global_rank;
-            l_peer_even_ptrs[i] = (char *)xelink_ptrs_wr_map[comm->rank()][i] + offset_bytes;
+            l_peer_even_ptrs[i] = (char *)sycl_ptrs.xelink_ptrs_wr[i] + offset_bytes;
             l_local_ptrs[i] = (char *)recv_buf + offset_bytes;
-            l_peer_pair_ptrs[i] = (char *)mdfi_ptr_wr_map[comm->rank()] + offset_bytes;
+            l_peer_pair_ptrs[i] = (char *)sycl_ptrs.mdfi_ptr_wr + offset_bytes;
         }
 
         work_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);

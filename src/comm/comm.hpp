@@ -85,6 +85,8 @@ private:
 };
 
 #ifdef CCL_ENABLE_SYCL
+constexpr size_t MAX_TILES = ccl::topo_manager::max_ranks_per_card;
+constexpr size_t MAX_GPUS = ccl::topo_manager::max_ranks_per_plane;
 constexpr size_t MAX_NODE_RANKS =
     ccl::topo_manager::max_ranks_per_card * ccl::topo_manager::max_ranks_per_plane;
 class alignas(CACHELINE_SIZE) ccl_comm_barrier_data {
@@ -134,6 +136,17 @@ public:
         m_is_set = true;
         m_remote_ptrs = ptrs;
     }
+};
+
+struct alignas(CACHELINE_SIZE) ccl_large_tmp_bufs {
+    // three tmp buffers - 1: work_buf, 2: tmp_send_buf, 3: tmp_recv_buf
+    static constexpr int buf_count = 3;
+    // tmp_bufs are used as work buf and to copy input/output
+    std::array<void*, buf_count> tmp_bufs;
+    // ipc exchanged pointers to remote tmp buffers
+    std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs[buf_count];
+    std::array<void*, MAX_GPUS> remote_even_tmp_bufs[buf_count];
+    std::array<void*, MAX_TILES> remote_pair_tmp_bufs[buf_count];
 };
 
 class alignas(CACHELINE_SIZE) ccl_tmp_bufs {
@@ -295,6 +308,10 @@ public:
         m_tmp_buf.set_remote_tmp_bufs(ptrs, idx);
     }
 
+    ccl_large_tmp_bufs& get_large_tmp_bufs() {
+        return m_large_tmp_buf;
+    }
+
     void* get_scaleout_host_buf() {
         return m_scaleout_host_bufs.get_scaleout_host_buf();
     }
@@ -345,6 +362,7 @@ private:
 #ifdef CCL_ENABLE_SYCL
     ccl_comm_barrier_data m_barrier_data;
     ccl_tmp_bufs m_tmp_buf;
+    ccl_large_tmp_bufs m_large_tmp_buf;
     ccl_scaleout_host_bufs m_scaleout_host_bufs;
     ccl_scaleout_device_bufs m_scaleout_device_bufs;
     // for sycl pipeline sendrecv
@@ -442,6 +460,7 @@ private:
     static std::shared_ptr<ikvs_wrapper> get_kvs_wrapper(std::shared_ptr<ccl::kvs_interface> kvs);
 
 public:
+    ccl_comm* create_subcomm(int color, int key = 0) const;
     ccl_comm* create_subcomm_split_independent(int color, int key);
     // needed for multithreading (single process multiple devices) approach:
     ccl_comm* create_subcommExt(int size, int rank) const;
@@ -603,6 +622,10 @@ public:
 
     void set_remote_tmp_bufs(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
         comm_impl->set_remote_tmp_bufs(ptrs, idx);
+    }
+
+    ccl_large_tmp_bufs& get_large_tmp_bufs() {
+        return comm_impl->get_large_tmp_bufs();
     }
 
     void* get_scaleout_host_buf() {
