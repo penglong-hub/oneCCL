@@ -169,6 +169,21 @@ do
     done
 done
 
+mt_exec_name="sycl_mt_allreduce_usm_test"
+num_threads="4"
+mt_counts="1024 33554432"
+tasks=("single_group" "two_group")
+
+for task_name in "${tasks[@]}"; do
+    for mt_count in $mt_counts; do
+        for num_thread in $num_threads; do
+            cmd="mpiexec -n 1 ./${mt_exec_name} --buffer-count=${mt_count} --threads=${num_thread} --debug=0 --task=${task_name}"
+            run_cmd "${cmd}"
+            check_log ${TEST_LOG}
+        done
+    done
+done
+
 # Test with UMF
 num_ranks="2 4"
 for num_rank in $num_ranks; do

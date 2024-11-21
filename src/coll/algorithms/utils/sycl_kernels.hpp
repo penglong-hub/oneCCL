@@ -1,8 +1,5 @@
 #pragma once
 
-static constexpr size_t MAX_TILES = ccl::topo_manager::max_ranks_per_card;
-static constexpr size_t MAX_GPUS = ccl::topo_manager::max_ranks_per_plane;
-
 namespace ccl::v1 {
 struct impl_dispatch {
     template <class Object>
@@ -11,6 +8,11 @@ struct impl_dispatch {
     }
 };
 }; // namespace ccl::v1
+
+struct sycl_ptrs_type {
+    void *mdfi_ptr_rd{ nullptr }, *mdfi_ptr_wr{ nullptr };
+    std::array<void *, MAX_GPUS> xelink_ptrs_rd, xelink_ptrs_wr;
+};
 
 template <typename T,
           sycl::access::address_space Space = sycl::access::address_space::global_space,
@@ -66,7 +68,6 @@ void inline copy_data(std::array<void *, MAX_GPUS> dst,
 inline void kernel_barrier(size_t *sync_ptr, const sycl::nd_item<1> it) {
     sycl::sub_group sg = it.get_sub_group();
     const size_t sidx = sg.get_local_id();
-
     if (sidx == 0) {
         // number of subgroups = global_size / sg_size
         const size_t num_sg = it.get_global_range()[0] / sg.get_local_range()[0];
@@ -129,6 +130,3 @@ inline void comm_barrier(ccl_comm_barrier_data barrier_data,
         }
     }
 }
-
-static void *mdfi_ptr_rd = nullptr, *mdfi_ptr_wr = nullptr;
-static std::array<void *, MAX_GPUS> xelink_ptrs_rd, xelink_ptrs_wr;

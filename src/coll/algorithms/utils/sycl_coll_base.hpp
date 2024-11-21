@@ -307,16 +307,21 @@ std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *com
                                                                    std::vector<void *> ptrs);
 
 void coll_init(ccl_comm *comm, ccl_stream *stream);
+void coll_initExt(ccl_comm *comm,
+                  std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> &hash_table,
+                  ccl_stream *global_stream);
 
-ccl_kernel_barrier_data &get_kernel_barrier_data();
+ccl_kernel_barrier_data &get_kernel_barrier_data(ccl_comm *comm);
 
-void *get_tmp_buf(int index);
+size_t *get_sync_ptr(bool is_next, ccl_comm *comm = nullptr);
 
-std::array<void *, MAX_NODE_RANKS> get_remote_node_tmp_buf(int index);
+void *get_tmp_buf(int index, ccl_comm *comm = nullptr);
 
-std::array<void *, MAX_GPUS> get_remote_even_tmp_buf(int index);
+std::array<void *, MAX_NODE_RANKS> get_remote_node_tmp_buf(int index, ccl_comm *comm = nullptr);
 
-std::array<void *, MAX_TILES> get_remote_pair_tmp_buf(int index);
+std::array<void *, MAX_GPUS> get_remote_even_tmp_buf(int index, ccl_comm *comm = nullptr);
+
+std::array<void *, MAX_TILES> get_remote_pair_tmp_buf(int index, ccl_comm *comm = nullptr);
 
 size_t get_tmp_buf_size_per_rank();
 

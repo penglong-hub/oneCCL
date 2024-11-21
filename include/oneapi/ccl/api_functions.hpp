@@ -262,6 +262,17 @@ create_communicators(int size,
     return detail::environment::instance().create_communicators(size, devices, context, kvs, attr);
 }
 
+template <class DeviceType, class ContextType>
+vector_class<communicator> CCL_API
+create_communicatorsExt(int size,
+                        const vector_class<pair_class<int, DeviceType>>& devices,
+                        const ContextType& context,
+                        shared_ptr_class<kvs_interface> kvs,
+                        const comm_attr& attr = default_comm_attr) {
+    return detail::environment::instance().create_communicatorsExt(
+        size, devices, context, kvs, attr);
+}
+
 /*!
  * \ingroup communicator
  * \overload
@@ -273,6 +284,17 @@ vector_class<communicator> CCL_API create_communicators(int size,
                                                         shared_ptr_class<kvs_interface> kvs,
                                                         const comm_attr& attr = default_comm_attr) {
     return detail::environment::instance().create_communicators(size, devices, context, kvs, attr);
+}
+
+template <class DeviceType, class ContextType>
+vector_class<communicator> CCL_API
+create_communicatorsExt(int size,
+                        const map_class<int, DeviceType>& devices,
+                        const ContextType& context,
+                        shared_ptr_class<kvs_interface> kvs,
+                        const comm_attr& attr = default_comm_attr) {
+    return detail::environment::instance().create_communicatorsExt(
+        size, devices, context, kvs, attr);
 }
 
 /*!
@@ -293,6 +315,31 @@ communicator CCL_API create_communicator(int size,
         kvs,
         attr);
 
+    if (comms.size() != 1)
+        throw ccl::exception("unexpected comm vector size");
+
+    return std::move(comms[0]);
+}
+
+/*!
+ * \ingroup communicator
+ * \overload
+ */
+template <class DeviceType, class ContextType>
+communicator CCL_API create_communicatorExt(int size,
+                                            int rank,
+                                            DeviceType& device,
+                                            const ContextType& context,
+                                            shared_ptr_class<kvs_interface> kvs,
+                                            const comm_attr& attr = default_comm_attr) {
+    // std::cout << "create_communicatorExt" << std::endl;
+
+    auto comms = detail::environment::instance().create_communicatorsExt(
+        size,
+        ccl::vector_class<ccl::pair_class<int, ccl::device>>{ { rank, device } },
+        context,
+        kvs,
+        attr);
     if (comms.size() != 1)
         throw ccl::exception("unexpected comm vector size");
 
@@ -330,6 +377,17 @@ vector_class<communicator> CCL_API create_communicators(int size,
                                                         shared_ptr_class<kvs_interface> kvs,
                                                         const comm_attr& attr = default_comm_attr) {
     return detail::environment::instance().create_communicators(size, devices, context, kvs, attr);
+}
+
+template <class DeviceType, class ContextType>
+vector_class<communicator> CCL_API
+create_communicatorsExt(int size,
+                        const vector_class<DeviceType>& devices,
+                        const ContextType& context,
+                        shared_ptr_class<kvs_interface> kvs,
+                        const comm_attr& attr = default_comm_attr) {
+    return detail::environment::instance().create_communicatorsExt(
+        size, devices, context, kvs, attr);
 }
 
 /*!

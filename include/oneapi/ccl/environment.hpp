@@ -202,6 +202,13 @@ public:
                                                     const ContextType& context,
                                                     shared_ptr_class<kvs_interface> kvs,
                                                     const comm_attr& attr) const;
+    template <class DeviceType, class ContextType>
+    vector_class<communicator> create_communicatorsExt(
+        int comm_size,
+        const vector_class<DeviceType>& local_devices,
+        const ContextType& context,
+        shared_ptr_class<kvs_interface> kvs,
+        const comm_attr& attr) const;
 
     template <class DeviceType, class ContextType>
     vector_class<communicator> create_communicators(
@@ -212,7 +219,23 @@ public:
         const comm_attr& attr) const;
 
     template <class DeviceType, class ContextType>
+    vector_class<communicator> create_communicatorsExt(
+        int comm_size,
+        const vector_class<pair_class<int, DeviceType>>& local_rank_device_map,
+        const ContextType& context,
+        shared_ptr_class<kvs_interface> kvs,
+        const comm_attr& attr) const;
+
+    template <class DeviceType, class ContextType>
     vector_class<communicator> create_communicators(
+        int comm_size,
+        const map_class<int, DeviceType>& local_rank_device_map,
+        const ContextType& context,
+        shared_ptr_class<kvs_interface> kvs,
+        const comm_attr& attr) const;
+
+    template <class DeviceType, class ContextType>
+    vector_class<communicator> create_communicatorsExt(
         int comm_size,
         const map_class<int, DeviceType>& local_rank_device_map,
         const ContextType& context,

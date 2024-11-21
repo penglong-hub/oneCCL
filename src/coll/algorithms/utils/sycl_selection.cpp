@@ -17,7 +17,16 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     CCL_THROW_IF_NOT(param.peer_rank == CCL_INVALID_PEER_RANK_IDX, "unexpected peer_rank value");
     CCL_THROW_IF_NOT(!param.is_scaleout, "unexpected is_scaleout value");
 
-    size_t local_proc_count = ccl::global_data::get().get_local_proc_count();
+    // TODO: it is incorrect and should be revisited
+    if (param.comm->is_multi_thread_instance() == true) {
+        return true;
+    }
+
+    size_t local_proc_count = param.comm->size();
+    if (param.comm->is_multi_thread_instance() != true) {
+        local_proc_count = ccl::global_data::get().get_local_proc_count();
+    }
+
     LOG_DEBUG("coll ",
               ccl_coll_type_to_str(param.ctype),
               ", local_proc_count ",

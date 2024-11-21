@@ -218,6 +218,15 @@ int topo_manager::get_inter_card_color(int rank) const {
     return inter_card_colors[rank];
 }
 
+// for MT:
+std::vector<int> topo_manager::get_intra_card_colors() const {
+    return intra_card_colors;
+}
+
+std::vector<int> topo_manager::get_inter_card_colors() const {
+    return inter_card_colors;
+}
+
 std::string topo_manager::get_uuid(int rank) const {
     return uuids[rank];
 }
@@ -592,9 +601,11 @@ domains_t topo_manager::parse_topo_env() {
 std::string topo_manager::to_string() const {
     std::stringstream ss;
 
-    ss << "\n{\n"
-       << "  comm_size: " << comm->get_size() << "\n"
-       << "  single_node: " << is_single_node << "\n"
+    ss << "\n{\n";
+    if (comm != nullptr) {
+        ss << "  comm_size: " << comm->get_size() << "\n";
+    }
+    ss << "  single_node: " << is_single_node << "\n"
        << "  single_card: " << is_single_card << "\n"
        << "  host_rank_counts: ";
 
