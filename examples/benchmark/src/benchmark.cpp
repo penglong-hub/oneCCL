@@ -373,6 +373,7 @@ int main(int argc, char* argv[]) {
 
     init_attr.buf_count = options.buf_count;
     init_attr.max_elem_count = options.max_elem_count;
+    init_attr.elem_offset = options.elem_offset;
     init_attr.ranks_per_proc = options.ranks_per_proc;
     init_attr.inplace = options.inplace;
     init_attr.numa_node = options.numa_node;
