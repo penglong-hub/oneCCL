@@ -68,6 +68,5 @@ ccl::event allgatherv_small(const void* send_buf,
         return allgatherv_small_impl<T, NE, NP>(
             send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, deps);
     };
-
     return invoke_collective(lambda, comm, dtype);
 }

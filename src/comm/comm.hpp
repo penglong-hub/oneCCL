@@ -247,6 +247,8 @@ public:
     ccl_internal_comm(const ccl_internal_comm& other) = delete;
     ccl_internal_comm& operator=(const ccl_internal_comm& other) = delete;
     ccl_internal_comm(int comm_id, int rank, int size, std::shared_ptr<atl_base_comm> comm);
+    // needed for multithreading (single process multiple devices) approach:
+    ccl_internal_comm(int comm_id, int rank, int size);
     ~ccl_internal_comm() = default;
 
     int rank() const noexcept {
@@ -354,19 +356,27 @@ private:
 class alignas(CACHELINE_SIZE) ccl_comm : public ccl::comm_interface {
 public:
     static constexpr int invalid_rank = -1;
+    static constexpr int invalid_size = -1;
 
     void init(int comm_id,
               const std::shared_ptr<atl_base_comm>& atl_comm,
               bool share_resources = false,
               bool is_sub_communicator = false);
+    // common usage: support processes and threads
     ccl_comm(int comm_id,
              std::shared_ptr<atl_base_comm> atl_comm,
              bool share_resources,
-             bool is_sub_communicator);
+             bool is_sub_communicator,
+             bool is_Ext = false,
+             int size = invalid_size,
+             int rank = invalid_rank,
+             int group_id = 0);
     ccl_comm(std::shared_ptr<atl_base_comm> atl_comm,
              bool share_resources = false,
              bool is_sub_communicator = false);
     ccl_comm();
+    // needed for multithreading (single process multiple devices) approach:
+    ccl_comm(int size, int rank);
 
     ccl_comm(ccl_comm& src) = delete;
     ccl_comm(ccl_comm&& src) = default;
@@ -390,8 +400,31 @@ public:
     static ccl_comm* create(int size, int rank, ccl::shared_ptr_class<ccl::kvs_interface> kvs);
     static ccl_comm* create(int size, ccl::shared_ptr_class<ccl::kvs_interface> kvs);
 
+    // needed for multithreading (single process multiple devices) approach:
+    void initExt(int size,
+                 int rank,
+                 int comm_id,
+                 std::shared_ptr<atl_base_comm> atl_comm,
+                 bool share_resources = false,
+                 bool is_sub_communicator = false,
+                 int group_id = 0);
+    static ccl_comm* createExt(device_t device,
+                               context_t context,
+                               int size,
+                               int rank,
+                               ccl::shared_ptr_class<ccl::kvs_interface> kvs);
+    static ccl_comm* createExt(int size, int rank, ccl::shared_ptr_class<ccl::kvs_interface> kvs);
+    static ccl_comm* createExt(int size, ccl::shared_ptr_class<ccl::kvs_interface> kvs);
+
 private:
-    ccl_comm(device_t device, context_t context, std::shared_ptr<atl_base_comm> atl_comm);
+    // common usage: support processes and threads
+    ccl_comm(device_t device,
+             context_t context,
+             std::shared_ptr<atl_base_comm> atl_comm,
+             bool is_Ext = false,
+             int size = invalid_size,
+             int rank = invalid_rank,
+             int group_id = 0);
     ccl_comm(int size, int rank, ccl::shared_ptr_class<ikvs_wrapper> kvs);
     ccl_comm(int size, ccl::shared_ptr_class<ikvs_wrapper> kvs);
 
@@ -399,6 +432,8 @@ private:
     ccl_comm(const ccl_comm& src, int comm_id);
 
     void create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm);
+    // needed for multithreading (single process multiple devices) approach:
+    void create_topo_subcommsExt(int size, int rank);
 
     ccl_comm* get_impl() {
         return this;
@@ -407,8 +442,10 @@ private:
     static std::shared_ptr<ikvs_wrapper> get_kvs_wrapper(std::shared_ptr<ccl::kvs_interface> kvs);
 
 public:
-    ccl_comm* create_subcomm(int color, int key = 0) const;
     ccl_comm* create_subcomm_split_independent(int color, int key);
+    // needed for multithreading (single process multiple devices) approach:
+    ccl_comm* create_subcommExt(int size, int rank) const;
+    ccl_comm* create_subcommExt(const std::vector<int>& colors, int rank, int key) const;
 
     std::shared_ptr<ccl_comm> clone_with_new_id(int comm_id);
 
@@ -452,6 +489,11 @@ public:
 
     int get_comm_id() const {
         return comm_impl->atl_comm->get_comm_id();
+    }
+
+    // needed for multithreading (single process multiple devices) approach:
+    int get_comm_idExt(int idx) const {
+        return idx;
     }
 
     std::shared_ptr<ccl_comm> get_r2r_comm() const {
@@ -596,6 +638,9 @@ public:
     atl_req_t& get_pipeline_recv_req() {
         return comm_impl->get_pipeline_recv_req();
     }
+    bool is_multi_thread_instance() {
+        return enable_multi_thread_instance;
+    }
 
 #endif // CCL_ENABLE_SYCL
 
@@ -614,6 +659,7 @@ public:
 
     COMM_IMPL_DECLARATION;
     COMM_IMPL_CLASS_DECLARATION
+    int global_current_id;
 
 private:
     // this is an internal part of the communicator
@@ -639,6 +685,7 @@ private:
     // through the shared_ptr indirection
     int comm_rank;
     int comm_size;
+    bool enable_multi_thread_instance{ false };
 
     ccl_rank2rank_map local2global_map{};
     ccl::topo_manager topo_manager;

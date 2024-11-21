@@ -104,16 +104,19 @@ ccl::event reduce_scatter_large(const void *send_buf,
         std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
         auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
 
-        xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void *)send_buf, sched);
+        xelink_ptrs_rd_map[comm->rank()] = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void *)send_buf, sched);
         // use full vector (>= 8 bytes) if remote buffers and data size are 4 byte aligned
         use_full_vector =
-            use_full_vector && all_aligned(xelink_ptrs_rd.data(), even_comm->size(), recv_count * dsize, 4);
+            use_full_vector &&
+            all_aligned(xelink_ptrs_rd_map[comm->rank()].data(), even_comm->size(), recv_count * dsize, 4);
 
         if (pair_comm->size() > 1) {
             assert(pair_comm->size() == MAX_TILES);
             int peer_pair_rank = pair_comm->rank() ? 0 : 1;
-            mdfi_ptr_rd = get_ipc_ptrs<void, MAX_TILES>(pair_comm, 0, (void *)send_buf, sched)[peer_pair_rank];
-            use_full_vector = use_full_vector && all_aligned(&mdfi_ptr_rd, 1, recv_count * dsize, 4);
+            mdfi_ptr_rd_map[comm->rank()] =
+                get_ipc_ptrs<void, MAX_TILES>(pair_comm, 0, (void *)send_buf, sched)[peer_pair_rank];
+            use_full_vector =
+                use_full_vector && all_aligned(&mdfi_ptr_rd_map[comm->rank()], 1, recv_count * dsize, 4);
         }
         delete exchange_entry;
         delete sched;
@@ -124,11 +127,11 @@ ccl::event reduce_scatter_large(const void *send_buf,
         coll_init(comm, global_stream);
         // 0 index is used for tmp work buffer and
         // 1 index is used to copy input data
-        xelink_ptrs_rd = get_remote_even_tmp_buf(1);
+        xelink_ptrs_rd_map[comm->rank()] = get_remote_even_tmp_buf(1, comm);
         if (pair_comm->size() > 1) {
             assert(pair_comm->size() == MAX_TILES);
             int peer_pair_rank = pair_comm->rank() ? 0 : 1;
-            mdfi_ptr_rd = get_remote_pair_tmp_buf(1)[peer_pair_rank];
+            mdfi_ptr_rd_map[comm->rank()] = get_remote_pair_tmp_buf(1, comm)[peer_pair_rank];
         }
     }
 

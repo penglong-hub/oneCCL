@@ -121,7 +121,7 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
             src_ptrs[idx] = (char *)send_buf + offset_rank;
         }
         else {
-            src_ptrs[idx] = (char *)mdfi_ptr_rd + offset_rank;
+            src_ptrs[idx] = (char *)mdfi_ptr_rd_map[rank] + offset_rank;
         }
     }
 
@@ -218,10 +218,10 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
     // 0 index is used for tmp work buffer and
     // 1 index is used to copy input data
-    void *work_buf = get_tmp_buf(0);
+    void *work_buf = get_tmp_buf(0, comm);
     std::array<void *, MAX_GPUS> work_bufs[pipeline_size];
     std::array<void *, MAX_GPUS> xelink_work_bufs[pipeline_size];
-    xelink_work_bufs[0] = get_remote_even_tmp_buf(0);
+    xelink_work_bufs[0] = get_remote_even_tmp_buf(0, comm);
     const size_t pipeline_offset = chunk_size * even_comm_size;
     for (int i = 0; i < even_comm_size; i++) {
         work_bufs[0][i] = (char *)work_buf + chunk_size * i;
@@ -231,7 +231,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     }
 
     void *tmp_bufs[pipeline_size];
-    tmp_bufs[0] = get_tmp_buf(1);
+    tmp_bufs[0] = get_tmp_buf(1, comm);
     tmp_bufs[1] = (char *)(tmp_bufs[0]) + pipeline_offset;
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
@@ -267,7 +267,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             l_cp_src_ptrs_next[i] = (char *)l_cp_src_ptrs[i] + chunk_size;
             l_cp_dst_ptrs_next[i] = (char *)tmp_bufs[pipeline_index_next] + offset_tmp;
 
-            l_mdfi_send_ptrs[i] = (char *)mdfi_ptr_rd + (is_tmp_used ? mdfi_offset_tmp : offset);
+            l_mdfi_send_ptrs[i] = (char *)mdfi_ptr_rd_map[comm->rank()] + (is_tmp_used ? mdfi_offset_tmp : offset);
             l_send_ptrs[i] = (char *)send_buf + offset;
             // for single gpu, we dont need to write to a tmp buffer and reduce,
             // instead we can directly write to the recv buffer

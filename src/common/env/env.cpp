@@ -717,7 +717,7 @@ void env_data::parse() {
     p.warn_about_unused_var();
 }
 
-void env_data::print(int rank) {
+void env_data::print(int rank, bool is_mt_enabled) {
     std::lock_guard<ccl_spinlock> lock{ print_guard };
 
     if (was_printed)
@@ -746,21 +746,25 @@ void env_data::print(int rank) {
         LOG_INFO(global_data.hwloc_wrapper->to_string());
     }
 
-    auto local_proc_idx = global_data.get_local_proc_idx();
-    auto local_proc_count = global_data.get_local_proc_count();
+    // TODO: here is segfault seems in worker_affinity / worker_mem_affinity
+    //  when you use threads, fix it.
+    if (!is_mt_enabled) {
+        auto local_proc_idx = global_data.get_local_proc_idx();
+        auto local_proc_count = global_data.get_local_proc_count();
 
-    if (rank < local_proc_count) {
-        for (size_t w_idx = 0; w_idx < worker_count; w_idx++) {
-            LOG_INFO("local process [",
-                     local_proc_idx,
-                     ":",
-                     local_proc_count,
-                     "]: worker: ",
-                     w_idx,
-                     ", cpu: ",
-                     worker_affinity[local_proc_idx * worker_count + w_idx],
-                     ", numa: ",
-                     worker_mem_affinity[local_proc_idx * worker_count + w_idx]);
+        if (rank < local_proc_count) {
+            for (size_t w_idx = 0; w_idx < worker_count; w_idx++) {
+                LOG_INFO("local process [",
+                         local_proc_idx,
+                         ":",
+                         local_proc_count,
+                         "]: worker: ",
+                         w_idx,
+                         ", cpu: ",
+                         worker_affinity[local_proc_idx * worker_count + w_idx],
+                         ", numa: ",
+                         worker_mem_affinity[local_proc_idx * worker_count + w_idx]);
+            }
         }
     }
 

@@ -80,7 +80,7 @@ public:
     env_data& operator=(env_data&&) = delete;
 
     void parse();
-    void print(int rank);
+    void print(int rank, bool is_mt_enabled = false);
     void set_internal_env();
 
     bool was_printed;

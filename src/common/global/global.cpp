@@ -95,6 +95,7 @@ ccl::status global_data::init() {
     }
 
     recycle_storage.reset(new ccl::recycle_storage());
+    shared_data.reset(new shared_resources());
 
     init_resize_dependent_objects();
     init_resize_independent_objects();

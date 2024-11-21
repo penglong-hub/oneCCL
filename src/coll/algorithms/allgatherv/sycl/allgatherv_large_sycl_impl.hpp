@@ -119,9 +119,9 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
             const int global_rank = even_comm->get_node_rank(r);
             const size_t offset_bytes = send_count * global_rank * dsize;
 
-            void* src = (char*)xelink_ptrs_rd[r];
+            void* src = (char*)xelink_ptrs_rd_map[comm->rank()][r];
             void* local = (char*)recv_buf + offset_bytes;
-            void* dst = (char*)mdfi_ptr_wr + offset_bytes;
+            void* dst = (char*)mdfi_ptr_wr_map[comm->rank()] + offset_bytes;
 
             sycl::event e1 = q_lce[r].submit([=](sycl::handler& h) {
                 h.depends_on(barrier_event1);
@@ -153,7 +153,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
         std::vector<sycl::event> cp_events1(even_comm->size());
         for (int i = 0; i < even_comm->size(); i++) {
             int r = (i + even_comm->rank()) % even_comm->size();
-            void* xelink_tgt = (char*)xelink_ptrs_wr[r] + my_offset_bytes;
+            void* xelink_tgt = (char*)xelink_ptrs_wr_map[comm->rank()][r] + my_offset_bytes;
 
             cp_events1[r] = q_lce[r].submit([=](sycl::handler& h) {
                 h.depends_on(barrier_event0);
@@ -169,7 +169,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
                 const size_t offset_bytes = send_count * global_rank * dsize;
 
                 void* src = (char*)recv_buf + offset_bytes;
-                void* dst = (char*)mdfi_ptr_wr + offset_bytes;
+                void* dst = (char*)mdfi_ptr_wr_map[comm->rank()] + offset_bytes;
 
                 cp_events2[i] = get_mce_queue(q).submit([=](sycl::handler& h) {
                     h.depends_on(barrier_event1);
@@ -211,9 +211,9 @@ ccl::event allgatherv_large_impl_ipc(const void* send_buf,
         // offsets for read_write kernel
         const int global_rank = even_comm->get_node_rank(i);
         const size_t offset_bytes = send_count * global_rank * dsize;
-        local_peer_even_ptrs[i] = (char*)xelink_ptrs_rd[i];
+        local_peer_even_ptrs[i] = (char*)xelink_ptrs_rd_map[comm->rank()][i];
         local_local_ptrs[i] = (char*)recv_buf + offset_bytes;
-        local_peer_pair_ptrs[i] = (char*)mdfi_ptr_wr + offset_bytes;
+        local_peer_pair_ptrs[i] = (char*)mdfi_ptr_wr_map[comm->rank()] + offset_bytes;
     }
 
     sycl::event barrier_event1 = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
@@ -276,7 +276,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
     constexpr int pipeline_size = 2;
 
     const size_t chunk_size = get_tmp_buf_size_per_rank();
-    void* tmp_bufs[pipeline_size] = { get_tmp_buf(0), get_tmp_buf(1) };
+    void* tmp_bufs[pipeline_size] = { get_tmp_buf(0, comm), get_tmp_buf(1, comm) };
     const size_t pipeline_offset = (char*)tmp_bufs[1] - (char*)tmp_bufs[0];
 
     std::array<void*, MAX_GPUS> local_peer_even_ptrs, local_local_ptrs, local_peer_pair_ptrs;
@@ -322,9 +322,11 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
             const size_t offset_bytes_tmp = chunk_count * global_rank * dsize;
 
             // xelink and mdfi ptrs are the tmp buffers in the other ranks
-            local_peer_even_ptrs[i] = (char*)xelink_ptrs_rd[i] + offset_bytes_tmp + pipeline_offset_use;
+            local_peer_even_ptrs[i] =
+                (char*)xelink_ptrs_rd_map[comm->rank()][i] + offset_bytes_tmp + pipeline_offset_use;
             local_local_ptrs[i] = (char*)recv_buf + offset_bytes;
-            local_peer_pair_ptrs[i] = (char*)mdfi_ptr_wr + offset_bytes_tmp + pipeline_offset_use;
+            local_peer_pair_ptrs[i] =
+                (char*)mdfi_ptr_wr_map[comm->rank()] + offset_bytes_tmp + pipeline_offset_use;
 
             // offsets for copy kernel
             // TODO: is there a better way to find the pair_neighbor global rank

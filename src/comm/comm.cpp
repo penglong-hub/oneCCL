@@ -146,8 +146,18 @@ void ccl_comm::init(int comm_id,
 ccl_comm::ccl_comm(int comm_id,
                    std::shared_ptr<atl_base_comm> atl_comm,
                    bool share_resources,
-                   bool is_sub_communicator) {
-    init(comm_id, std::move(atl_comm), share_resources, is_sub_communicator);
+                   bool is_sub_communicator,
+                   bool is_Ext,
+                   int size,
+                   int rank,
+                   int group_id) {
+    if (is_Ext == true) {
+        // prefix Ext means extension for multi threading
+        initExt(size, rank, comm_id, std::move(atl_comm), share_resources, is_sub_communicator);
+    }
+    else {
+        init(comm_id, std::move(atl_comm), share_resources, is_sub_communicator);
+    }
 }
 
 ccl_comm::ccl_comm(std::shared_ptr<atl_base_comm> atl_comm,
@@ -155,11 +165,23 @@ ccl_comm::ccl_comm(std::shared_ptr<atl_base_comm> atl_comm,
                    bool is_sub_communicator)
         : ccl_comm(atl_comm->create_comm_id(), atl_comm, share_resources, is_sub_communicator) {}
 
-ccl_comm::ccl_comm(device_t device, context_t context, std::shared_ptr<atl_base_comm> atl_comm)
+ccl_comm::ccl_comm(device_t device,
+                   context_t context,
+                   std::shared_ptr<atl_base_comm> atl_comm,
+                   bool is_Ext,
+                   int size,
+                   int rank,
+                   int group_id)
         : device_ptr(std::make_shared<ccl::device>(device)),
           context_ptr(std::make_shared<ccl::context>(context)) {
-    int id = atl_comm->create_comm_id();
-    init(id, std::move(atl_comm));
+    int id = 0;
+    if (is_Ext == true) {
+        initExt(size, rank, id, std::move(atl_comm), false, false, group_id);
+    }
+    else {
+        id = atl_comm->create_comm_id();
+        init(id, std::move(atl_comm));
+    }
 }
 
 ccl_comm::ccl_comm(int size, int rank, ccl::shared_ptr_class<ikvs_wrapper> kvs)
@@ -268,7 +290,7 @@ void ccl_comm::allocate_resources() {
     if (ccl::global_data::env().enable_unordered_coll) {
         comm_impl->unordered_coll_manager.reset(new ccl_unordered_coll_manager(*this));
     }
-    ccl::global_data::env().print(rank());
+    ccl::global_data::env().print(rank(), enable_multi_thread_instance);
 }
 
 ccl::comm_interface_ptr ccl_comm::split(int color, int key, bool split_external_use) {

@@ -66,7 +66,6 @@ void inline copy_data(std::array<void *, MAX_GPUS> dst,
 inline void kernel_barrier(size_t *sync_ptr, const sycl::nd_item<1> it) {
     sycl::sub_group sg = it.get_sub_group();
     const size_t sidx = sg.get_local_id();
-
     if (sidx == 0) {
         // number of subgroups = global_size / sg_size
         const size_t num_sg = it.get_global_range()[0] / sg.get_local_range()[0];
@@ -129,6 +128,11 @@ inline void comm_barrier(ccl_comm_barrier_data barrier_data,
         }
     }
 }
+
+static std::map<int, void *> mdfi_ptr_rd_map;
+static std::map<int, void *> mdfi_ptr_wr_map;
+static std::map<int, std::array<void *, MAX_GPUS>> xelink_ptrs_rd_map;
+static std::map<int, std::array<void *, MAX_GPUS>> xelink_ptrs_wr_map;
 
 static void *mdfi_ptr_rd = nullptr, *mdfi_ptr_wr = nullptr;
 static std::array<void *, MAX_GPUS> xelink_ptrs_rd, xelink_ptrs_wr;

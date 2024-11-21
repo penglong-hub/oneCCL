@@ -11,6 +11,9 @@ public:
     virtual void set(const ccl::string_class& key, const ccl::vector_class<char>& data) {
         return kvs->set(key, data);
     }
+    virtual int get_id() {
+        return 0;
+    }
 
 private:
     ccl::shared_ptr_class<ccl::kvs> kvs;

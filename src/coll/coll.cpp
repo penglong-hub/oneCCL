@@ -1054,6 +1054,10 @@ ccl::event ccl_allgatherv(const void* send_buf,
                                                           false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
+        if (comm->is_multi_thread_instance() == true) {
+            CCL_THROW("allgatherv is not supported for multithreaded communicator yet");
+        }
+
         LOG_DEBUG("|CCL_SYCL| allgatherv selects sycl-kernels send_count: ",
                   send_count,
                   ", datatype: ",
@@ -1128,6 +1132,15 @@ ccl::event ccl_allreduce(const void* send_buf,
                                                           false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
+        if (comm->is_multi_thread_instance() == true && count < comm->size()) {
+            CCL_THROW("|CCL_SYCL| allreduce doesn't support count(",
+                      count,
+                      ") < comm size(",
+                      comm->size(),
+                      ") "
+                      "for multithreaded case yet");
+        }
+
         LOG_DEBUG(
             "|CCL_SYCL| allreduce selects sycl-kernels count: ", count, ", datatype: ", dtype);
 
@@ -1312,6 +1325,9 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
                                                           false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
+        if (comm->is_multi_thread_instance() == true) {
+            CCL_THROW("reduce_scatter_large is not supported for multithreaded communicator yet");
+        }
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects sycl-kernels recv_count: ",
                   recv_count,
                   ", datatype: ",

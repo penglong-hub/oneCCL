@@ -66,6 +66,5 @@ ccl::event reduce_scatter_small(const void* send_buf,
         return reduce_scatter_small_impl<T, NE, NP>(
             send_buf, recv_buf, recv_count, rem_count, dtype, reduction, comm, global_stream, deps);
     };
-
     return invoke_collective(lambda, comm, dtype);
 }

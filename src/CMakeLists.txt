@@ -153,6 +153,7 @@ set(CCL_SRC
     coll/selection/selector_send.cpp
 
     comm/atl_tag.cpp
+    comm/mt_comm.cpp
     comm/comm.cpp
     comm/comm_selector.cpp
 
@@ -226,6 +227,7 @@ set(CCL_SRC
     sched/sched_restart_manager.cpp
     sched/sched_timer.cpp
 
+    topology/mt_topo_manager.cpp
     topology/topo_manager.cpp
 
     unordered_coll/unordered_coll.cpp
