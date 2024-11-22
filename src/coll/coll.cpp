@@ -1326,7 +1326,8 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
 
     if (can_use_sycl_kernels(param)) {
         if (comm->is_multi_thread_instance() == true) {
-            CCL_THROW("reduce_scatter_large is not supported for multithreaded communicator yet");
+            CCL_THROW(
+                "|CCL_SYCL| reduce_scatter is not supported for multithreaded communicator yet");
         }
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects sycl-kernels recv_count: ",
                   recv_count,
