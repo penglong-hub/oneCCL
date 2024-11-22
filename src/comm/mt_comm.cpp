@@ -127,15 +127,17 @@ void ccl_comm::initExt(int size,
     comm_size = size;
 
     ccl::global_data::get().shared_data->init_barrier_wait(size, group_id);
-    pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[group_id]);
-    global_current_id = group_id;
 
     if (comm_rank >= comm_size || comm_size <= 0) {
         throw ccl::exception("incorrect rank or size when creating \
                              communicator: rank: " +
                              std::to_string(comm_rank) + ", size: " + std::to_string(comm_size));
     }
+
+    // Potential race: multiple threads may overwrite this variable simultaneously that's why use barrier
+    global_current_id = group_id;
     pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[group_id]);
+
     comm_impl =
         std::unique_ptr<ccl_internal_comm>(new ccl_internal_comm(comm_id, comm_rank, comm_size));
 
