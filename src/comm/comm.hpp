@@ -144,9 +144,19 @@ struct alignas(CACHELINE_SIZE) ccl_large_tmp_bufs {
     // tmp_bufs are used as work buf and to copy input/output
     std::array<void*, buf_count> tmp_bufs;
     // ipc exchanged pointers to remote tmp buffers
-    std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs[buf_count];
-    std::array<void*, MAX_GPUS> remote_even_tmp_bufs[buf_count];
-    std::array<void*, MAX_TILES> remote_pair_tmp_bufs[buf_count];
+    std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs[buf_count] = {};
+    std::array<void*, MAX_GPUS> remote_even_tmp_bufs[buf_count] = {};
+    std::array<void*, MAX_TILES> remote_pair_tmp_bufs[buf_count] = {};
+
+    ccl_large_tmp_bufs() {
+        // Explicitly zero-initialize all pointers
+        tmp_bufs.fill(nullptr);
+        for (int i = 0; i < buf_count; i++) {
+            remote_tmp_bufs[i].fill(nullptr);
+            remote_even_tmp_bufs[i].fill(nullptr);
+            remote_pair_tmp_bufs[i].fill(nullptr);
+        }
+    }
 };
 
 class alignas(CACHELINE_SIZE) ccl_tmp_bufs {
@@ -362,7 +372,7 @@ private:
 #ifdef CCL_ENABLE_SYCL
     ccl_comm_barrier_data m_barrier_data;
     ccl_tmp_bufs m_tmp_buf;
-    ccl_large_tmp_bufs m_large_tmp_buf;
+    ccl_large_tmp_bufs m_large_tmp_buf{};
     ccl_scaleout_host_bufs m_scaleout_host_bufs;
     ccl_scaleout_device_bufs m_scaleout_device_bufs;
     // for sycl pipeline sendrecv
@@ -375,6 +385,7 @@ class alignas(CACHELINE_SIZE) ccl_comm : public ccl::comm_interface {
 public:
     static constexpr int invalid_rank = -1;
     static constexpr int invalid_size = -1;
+    static constexpr int invalid_id = -1;
 
     void init(int comm_id,
               const std::shared_ptr<atl_base_comm>& atl_comm,
@@ -682,7 +693,7 @@ public:
 
     COMM_IMPL_DECLARATION;
     COMM_IMPL_CLASS_DECLARATION
-    int global_current_id;
+    int global_current_id = invalid_id;
 
 private:
     // this is an internal part of the communicator
