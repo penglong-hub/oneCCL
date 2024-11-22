@@ -729,7 +729,7 @@ private:
     void init_ipc_exchange_mode(std::shared_ptr<ccl_comm> comm);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
-    ccl_sched_id_t next_sched_id_internal;
-    ccl_sched_id_t next_sched_id_external;
+    ccl_sched_id_t next_sched_id_internal{};
+    ccl_sched_id_t next_sched_id_external{};
 
 }; // class ccl_comm
