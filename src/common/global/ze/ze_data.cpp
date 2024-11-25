@@ -138,6 +138,12 @@ global_data_desc::~global_data_desc() {
     LOG_INFO("finalized level-zero");
 }
 
+// Instruct the UMD to create the internal graphics allocation for each system memory allocation
+// against a driver handle, instead of a command list handle.
+// By doing this, the UMD is able to reuse the internal graphics allocation for any new or reset list,
+// until the application decides to release the imported pointer. Any GPU driver handle fits.
+// This API is a part of exported extensions, therefore have to check for availability first.
+// Note: ze_data may be not initialized in some cases like stub backend mode or CCL_ZE_ENABLE=0
 void global_data_desc::init_external_pointer_registration() {
     if (!global_data::env().enable_buffer_cache || drivers.empty()) {
         external_pointer_registration_enabled = false;
