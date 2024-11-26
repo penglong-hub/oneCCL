@@ -426,11 +426,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         ev = ccl::event::create_from_native(e);
         evs.push_back(std::move(ev));
         size_t scaleup_recv_count = pack_count * r2r_comm->size();
-        // doing scale up in place might not be good if not 4-byte aligned
-        constexpr bool do_inplace = false;
-        void* scaleup_buf = do_inplace
-                                ? (char*)staging_buf + scaleup_recv_count * node_comm->rank() * ccl_dtype.size()
-                                : staging_buf;
+        void* scaleup_buf = (char*)staging_buf + scaleup_recv_count * node_comm->rank() * ccl_dtype.size();
         ev = reduce_scatter_sycl_single_node(q,
                                              staging_buf,
                                              scaleup_buf,
