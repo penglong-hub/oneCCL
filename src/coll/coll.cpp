@@ -176,10 +176,6 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     if (ccl::global_data::env().enable_op_sync)
         attr.synchronous = 1;
 
-    // TODO: remove after MLSL-1915 (ring barrier is broken) is done
-    // this is needed because OFI transport means we need ring barrier
-    if (ccl::global_data::env().atl_transport == ccl_atl_ofi)
-        attr.synchronous = 1;
 #endif // CCL_ENABLE_SYCL
 
     LOG_DEBUG("\n{\n",
