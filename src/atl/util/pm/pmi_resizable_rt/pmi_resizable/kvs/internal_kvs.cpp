@@ -22,7 +22,8 @@
 bool can_use_internal_kvs() {
     return ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmi ||
            (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
-            ccl::global_data::env().kvs_init_mode != ccl::kvs_mode::pmix_ofi &&
+            (ccl::global_data::env().kvs_init_mode != ccl::kvs_mode::pmix_ofi ||
+             ccl::global_data::env().kvs_init_mode != ccl::kvs_mode::pmix_ofi_shm) &&
             ccl::global_data::env().process_launcher != process_launcher_mode::pmix);
 }
 
