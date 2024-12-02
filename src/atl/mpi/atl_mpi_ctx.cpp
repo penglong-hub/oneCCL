@@ -610,7 +610,11 @@ atl_status_t atl_mpi_ctx::set_impi_env(const atl_attr_t& attr, const atl_mpi_lib
 #endif // CCL_ENABLE_SYCL
 
     setenv("I_MPI_THREAD_SPLIT", "1", 0);
+#ifdef CCL_ENABLE_OMP
+    setenv("I_MPI_THREAD_RUNTIME", "openmp", 0);
+#else
     setenv("I_MPI_THREAD_RUNTIME", "generic", 0);
+#endif // CCL_ENABLE_OMP
     setenv("I_MPI_THREAD_MAX", ep_count_str, 0);
     setenv("I_MPI_THREAD_ID_KEY", EP_IDX_KEY, 0);
     setenv("I_MPI_THREAD_LOCK_LEVEL", (attr.in.ep_count == 1) ? "global" : "vci", 0);

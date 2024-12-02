@@ -6,7 +6,7 @@
 namespace ccl {
 
 lib_info_t mpi_lib_info;
-mpi_lib_ops_t mpi_lib_ops;
+mpi_lib_ops_t CCL_API mpi_lib_ops;
 
 bool mpi_api_init() {
     bool ret = true;
@@ -24,9 +24,11 @@ bool mpi_api_init() {
     }
     LOG_DEBUG("MPI lib path: ", mpi_lib_info.path);
 
-    load_library(mpi_lib_info);
-    if (!mpi_lib_info.handle)
+    int error = load_library(mpi_lib_info);
+    if (error != CCL_LOAD_LB_SUCCESS) {
+        print_error(error, mpi_lib_info);
         ret = false;
+    }
 
     return ret;
 }

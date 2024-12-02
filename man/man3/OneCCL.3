@@ -1,4 +1,4 @@
-.TH "OneCCLvars" 3 "Thu Sep 26 2024" "Version 2021.15.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Tue Nov 5 2024" "Version 2021.15.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
@@ -53,6 +53,10 @@ OneCCLvars
 .RI "\fBCCL_ENABLE_AUTO_CACHE\fP"
 .br
 .RI "Set this environment variable to enable cache model automatically for synchronous collectives with direct algorithms\&. "
+.ti -1c
+.RI "\fBCCL_ENABLE_OMP_ALLREDUCE\fP"
+.br
+.RI "Set this environment variable to use openmp threads for synchronous collectives with direct algorithms on host buffers\&. "
 .ti -1c
 .RI "\fBCCL_ALLGATHER\fP"
 .br
@@ -598,6 +602,32 @@ Arguments
 .PP
 .PP
 By-default: '1' 
+.SS "CCL_ENABLE_OMP_ALLREDUCE"
+
+.PP
+Set this environment variable to use openmp threads for synchronous collectives with direct algorithms on host buffers\&. Syntax 
+.br
+CCL_ENABLE_OMP_ALLREDUCE='<value>'
+.br
+
+.br
+Arguments
+.br
+'<value>' Description
+.br
+.IP "\(bu" 2
+0 Does not use openmp threads for allreduce\&.
+.br
+
+.IP "\(bu" 2
+1 Use openmp threads for allreduce (default)\&.
+.br
+
+.br
+
+.PP
+.PP
+By-default: '1' 
 .SS "CCL_KVS_CONNECTION_TIMEOUT"
 
 .PP
@@ -1028,7 +1058,7 @@ By-default: '536870912'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Thu Sep 26 2024" "Version 2021.15.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Tue Nov 5 2024" "Version 2021.15.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME

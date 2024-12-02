@@ -72,7 +72,10 @@ void pmix_api_init() {
         }
         LOG_DEBUG("pmix lib path: ", pmix_lib_info.path);
 
-        load_library(pmix_lib_info);
+        int error = load_library(pmix_lib_info);
+        if (error != CCL_LOAD_LB_SUCCESS) {
+            print_error(error, pmix_lib_info);
+        }
 
         CCL_THROW_IF_NOT(pmix_lib_info.handle != nullptr, "could not initialize PMIX api");
     }

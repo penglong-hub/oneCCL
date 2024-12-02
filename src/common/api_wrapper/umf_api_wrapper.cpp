@@ -23,8 +23,9 @@ bool umf_api_init() {
     }
     LOG_DEBUG("UMF lib path: ", umf_lib_info.path);
 
-    load_library(umf_lib_info);
-    if (!umf_lib_info.handle) {
+    int error = load_library(umf_lib_info);
+    if (error != CCL_LOAD_LB_SUCCESS) {
+        print_error(error, umf_lib_info);
         ret = false;
     }
 
