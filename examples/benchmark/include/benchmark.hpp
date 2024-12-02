@@ -667,8 +667,20 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
                     errors++;
                 }
                 break;
-            case 'p': options.cache_ops = atoi(optarg); break;
-            case 'q': options.inplace = atoi(optarg); break;
+            case 'p':
+                if (is_valid_integer_option(optarg)) {
+                    options.cache_ops = atoi(optarg);
+                }
+                else
+                    errors++;
+                break;
+            case 'q':
+                if (is_valid_integer_option(optarg)) {
+                    options.inplace = atoi(optarg);
+                }
+                else
+                    errors++;
+                break;
             case 's':
                 if (is_valid_integer_option(optarg)) {
                     options.numa_node = atoll(optarg);
@@ -683,7 +695,13 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
                     errors++;
                 }
                 break;
-            case 'g': options.sycl_root_dev = atoi(optarg); break;
+            case 'g':
+                if (is_valid_integer_option(optarg)) {
+                    options.sycl_root_dev = atoi(optarg);
+                }
+                else
+                    errors++;
+                break;
             case 'm':
                 if (set_sycl_mem_type(optarg, options.sycl_mem_type)) {
                     PRINT("failed to parse 'sycl_mem_type' option");
@@ -721,7 +739,13 @@ int parse_user_options(int& argc, char**(&argv), user_options_t& options) {
                 should_parse_reductions = true;
                 break;
             case 'o': options.csv_filepath = std::string(optarg); break;
-            case 'v': options.verbosity = atoi(optarg); break;
+            case 'v':
+                if (is_valid_integer_option(optarg)) {
+                    options.verbosity = atoi(optarg);
+                }
+                else
+                    errors++;
+                break;
             case 'x':
                 if (set_ext_info(optarg, options.show_additional_info)) {
                     PRINT("failed to parse 'ext' option");
