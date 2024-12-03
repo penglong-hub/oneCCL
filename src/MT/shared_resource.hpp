@@ -26,7 +26,11 @@ public:
 
     int current_global_id;
     std::unordered_map<int, pthread_barrier_t> barrier_waits;
-    shared_resources(){};
+
+    shared_resources() = default;
+    shared_resources(const shared_resources &other) = default;
+    shared_resources &operator=(const shared_resources &other) = default;
+
     ~shared_resources() {
         hash_table.clear();
         barrier_waits.clear();
@@ -35,7 +39,7 @@ public:
         barrier_initialized_flags.clear();
         resource_mutexes.clear();
         all_hostnames_raw_globs.clear();
-    };
+    }
 
     void resize_rank_info_vec_glob(size_t new_size, int global_id) {
         std::lock_guard<std::mutex> lock(resource_mutexes[global_id]);

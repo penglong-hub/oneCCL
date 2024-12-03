@@ -98,7 +98,6 @@ vector_class<communicator> CCL_API environment::create_communicatorsExt(
     const ContextType& context,
     shared_ptr_class<kvs_interface> kvs,
     const comm_attr& attr) const {
-    // std::cout << "I AM HERE 2\n";
     return communicator::create_communicatorsExt(comm_size, local_rank_device_map, context, kvs);
 }
 

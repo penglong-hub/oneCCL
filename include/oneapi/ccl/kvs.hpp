@@ -54,6 +54,7 @@ private:
     //
     // The KVS ID ensures the uniqueness of a specific thread group, enabling the creation of a communicator for that group.
     // This is a temporary solution to ensure uniqueness, but it currently supports multi-group execution for multi-threading.
+    static constexpr int invalid_kvs_id = -1;
     static std::atomic<int> id_counter;
 
     friend class ccl::detail::environment;
@@ -67,7 +68,7 @@ private:
 
     address_type addr;
     unique_ptr_class<base_kvs_impl> pimpl;
-    int id;
+    int id = invalid_kvs_id;
 };
 
 } // namespace v1

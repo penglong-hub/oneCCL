@@ -332,8 +332,6 @@ communicator CCL_API create_communicatorExt(int size,
                                             const ContextType& context,
                                             shared_ptr_class<kvs_interface> kvs,
                                             const comm_attr& attr = default_comm_attr) {
-    // std::cout << "create_communicatorExt" << std::endl;
-
     auto comms = detail::environment::instance().create_communicatorsExt(
         size,
         ccl::vector_class<ccl::pair_class<int, ccl::device>>{ { rank, device } },

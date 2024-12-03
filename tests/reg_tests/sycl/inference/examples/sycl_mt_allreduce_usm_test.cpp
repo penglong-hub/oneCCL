@@ -1,9 +1,8 @@
-#include <unistd.h>
-#include <stdint.h>
-#include <mutex>
-#include <iostream>
-#include <vector>
 #include <thread>
+#include <memory>
+#include <vector>
+#include <iostream>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <cstring>
@@ -28,11 +27,10 @@ struct thread_params {
 };
 
 // Thread function to perform allreduce
-void* thread_func(void* arg) {
-    thread_params* params = static_cast<thread_params*>(arg);
-    int global_thread_id = params->global_thread_id;
-    int count = params->count;
-    int debug = params->debug;
+void thread_func(thread_params params) {
+    int global_thread_id = params.global_thread_id;
+    int count = params.count;
+    int debug = params.debug;
 
     int rank_in_group = -1;
     int group_size = -1;
@@ -40,21 +38,23 @@ void* thread_func(void* arg) {
 
     int group_sum = 0;
     // Find rank in the group and group size
-    for (size_t i = 0; i < params->thread_groups->size(); ++i) {
-        auto& group = (*params->thread_groups)[i];
+    for (size_t i = 0; i < params.thread_groups->size(); ++i) {
+        auto& group = (*params.thread_groups)[i];
         auto it = std::find(group.begin(), group.end(), global_thread_id);
         if (it != group.end()) {
             rank_in_group = std::distance(group.begin(), it);
             group_size = group.size();
-            kvs = (*params->kvss)[i];
+            kvs = (*params.kvss)[i];
             for (int g = 0; g < group_size; g++)
                 group_sum += (group[g] + 1);
             break;
         }
     }
 
-    if (rank_in_group == -1 || group_size == -1)
-        return nullptr;
+    if (rank_in_group == -1 || group_size == -1) {
+        std::cerr << "Error: Rank not found in the group" << std::endl;
+        return;
+    }
 
     auto q = queues[global_thread_id];
     auto dev = ccl::create_device(q.get_device());
@@ -145,8 +145,6 @@ void* thread_func(void* arg) {
     if (is_correct) {
         std::cout << "PASSED" << std::endl;
     }
-
-    return nullptr;
 }
 
 int main(int argc, char* argv[]) {
@@ -239,15 +237,14 @@ int main(int argc, char* argv[]) {
 
     // Execute task based on task_name
     auto execute_task = [&](auto thread_groups, auto kvss) {
-        pthread_t* threads = new pthread_t[threads_num];
+        std::vector<std::thread> threads;
         for (int i = 0; i < threads_num; ++i) {
-            thread_params* params = new thread_params{ i, count, debug, &thread_groups, &kvss };
-            pthread_create(&threads[i], NULL, thread_func, params);
+            thread_params params{ i, count, debug, &thread_groups, &kvss };
+            threads.emplace_back(thread_func, params);
         }
-        for (int i = 0; i < threads_num; ++i) {
-            pthread_join(threads[i], NULL);
+        for (auto& thread : threads) {
+            thread.join();
         }
-        delete[] threads;
     };
 
     if (task_name == "single_group") {
