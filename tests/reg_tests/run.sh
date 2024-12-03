@@ -3,6 +3,7 @@
 BASENAME=$(basename $0 .sh)
 SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
 JUNIT_REPORT="summary.junit.xml"
+JSON_REPORT="test_cases.json"
 
 CORE_COUNT=$(( $(lscpu | grep "^Socket(s):" | awk '{print $2}' ) * $(lscpu | grep "^Core(s) per socket:" | awk '{print $4}') ))
 MAKE_JOB_COUNT=$(( CORE_COUNT / 3 > 4 ? CORE_COUNT / 3 : 4 ))
@@ -333,6 +334,13 @@ run_tests() {
       </skipped>
     </testcase>
 EOT
+                    cat <<EOT >> "${SCRIPT_DIR}/${JSON_REPORT}.tmp"
+    {
+        "name":"${test}",
+        "result": "skipped"
+    }
+    ,
+EOT
                     continue
                 fi
                 ((tests_count++))
@@ -353,9 +361,23 @@ $( escape_xml "$( cat -v ./${name}.log )" )
         </failure>
     </testcase>
 EOT
+                    cat <<EOT >> "${SCRIPT_DIR}/${JSON_REPORT}.tmp"
+    {
+        "name":"${test}",
+        "result": "failed"
+    }
+    ,
+EOT
                 else
                     cat <<EOT >> "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp"
     <testcase name="$((tests_count-1)) - ${test}" time="${delta_t}"></testcase>
+EOT
+                    cat <<EOT >> "${SCRIPT_DIR}/${JSON_REPORT}.tmp"
+    {
+        "name":"${test}",
+        "result": "passed"
+    }
+    ,
 EOT
                 fi
             done
@@ -372,6 +394,11 @@ EOT
 $(cat "${SCRIPT_DIR}/${JUNIT_REPORT}.tmp")
   </testsuite>
 </testsuites>
+EOT
+        cat <<EOT >> "${SCRIPT_DIR}/${JSON_REPORT}"
+[
+$(sed '$d'  "${SCRIPT_DIR}/${JSON_REPORT}.tmp")
+]
 EOT
 
         if [[ ${#failed_test[@]} > 0 ]]
