@@ -7,12 +7,9 @@ template <typename DataType, size_t N_RANKS>
 sycl::event alltoall_vec_write(sycl::queue &queue,
                                const std::array<DataType *, N_RANKS> &send_bufs,
                                std::array<DataType *, N_RANKS> &recv_bufs,
-                               size_t count_bytes,
+                               size_t per_rank_count,
                                size_t rank,
                                sycl::event &dep) {
-    size_t per_rank_count = count_bytes / N_RANKS;
-    assert(per_rank_count * N_RANKS == count_bytes); // case not handled
-
     const size_t vec_size = 8 / sizeof(DataType);
     assert(vec_size > 0);
 
@@ -46,12 +43,9 @@ template <typename DataType, size_t N_RANKS>
 sycl::event alltoall_vec_read(sycl::queue &queue,
                               const std::array<DataType *, N_RANKS> &send_bufs,
                               std::array<DataType *, N_RANKS> &recv_bufs,
-                              size_t count_bytes,
+                              size_t per_rank_count,
                               size_t rank,
                               sycl::event &dep) {
-    size_t per_rank_count = count_bytes / N_RANKS;
-    assert(per_rank_count * N_RANKS == count_bytes); // case not handled
-
     const size_t vec_size = 8 / sizeof(DataType);
     assert(vec_size > 0);
 
@@ -139,13 +133,13 @@ ccl::event alltoall_large_impl(const void *send_buf,
     switch (ccl::global_data::env().sycl_alltoall_protocol) {
         case ccl_sycl_alltoall_protocol::read: {
             kernel_event = alltoall_large_read_impl<T, N_RANKS>(
-                send_buf, recv_buf, count * N_RANKS, dtype, comm, global_stream, barrier_event1);
+                send_buf, recv_buf, count, dtype, comm, global_stream, barrier_event1);
 
             break;
         }
         case ccl_sycl_alltoall_protocol::write: {
             kernel_event = alltoall_large_write_impl<T, N_RANKS>(
-                send_buf, recv_buf, count * N_RANKS, dtype, comm, global_stream, barrier_event1);
+                send_buf, recv_buf, count, dtype, comm, global_stream, barrier_event1);
 
             break;
         }
