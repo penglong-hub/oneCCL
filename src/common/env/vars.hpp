@@ -1144,13 +1144,31 @@ constexpr const char* CCL_ZE_ENABLE = "CCL_ZE_ENABLE";
 constexpr const char* CCL_ZE_FINI_WA = "CCL_ZE_FINI_WA";
 constexpr const char* CCL_ZE_MULTI_WORKERS = "CCL_ZE_MULTI_WORKERS";
 
-// read or write
-constexpr const char* CCL_SYCL_ALLTOALL_PROTOCOL = "CCL_SYCL_ALLTOALL_PROTOCOL";
 /**
  * @addtogroup OneCCLvars
  * @{
  */
-
+/**
+ * @brief Set this environment variable to select read or write based device-to-device data copy for the alltoall collective using device (GPU) buffers.
+ *
+ * @details
+ *
+ * Syntax
+ * CCL_SYCL_ALLTOALL_PROTOCOL="<value>"
+ *
+ * Arguments
+ *
+ * "<value>"	Description
+ * 	- read	Uses read based copy to transfer data across GPUs for the alltoall collective.
+ * 	- write	Uses write based copy to transfer data across GPUs for the alltoall collective (default).
+ *
+ * Description
+ *
+ * Set this environment variable to select read or write based device-to-device data copy for the alltoall collective using device (GPU) buffers.
+ *
+ * By-default: "write"
+ */
+constexpr const char* CCL_SYCL_ALLTOALL_PROTOCOL = "CCL_SYCL_ALLTOALL_PROTOCOL";
 /**
  * @brief Set the directory path for DRM render devices.
  *
