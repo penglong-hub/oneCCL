@@ -24,7 +24,7 @@ public:
     std::unordered_map<int, std::vector<char>> all_hostnames_raw_globs;
     std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> hash_table;
 
-    int current_global_id;
+    int current_global_id = ccl_comm::invalid_id;
     std::unordered_map<int, pthread_barrier_t> barrier_waits;
 
     shared_resources() = default;
