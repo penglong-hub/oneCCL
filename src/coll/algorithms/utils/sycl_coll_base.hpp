@@ -6,7 +6,7 @@
 #include <system_error>
 
 #include <sycl/sycl.hpp>
-#include <ext/intel/esimd.hpp>
+#include <sycl/ext/intel/esimd.hpp>
 
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 #include "comm/comm_interface.hpp"
