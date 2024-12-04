@@ -997,6 +997,27 @@ This enviroment variable enables or disables the oversubscription throw check
 By-default: &quot;1&quot; 
         
 
+## CCL_SYCL_ALLTOALL_PROTOCOL
+
+
+Set this environment variable to select read or write based device-to-device data copy for the alltoall collective using device (GPU) buffers. 
+        
+
+
+Syntax CCL_SYCL_ALLTOALL_PROTOCOL=&quot;&lt;value&gt;&quot;
+Arguments
+&quot;&lt;value&gt;&quot; Description
+ - read Uses read based copy to transfer data across GPUs for the alltoall collective.
+
+ - write Uses write based copy to transfer data across GPUs for the alltoall collective (default).
+
+
+
+Description
+Set this environment variable to select read or write based device-to-device data copy for the alltoall collective using device (GPU) buffers.
+By-default: &quot;write&quot; 
+        
+
 ## CCL_DRMFD_DEV_RENDER_DIR_PATH
 
 

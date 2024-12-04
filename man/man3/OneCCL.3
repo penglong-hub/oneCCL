@@ -1,8 +1,8 @@
-.TH "OneCCLvars" 3 "Tue Nov 5 2024" "Version 2021.15.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "OneCCLvars" 3 "Version 2021.15.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
-OneCCLvars
+OneCCLvars \- OneCCL Environment Variables
 .SH SYNOPSIS
 .br
 .PP
@@ -217,6 +217,10 @@ OneCCLvars
 .RI "\fBCCL_ZE_ENABLE_OVERSUBSCRIPTION_THROW\fP"
 .br
 .RI "Set to enable oversubscription throw for all collectives\&. "
+.ti -1c
+.RI "\fBCCL_SYCL_ALLTOALL_PROTOCOL\fP"
+.br
+.RI "Set this environment variable to select read or write based device-to-device data copy for the alltoall collective using device (GPU) buffers\&. "
 .ti -1c
 .RI "\fBCCL_DRMFD_DEV_RENDER_DIR_PATH\fP"
 .br
@@ -919,6 +923,25 @@ offload Using device buffers directly into mpi/ofi layer skipping prepost copies
 .PP
 .PP
 By-default: 'topo' if sycl and l0 are enabled, otherwise offload for ofi/mpi transport 
+.SS "CCL_SYCL_ALLTOALL_PROTOCOL"
+
+.PP
+Set this environment variable to select read or write based device-to-device data copy for the alltoall collective using device (GPU) buffers\&. Syntax CCL_SYCL_ALLTOALL_PROTOCOL='<value>'
+.PP
+Arguments
+.PP
+'<value>' Description
+.IP "\(bu" 2
+read Uses read based copy to transfer data across GPUs for the alltoall collective\&.
+.IP "\(bu" 2
+write Uses write based copy to transfer data across GPUs for the alltoall collective (default)\&.
+.PP
+.PP
+Description
+.PP
+Set this environment variable to select read or write based device-to-device data copy for the alltoall collective using device (GPU) buffers\&.
+.PP
+By-default: 'write' 
 .SS "CCL_WORKER_AFFINITY"
 
 .PP
@@ -1058,11 +1081,13 @@ By-default: '536870912'
 .SH "Author"
 .PP 
 Generated automatically by Doxygen for Intel® oneAPI Collective Communications Library from the source code\&.
-.TH "ExpOneCCLvars" 3 "Tue Nov 5 2024" "Version 2021.15.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
+.TH "ExpOneCCLvars" 3 "Version 2021.15.0" "Intel® oneAPI Collective Communications Library" \" -*- nroff -*-
 .ad l
 .nh
 .SH NAME
-ExpOneCCLvars \- Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed\&.  
+ExpOneCCLvars \- Experimental OneCCL Environment Variables
+.PP
+ \- Experimental OneCCL Environment Variables Functionality of these variables has not been (fully) tested and, therefore, cannot be supported nor guaranteed\&.  
 
 .SH SYNOPSIS
 .br
