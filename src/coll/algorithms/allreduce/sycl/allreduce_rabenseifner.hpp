@@ -37,7 +37,7 @@ sycl::event allreduce_sycl_rabenseifner_blocking(sycl::queue &q,
     // blocking
     q.wait();
 
-    // to make sure that buffer con hold the larges possible block
+    // to make sure that buffer con hold the largest possible block
     // align an allocation size up to 4 bytes, to have a better vector reduction
     size_t total_size = count * ccl_dtype.size();
     void *tmp_buf = NULL;
@@ -87,6 +87,11 @@ sycl::event allreduce_sycl_rabenseifner_blocking(sycl::queue &q,
     int64_t tag =
         atl_comm->tag_creator->create(0 /* rank */, comm->get_comm_id(), pt2pt_sched_id, 0);
 
+    // ranks are divided into two groups, first 2 * rem, and the rest.
+    // In the first group, even rank send its data to odd rank, and they do
+    // not participate the rabenseifner.
+    // After this phase, the odd ranks of the first group and the second
+    // group go to the main algorithm.
     if (rank < 2 * rem) {
         if (rank % 2 == 0) {
             atl_req_t send_req;
@@ -304,16 +309,20 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
     }
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
+    if (original_deps) {
+        sycl_e = submit_wait_on_events(q, dep_events);
+        dep_events.clear();
+        dep_events.push_back(std::move(sycl_e));
+    }
+    else {
+        CCL_THROW_IF_NOT(dep_events.size() > 0,
+                         "allreduce_sycl_rabenseifner_nonblocking: empty dependence");
+    }
     if (send_buf != recv_buf) {
         sycl_e = q.submit([=](sycl::handler &h) {
             h.depends_on(dep_events);
             h.memcpy(recv_buf, send_buf, total_size);
         });
-        dep_events.clear();
-        dep_events.push_back(std::move(sycl_e));
-    }
-    else if (original_deps) {
-        sycl_e = submit_wait_on_events(q, dep_events);
         dep_events.clear();
         dep_events.push_back(std::move(sycl_e));
     }
@@ -346,6 +355,11 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
     int64_t tag =
         atl_comm->tag_creator->create(0 /* rank */, comm->get_comm_id(), pt2pt_sched_id, 0);
 
+    // ranks are divided into two groups, first 2 * rem, and the rest.
+    // In the first group, even rank send its data to odd rank, and they do
+    // not participate the rabenseifner.
+    // After this phase, the odd ranks of the first group and the second
+    // group go to the main algorithm.
     if (rank < 2 * rem) {
         if (rank % 2 == 0) {
             sycl_e = gpu_send_plain(q, recv_buf, count, rank + 1, tag, dtype, comm, dep_events);

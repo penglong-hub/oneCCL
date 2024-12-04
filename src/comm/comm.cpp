@@ -513,12 +513,12 @@ void* ccl_scaleout_host_bufs::get_scaleout_host_buf() {
     }
 
     auto old_index = index;
-    index = (index + 1) % 3;
+    index = (index + 1) % buf_count;
     return host_bufs[old_index];
 }
 
 void ccl_scaleout_host_bufs::put_scaleout_host_buf(const void* buf) {
-    int old_index = (index + 2) % 3;
+    int old_index = (index + buf_count - 1) % buf_count;
     CCL_THROW_IF_NOT(host_bufs[old_index] == buf, "put_scaleout_host_buf in wrong order");
     index = old_index;
 }
