@@ -86,10 +86,7 @@ public:
         ccl_stream *stream,
         std::vector<void *> ptrs,
         int exchange_id = 0) {
-        int rank = comm->rank();
-        for (size_t i = 0; i < ptrs.size(); i++) {
-            hash_table[exchange_id][rank] = ptrs;
-        }
+        hash_table[exchange_id][comm->rank()] = ptrs;
         pthread_barrier_wait(&barrier_waits[comm->global_current_id]);
     }
 
