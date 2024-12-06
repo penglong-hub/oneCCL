@@ -856,10 +856,8 @@ ccl::event ccl_comm::allgather_impl(const void* send_buf,
                                     const ccl::stream::impl_value_t& stream,
                                     const ccl::allgather_attr& attr,
                                     const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req = ccl_allgather_impl(
+    return ccl_allgather(
         send_buf, recv_buf, count, dtype, attr, this, get_stream_ptr(stream), deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
 }
 
 ccl::event ccl_comm::allgather_impl(const void* send_buf,
@@ -872,16 +870,8 @@ ccl::event ccl_comm::allgather_impl(const void* send_buf,
     ccl_coll_attr internal_attr(attr);
     internal_attr.is_vector_buf = 1;
 
-    ccl_request* req = ccl_allgather_impl(reinterpret_cast<const void*>(send_buf),
-                                          (void*)(recv_buf.data()),
-                                          count,
-                                          dtype,
-                                          internal_attr,
-                                          this,
-                                          get_stream_ptr(stream),
-                                          deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_allgather(
+        send_buf, (void*)(recv_buf.data()), count, dtype, attr, this, get_stream_ptr(stream), deps);
 }
 
 /* allgatherv */
