@@ -18,23 +18,6 @@ extern "C" {
 #define UMF_OS_RESULTS_START_FROM 1000
 /// @endcond
 
-/// @brief Protection of the memory allocations
-typedef enum umf_mem_protection_flags_t {
-    UMF_PROTECTION_NONE = (1 << 0),  ///< Memory allocations can not be accessed
-    UMF_PROTECTION_READ = (1 << 1),  ///< Memory allocations can be read.
-    UMF_PROTECTION_WRITE = (1 << 2), ///< Memory allocations can be written.
-    UMF_PROTECTION_EXEC = (1 << 3),  ///< Memory allocations can be executed.
-    /// @cond
-    UMF_PROTECTION_MAX // must be the last one
-    /// @endcond
-} umf_mem_protection_flags_t;
-
-/// @brief Memory visibility mode
-typedef enum umf_memory_visibility_t {
-    UMF_MEM_MAP_PRIVATE = 1, ///< private memory mapping
-    UMF_MEM_MAP_SHARED, ///< shared memory mapping (supported on Linux only)
-} umf_memory_visibility_t;
-
 /// @brief Memory binding mode
 /// Specifies how memory is bound to NUMA nodes on systems that support NUMA.
 /// Not every mode is supported on every system.
@@ -57,31 +40,97 @@ typedef enum umf_numa_mode_t {
     /// fulfilled, memory will be allocated from other nodes.
     UMF_NUMA_MODE_PREFERRED,
 
+    /// Allocation will be split evenly across nodes specified in nodemask.
+    /// umf_numa_split_partition_t can be passed in umf_os_memory_provider_params_t structure
+    /// to specify other distribution.
+    UMF_NUMA_MODE_SPLIT,
     /// The memory is allocated on the node of the CPU that triggered the
     /// allocation. If this mode is specified, nodemask must be NULL and
     /// maxnode must be 0.
     UMF_NUMA_MODE_LOCAL, // TODO: should this be a hint or strict policy?
 } umf_numa_mode_t;
 
-/// @brief Memory provider settings struct
-typedef struct umf_os_memory_provider_params_t {
-    /// Combination of 'umf_mem_protection_flags_t' flags
-    unsigned protection;
-    /// memory visibility mode
-    umf_memory_visibility_t visibility;
+/// @brief This structure specifies a user-defined page distribution
+/// within a single allocation in UMF_NUMA_MODE_SPLIT mode.
+typedef struct umf_numa_split_partition_t {
+    /// The weight of the partition, representing the proportion of
+    /// the allocation that should be assigned to this NUMA node.
+    unsigned weight;
+    /// The NUMA node where the pages assigned to this partition will be bound.
+    unsigned target;
+} umf_numa_split_partition_t;
 
-    // NUMA config
-    /// ordered list of numa nodes
-    unsigned *numa_list;
-    /// length of numa_list
-    unsigned numa_list_len;
+struct umf_os_memory_provider_params_t;
 
-    /// Describes how node list is interpreted
-    umf_numa_mode_t numa_mode;
-    /// part size for interleave mode - 0 means default (system specific)
-    /// It might be rounded up because of HW constraints
-    size_t part_size;
-} umf_os_memory_provider_params_t;
+typedef struct umf_os_memory_provider_params_t
+    *umf_os_memory_provider_params_handle_t;
+
+/// @brief  Create a struct to store parameters of the OS memory provider.
+/// @param  hParams [out] handle to the newly created parameters struct.
+/// @return UMF_RESULT_SUCCESS on success or appropriate error code on failure.
+umf_result_t umfOsMemoryProviderParamsCreate(
+    umf_os_memory_provider_params_handle_t *hParams);
+
+/// @brief  Destroy parameters struct.
+/// @param  hParams handle to the parameters of the OS memory provider.
+/// @return UMF_RESULT_SUCCESS on success or appropriate error code on failure.
+umf_result_t umfOsMemoryProviderParamsDestroy(
+    umf_os_memory_provider_params_handle_t hParams);
+
+/// @brief  Set protection flags for the OS memory provider.
+/// @param  hParams handle to the parameters of the OS memory provider.
+/// @param  protection combination of \p umf_mem_protection_flags_t flags.
+/// @return UMF_RESULT_SUCCESS on success or appropriate error code on failure.
+umf_result_t umfOsMemoryProviderParamsSetProtection(
+    umf_os_memory_provider_params_handle_t hParams, unsigned protection);
+
+/// @brief  Set visibility mode for the OS memory provider.
+/// @param  hParams handle to the parameters of the OS memory provider.
+/// @param  visibility memory visibility mode.
+/// @return UMF_RESULT_SUCCESS on success or appropriate error code on failure.
+umf_result_t umfOsMemoryProviderParamsSetVisibility(
+    umf_os_memory_provider_params_handle_t hParams,
+    umf_memory_visibility_t visibility);
+
+/// @brief  Set a name of a shared memory file for the OS memory provider.
+/// @param  hParams handle to the parameters of the OS memory provider.
+/// @param  shm_name a name of a shared memory file.
+/// @return UMF_RESULT_SUCCESS on success or appropriate error code on failure.
+umf_result_t umfOsMemoryProviderParamsSetShmName(
+    umf_os_memory_provider_params_handle_t hParams, const char *shm_name);
+
+/// @brief  Set NUMA nodes for the OS memory provider.
+/// @param  hParams handle to the parameters of the OS memory provider.
+/// @param  numa_list ordered list of NUMA nodes.
+/// @param  numa_list_len length of the numa_list.
+/// @return UMF_RESULT_SUCCESS on success or appropriate error code on failure.
+umf_result_t umfOsMemoryProviderParamsSetNumaList(
+    umf_os_memory_provider_params_handle_t hParams, unsigned *numa_list,
+    unsigned numa_list_len);
+
+/// @brief  Set NUMA mode for the OS memory provider.
+/// @param  hParams handle to the parameters of the OS memory provider.
+/// @param  numa_mode NUMA mode. Describes how node list is interpreted.
+/// @return UMF_RESULT_SUCCESS on success or appropriate error code on failure.
+umf_result_t umfOsMemoryProviderParamsSetNumaMode(
+    umf_os_memory_provider_params_handle_t hParams, umf_numa_mode_t numa_mode);
+
+/// @brief  Set part size for the interleave mode. 0 means default (system specific)
+///         It might be rounded up because of HW constraints.
+/// @param  hParams handle to the parameters of the OS memory provider.
+/// @param  part_size part size for interleave mode.
+/// @return UMF_RESULT_SUCCESS on success or appropriate error code on failure.
+umf_result_t umfOsMemoryProviderParamsSetPartSize(
+    umf_os_memory_provider_params_handle_t hParams, size_t part_size);
+
+/// @brief  Set partitions for the split mode.
+/// @param  hParams handle to the parameters of the OS memory provider.
+/// @param  partitions ordered list of the partitions for the split mode.
+/// @param  partitions_len length of the partitions array.
+/// @return UMF_RESULT_SUCCESS on success or appropriate error code on failure.
+umf_result_t umfOsMemoryProviderParamsSetPartitions(
+    umf_os_memory_provider_params_handle_t hParams,
+    umf_numa_split_partition_t *partitions, unsigned partitions_len);
 
 /// @brief OS Memory Provider operation results
 typedef enum umf_os_memory_provider_native_error {
@@ -96,21 +145,6 @@ typedef enum umf_os_memory_provider_native_error {
 } umf_os_memory_provider_native_error_t;
 
 umf_memory_provider_ops_t *umfOsMemoryProviderOps(void);
-
-/// @brief Create default params for os memory provider
-static inline umf_os_memory_provider_params_t
-umfOsMemoryProviderParamsDefault(void) {
-    umf_os_memory_provider_params_t params = {
-        UMF_PROTECTION_READ | UMF_PROTECTION_WRITE, /* protection */
-        UMF_MEM_MAP_PRIVATE,                        /* visibility mode */
-        NULL,                                       /* numa_list */
-        0,                                          /* numa_list_len */
-        UMF_NUMA_MODE_DEFAULT,                      /* numa_mode */
-        0                                           /* part_size */
-    };
-
-    return params;
-}
 
 #ifdef __cplusplus
 }
