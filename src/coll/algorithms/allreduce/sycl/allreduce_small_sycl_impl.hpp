@@ -243,28 +243,16 @@ ccl::event allreduce_small_impl(const void *send_buf,
     else if (count * dsize <= sec_0) {
         // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
         kernel_event = reduce_sum_invoke.template operator()<1, 16, 1, 1>(dep_events);
-        if (comm->is_multi_thread_instance() == true) {
-            pthread_barrier_wait(
-                &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
-        }
     }
     else if (count * dsize <= sec_1) {
         constexpr int vec_size = get_num_elements<T, 8>();
         // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
         kernel_event = reduce_sum_invoke.template operator()<vec_size, 16, 1, 1>(dep_events);
-        if (comm->is_multi_thread_instance() == true) {
-            pthread_barrier_wait(
-                &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
-        }
     }
     else if (count * dsize <= sec_2) {
         constexpr int vec_size = get_num_elements<T, 16>();
         // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
         kernel_event = reduce_sum_invoke.template operator()<vec_size, 16, 1, 1>(dep_events);
-        if (comm->is_multi_thread_instance() == true) {
-            pthread_barrier_wait(
-                &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
-        }
     }
     else {
         if (comm_size <= 2) {
