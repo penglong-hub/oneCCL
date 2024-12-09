@@ -15,6 +15,7 @@
 namespace ccl {
 
 typedef struct umf_lib_ops {
+    decltype(umfPoolGetIPCHandler) *umfPoolGetIPCHandler;
     decltype(umfGetIPCHandle) *umfGetIPCHandle;
     decltype(umfPutIPCHandle) *umfPutIPCHandle;
     decltype(umfOpenIPCHandle) *umfOpenIPCHandle;
@@ -25,17 +26,33 @@ typedef struct umf_lib_ops {
     decltype(umfMemoryProviderCreate) *umfMemoryProviderCreate;
     decltype(umfLevelZeroMemoryProviderOps) *umfLevelZeroMemoryProviderOps;
     decltype(umfProxyPoolOps) *umfProxyPoolOps;
+    decltype(umfLevelZeroMemoryProviderParamsCreate) *umfLevelZeroMemoryProviderParamsCreate;
+    decltype(umfLevelZeroMemoryProviderParamsSetMemoryType)
+        *umfLevelZeroMemoryProviderParamsSetMemoryType;
+    decltype(umfLevelZeroMemoryProviderParamsSetDevice) *umfLevelZeroMemoryProviderParamsSetDevice;
+    decltype(
+        umfLevelZeroMemoryProviderParamsSetContext) *umfLevelZeroMemoryProviderParamsSetContext;
 } umf_lib_ops_t;
 
-static std::vector<std::string> umf_fn_names = {
-    "umfGetIPCHandle",   "umfPutIPCHandle",         "umfOpenIPCHandle",
-    "umfCloseIPCHandle", "umfPoolDestroy",          "umfPoolCreate",
-    "umfPoolFree",       "umfMemoryProviderCreate", "umfLevelZeroMemoryProviderOps",
-    "umfProxyPoolOps"
-};
+static std::vector<std::string> umf_fn_names = { "umfPoolGetIPCHandler",
+                                                 "umfGetIPCHandle",
+                                                 "umfPutIPCHandle",
+                                                 "umfOpenIPCHandle",
+                                                 "umfCloseIPCHandle",
+                                                 "umfPoolDestroy",
+                                                 "umfPoolCreate",
+                                                 "umfPoolFree",
+                                                 "umfMemoryProviderCreate",
+                                                 "umfLevelZeroMemoryProviderOps",
+                                                 "umfProxyPoolOps",
+                                                 "umfLevelZeroMemoryProviderParamsCreate",
+                                                 "umfLevelZeroMemoryProviderParamsSetMemoryType",
+                                                 "umfLevelZeroMemoryProviderParamsSetDevice",
+                                                 "umfLevelZeroMemoryProviderParamsSetContext" };
 
 extern ccl::umf_lib_ops_t umf_lib_ops;
 
+#define umfPoolGetIPCHandler          ccl::umf_lib_ops.umfPoolGetIPCHandler
 #define umfGetIPCHandle               ccl::umf_lib_ops.umfGetIPCHandle
 #define umfPutIPCHandle               ccl::umf_lib_ops.umfPutIPCHandle
 #define umfOpenIPCHandle              ccl::umf_lib_ops.umfOpenIPCHandle
@@ -46,6 +63,14 @@ extern ccl::umf_lib_ops_t umf_lib_ops;
 #define umfMemoryProviderCreate       ccl::umf_lib_ops.umfMemoryProviderCreate
 #define umfLevelZeroMemoryProviderOps ccl::umf_lib_ops.umfLevelZeroMemoryProviderOps
 #define umfProxyPoolOps               ccl::umf_lib_ops.umfProxyPoolOps
+#define umfLevelZeroMemoryProviderParamsCreate \
+    ccl::umf_lib_ops.umfLevelZeroMemoryProviderParamsCreate
+#define umfLevelZeroMemoryProviderParamsSetMemoryType \
+    ccl::umf_lib_ops.umfLevelZeroMemoryProviderParamsSetMemoryType
+#define umfLevelZeroMemoryProviderParamsSetDevice \
+    ccl::umf_lib_ops.umfLevelZeroMemoryProviderParamsSetDevice
+#define umfLevelZeroMemoryProviderParamsSetContext \
+    ccl::umf_lib_ops.umfLevelZeroMemoryProviderParamsSetContext
 
 bool umf_api_init();
 void umf_api_fini();
