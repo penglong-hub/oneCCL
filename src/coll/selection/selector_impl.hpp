@@ -189,10 +189,6 @@ void ccl_algorithm_selector_base<algo_group_type>::init() {
 
 template <typename algo_group_type>
 void ccl_algorithm_selector_base<algo_group_type>::print() const {
-    size_t elem_size;
-    algo_group_type elem_algo;
-    ccl_selection_border_type elem_border;
-
     std::stringstream str;
     auto tables_to_print = std::vector<const ccl_selection_table_t<algo_group_type>*>{
         &main_table, &fallback_table, &scaleout_table
@@ -207,33 +203,66 @@ void ccl_algorithm_selector_base<algo_group_type>::print() const {
         table_name = (table == &scaleout_table) ? "scaleout table" : table_name;
 
         str << "  " << table_name << std::endl;
-
-        for (auto it = table->begin(); it != table->end(); ++it) {
-            const ccl_selection_table_t<algo_group_type>& table_ref = *table;
-            ccl_selection_unpack_elem(elem_size, elem_algo, elem_border, it, table_ref);
-
-            size_t left_size = 0, right_size = 0;
-            if (elem_border == ccl_selection_border_both) {
-                left_size = right_size = elem_size;
-            }
-            else if (elem_border == ccl_selection_border_left) {
-                left_size = elem_size;
-                it++;
-                ccl_selection_unpack_elem(elem_size, elem_algo, elem_border, it, table_ref);
-                CCL_THROW_IF_NOT(elem_border == ccl_selection_border_right);
-                right_size = elem_size;
-            }
-
-            str << "    ["
-                << ((left_size == CCL_SELECTION_MAX_COLL_SIZE) ? CCL_SELECTION_MAX_COLL_SIZE_STR
-                                                               : std::to_string(left_size))
-                << " - "
-                << ((right_size == CCL_SELECTION_MAX_COLL_SIZE) ? CCL_SELECTION_MAX_COLL_SIZE_STR
-                                                                : std::to_string(right_size))
-                << "]: " << ccl_coll_algorithm_to_str(elem_algo) << std::endl;
-        }
+        str << ccl_algorithm_selector_base<algo_group_type>::table_to_str(*table);
     }
     LOG_DEBUG(str.str());
+}
+
+template <typename algo_group_type>
+std::string ccl_algorithm_selector_base<algo_group_type>::table_to_str(
+    const ccl_selection_table_t<algo_group_type>& table) {
+    size_t elem_size;
+    algo_group_type elem_algo;
+    // elem_border represents which border the current is on.
+    // ccl_selection_border_left means the current element is on the left border,
+    // ccl_selection_border_right means the current element is on the right,
+    // while ccl_selection_border_both means the current element covers all sizes.
+    ccl_selection_border_type elem_border;
+
+    std::stringstream str;
+    for (auto it = table.begin(); it != table.end(); ++it) {
+        ccl_selection_unpack_elem(elem_size, elem_algo, elem_border, it, table);
+
+        size_t left_size = 0, right_size = 0;
+        if (elem_border == ccl_selection_border_both) {
+            left_size = right_size = elem_size;
+        }
+        else if (elem_border == ccl_selection_border_left) {
+            left_size = elem_size;
+            it++;
+            if (it == table.end()) {
+                CCL_THROW("missing right border");
+            }
+            ccl_selection_unpack_elem(elem_size, elem_algo, elem_border, it, table);
+            CCL_THROW_IF_NOT(elem_border == ccl_selection_border_right);
+            right_size = elem_size;
+        }
+
+        str << "    ["
+            << ((left_size == CCL_SELECTION_MAX_COLL_SIZE) ? CCL_SELECTION_MAX_COLL_SIZE_STR
+                                                           : std::to_string(left_size))
+            << " - "
+            << ((right_size == CCL_SELECTION_MAX_COLL_SIZE) ? CCL_SELECTION_MAX_COLL_SIZE_STR
+                                                            : std::to_string(right_size))
+            << "]: " << ccl_coll_algorithm_to_str(elem_algo) << std::endl;
+    }
+    return str.str();
+}
+
+// return algo in the table based on size in bytes
+template <typename algo_group_type>
+algo_group_type ccl_algorithm_selector_base<algo_group_type>::get_value_from_table(
+    size_t size,
+    const ccl_selection_table_t<algo_group_type>& table) {
+    auto lower_bound = table.lower_bound(size);
+    if (lower_bound == table.end()) {
+        CCL_THROW("Size ", size, " is out of range. Check table configuration.");
+    }
+    size_t elem_size;
+    algo_group_type elem_algo;
+    ccl_selection_border_type elem_border;
+    ccl_selection_unpack_elem(elem_size, elem_algo, elem_border, lower_bound, table);
+    return elem_algo;
 }
 
 template <typename algo_group_type>
