@@ -670,6 +670,10 @@ constexpr inline size_t get_num_elements() {
     }
 }
 
+inline bool is_pof2(size_t x) {
+    return x && !(x & (x - 1));
+}
+
 sycl::event sycl_average(sycl::queue &q,
                          void *reduce_buf,
                          const size_t reduce_count,

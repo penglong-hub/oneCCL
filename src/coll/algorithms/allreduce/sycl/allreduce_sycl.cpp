@@ -166,16 +166,58 @@ bool is_ag_remainder_supported(size_t send_count, size_t rem_count, ccl_datatype
                                  ccl::global_data::env().sycl_allgatherv_small_threshold;
 }
 
-bool select_direct(size_t size) {
-    bool direct = false;
-    // algorithm dispatching is done on total count, because
-    // currently the ring part is disabled, the direct threshold is the same
-    // as the main sycl scaleout threshold
-    if (size <= ccl::global_data::env().sycl_allreduce_scaleout_direct_threshold &&
-        ccl::global_data::env().atl_transport != ccl_atl_ofi) {
-        direct = true;
+allreduce_scaleout_algo select_large_algorithm(size_t comm_size) {
+    if (is_pof2(comm_size)) {
+        return allreduce_scaleout_algo::rabenseifner;
     }
-    return direct;
+    else {
+        return allreduce_scaleout_algo::ring;
+    }
+}
+
+// TODO: work on selection framework MLSL-3253
+// TODO: collect larger scale to enable >16 nodes selection
+allreduce_scaleout_algo select_algorithm(size_t size, size_t comm_size, ccl_datatype ccl_dtype) {
+    // small message size
+    // direct is the best option based on the latest perf results
+    // also message/comm size ranges
+    if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+        if (ccl_dtype == ccl::datatype::float16) {
+            // half precision data types: fp16
+            if (comm_size <= 8 && size <= 4 * 1024 * 1024) {
+                return allreduce_scaleout_algo::direct;
+            }
+            if (comm_size > 8 && size <= 8 * 1024 * 1024) {
+                return allreduce_scaleout_algo::direct;
+            }
+        }
+        else if (ccl_dtype == ccl::datatype::bfloat16) {
+            // half precision data types: bf16
+            if (comm_size <= 8 && size <= 8 * 1024 * 1024) {
+                return allreduce_scaleout_algo::direct;
+            }
+            if (comm_size > 8 && size <= 32 * 1024 * 1024) {
+                return allreduce_scaleout_algo::direct;
+            }
+        }
+        else {
+            // full precision data types and other
+            if (size <= ccl::global_data::env().sycl_allreduce_scaleout_direct_threshold) {
+                return allreduce_scaleout_algo::direct;
+            }
+        }
+    }
+    // medium/large message size
+    if (comm_size <= 16) {
+        return select_large_algorithm(comm_size);
+    }
+    // default/other cases
+    if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+        return allreduce_scaleout_algo::direct;
+    }
+    else {
+        return select_large_algorithm(size);
+    }
 }
 
 ccl::event allreduce_sycl_multi_node_rs_phase(sycl::queue& q,
@@ -354,15 +396,16 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
 
     done = true;
 
+    // double check single node case
     if (r2r_comm->size() == 1) {
         LOG_DEBUG("allreduce calls single node");
         return allreduce_sycl_single_node(
             q, send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream, deps, done);
     }
 
+    // fallback to scheduler
     if (count * ccl_dtype.size() > ccl::global_data::env().sycl_allreduce_scaleout_threshold ||
         ccl::global_data::env().sycl_esimd) {
-        // fallback
         LOG_DEBUG("allreduce count size = ",
                   count * ccl_dtype.size(),
                   " is above scaleout SYCL threshold = ",
@@ -374,7 +417,8 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
 
     // only do scale-out
     if (node_comm->size() == 1) {
-        bool direct = select_direct(count * ccl_dtype.size());
+        allreduce_scaleout_algo scaleout_algo =
+            select_algorithm(count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
         ev = allreduce_scaleout_sycl(q,
                                      send_buf,
                                      recv_buf,
@@ -383,9 +427,9 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                      ccl::reduction::sum,
                                      global_comm,
                                      deps,
+                                     scaleout_algo,
                                      true, /* original_deps */
                                      done,
-                                     direct,
                                      false /*is_cpu_buffers*/);
 
         if (reduction == ccl::reduction::avg) {
@@ -486,9 +530,9 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          ccl::reduction::sum,
                                          global_comm,
                                          evs,
+                                         allreduce_scaleout_algo::direct,
                                          true, /* original_deps */
                                          done,
-                                         true /*direct*/,
                                          false /*is_cpu_buffers*/);
             if (!done) {
                 LOG_INFO("allreduce_sycl allreduce_scaleout_sycl for remainder count"
@@ -564,17 +608,21 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                       scaleout_counts,
                       " - allreduce_scaleout_sycl");
             bool direct = select_direct(iter_count * ccl_dtype.size());
+            allreduce_scaleout_algo scaleout_algo =
+                select_algorithm(iter_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
+            void* scaleout_send_ptr =
+                scaleout_algo == allreduce_scaleout_algo::direct ? MPI_IN_PLACE : scaleout_ptr;
             ev = allreduce_scaleout_sycl(q,
-                                         direct ? MPI_IN_PLACE : scaleout_ptr,
+                                         scaleout_send_ptr,
                                          scaleout_ptr,
                                          scaleout_counts,
                                          dtype,
                                          ccl::reduction::sum,
                                          r2r_comm,
                                          evs,
+                                         scaleout_algo,
                                          false, /* original_deps */
                                          done,
-                                         direct,
                                          false /*is_cpu_buffers*/);
             if (!done) {
                 LOG_INFO("allreduce_sycl scaleout was not done -- falling back");

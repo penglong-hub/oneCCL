@@ -22,7 +22,6 @@ SYCL_ALLREDUCE_FUNCTIONS(large)
 namespace ccl {
 
 namespace v1 {
-
 event allreduce_sycl(sycl::queue& q,
                      const void* send_buf,
                      void* recv_buf,
@@ -38,6 +37,8 @@ event allreduce_sycl(sycl::queue& q,
 } // namespace v1
 
 } // namespace ccl
+
+enum class allreduce_scaleout_algo { direct, rabenseifner, ring };
 
 ccl::event allreduce_small(const void* send_buf,
                            void* recv_buf,
@@ -65,7 +66,7 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
                                    ccl::reduction reduction,
                                    ccl_comm* comm,
                                    const ccl::vector_class<ccl::event>& deps,
+                                   allreduce_scaleout_algo algo,
                                    bool original_deps,
                                    bool& done,
-                                   bool direct,
                                    bool is_cpu_buffers = false);
