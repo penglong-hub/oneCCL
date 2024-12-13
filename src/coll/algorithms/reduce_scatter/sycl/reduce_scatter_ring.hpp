@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.hpp"
 #include "coll/coll_util.hpp"
 
@@ -237,12 +238,16 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
                                                         ccl_comm *comm,
                                                         const vector_class<event> &deps,
                                                         bool original_deps,
+                                                        sycl_reduce_scatter_tune_attr tune_attr,
                                                         bool &done) {
     sycl::event sycl_e;
     int world = comm->size();
     int rank = comm->rank();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+
+    // tuning parameters
+    size_t pipeline_chunk_size = tune_attr.pipeline_chunk_size;
 
     // prepare ring block counts/sizes, the last block handles the remainder
     size_t main_block_count = count / world;
@@ -322,8 +327,13 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
 
     // calculate the number of chunks required for pipeline
     size_t nchunks;
-    pipe_prep(main_block_count, last_block_count, ccl_dtype.size(), nchunks);
-    LOG_DEBUG("Reduce_scatter ring block_count: ", main_block_count, " nchunks: ", nchunks);
+    pipe_prep(main_block_count, last_block_count, ccl_dtype.size(), pipeline_chunk_size, nchunks);
+    LOG_DEBUG("Reduce_scatter ring block_count: ",
+              main_block_count,
+              " nchunks: ",
+              nchunks,
+              " chunk_size: ",
+              pipeline_chunk_size);
 
     int index = 0;
     int iter = 0;
@@ -425,8 +435,13 @@ inline sycl::event reduce_scatter_ring_nonblocking(sycl::queue &q,
                                                    bool original_deps,
                                                    bool &done) {
     size_t total_count = recv_count * comm->size();
+
+    // TODO: move tuning to upper level
+    size_t auto_pipeline_chunk_size = select_chunk_size();
+    sycl_reduce_scatter_tune_attr tune_attr = { reduce_scatter_scaleout_algo::ring, auto_pipeline_chunk_size };
+
     return reduce_scatter_ring_nonblocking_impl<T>(
-        q, send_buf, recv_buf, total_count, dtype, reduction, comm, deps, original_deps, done);
+        q, send_buf, recv_buf, total_count, dtype, reduction, comm, deps, original_deps, tune_attr, done);
 }
 
 inline sycl::event reduce_scatter_ring(sycl::queue &q,

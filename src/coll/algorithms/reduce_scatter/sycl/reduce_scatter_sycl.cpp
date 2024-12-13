@@ -1,5 +1,4 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
-//#include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_ring.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
 
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)

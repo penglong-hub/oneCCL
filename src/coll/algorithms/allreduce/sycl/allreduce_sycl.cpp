@@ -153,6 +153,15 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
     return e;
 }
 
+bool do_fallback_to_scheduler(size_t size) {
+    bool is_above_threshold = size > ccl::global_data::env().sycl_allreduce_scaleout_threshold;
+    bool exception_cases = ccl::global_data::env().sycl_esimd ||
+                           (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
+                            (ccl::global_data::env().sycl_allreduce_scaleout_algo == "auto" ||
+                             ccl::global_data::env().sycl_allreduce_scaleout_algo == "direct"));
+    return is_above_threshold || exception_cases;
+}
+
 bool is_rs_remainder_supported(size_t recv_count,
                                size_t rem_count,
                                size_t comm_size,
@@ -164,60 +173,6 @@ bool is_rs_remainder_supported(size_t recv_count,
 bool is_ag_remainder_supported(size_t send_count, size_t rem_count, ccl_datatype ccl_dtype) {
     return rem_count != 0 && (send_count + rem_count) * ccl_dtype.size() <=
                                  ccl::global_data::env().sycl_allgatherv_small_threshold;
-}
-
-allreduce_scaleout_algo select_large_algorithm(size_t comm_size) {
-    if (is_pof2(comm_size)) {
-        return allreduce_scaleout_algo::rabenseifner;
-    }
-    else {
-        return allreduce_scaleout_algo::ring;
-    }
-}
-
-// TODO: work on selection framework MLSL-3253
-// TODO: collect larger scale to enable >16 nodes selection
-allreduce_scaleout_algo select_algorithm(size_t size, size_t comm_size, ccl_datatype ccl_dtype) {
-    // small message size
-    // direct is the best option based on the latest perf results
-    // also message/comm size ranges
-    if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
-        if (ccl_dtype == ccl::datatype::float16) {
-            // half precision data types: fp16
-            if (comm_size <= 8 && size <= 4 * 1024 * 1024) {
-                return allreduce_scaleout_algo::direct;
-            }
-            if (comm_size > 8 && size <= 8 * 1024 * 1024) {
-                return allreduce_scaleout_algo::direct;
-            }
-        }
-        else if (ccl_dtype == ccl::datatype::bfloat16) {
-            // half precision data types: bf16
-            if (comm_size <= 8 && size <= 8 * 1024 * 1024) {
-                return allreduce_scaleout_algo::direct;
-            }
-            if (comm_size > 8 && size <= 32 * 1024 * 1024) {
-                return allreduce_scaleout_algo::direct;
-            }
-        }
-        else {
-            // full precision data types and other
-            if (size <= ccl::global_data::env().sycl_allreduce_scaleout_direct_threshold) {
-                return allreduce_scaleout_algo::direct;
-            }
-        }
-    }
-    // medium/large message size
-    if (comm_size <= 16) {
-        return select_large_algorithm(comm_size);
-    }
-    // default/other cases
-    if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
-        return allreduce_scaleout_algo::direct;
-    }
-    else {
-        return select_large_algorithm(size);
-    }
 }
 
 ccl::event allreduce_sycl_multi_node_rs_phase(sycl::queue& q,
@@ -403,22 +358,20 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             q, send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream, deps, done);
     }
 
-    // fallback to scheduler
-    if (count * ccl_dtype.size() > ccl::global_data::env().sycl_allreduce_scaleout_threshold ||
-        ccl::global_data::env().sycl_esimd) {
+    if (do_fallback_to_scheduler(count * ccl_dtype.size())) {
         LOG_DEBUG("allreduce count size = ",
                   count * ccl_dtype.size(),
                   " is above scaleout SYCL threshold = ",
                   ccl::global_data::env().sycl_allreduce_scaleout_threshold,
-                  " or sycl::esimd mode is enabled -- falling back");
+                  " or sycl::esimd mode is enabled, or other conditions not met -- falling back");
         done = false;
         return ev;
     }
 
     // only do scale-out
     if (node_comm->size() == 1) {
-        allreduce_scaleout_algo scaleout_algo =
-            select_algorithm(count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
+        sycl_allreduce_tune_attr scaleout_tune_attr =
+            select_tune_attr(count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
         ev = allreduce_scaleout_sycl(q,
                                      send_buf,
                                      recv_buf,
@@ -427,8 +380,8 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                      ccl::reduction::sum,
                                      global_comm,
                                      deps,
-                                     scaleout_algo,
                                      true, /* original_deps */
+                                     scaleout_tune_attr,
                                      done,
                                      false /*is_cpu_buffers*/);
 
@@ -522,6 +475,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                 return ev;
             }
 
+            sycl_allreduce_tune_attr scaleout_tune_attr = { allreduce_scaleout_algo::direct };
             ev = allreduce_scaleout_sycl(q,
                                          (char*)send_buf + displ,
                                          (char*)recv_buf + displ,
@@ -530,8 +484,8 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          ccl::reduction::sum,
                                          global_comm,
                                          evs,
-                                         allreduce_scaleout_algo::direct,
                                          true, /* original_deps */
+                                         scaleout_tune_attr,
                                          done,
                                          false /*is_cpu_buffers*/);
             if (!done) {
@@ -572,7 +526,6 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
 
         // prepare scale-out data
         // last rank is a bit bigger to handle the remainder
-        void* scaleout_ptr = recv_rank_ptr;
         size_t scaleout_counts = node_comm->rank() == last_node_comm_rank
                                      ? counts_per_rank + remainder_count
                                      : counts_per_rank;
@@ -607,21 +560,21 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                       " and scaleout_count: ",
                       scaleout_counts,
                       " - allreduce_scaleout_sycl");
-            bool direct = select_direct(iter_count * ccl_dtype.size());
-            allreduce_scaleout_algo scaleout_algo =
-                select_algorithm(iter_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
-            void* scaleout_send_ptr =
-                scaleout_algo == allreduce_scaleout_algo::direct ? MPI_IN_PLACE : scaleout_ptr;
+            sycl_allreduce_tune_attr scaleout_tune_attr =
+                select_tune_attr(counts_per_rank * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
+            void* scaleout_send_ptr = scaleout_tune_attr.algo == allreduce_scaleout_algo::direct
+                                          ? MPI_IN_PLACE
+                                          : recv_rank_ptr;
             ev = allreduce_scaleout_sycl(q,
                                          scaleout_send_ptr,
-                                         scaleout_ptr,
+                                         recv_rank_ptr,
                                          scaleout_counts,
                                          dtype,
                                          ccl::reduction::sum,
                                          r2r_comm,
                                          evs,
-                                         scaleout_algo,
                                          false, /* original_deps */
+                                         scaleout_tune_attr,
                                          done,
                                          false /*is_cpu_buffers*/);
             if (!done) {

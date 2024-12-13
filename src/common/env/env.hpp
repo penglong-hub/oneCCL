@@ -211,8 +211,7 @@ public:
     size_t sycl_allreduce_small_threshold;
     size_t sycl_allreduce_medium_threshold;
     size_t sycl_allreduce_scaleout_threshold;
-    size_t sycl_allreduce_scaleout_direct_threshold;
-    bool sycl_allreduce_scaleout_rabenseifner;
+    std::string sycl_allreduce_scaleout_algo;
 
     bool sycl_reduce_scatter_tmp_buf;
     size_t sycl_reduce_scatter_small_threshold;
@@ -239,7 +238,8 @@ public:
     size_t sycl_scaleout_host_buf_size;
     size_t sycl_scaleout_device_buf_size;
     size_t sycl_kernels_line_size;
-    size_t sycl_pipeline_chunk_size;
+    size_t sycl_max_pipeline_chunk_size;
+    ssize_t sycl_pipeline_chunk_size;
     bool sycl_enable_pipeline_gpu_rdma;
     bool sycl_enable_direct_gpu_rdma;
     bool sycl_sub_communicator;

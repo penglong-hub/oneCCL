@@ -106,12 +106,14 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
                                    ccl::reduction reduction,
                                    ccl_comm* comm,
                                    const ccl::vector_class<ccl::event>& deps,
-                                   allreduce_scaleout_algo algo,
                                    bool original_deps,
+                                   sycl_allreduce_tune_attr tune_attr,
                                    bool& done,
                                    bool is_cpu_buffers) {
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     bool copy_to_host = ccl::global_data::env().sycl_enable_direct_gpu_rdma ? false : true;
+    allreduce_scaleout_algo algo = tune_attr.algo;
+
     sycl::event ev;
     done = false;
 
@@ -149,8 +151,17 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
                       count,
                       " datatype: ",
                       dtype);
-            ev = allreduce_scaleout_sycl_rabenseifner(
-                q, send_buf, recv_buf, count, dtype, reduction, comm, deps, original_deps, done);
+            ev = allreduce_scaleout_sycl_rabenseifner(q,
+                                                      send_buf,
+                                                      recv_buf,
+                                                      count,
+                                                      dtype,
+                                                      reduction,
+                                                      comm,
+                                                      deps,
+                                                      original_deps,
+                                                      tune_attr,
+                                                      done);
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
@@ -164,8 +175,17 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
                       count,
                       " datatype: ",
                       dtype);
-            ev = allreduce_scaleout_sycl_ring(
-                q, send_buf, recv_buf, count, dtype, reduction, comm, deps, original_deps, done);
+            ev = allreduce_scaleout_sycl_ring(q,
+                                              send_buf,
+                                              recv_buf,
+                                              count,
+                                              dtype,
+                                              reduction,
+                                              comm,
+                                              deps,
+                                              original_deps,
+                                              tune_attr,
+                                              done);
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
