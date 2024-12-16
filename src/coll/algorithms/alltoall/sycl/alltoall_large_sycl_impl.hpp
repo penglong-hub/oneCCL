@@ -66,6 +66,14 @@ size_t calculate_vec_size(const std::array<DataType *, N_RANKS> &send_bufs,
 
     size_t vec_size = worst_align / sizeof(DataType);
 
+    // it has been experimentally verified that PVC accepts data with half the required alignment
+    // for vectors of size 2 and datatypes of 4 bytes or lower
+    if (vec_size == 1 && sizeof(DataType) < sizeof(uint64_t)) {
+        LOG_DEBUG(
+            "increasing vec size by 2 for performance; "
+            "this causes undefined behavior but has been experimentally validated that it works");
+        vec_size = 2;
+    }
     if (vec_size == 0) {
         // further execution might or might not cause SIGBUS/other issues
         // print warning and continue
