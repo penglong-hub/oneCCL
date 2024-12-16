@@ -301,8 +301,7 @@ ccl::event allreduce_sycl_multi_node_ag_phase(sycl::queue& q,
                                         node_comm,
                                         global_stream,
                                         deps,
-                                        done,
-                                        true /* wait_on_deps */);
+                                        done);
         if (!done) {
             // fallback
             LOG_INFO("allreduce_sycl allgatherv was not done -- falling back");
@@ -387,158 +386,191 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
     // TODO: Sycl allgatherv does not support counts that are non-divisible by the node_comm size.
     //       Once this support is enabled, the algorithm will be simplified.
 
-    size_t counts_per_rank = count / node_comm->size();
-    size_t remainder_count = count % node_comm->size();
+    size_t line_size = ccl::global_data::env().sycl_kernels_line_size;
+    CCL_THROW_IF_NOT(
+        !(line_size % ccl_dtype.size()), "datatype size not divisible by line_size=", line_size);
 
-    {
-        size_t line_size = ccl::global_data::env().sycl_kernels_line_size;
-        CCL_THROW_IF_NOT(!(line_size % ccl_dtype.size()),
-                         "datatype size not divisible by line_size=",
-                         line_size);
+    size_t counts_per_line = line_size / ccl_dtype.size();
 
-        size_t counts_per_line = line_size / ccl_dtype.size();
-        size_t total_lines = count / counts_per_line;
-        remainder_count = count % counts_per_line;
-
-        size_t lines_per_rank = total_lines / node_comm->size();
-        size_t remainder_lines = total_lines % node_comm->size();
-
-        counts_per_rank = lines_per_rank * counts_per_line;
-        remainder_count += remainder_lines * counts_per_line;
-
-        CCL_THROW_IF_NOT(count == remainder_count + (counts_per_rank * node_comm->size()),
-                         "Incorrect calculations for lines_per_rank.");
+    const int buf_size = global_comm->get_scaleout_device_buf_size();
+    size_t max_iter_count;
+    if (count * ccl_dtype.size() <= buf_size) {
+        max_iter_count = count;
+    }
+    else {
+        max_iter_count = buf_size / ccl_dtype.size();
+        max_iter_count = max_iter_count / counts_per_line / node_comm->size() * counts_per_line *
+                         node_comm->size();
     }
 
-    LOG_DEBUG("allreduce_sycl count=",
-              count,
-              " counts_per_rank=",
-              counts_per_rank,
-              " remainder_count=",
-              remainder_count);
+    std::vector<sycl::event> dep_events = get_sycl_events(deps);
+    std::vector<event> evs;
+    for (int i = 0; i < dep_events.size(); i++) {
+        ev = ccl::event::create_from_native(dep_events[i]);
+        evs.push_back(std::move(ev));
+    }
 
-    // single remainder case is handled by the direct MPI call due to performance reasons
-    if (counts_per_rank == 0 && remainder_count) {
-        LOG_INFO("using CPU-side algorithm for the remainder count=", remainder_count);
+    size_t displ = 0;
+    int nchunks = (count + max_iter_count - 1) / max_iter_count;
+    for (int i = 0; i < nchunks; i++) {
+        size_t iter_count = i < nchunks - 1 ? max_iter_count : count - displ;
 
-        if (ccl::global_data::env().atl_transport == ccl_atl_ofi) {
-            // fallback
-            LOG_DEBUG("allreduce count size = ",
-                      count * ccl_dtype.size(),
-                      " has only a single remainder to compute = ",
-                      remainder_count * ccl_dtype.size(),
-                      ", OFI transport cannot handle the case ",
-                      "-- falling back");
-            done = false;
+        size_t counts_per_rank = iter_count / node_comm->size();
+        size_t remainder_count = iter_count % node_comm->size();
+
+        {
+            size_t total_lines = iter_count / counts_per_line;
+            remainder_count = iter_count % counts_per_line;
+
+            size_t lines_per_rank = total_lines / node_comm->size();
+            size_t remainder_lines = total_lines % node_comm->size();
+
+            counts_per_rank = lines_per_rank * counts_per_line;
+            remainder_count += remainder_lines * counts_per_line;
+
+            CCL_THROW_IF_NOT(iter_count == remainder_count + (counts_per_rank * node_comm->size()),
+                             "Incorrect calculations for lines_per_rank.");
+        }
+
+        LOG_DEBUG("allreduce_sycl count=",
+                  iter_count,
+                  " counts_per_rank=",
+                  counts_per_rank,
+                  " remainder_count=",
+                  remainder_count);
+
+        // single remainder case (which is the last chunk) is handled by the
+        // direct MPI call due to performance reasons
+        if (counts_per_rank == 0 && remainder_count) {
+            CCL_ASSERT(i == nchunks - 1);
+            LOG_DEBUG("using CPU-side algorithm for the remainder count=", remainder_count);
+
+            if (ccl::global_data::env().atl_transport == ccl_atl_ofi) {
+                // fallback
+                LOG_DEBUG("allreduce count size = ",
+                          count * ccl_dtype.size(),
+                          " has only a single remainder to compute = ",
+                          remainder_count * ccl_dtype.size(),
+                          ", OFI transport cannot handle the case ",
+                          "-- falling back");
+                done = false;
+                return ev;
+            }
+
+            ev = allreduce_scaleout_sycl(q,
+                                         (char*)send_buf + displ,
+                                         (char*)recv_buf + displ,
+                                         iter_count,
+                                         dtype,
+                                         reduction,
+                                         global_comm,
+                                         evs,
+                                         true, /* original_deps */
+                                         done,
+                                         true /*direct*/,
+                                         false /*is_cpu_buffers*/);
+            if (!done) {
+                LOG_INFO("allreduce_sycl allreduce_scaleout_sycl for remainder count"
+                         " was not done -- falling back");
+            }
             return ev;
         }
 
-        ev = allreduce_scaleout_sycl(q,
-                                     send_buf,
-                                     recv_buf,
-                                     count,
-                                     dtype,
-                                     reduction,
-                                     global_comm,
-                                     deps,
-                                     true, /* original_deps */
-                                     done,
-                                     true /*direct*/,
-                                     false /*is_cpu_buffers*/);
+        // prepare current node rank offset inside recv buffer
+        const size_t recv_count_offset_bytes =
+            node_comm->rank() * counts_per_rank * ccl_dtype.size();
+        auto recv_rank_ptr = ptr_offset((char*)recv_buf + displ, recv_count_offset_bytes);
+
+        // prepare buffers offset to handle the remainder
+        const size_t remainder_offset_count = iter_count - remainder_count;
+        const size_t remainder_offset_bytes = remainder_offset_count * ccl_dtype.size();
+        auto remainder_send_buf = ptr_offset((char*)send_buf + displ, remainder_offset_bytes);
+        auto remainder_recv_buf = ptr_offset((char*)recv_buf + displ, remainder_offset_bytes);
+
+        // prepare scale-out data
+        // last rank is a bit bigger to handle the remainder
+        void* scaleout_ptr = recv_rank_ptr;
+        size_t scaleout_counts = node_comm->rank() == last_node_comm_rank
+                                     ? counts_per_rank + remainder_count
+                                     : counts_per_rank;
+
+        // scale-up reduce-scatter phase
+        ev = allreduce_sycl_multi_node_rs_phase(q,
+                                                (char*)send_buf + displ,
+                                                recv_rank_ptr,
+                                                counts_per_rank,
+                                                remainder_send_buf,
+                                                remainder_recv_buf,
+                                                remainder_count,
+                                                dtype,
+                                                reduction,
+                                                node_comm,
+                                                global_stream,
+                                                evs,
+                                                done);
         if (!done) {
-            LOG_INFO("allreduce_sycl allreduce_scaleout_sycl for remainder count"
-                     " was not done -- falling back");
+            LOG_INFO("allreduce_sycl reduce_scatter phase was not done -- falling back");
+            // fallback
+            return ev;
         }
-        return ev;
-    }
 
-    // prepare current node rank offset inside recv buffer
-    const size_t recv_count_offset_bytes = node_comm->rank() * counts_per_rank * ccl_dtype.size();
-    auto recv_rank_ptr = ptr_offset(recv_buf, recv_count_offset_bytes);
-
-    // prepare buffers offset to handle the remainder
-    const size_t remainder_offset_count = count - remainder_count;
-    const size_t remainder_offset_bytes = remainder_offset_count * ccl_dtype.size();
-    auto remainder_send_buf = ptr_offset(send_buf, remainder_offset_bytes);
-    auto remainder_recv_buf = ptr_offset(recv_buf, remainder_offset_bytes);
-
-    // prepare scale-out data
-    // last rank is a bit bigger to handle the remainder
-    void* scaleout_ptr = recv_rank_ptr;
-    size_t scaleout_counts = node_comm->rank() == last_node_comm_rank
-                                 ? counts_per_rank + remainder_count
-                                 : counts_per_rank;
-
-    // scale-up reduce-scatter phase
-    ev = allreduce_sycl_multi_node_rs_phase(q,
-                                            send_buf,
-                                            recv_rank_ptr,
-                                            counts_per_rank,
-                                            remainder_send_buf,
-                                            remainder_recv_buf,
-                                            remainder_count,
-                                            dtype,
-                                            reduction,
-                                            node_comm,
-                                            global_stream,
-                                            deps,
-                                            done);
-    if (!done) {
-        LOG_INFO("allreduce_sycl reduce_scatter phase was not done -- falling back");
-        // fallback
-        return ev;
-    }
-
-    // scaleout allreduce phase
-    {
-        std::vector<event> evs;
+        evs.clear();
         evs.push_back(std::move(ev));
 
-        LOG_DEBUG("allreduce_sycl scaleout count: ",
-                  count,
-                  " and scaleout_count: ",
-                  scaleout_counts,
-                  " - allreduce_scaleout_sycl");
-        bool direct = select_direct(count * ccl_dtype.size());
-        ev = allreduce_scaleout_sycl(q,
-                                     direct ? MPI_IN_PLACE : scaleout_ptr,
-                                     scaleout_ptr,
-                                     scaleout_counts,
-                                     dtype,
-                                     reduction,
-                                     r2r_comm,
-                                     evs,
-                                     false, /* original_deps */
-                                     done,
-                                     direct,
-                                     false /*is_cpu_buffers*/);
+        // scaleout allreduce phase
+        {
+            LOG_DEBUG("allreduce_sycl scaleout count: ",
+                      count,
+                      " and scaleout_count: ",
+                      scaleout_counts,
+                      " - allreduce_scaleout_sycl");
+            bool direct = select_direct(iter_count * ccl_dtype.size());
+            ev = allreduce_scaleout_sycl(q,
+                                         direct ? MPI_IN_PLACE : scaleout_ptr,
+                                         scaleout_ptr,
+                                         scaleout_counts,
+                                         dtype,
+                                         reduction,
+                                         r2r_comm,
+                                         evs,
+                                         false, /* original_deps */
+                                         done,
+                                         direct,
+                                         false /*is_cpu_buffers*/);
+            if (!done) {
+                LOG_INFO("allreduce_sycl scaleout was not done -- falling back");
+                return ev;
+            }
+        }
+
+        evs.clear();
+        evs.push_back(std::move(ev));
+
+        // scale-up allgatherv phase
+        ev = allreduce_sycl_multi_node_ag_phase(q,
+                                                recv_rank_ptr,
+                                                (char*)recv_buf + displ,
+                                                counts_per_rank,
+                                                remainder_send_buf,
+                                                remainder_recv_buf,
+                                                remainder_count,
+                                                dtype,
+                                                node_comm,
+                                                global_stream,
+                                                evs,
+                                                done);
         if (!done) {
-            LOG_INFO("allreduce_sycl scaleout was not done -- falling back");
+            // fallback
+            LOG_INFO("allreduce_sycl allgatherv phase was not done -- falling back");
             return ev;
         }
-    }
 
-    std::vector<event> ag_evs;
-    ag_evs.push_back(std::move(ev));
-
-    // scale-up allgatherv phase
-    ev = allreduce_sycl_multi_node_ag_phase(q,
-                                            recv_rank_ptr,
-                                            recv_buf,
-                                            counts_per_rank,
-                                            remainder_send_buf,
-                                            remainder_recv_buf,
-                                            remainder_count,
-                                            dtype,
-                                            node_comm,
-                                            global_stream,
-                                            ag_evs,
-                                            done);
-    if (!done) {
-        // fallback
-        LOG_INFO("allreduce_sycl allgatherv phase was not done -- falling back");
-        return ev;
-    }
+        if (i < nchunks - 1) {
+            evs.clear();
+            evs.push_back(std::move(ev));
+            displ += iter_count;
+        }
+    } // for chunking
 
     return ev;
 }
