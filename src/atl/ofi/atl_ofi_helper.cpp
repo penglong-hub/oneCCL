@@ -801,6 +801,7 @@ atl_status_t atl_ofi_set_env(const atl_attr_t& attr) {
 
 #ifdef CCL_ENABLE_SYCL
     setenv("FI_SHM_DISABLE_CMA", "1", 0);
+    setenv("FI_HMEM", "ze", 0);
 #endif // CCL_ENABLE_SYCL
 
     setenv("FI_MLX_MULTI_EP", "1", 0);
