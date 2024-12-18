@@ -2,7 +2,9 @@ template <typename T, int N, int read_all>
 inline void reduce_kernel(void *recv,
                           std::array<void *, MAX_NODE_RANKS> in,
                           std::array<void *, MAX_NODE_RANKS> out,
-                          size_t idx);
+                          size_t idx,
+                          bool is_avg,
+                          const int avg_divisor);
 
 // copy data from src to dst
 template <typename T, int vec_size, int M>
@@ -42,7 +44,9 @@ void inline reduce_sum_general(const void *send,
                                const ccl_comm_barrier_data comm_barrier_data,
                                const size_t count_cp,
                                const size_t count_red,
-                               const sycl::nd_item<1> it) {
+                               const sycl::nd_item<1> it,
+                               bool is_avg,
+                               const int avg_divisor) {
     const size_t idx = it.get_global_linear_id();
     using AT = sycl::vec<T, vec_size>;
 
@@ -68,12 +72,12 @@ void inline reduce_sum_general(const void *send,
 
     // reduce data from all ranks
     if (idx < packed_count) {
-        reduce_kernel<AT, N, read_all>(recv, in, out, idx);
+        reduce_kernel<AT, N, read_all>(recv, in, out, idx, is_avg, avg_divisor);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count_red) {
-            reduce_kernel<T, N, read_all>(recv, in, out, new_idx);
+            reduce_kernel<T, N, read_all>(recv, in, out, new_idx, is_avg, avg_divisor);
         }
     }
 }

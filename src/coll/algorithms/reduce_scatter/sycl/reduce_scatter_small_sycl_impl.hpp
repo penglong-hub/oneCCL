@@ -27,6 +27,11 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
 
+    bool is_avg = false;
+    if (reduction == ccl::reduction::avg) {
+        is_avg = true;
+    }
+
     const size_t count = recv_count;
     // calculate the total count of data to be reduced and copied to tmp buffer,
     // taking into the account possible remainder
@@ -113,7 +118,9 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                                                       kernel_barrier_data,
                                                                       comm_barrier_data,
                                                                       count,
-                                                                      it);
+                                                                      it,
+                                                                      is_avg,
+                                                                      comm_size);
                     });
             });
         }
@@ -135,7 +142,9 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                                                                     comm_barrier_data,
                                                                                     copy_count,
                                                                                     reduce_count,
-                                                                                    it);
+                                                                                    it,
+                                                                                    is_avg,
+                                                                                    comm_size);
                     });
             });
         }

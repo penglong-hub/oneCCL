@@ -4,12 +4,22 @@
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "coll/algorithms/allreduce/sycl/allreduce_small_sycl_rw_kernel.hpp"
+#include <type_traits>
+
+// any other type case
+template <typename T>
+struct is_marray_of_vec : std::false_type {};
+// specialization for sycl::marray<sycl::vec<T, N>, M> case
+template <typename T, int N, int M>
+struct is_marray_of_vec<sycl::marray<sycl::vec<T, N>, M>> : std::true_type {};
 
 template <typename T, int N, int read_all>
 inline void reduce_kernel(void *recv,
                           std::array<void *, MAX_NODE_RANKS> in,
                           std::array<void *, MAX_NODE_RANKS> out,
-                          size_t idx) {
+                          size_t idx,
+                          bool is_avg,
+                          const int avg_divisor) {
     T tmp_arr[N];
     // copy from remote to local array
     T sum = ((T *)in[0])[idx];
@@ -21,6 +31,18 @@ inline void reduce_kernel(void *recv,
     // reduce from local array
     for (int i = 1; i < N; i++) {
         sum += tmp_arr[i];
+    }
+
+    if (is_avg) {
+        // check if T is a sycl::marray of sycl::vec
+        if constexpr (is_marray_of_vec<T>::value) {
+            for (int i = 0; i < sum.size(); ++i) {
+                sum[i] /= avg_divisor;
+            }
+        }
+        else {
+            sum /= avg_divisor;
+        }
     }
 
     // write to local recv buffer
@@ -53,7 +75,9 @@ void inline reduce_sum(const void *send,
                        ccl_kernel_barrier_data kernel_barrier_data,
                        const ccl_comm_barrier_data comm_barrier_data,
                        const size_t count,
-                       const sycl::nd_item<1> it) {
+                       const sycl::nd_item<1> it,
+                       bool is_avg,
+                       const int avg_divisor) {
     const size_t idx = it.get_global_linear_id();
 
     const size_t packed_count = count / vec_size;
@@ -87,12 +111,12 @@ void inline reduce_sum(const void *send,
     }
 
     if (use_block && idx < packed_count) {
-        reduce_kernel<AT, N, read_all>(recv, in, out, idx);
+        reduce_kernel<AT, N, read_all>(recv, in, out, idx, is_avg, avg_divisor);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            reduce_kernel<T, N, read_all>(recv, in, out, new_idx);
+            reduce_kernel<T, N, read_all>(recv, in, out, new_idx, is_avg, avg_divisor);
         }
     }
 }
@@ -118,6 +142,11 @@ ccl::event allreduce_small_impl(const void *send_buf,
 
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
+
+    bool is_avg = false;
+    if (reduction == ccl::reduction::avg) {
+        is_avg = true;
+    }
 
     size_t hw_threads = get_total_threads(q);
 
@@ -146,6 +175,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
     }
+
     // VS : vec_size, SGS : sub_group_size, LB : use_local_barrier, GB: use_global_barrier
     auto reduce_sum_invoke =
         [=, &q]<int VS, int SGS, int LB, int GB, typename AT = sycl::vec<T, VS>>(
@@ -187,7 +217,9 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                                                       kernel_barrier_data,
                                                                       comm_barrier_data,
                                                                       count,
-                                                                      it);
+                                                                      it,
+                                                                      is_avg,
+                                                                      comm_size);
                 });
         });
         return local_event;
@@ -322,7 +354,9 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                                                           comm_barrier_data,
                                                                           count,
                                                                           count_per_rank,
-                                                                          it);
+                                                                          it,
+                                                                          is_avg,
+                                                                          comm_size);
                     });
             });
 

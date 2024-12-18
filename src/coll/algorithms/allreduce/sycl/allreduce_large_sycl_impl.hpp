@@ -15,13 +15,15 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                           ccl_stream *global_stream,
                                           sycl_ptrs_type &sycl_ptrs,
                                           const ccl::vector_class<ccl::event> &deps,
-                                          const bool is_single_plane) {
+                                          const bool is_single_plane,
+                                          const bool is_avg) {
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+    const int node_comm_size = node_comm->size();
 
     CCL_THROW_IF_NOT(
         node_comm->size() == N,
@@ -84,7 +86,9 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                                        dummy_kbd,
                                                        dummy_cbd,
                                                        count_use,
-                                                       it);
+                                                       it,
+                                                       is_avg,
+                                                       node_comm_size);
             });
     });
     barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -101,7 +105,8 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                           ccl_stream *global_stream,
                                           sycl_ptrs_type &sycl_ptrs,
                                           const ccl::vector_class<ccl::event> &deps,
-                                          const bool is_single_plane) {
+                                          const bool is_single_plane,
+                                          const bool is_avg) {
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
@@ -200,7 +205,9 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                                            dummy_kbd,
                                                            dummy_cbd,
                                                            count_use,
-                                                           it);
+                                                           it,
+                                                           is_avg,
+                                                           node_comm_size);
                 });
         });
         barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -256,6 +263,11 @@ ccl::event allreduce_large_impl(const void *send_buf,
     constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
     const size_t work_group_size = 16;
 
+    bool is_avg = false;
+    if (reduction == ccl::reduction::avg) {
+        is_avg = true;
+    }
+
     // single plane/gpu case optimizations
     if (is_use_rw_opt) {
         if (is_use_tmp && node_comm_size == 2) {
@@ -271,7 +283,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                        global_stream,
                                                                        sycl_ptrs,
                                                                        deps,
-                                                                       false);
+                                                                       false,
+                                                                       is_avg);
             }
             if (is_single_plane) {
                 return allreduce_large_read_write_tmp<T, NE, vec_size>(send_buf,
@@ -283,7 +296,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                        global_stream,
                                                                        sycl_ptrs,
                                                                        deps,
-                                                                       true);
+                                                                       true,
+                                                                       is_avg);
             }
         }
         if (!is_use_tmp) {
@@ -297,7 +311,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                        global_stream,
                                                                        sycl_ptrs,
                                                                        deps,
-                                                                       false);
+                                                                       false,
+                                                                       is_avg);
             }
             if (is_single_plane) {
                 return allreduce_large_read_write_ipc<T, NE, vec_size>(send_buf,
@@ -309,7 +324,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                        global_stream,
                                                                        sycl_ptrs,
                                                                        deps,
-                                                                       true);
+                                                                       true,
+                                                                       is_avg);
             }
         }
     }
@@ -519,7 +535,9 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                             dummy_kbd,
                                                             dummy_cbd,
                                                             data_count_prev,
-                                                            it);
+                                                            it,
+                                                            is_avg,
+                                                            node_comm_size);
                     }
 
                     if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
@@ -539,7 +557,9 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                  dummy_kbd,
                                                                  dummy_cbd,
                                                                  rem_count,
-                                                                 it);
+                                                                 it,
+                                                                 is_avg,
+                                                                 node_comm_size);
                     }
                 });
         });
@@ -627,7 +647,9 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                             dummy_kbd,
                                                             dummy_cbd,
                                                             data_count,
-                                                            it);
+                                                            it,
+                                                            is_avg,
+                                                            node_comm_size);
                     });
             });
             // when tmp_buf used, perform chunked allgatherv

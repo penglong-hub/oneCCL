@@ -178,6 +178,71 @@ bool select_direct(size_t size) {
     return direct;
 }
 
+template <typename T>
+inline void reduce_average_kernel(void* buf, const size_t n, size_t idx) {
+    ((T*)buf)[idx] /= n;
+}
+
+template <typename T, int vec_size>
+inline void reduce_average(void* reduce_buf,
+                           const size_t count,
+                           const size_t average_divisor,
+                           const sycl::nd_item<1> it) {
+    const size_t idx = it.get_global_linear_id();
+    const size_t packed_count = count / vec_size;
+    if (idx < packed_count) {
+        using AT = sycl::vec<T, vec_size>;
+        reduce_average_kernel<AT>(reduce_buf, average_divisor, idx);
+    }
+    else {
+        const size_t new_idx = vec_size * packed_count + idx - packed_count;
+        if (new_idx < count) {
+            reduce_average_kernel<T>(reduce_buf, average_divisor, new_idx);
+        }
+    }
+}
+
+template <typename T, int vec_size, int SGS>
+sycl::event reduce_average_invoke(sycl::queue& q,
+                                  void* reduce_buf,
+                                  const size_t reduce_count,
+                                  const size_t average_divisor,
+                                  std::vector<sycl::event>& dep_events) {
+    constexpr int wg_size = SGS;
+    constexpr int sg_size = SGS;
+    int kernel_threads = reduce_count / vec_size + reduce_count % vec_size;
+    int kernel_size = (kernel_threads + wg_size - 1) / wg_size * wg_size;
+    sycl::event e = q.submit([=](sycl::handler& h) {
+        h.depends_on(dep_events);
+        h.parallel_for(sycl::nd_range<1>(kernel_size, wg_size), [=](sycl::nd_item<1> it) {
+            reduce_average<T, vec_size>(reduce_buf, reduce_count, average_divisor, it);
+        });
+    });
+    return e;
+}
+
+sycl::event sycl_average(sycl::queue& q,
+                         void* reduce_buf,
+                         const size_t reduce_count,
+                         const size_t total_ranks,
+                         datatype dtype,
+                         std::vector<sycl::event>& dep_events) {
+    auto lambda = [&]<typename T>() {
+        bool use_full_vector = can_use_full_vector(reduce_buf, reduce_buf, reduce_count);
+        if (use_full_vector) {
+            constexpr int vec_size = get_num_elements<T, 8, true>();
+            return reduce_average_invoke<T, vec_size, 16>(
+                q, reduce_buf, reduce_count, total_ranks, dep_events);
+        }
+        else {
+            constexpr int vec_size = get_num_elements<T, 8, false>();
+            return reduce_average_invoke<T, vec_size, 64>(
+                q, reduce_buf, reduce_count, total_ranks, dep_events);
+        }
+    };
+    return invoke_scaleout(lambda, dtype);
+}
+
 ccl::event allreduce_sycl_multi_node_rs_phase(sycl::queue& q,
                                               const void* send_buf,
                                               void* recv_buf,
@@ -193,6 +258,12 @@ ccl::event allreduce_sycl_multi_node_rs_phase(sycl::queue& q,
                                               bool& done) {
     ccl::event ev;
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+
+    // in scale-out case, average kernel is invoked
+    // after scale-up phase calculated the sum first
+    if (reduction == ccl::reduction::avg) {
+        reduction = ccl::reduction::sum;
+    }
 
     if (is_rs_remainder_supported(recv_count, remainder_count, node_comm->size(), ccl_dtype)) {
 #ifdef CCL_ENABLE_ITT
@@ -374,13 +445,27 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                      recv_buf,
                                      count,
                                      dtype,
-                                     reduction,
+                                     ccl::reduction::sum,
                                      global_comm,
                                      deps,
                                      true, /* original_deps */
                                      done,
                                      direct,
                                      false /*is_cpu_buffers*/);
+
+        if (reduction == ccl::reduction::avg) {
+            // set dependencies
+            std::vector<sycl::event> avg_deps_evs;
+            avg_deps_evs.push_back(ev.get_native());
+            // average divisor
+            int total_ranks = global_comm->size();
+            LOG_DEBUG(
+                "allreduce_sycl calculate average on counts: ", count, ", ranks: ", total_ranks);
+
+            sycl::event reduce_event =
+                sycl_average(q, recv_buf, count, total_ranks, dtype, avg_deps_evs);
+            ev = ccl::event::create_from_native(reduce_event);
+        }
         return ev;
     }
 
@@ -463,7 +548,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          (char*)recv_buf + displ,
                                          iter_count,
                                          dtype,
-                                         reduction,
+                                         ccl::reduction::sum,
                                          global_comm,
                                          evs,
                                          true, /* original_deps */
@@ -473,6 +558,24 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             if (!done) {
                 LOG_INFO("allreduce_sycl allreduce_scaleout_sycl for remainder count"
                          " was not done -- falling back");
+                // fallback
+                return ev;
+            }
+
+            if (reduction == ccl::reduction::avg) {
+                // set dependencies
+                std::vector<sycl::event> avg_deps_evs;
+                avg_deps_evs.push_back(ev.get_native());
+                // average divisor
+                int total_ranks = global_comm->size();
+                LOG_DEBUG("allreduce_sycl calculate average on counts: ",
+                          count,
+                          ", ranks: ",
+                          total_ranks);
+
+                sycl::event reduce_event = sycl_average(
+                    q, (char*)recv_buf + displ, iter_count, total_ranks, dtype, avg_deps_evs);
+                ev = ccl::event::create_from_native(reduce_event);
             }
             return ev;
         }
@@ -531,7 +634,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          scaleout_ptr,
                                          scaleout_counts,
                                          dtype,
-                                         reduction,
+                                         ccl::reduction::sum,
                                          r2r_comm,
                                          evs,
                                          false, /* original_deps */
@@ -541,6 +644,22 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             if (!done) {
                 LOG_INFO("allreduce_sycl scaleout was not done -- falling back");
                 return ev;
+            }
+
+            if (reduction == ccl::reduction::avg) {
+                // set dependencies
+                std::vector<sycl::event> avg_deps_evs;
+                avg_deps_evs.push_back(ev.get_native());
+                // average divisor
+                int total_ranks = global_comm->size();
+                LOG_DEBUG("allreduce_sycl calculate average on counts: ",
+                          scaleout_counts,
+                          ", ranks: ",
+                          total_ranks);
+
+                sycl::event reduce_event = sycl_average(
+                    q, scaleout_ptr, scaleout_counts, total_ranks, dtype, avg_deps_evs);
+                ev = ccl::event::create_from_native(reduce_event);
             }
         }
 

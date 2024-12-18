@@ -1262,6 +1262,9 @@ ccl::event ccl_allreduce(const void* send_buf,
                          const std::vector<ccl::event>& deps) {
     std::function<ccl::event()> collective =
         [send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, &deps]() -> ccl::event {
+        if (reduction == ccl::reduction::avg) {
+            CCL_THROW("allreduce: average operation is not supported in scheduler path, use SYCL path");
+        }
         auto req = ccl_allreduce_impl(
             send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));

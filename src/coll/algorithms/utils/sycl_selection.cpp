@@ -96,8 +96,9 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().allreduce_algo_raw,
                         " not supported");
-        RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
-                        "Allreduce only supports sum reduction");
+        RETURN_FALSE_IF(
+            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg,
+            "Allreduce only supports sum reduction");
     }
 
     // Conditions specific to allgatherv
