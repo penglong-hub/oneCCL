@@ -242,7 +242,7 @@ atl_status_t atl_ofi_comm::init_transport(bool is_new) {
         coord = transport->get_proc_coord();
         coord.validate(rank, size);
 
-        transport->get_rank2proc_map(pmi, rank2proc_map);
+        transport->get_rank2proc_map(pmi, rank2proc_map, coord);
         rank2rank_map.resize(size);
         for (int i = 0; i < size; i++) {
             rank2rank_map[i] = i;

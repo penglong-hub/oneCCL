@@ -1,4 +1,5 @@
 #include "atl_ofi_helper.hpp"
+#include "common/api_wrapper/pmix_api_wrapper.hpp"
 
 atl_ofi_global_data_t global_data;
 
@@ -136,60 +137,111 @@ atl_status_t atl_ofi_get_local_proc_coord(atl_proc_coord_t& coord, std::shared_p
              "-%d",
              my_global_proc_idx);
 
-    ret = pmi->pmrt_kvs_put((char*)ATL_OFI_HOSTNAME_PM_KEY,
-                            my_global_proc_idx * ATL_OFI_PMI_PROC_MULTIPLIER,
-                            my_hostname,
-                            ATL_MAX_HOSTNAME_LEN);
-
-    if (ret) {
-        LOG_ERROR("pmrt_kvs_put: ret: ", ret);
-        goto fn_err;
-    }
-
-    ATL_CHECK_STATUS(pmi->pmrt_barrier(), "barrier failed");
-
     all_hostnames = (char*)calloc(1, coord.global_count * ATL_MAX_HOSTNAME_LEN);
     if (!all_hostnames) {
-        LOG_ERROR("can't allocate all_hostnames");
+        LOG_ERROR("Failed to allocate memory for all_hostnames");
         goto fn_err;
     }
 
-    for (i = 0; i < coord.global_count; i++) {
-        ret = pmi->pmrt_kvs_get((char*)ATL_OFI_HOSTNAME_PM_KEY,
-                                i * ATL_OFI_PMI_PROC_MULTIPLIER,
-                                all_hostnames + i * ATL_MAX_HOSTNAME_LEN,
+    if (ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmix_ofi &&
+        ccl::global_data::env().enable_init_hostname_sharing) {
+        LOG_DEBUG("using PMIx for hostname exchange");
+
+        // PMIx-based sharing
+        pmix_value_t value;
+        PMIX_VALUE_CONSTRUCT(&value);
+        ccl_pmix::value_load(value, my_hostname, PMIX_STRING);
+
+        int key_put = my_global_proc_idx * ATL_OFI_PMI_PROC_MULTIPLIER;
+        std::string key_put_str = std::string(ATL_OFI_HOSTNAME_PM_KEY) + std::to_string(key_put);
+
+        ccl_pmix::put(key_put_str, value);
+
+        ccl_pmix::commit();
+        ccl_pmix::fence(ccl::global_proc.nspace, pmi->get_rank(), pmi->get_size());
+
+        for (int i = 0; i < coord.global_count; i++) {
+            int key_get = i * ATL_OFI_PMI_PROC_MULTIPLIER;
+            std::string key_get_str =
+                std::string(ATL_OFI_HOSTNAME_PM_KEY) + std::to_string(key_get);
+            pmix_value_t* ret_value = nullptr;
+            ccl_pmix::get(ccl::global_proc.nspace, i, key_get_str, &ret_value);
+            strncpy(all_hostnames + i * ATL_MAX_HOSTNAME_LEN,
+                    ret_value->data.string,
+                    ATL_MAX_HOSTNAME_LEN - 1);
+            PMIX_VALUE_RELEASE(ret_value);
+        }
+    }
+    else if (ccl::global_data::env().enable_init_hostname_sharing) {
+        LOG_DEBUG("using PMI for hostname exchange");
+        // PMI-based sharing
+        ret = pmi->pmrt_kvs_put((char*)ATL_OFI_HOSTNAME_PM_KEY,
+                                my_global_proc_idx * ATL_OFI_PMI_PROC_MULTIPLIER,
+                                my_hostname,
                                 ATL_MAX_HOSTNAME_LEN);
+
         if (ret) {
-            LOG_ERROR("pmrt_kvs_get: ret: ", ret);
+            LOG_ERROR("pmrt_kvs_put: ret: ", ret);
             goto fn_err;
         }
-    }
-    /* initialize the map with all local ids invalid */
-    coord.global2local_map.clear();
-    coord.global2local_map.resize(coord.global_count, -1);
-    for (i = 0; i < coord.global_count; i++) {
-        if (!strncmp(my_hostname,
-                     all_hostnames + i * ATL_MAX_HOSTNAME_LEN,
-                     my_hostname_len + 1 /* including "-" at the end */)) {
-            local_count++;
-            int peer_global_proc_idx;
-            sscanf(all_hostnames + i * ATL_MAX_HOSTNAME_LEN + my_hostname_len + 1,
-                   "%d",
-                   &peer_global_proc_idx);
-            /* mark the global ids of local node ranks as valid */
-            coord.global2local_map[peer_global_proc_idx] = 1;
-            if (my_global_proc_idx > peer_global_proc_idx)
-                local_idx++;
+
+        ATL_CHECK_STATUS(pmi->pmrt_barrier(), "barrier failed");
+
+        for (i = 0; i < coord.global_count; i++) {
+            ret = pmi->pmrt_kvs_get((char*)ATL_OFI_HOSTNAME_PM_KEY,
+                                    i * ATL_OFI_PMI_PROC_MULTIPLIER,
+                                    all_hostnames + i * ATL_MAX_HOSTNAME_LEN,
+                                    ATL_MAX_HOSTNAME_LEN);
+            if (ret) {
+                LOG_ERROR("pmrt_kvs_get: ret: ", ret);
+                goto fn_err;
+            }
         }
     }
+    else {
+        LOG_DEBUG("disable hostname exchange to get local coords");
+    }
 
-    coord.local_idx = local_idx;
-    coord.local_count = local_count;
+    // Initialize the map with all local ids invalid
+    coord.global2local_map.clear();
+    coord.global2local_map.resize(coord.global_count, -1);
+
+    if (ccl::global_data::env().enable_init_hostname_sharing) {
+        for (i = 0; i < coord.global_count; i++) {
+            if (!strncmp(my_hostname,
+                         all_hostnames + i * ATL_MAX_HOSTNAME_LEN,
+                         my_hostname_len + 1 /* including "-" at the end */)) {
+                local_count++;
+                int peer_global_proc_idx;
+                sscanf(all_hostnames + i * ATL_MAX_HOSTNAME_LEN + my_hostname_len + 1,
+                       "%d",
+                       &peer_global_proc_idx);
+                // Mark the global ids of local node ranks as valid
+                coord.global2local_map[peer_global_proc_idx] = 1;
+                if (my_global_proc_idx > peer_global_proc_idx)
+                    local_idx++;
+            }
+        }
+    }
+    // The initial approach for obtaining local coordinates involves hostname
+    // sharing, where the current hostname is compared with shared hostnames to
+    // calculate the local count and rank. The environment variable enable_init_hostname_sharing
+    // determines whether this method is used or if the coordinates are instead retrieved
+    // from PMIX_LOCAL_RANK and PMIX_LOCAL_SIZE, queried via the PMIx API during the initialization
+    // phase of OneCCL in the global data. By default, the second approach is preferred
+    // as it eliminates the need for additional data exchange.
+    coord.local_idx = ccl::global_data::env().enable_init_hostname_sharing
+                          ? local_idx
+                          : ccl::global_data::get().get_local_proc_idx();
+    coord.local_count = ccl::global_data::env().enable_init_hostname_sharing
+                            ? local_count
+                            : ccl::global_data::get().get_local_proc_count();
 
     local_idx = 0;
-    /* assign local ids to local node ranks */
+    // Assign local ids to local node ranks
     for (i = 0; i < coord.global_count; i++) {
-        if (coord.global2local_map[i] == 1) {
+        if (coord.global2local_map[i] == 1 ||
+            !ccl::global_data::env().enable_init_hostname_sharing) {
             coord.global2local_map[i] = local_idx;
             local_idx++;
         }
@@ -265,14 +317,16 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
     /* variable initialization must happen before the first *goto* statement */
     std::vector<char> ret_ep_name(addr_len, '\0');
 
-    if (pmi->pmrt_barrier() != ATL_STATUS_SUCCESS) {
-        LOG_ERROR("barrier failed");
-        ret = ATL_STATUS_FAILURE;
-        goto err_ep_names;
+    if (ccl::global_data::env().kvs_init_mode != ccl::kvs_mode::pmix_ofi) {
+        if (pmi->pmrt_barrier() != ATL_STATUS_SUCCESS) {
+            LOG_ERROR("PMI barrier failed");
+            ret = ATL_STATUS_FAILURE;
+            goto err_ep_names;
+        }
     }
 
     next_ep_name = ep_names_table;
-    /* retrieve all OFI EP names in order */
+    // Retrieve all OFI EP names in order
     for (i = 0; i < coord.global_count; i++) {
         if (prov->is_shm) {
             if (coord.global2local_map[i] == -1) {
@@ -281,19 +335,65 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
         }
 
         for (j = 0; j < named_ep_count; j++) {
-            /* shm provider address length is variable and hence resize to maximum size */
             if (prov->is_shm) {
                 ret_ep_name.resize(FI_NAME_MAX, '\0');
             }
-            ret = pmi->pmrt_kvs_get(
-                (char*)ATL_OFI_FI_ADDR_PM_KEY,
-                i * ATL_OFI_PMI_PROC_MULTIPLIER + prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + j,
-                (void*)ret_ep_name.data(),
-                ret_ep_name.size());
-            /* shm provider address is a string and hence resize it to the actual string length including terminating null */
-            if (prov->is_shm) {
-                ret_ep_name.resize(strnlen(ret_ep_name.data(), FI_NAME_MAX) + 1);
+
+            int key = i * ATL_OFI_PMI_PROC_MULTIPLIER + prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + j;
+            if (ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmix_ofi) {
+                // PMIx-specific logic for getting addresses
+                std::string key_str = std::string(ATL_OFI_FI_ADDR_PM_KEY) + std::to_string(key);
+                pmix_value_t* ret_value = nullptr;
+                ccl_pmix::get(ccl::global_proc.nspace, i, key_str, &ret_value);
+
+                ret_ep_name.assign(ret_value->data.bo.bytes,
+                                   ret_value->data.bo.bytes + ret_value->data.bo.size);
+                PMIX_VALUE_RELEASE(ret_value);
+
+                if (prov->is_shm) {
+                    size_t original_size = ret_ep_name.size();
+                    size_t resized_size = strnlen(ret_ep_name.data(), FI_NAME_MAX) + 1;
+
+                    if (resized_size < original_size) {
+                        LOG_WARN(
+                            "Endpoint name truncated from ",
+                            original_size,
+                            " to ",
+                            resized_size,
+                            " bytes due to FI_NAME_MAX limit. "
+                            "This might cause collisions if names differ only in the truncated portion.");
+                    }
+                    ret_ep_name.resize(strnlen(ret_ep_name.data(), FI_NAME_MAX) + 1);
+                }
             }
+            else {
+                ret = pmi->pmrt_kvs_get((char*)ATL_OFI_FI_ADDR_PM_KEY,
+                                        key,
+                                        (void*)ret_ep_name.data(),
+                                        ret_ep_name.size());
+
+                if (prov->is_shm) {
+                    size_t original_size = ret_ep_name.size();
+                    size_t resized_size = strnlen(ret_ep_name.data(), FI_NAME_MAX) + 1;
+
+                    if (resized_size < original_size) {
+                        LOG_WARN(
+                            "Endpoint name truncated from ",
+                            original_size,
+                            " to ",
+                            resized_size,
+                            " bytes due to FI_NAME_MAX limit. "
+                            "This might cause collisions if names differ only in the truncated portion.");
+                    }
+                    ret_ep_name.resize(strnlen(ret_ep_name.data(), FI_NAME_MAX) + 1);
+                }
+
+                if (ret) {
+                    LOG_ERROR("pmrt_kvs_get failed: ret: ", ret);
+                    goto err_ep_names;
+                }
+            }
+
             auto it = std::find(ep_names.begin(), ep_names.end(), ret_ep_name);
             if (it == ep_names.end()) {
                 ep_names.push_back(ret_ep_name);
@@ -316,8 +416,7 @@ atl_status_t atl_ofi_prov_update_addr_table(atl_ofi_ctx_t& ctx,
         }
     }
 
-    LOG_DEBUG(
-        "kvs_get: ep_count ", named_ep_count, ", proc_count ", proc_count, ", got ", addr_idx);
+    LOG_DEBUG("Get: ep_count ", named_ep_count, ", proc_count ", proc_count, ", got ", addr_idx);
 
     if (addr_idx != named_ep_count * proc_count) {
         LOG_ERROR("unexpected kvs_get results: expected ",
@@ -462,17 +561,39 @@ atl_status_t atl_ofi_prov_eps_connect(atl_ofi_ctx_t& ctx,
 
     for (ep_idx = 0; ep_idx < named_ep_count; ep_idx++) {
         atl_ofi_prov_ep_t* ep = &(prov->eps[ep_idx]);
-        ret = pmi->pmrt_kvs_put((char*)ATL_OFI_FI_ADDR_PM_KEY,
-                                coord.global_idx * ATL_OFI_PMI_PROC_MULTIPLIER +
-                                    prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + ep_idx,
-                                ep->name.addr,
-                                ep->name.len);
-        if (ret) {
-            LOG_ERROR("pmrt_kvs_put: ret: ", ret);
-            return ATL_STATUS_FAILURE;
+        int key = coord.global_idx * ATL_OFI_PMI_PROC_MULTIPLIER +
+                  prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + ep_idx;
+        if (ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmix_ofi) {
+            // PMIx-specific logic for putting addresses
+            pmix_value_t value;
+            PMIX_VALUE_CONSTRUCT(&value);
+
+            pmix_byte_object_t bo;
+            bo.bytes = static_cast<char*>(ep->name.addr);
+            bo.size = ep->name.len;
+            ccl_pmix::value_load(value, &bo, PMIX_BYTE_OBJECT);
+
+            std::string key_str = std::string(ATL_OFI_FI_ADDR_PM_KEY) + std::to_string(key);
+            LOG_DEBUG("PMIx PUT key: ", key);
+            ccl_pmix::put(key_str, value);
+        }
+        else {
+            ret = pmi->pmrt_kvs_put((char*)ATL_OFI_FI_ADDR_PM_KEY,
+                                    coord.global_idx * ATL_OFI_PMI_PROC_MULTIPLIER +
+                                        prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + ep_idx,
+                                    ep->name.addr,
+                                    ep->name.len);
+            if (ret) {
+                LOG_ERROR("pmrt_kvs_put: ret: ", ret);
+                return ATL_STATUS_FAILURE;
+            }
         }
     }
 
+    if (ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmix_ofi) {
+        ccl_pmix::commit();
+        ccl_pmix::fence(ccl::global_proc.nspace, pmi->get_rank(), pmi->get_size());
+    }
     ret = atl_ofi_prov_update_addr_table(ctx, coord, prov_idx, pmi, ep_names);
 
     return ATL_OFI_RET(ret);

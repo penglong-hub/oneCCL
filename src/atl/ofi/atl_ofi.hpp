@@ -181,7 +181,8 @@ public:
     }
 
     atl_status_t get_rank2proc_map(std::shared_ptr<ipmi> pmi,
-                                   std::vector<int>& rank2proc_map) override;
+                                   std::vector<int>& rank2proc_map,
+                                   atl_proc_coord_t coord) override;
 
     std::string to_string() override;
 

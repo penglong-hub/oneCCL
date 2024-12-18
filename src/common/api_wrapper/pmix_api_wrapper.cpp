@@ -4,17 +4,19 @@
 namespace ccl {
 
 #ifdef CCL_ENABLE_PMIX
-static pmix_proc_t global_proc;
+
+// this is not assumed to work with threads in parallel due to potential race conditions
+pmix_proc_t global_proc;
 
 ccl::lib_info_t pmix_lib_info;
 pmix_lib_ops_t pmix_lib_ops;
 
-bool get_pmix_local_coord(int *local_proc_idx, int *local_proc_count) {
+bool get_pmix_local_coord(int* local_proc_idx, int* local_proc_count) {
     *local_proc_idx = CCL_ENV_INT_NOT_SPECIFIED;
     *local_proc_count = CCL_ENV_INT_NOT_SPECIFIED;
 
     pmix_status_t rc = PMIX_SUCCESS;
-    pmix_value_t *val = NULL;
+    pmix_value_t* val = NULL;
     pmix_proc_t proc;
 
     if (PMIX_SUCCESS != (rc = PMIx_Init(&global_proc, NULL, 0))) {

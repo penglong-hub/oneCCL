@@ -3,6 +3,7 @@
 #ifdef CCL_ENABLE_SYCL
 #include "common/utils/sycl_utils.hpp"
 #endif // CCL_ENABLE_SYCL
+#include "common/api_wrapper/pmix_api_wrapper.hpp"
 
 // atl_ofi
 
@@ -666,14 +667,15 @@ atl_status_t atl_ofi::check(atl_ep_t& ep, atl_req_t& req) {
 }
 
 atl_status_t atl_ofi::get_rank2proc_map(std::shared_ptr<ipmi> pmi,
-                                        std::vector<int>& rank2proc_map) {
+                                        std::vector<int>& rank2proc_map,
+                                        atl_proc_coord_t coord) {
     std::lock_guard<ccl_spinlock> lock{ addr_table_guard };
     size_t pmi_rank = pmi->get_rank();
     size_t pmi_size = pmi->get_size();
     CCL_THROW_IF_NOT(rank2proc_map.empty());
     rank2proc_map.clear();
     rank2proc_map.resize(pmi_size);
-    int ret;
+
     if (!need_extra_exchange) {
         for (size_t i = 0; i < rank2proc_map.size(); i++) {
             rank2proc_map[i] = i;
@@ -682,47 +684,115 @@ atl_status_t atl_ofi::get_rank2proc_map(std::shared_ptr<ipmi> pmi,
         return ATL_STATUS_SUCCESS;
     }
 
-    char my_hostname[ATL_MAX_HOSTNAME_LEN] = { 0 };
-    size_t my_hostname_len = 0;
+    if (ccl::global_data::env().enable_hostname_sharing) {
+        LOG_WARN(
+            "Warning: CCL_OFI_ENABLE_HOSTNAME_SHARING is enabled; this feature is deprecated and might contain security vulnerabilities.");
 
-    gethostname(my_hostname, ATL_MAX_HOSTNAME_LEN - 1);
-    my_hostname_len = strlen(my_hostname);
+        char my_hostname[ATL_MAX_HOSTNAME_LEN] = { 0 };
+        size_t my_hostname_len = 0;
 
-    CCL_THROW_IF_NOT(my_hostname_len < ATL_MAX_HOSTNAME_LEN,
-                     "unexpected my_hostname_len ",
-                     my_hostname_len,
-                     ", expected max ",
-                     (size_t)(ATL_MAX_HOSTNAME_LEN));
+        // Safely retrieve hostname
+        if (gethostname(my_hostname, ATL_MAX_HOSTNAME_LEN - 1) != 0) {
+            LOG_ERROR("Failed to retrieve hostname: ", strerror(errno));
+            return ATL_STATUS_FAILURE;
+        }
 
-    if (ATL_MAX_HOSTNAME_LEN - my_hostname_len <= 10) {
-        LOG_WARN("hostname is quite long, len: ", my_hostname_len, ", name: ", my_hostname);
+        // Ensure the hostname is null-terminated
+        my_hostname[ATL_MAX_HOSTNAME_LEN - 1] = '\0';
+        my_hostname_len = strlen(my_hostname);
+
+        // Validate hostname length
+        if (my_hostname_len >= ATL_MAX_HOSTNAME_LEN) {
+            LOG_ERROR("Unexpected hostname length: ",
+                      my_hostname_len,
+                      " exceeds max: ",
+                      ATL_MAX_HOSTNAME_LEN);
+            return ATL_STATUS_FAILURE;
+        }
+
+        if (ATL_MAX_HOSTNAME_LEN - my_hostname_len <= 10) {
+            LOG_WARN("Hostname is quite long, length: ", my_hostname_len, ", name: ", my_hostname);
+        }
+
+        // Append rank to hostname safely
+        if (snprintf(my_hostname + my_hostname_len,
+                     ATL_MAX_HOSTNAME_LEN - my_hostname_len,
+                     "-%zu",
+                     pmi_rank) >= (int)(ATL_MAX_HOSTNAME_LEN - my_hostname_len)) {
+            LOG_ERROR("Failed to append rank to hostname; buffer overflow risk.");
+            return ATL_STATUS_FAILURE;
+        }
+
+        int key = pmi_rank * ATL_OFI_PMI_PROC_MULTIPLIER;
+
+        if (ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmix_ofi) {
+            pmix_value_t value;
+            PMIX_VALUE_CONSTRUCT(&value);
+
+            char hostname_copy[ATL_MAX_HOSTNAME_LEN] = { 0 };
+            size_t copy_len =
+                std::min(strlen(my_hostname), static_cast<size_t>(ATL_MAX_HOSTNAME_LEN - 1));
+            std::copy(my_hostname, my_hostname + copy_len, hostname_copy);
+            hostname_copy[copy_len] = '\0';
+
+            ccl_pmix::value_load(value, hostname_copy, PMIX_STRING);
+
+            std::string key_str = std::string(ATL_OFI_HOSTNAME_PM_KEY) + std::to_string(key);
+            ccl_pmix::put(key_str, value);
+            ccl_pmix::commit();
+            ccl_pmix::fence(ccl::global_proc.nspace, pmi->get_rank(), pmi->get_size());
+        }
+        else {
+            int ret = pmi->pmrt_kvs_put(
+                (char*)ATL_OFI_HOSTNAME_PM_KEY, key, my_hostname, ATL_MAX_HOSTNAME_LEN);
+
+            if (ret != ATL_STATUS_SUCCESS) {
+                LOG_ERROR("pmrt_kvs_put failed with status: ", ret);
+                return ATL_STATUS_FAILURE;
+            }
+
+            ATL_CHECK_STATUS(pmi->pmrt_barrier(), "Barrier failed");
+        }
     }
-
-    snprintf(
-        my_hostname + my_hostname_len, ATL_MAX_HOSTNAME_LEN - my_hostname_len, "-%zu", pmi_rank);
-
-    ret = pmi->pmrt_kvs_put((char*)ATL_OFI_HOSTNAME_PM_KEY,
-                            pmi_rank * ATL_OFI_PMI_PROC_MULTIPLIER,
-                            my_hostname,
-                            ATL_MAX_HOSTNAME_LEN);
-
-    ATL_CHECK_STATUS(pmi->pmrt_barrier(), "barrier failed");
 
     for (size_t prov_idx = 0; prov_idx < ep_names.size(); prov_idx++) {
         size_t named_ep_count = (ctx.provs[prov_idx].sep ? 1 : ctx.ep_count);
+
         for (size_t ep_idx = 0; ep_idx < named_ep_count; ep_idx++) {
-            ret = pmi->pmrt_kvs_put((char*)ATL_OFI_FI_ADDR_PM_KEY,
-                                    pmi_rank * ATL_OFI_PMI_PROC_MULTIPLIER +
-                                        prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + ep_idx,
-                                    ctx.provs[prov_idx].eps[ep_idx].name.addr,
-                                    ctx.provs[prov_idx].addr_len);
-            if (ret) {
-                LOG_ERROR("pmrt_kvs_put: ret: ", ret);
-                return ATL_STATUS_FAILURE;
+            int key = pmi->get_rank() * ATL_OFI_PMI_PROC_MULTIPLIER +
+                      prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + ep_idx;
+            if (ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmix_ofi) {
+                pmix_value_t value;
+                PMIX_VALUE_CONSTRUCT(&value);
+
+                pmix_byte_object_t bo;
+                bo.bytes = static_cast<char*>(ctx.provs[prov_idx].eps[ep_idx].name.addr);
+                bo.size = ctx.provs[prov_idx].addr_len;
+
+                ccl_pmix::value_load(value, &bo, PMIX_BYTE_OBJECT);
+
+                std::string key_str = std::string(ATL_OFI_FI_ADDR_PM_KEY) + std::to_string(key);
+                LOG_DEBUG("PMIx PUT key: ", key);
+                ccl_pmix::put(key_str, value);
+            }
+            else {
+                int ret = pmi->pmrt_kvs_put((char*)ATL_OFI_FI_ADDR_PM_KEY,
+                                            key,
+                                            ctx.provs[prov_idx].eps[ep_idx].name.addr,
+                                            ctx.provs[prov_idx].addr_len);
+                if (ret) {
+                    LOG_ERROR("pmrt_kvs_put failed: ret: ", ret);
+                    return ATL_STATUS_FAILURE;
+                }
             }
         }
     }
 
+    if (ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmix_ofi) {
+        ccl_pmix::commit();
+    }
+
+    // Retrieve addresses
     for (size_t prov_idx = 0; prov_idx < ep_names.size(); prov_idx++) {
         auto& prov = ctx.provs[prov_idx];
         auto& prov_ep_names = ep_names[prov_idx];
@@ -730,26 +800,53 @@ atl_status_t atl_ofi::get_rank2proc_map(std::shared_ptr<ipmi> pmi,
         std::vector<char> addr_name(prov.addr_len, '\0');
         int new_ep_names_count = 0;
         auto old_prov_ep_names_size = prov_ep_names.size();
-        ATL_CHECK_STATUS(pmi->pmrt_barrier(), "barrier failed");
+
+        if (ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmix_ofi) {
+            ccl_pmix::fence(
+                ccl::global_proc.nspace, pmi->get_rank(), pmi->get_size(), coord.global_idx);
+        }
+        else {
+            ATL_CHECK_STATUS(pmi->pmrt_barrier(), "PMI barrier failed");
+        }
+
         for (size_t ep_idx = 0; ep_idx < named_ep_count; ep_idx++) {
-            for (size_t i = 0; i < pmi_size; i++) {
-                /* shm provider address length is variable and hence resize to maximum size */
+            for (int i = 0; i < pmi->get_size(); i++) {
+                int key = i * ATL_OFI_PMI_PROC_MULTIPLIER + prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER +
+                          ep_idx;
+
                 if (prov.is_shm) {
                     addr_name.resize(FI_NAME_MAX, '\0');
                 }
-                ret = pmi->pmrt_kvs_get((char*)ATL_OFI_FI_ADDR_PM_KEY,
-                                        i * ATL_OFI_PMI_PROC_MULTIPLIER +
-                                            prov_idx * ATL_OFI_PMI_PROV_MULTIPLIER + ep_idx,
-                                        (void*)addr_name.data(),
-                                        addr_name.size());
-                if (ret) {
-                    LOG_ERROR("pmrt_kvs_get: ret: ", ret);
-                    return ATL_STATUS_FAILURE;
+
+                if (ccl::global_data::env().kvs_init_mode == ccl::kvs_mode::pmix_ofi) {
+                    std::string key_str = std::string(ATL_OFI_FI_ADDR_PM_KEY) + std::to_string(key);
+                    pmix_value_t* ret_value = nullptr;
+                    ccl_pmix::get(ccl::global_proc.nspace, i, key_str, &ret_value);
+                    if (ret_value) {
+                        addr_name.assign(ret_value->data.bo.bytes,
+                                         ret_value->data.bo.bytes + ret_value->data.bo.size);
+                        PMIX_VALUE_RELEASE(ret_value);
+                    }
+                    else {
+                        LOG_ERROR("PMIx Key not found: ", key);
+                        return ATL_STATUS_FAILURE;
+                    }
                 }
-                /* shm provider address is a string and hence resize it to the actual string length including terminating null */
+                else {
+                    int ret = pmi->pmrt_kvs_get((char*)ATL_OFI_FI_ADDR_PM_KEY,
+                                                key,
+                                                (void*)addr_name.data(),
+                                                addr_name.size());
+                    if (ret) {
+                        LOG_ERROR("pmrt_kvs_get failed: ret: ", ret);
+                        return ATL_STATUS_FAILURE;
+                    }
+                }
+
                 if (prov.is_shm) {
                     addr_name.resize(strnlen(addr_name.data(), FI_NAME_MAX) + 1);
                 }
+
                 auto it = std::find(prov_ep_names.begin(), prov_ep_names.end(), addr_name);
                 if (it == prov_ep_names.end()) {
                     prov_ep_names.push_back(addr_name);
@@ -774,7 +871,7 @@ atl_status_t atl_ofi::get_rank2proc_map(std::shared_ptr<ipmi> pmi,
             }
 
             if (!prov.addr_table) {
-                LOG_ERROR("failed addr_table allocation");
+                LOG_ERROR("Failed addr_table allocation");
                 return ATL_STATUS_FAILURE;
             }
 
@@ -784,17 +881,18 @@ atl_status_t atl_ofi::get_rank2proc_map(std::shared_ptr<ipmi> pmi,
                     prov.av, prov_ep_names[i].data(), 1, &prov.addr_table[i], 0, nullptr);
             }
             if (insert_count != new_ep_names_count) {
-                LOG_ERROR("unexpected av_insert results: expected ",
+                LOG_ERROR("Unexpected av_insert results: expected ",
                           prov_ep_names.size(),
                           " got ",
                           insert_count);
                 return ATL_STATUS_FAILURE;
             }
+
             if (prov.sep) {
                 fi_addr_t* table;
                 table = (fi_addr_t*)calloc(1, new_ep_names_count * sizeof(fi_addr_t));
                 if (table == nullptr) {
-                    LOG_ERROR("memory allocaion failed");
+                    LOG_ERROR("Memory allocation failed");
                     return ATL_STATUS_FAILURE;
                 }
                 memcpy(table,
