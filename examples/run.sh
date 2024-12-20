@@ -3,7 +3,10 @@
 touch main_output.txt
 exec | tee ./main_output.txt
 
+
 BASENAME=`basename $0 .sh`
+SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
+JSON_REPORT="test_cases.json"
 
 unsupported_platforms="dg2 ats-m ats-m1 ats-m3 gen12"
 
@@ -51,6 +54,7 @@ check_test()
 {
     local test_log=$1
     local test_file=$2
+    local test="$(basename ${test_log%.*})"
 
     passed_pattern="passed|# all done"
 
@@ -68,18 +72,31 @@ check_test()
     test_failed=`grep -E -i "${failed_pattern}" ${test_log} | grep -Evc "${exclude_pattern}"`
     test_skipped=`grep -E -c -i "${skipped_pattern}" ${test_log}`
 
+    result=""
     if ([ ${test_passed} -eq 0 ] || [ ${test_skipped} -eq 0 ]) && [ ${test_failed} -ne 0 ]
     then
         echo "Error: example $test_file testing failed"
         echo "See log ${test_log} for details"
         total_fails=${total_fails}+1
-    fi
-    if [ ${test_skipped} -ne 0 ]
+        result="failed"
+    elif [ ${test_skipped} -ne 0 ]
     then
         echo "Test $test_file has been skipped."
         echo "See log ${test_log} for details"
         total_skipped=${total_skipped}+1
+        result="skipped"
+    else
+        result="passed"
     fi
+
+cat <<EOT >> "${SCRIPT_DIR}/${JSON_REPORT}.tmp"
+    {
+        "name":"${test}",
+        "result": "${result}"
+    }
+    ,
+EOT
+
     if [[ ${ENABLE_CLEANUP} == "yes" ]]
     then
         if [[ ${test_skipped} -eq 0 ]] && [[ ${test_failed} -eq 0 ]]
@@ -654,6 +671,13 @@ run()
         done
         cd - > /dev/null 2>&1
     done
+
+    cat <<EOT >> "${SCRIPT_DIR}/${JSON_REPORT}"
+[
+$(sed '$d'  "${SCRIPT_DIR}/${JSON_REPORT}.tmp")
+]
+EOT
+
     if [ ${total_fails} != 0 ]
     then
         echo "There are ${total_fails} failed tests"
