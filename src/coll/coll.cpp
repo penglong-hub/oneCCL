@@ -1045,6 +1045,66 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
     return status;
 }
 
+ccl::event ccl_allgather(const void* send_buf,
+                         void* recv_buf,
+                         size_t count,
+                         ccl::datatype dtype,
+                         const ccl_coll_attr& attr,
+                         ccl_comm* comm,
+                         const ccl_stream* stream,
+                         const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_allgather,
+                                                          count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          recv_buf,
+                                                          ccl::reduction::custom,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
+
+    if (can_use_sycl_kernels(param)) {
+        if (comm->is_multi_thread_instance() == true) {
+            CCL_THROW("allgather is not supported for multithreaded communicator yet");
+        }
+
+        LOG_DEBUG(
+            "|CCL_SYCL| allgather selects sycl-kernels count: ", count, ", datatype: ", dtype);
+
+        bool done = false;
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
+        const ccl::vector_class<size_t> recv_counts(comm->size(), count);
+        ccl::event ccl_event = ccl::allgather_sycl(q,
+                                                   send_buf,
+                                                   count,
+                                                   recv_buf,
+                                                   recv_counts,
+                                                   dtype,
+                                                   comm,
+                                                   op_stream,
+                                                   dummy_unused_attr,
+                                                   deps,
+                                                   done);
+        if (done) {
+            if (ccl::global_data::env().enable_op_sync) {
+                ccl_event.wait();
+            }
+            return ccl_event;
+        }
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+    ccl_request* req =
+        ccl_allgather_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
+
+    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+}
+
 ccl_request* ccl_allgather_impl(const void* send_buf,
                                 void* recv_buf,
                                 size_t count,

@@ -113,6 +113,15 @@ ccl::status ccl_coll_build_send(ccl_sched* sched,
                                 int peer,
                                 ccl_comm* comm);
 
+ccl::event ccl_allgather(const void* send_buf,
+                         void* recv_buf,
+                         size_t count,
+                         ccl::datatype dtype,
+                         const ccl_coll_attr& attr,
+                         ccl_comm* comm,
+                         const ccl_stream* stream,
+                         const std::vector<ccl::event>& deps);
+
 ccl_request* ccl_allgather_impl(const void* send_buf,
                                 void* recv_buf,
                                 size_t count,

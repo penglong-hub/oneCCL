@@ -123,7 +123,7 @@ do
                         cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf"
                         cmd+=" CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport CCL_SYCL_ESIMD=$esimd_mode"
                         cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./benchmark"
-                        cmd+=" --check last --backend sycl --coll allgatherv,allreduce,reduce_scatter -y $counts --buf_count 1"
+                        cmd+=" --check last --backend sycl --coll allgather,allgatherv,allreduce,reduce_scatter -y $counts --buf_count 1"
                         cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 -q $place > ${TEST_LOG} 2>&1"
                         echo "${cmd}"
                         run_cmd_no_exit "${cmd}"
@@ -178,8 +178,10 @@ for task_name in "${tasks[@]}"; do
     for mt_count in $mt_counts; do
         for num_thread in $num_threads; do
             cmd="mpiexec -n 1 ./${mt_exec_name} --buffer-count=${mt_count} --threads=${num_thread} --debug=0 --task=${task_name}"
-            run_cmd "${cmd}"
-            check_log ${TEST_LOG}
+            echo "${cmd}"
+            run_cmd_no_exit "${cmd}"
+            check_log_and_print ${TEST_LOG}
+            test $? -eq 1 && cat "${TEST_LOG}"
         done
     done
 done
@@ -188,7 +190,7 @@ done
 num_ranks="2 4"
 for num_rank in $num_ranks; do
     cmd="CCL_UMF_ENABLE=1 mpiexec -n ${num_rank} -l ./benchmark"
-    cmd+=" --check last --backend sycl --coll allgatherv,allreduce,reduce_scatter -y 1024 --buf_count 1"
+    cmd+=" --check last --backend sycl --coll allgather,allgatherv,allreduce,reduce_scatter -y 1024 --buf_count 1"
     cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 > ${TEST_LOG} 2>&1"
     echo "${cmd}"
     run_cmd_no_exit "${cmd}"
