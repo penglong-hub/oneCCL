@@ -177,7 +177,7 @@ tasks=("single_group" "two_group")
 for task_name in "${tasks[@]}"; do
     for mt_count in $mt_counts; do
         for num_thread in $num_threads; do
-            cmd="mpiexec -n 1 ./${mt_exec_name} --buffer-count=${mt_count} --threads=${num_thread} --debug=0 --task=${task_name}"
+            cmd="mpiexec -n 1 ./${mt_exec_name} --buffer-count=${mt_count} --threads=${num_thread} --debug=0 --task=${task_name} > ${TEST_LOG} 2>&1"
             echo "${cmd}"
             run_cmd_no_exit "${cmd}"
             check_log_and_print ${TEST_LOG}
