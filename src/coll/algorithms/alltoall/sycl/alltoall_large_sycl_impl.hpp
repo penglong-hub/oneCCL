@@ -68,12 +68,12 @@ size_t calculate_vec_size(const std::array<DataType *, N_RANKS> &send_bufs,
 
     // it has been experimentally verified that PVC accepts data with half the required alignment
     // for vectors of size 2 and datatypes of 4 bytes or lower
-    if (vec_size == 1 && sizeof(DataType) < sizeof(uint64_t)) {
-        LOG_DEBUG(
-            "increasing vec size by 2 for performance; "
-            "this causes undefined behavior but has been experimentally validated that it works");
-        vec_size = 2;
-    }
+    // if (vec_size == 1 && sizeof(DataType) < sizeof(uint64_t)) {
+    //     LOG_DEBUG(
+    //         "increasing vec size by 2 for performance; "
+    //         "this causes undefined behavior but has been experimentally validated that it works");
+    //     vec_size = 2;
+    // }
     if (vec_size == 0) {
         // further execution might or might not cause SIGBUS/other issues
         // print warning and continue
@@ -87,16 +87,65 @@ size_t calculate_vec_size(const std::array<DataType *, N_RANKS> &send_bufs,
     return vec_size;
 }
 
+template <typename DataType, size_t N_RANKS>
+std::vector<sycl::event> alltoall_memcpy_write(sycl::queue &queue,
+                                               const std::array<DataType *, N_RANKS> &send_bufs,
+                                               std::array<DataType *, N_RANKS> &recv_bufs,
+                                               size_t per_rank_count,
+                                               size_t rank,
+                                               sycl::event &dep) {
+    std::vector<sycl::event> events;
+    events.reserve(recv_bufs.size());
+
+    DataType *send_buf = send_bufs[rank];
+
+    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+        DataType *recv_buf = recv_bufs[buffer_index];
+
+        size_t recv_offset = rank * per_rank_count;
+        size_t send_offset = buffer_index * per_rank_count;
+
+        events.push_back(queue.memcpy(
+            recv_buf + recv_offset, send_buf + send_offset, per_rank_count * sizeof(DataType)));
+    }
+
+    return events;
+}
+
+template <typename DataType, size_t N_RANKS>
+std::vector<sycl::event> alltoall_memcpy_read(sycl::queue &queue,
+                                              const std::array<DataType *, N_RANKS> &send_bufs,
+                                              std::array<DataType *, N_RANKS> &recv_bufs,
+                                              size_t per_rank_count,
+                                              size_t rank,
+                                              sycl::event &dep) {
+    std::vector<sycl::event> events;
+    events.reserve(send_bufs.size());
+    DataType *recv_buf = recv_bufs[rank];
+
+    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+        DataType *send_buf = send_bufs[buffer_index];
+
+        size_t recv_offset = buffer_index * per_rank_count;
+        size_t send_offset = rank * per_rank_count;
+
+        events.push_back(queue.memcpy(
+            recv_buf + recv_offset, send_buf + send_offset, per_rank_count * sizeof(DataType)));
+    }
+
+    return events;
+}
+
 template <size_t vec_size, typename DataType, size_t N_RANKS>
-sycl::event alltoall_vec_write(sycl::queue &queue,
-                               const std::array<DataType *, N_RANKS> &send_bufs,
-                               std::array<DataType *, N_RANKS> &recv_bufs,
-                               size_t per_rank_count,
-                               size_t rank,
-                               sycl::event &dep) {
+std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
+                                            const std::array<DataType *, N_RANKS> &send_bufs,
+                                            std::array<DataType *, N_RANKS> &recv_bufs,
+                                            size_t per_rank_count,
+                                            size_t rank,
+                                            sycl::event &dep) {
     assert(vec_size > 0);
 
-    return queue.submit([&](sycl::handler &cgh) {
+    return { queue.submit([&](sycl::handler &cgh) {
         cgh.depends_on(dep);
         // start and end are properly aligned, the internals are a multiple of sycl_vec size
         // therefore, there is no remainder to handle
@@ -110,19 +159,19 @@ sycl::event alltoall_vec_write(sycl::queue &queue,
                     &recv_bufs[buffer_index][rank * per_rank_count + start_idx]) = data;
             }
         });
-    });
+    }) };
 }
 
 template <size_t vec_size, typename DataType, size_t N_RANKS>
-sycl::event alltoall_vec_read(sycl::queue &queue,
-                              const std::array<DataType *, N_RANKS> &send_bufs,
-                              std::array<DataType *, N_RANKS> &recv_bufs,
-                              size_t per_rank_count,
-                              size_t rank,
-                              sycl::event &dep) {
+std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
+                                           const std::array<DataType *, N_RANKS> &send_bufs,
+                                           std::array<DataType *, N_RANKS> &recv_bufs,
+                                           size_t per_rank_count,
+                                           size_t rank,
+                                           sycl::event &dep) {
     assert(vec_size > 0);
 
-    return queue.submit([&](sycl::handler &cgh) {
+    return { queue.submit([&](sycl::handler &cgh) {
         cgh.depends_on(dep);
         // start and end are properly aligned, the internals are a multiple of sycl_vec size
         // therefore, there is no remainder to handle
@@ -137,26 +186,49 @@ sycl::event alltoall_vec_read(sycl::queue &queue,
                     (void *)&recv_bufs[rank][buffer_index * per_rank_count + start_idx]) = data;
             }
         });
-    });
+    }) };
 }
 
 template <size_t vec_size, typename DataType, size_t N_RANKS>
-sycl::event alltoall_large_vec_size_impl(sycl::queue &queue,
-                                         const std::array<DataType *, N_RANKS> &send_bufs,
-                                         std::array<DataType *, N_RANKS> &recv_bufs,
-                                         size_t count,
-                                         size_t rank,
-                                         sycl::event &dep) {
-    switch (ccl::global_data::env().sycl_alltoall_protocol) {
-        case ccl_sycl_alltoall_protocol::read: {
-            return alltoall_vec_read<vec_size>(queue, send_bufs, recv_bufs, count, rank, dep);
+std::vector<sycl::event> alltoall_large_vec_size_impl(
+    sycl::queue &queue,
+    const std::array<DataType *, N_RANKS> &send_bufs,
+    std::array<DataType *, N_RANKS> &recv_bufs,
+    size_t count,
+    size_t rank,
+    sycl::event &dep) {
+    constexpr size_t desired_vec_size_bytes = 8; // for performance reasons
+    if (vec_size * sizeof(DataType) >= desired_vec_size_bytes && false) {
+        switch (ccl::global_data::env().sycl_alltoall_protocol) {
+            case ccl_sycl_alltoall_protocol::read: {
+                return alltoall_vec_read<vec_size>(queue, send_bufs, recv_bufs, count, rank, dep);
+            }
+            case ccl_sycl_alltoall_protocol::write: {
+                return alltoall_vec_write<vec_size>(queue, send_bufs, recv_bufs, count, rank, dep);
+            }
+            default: {
+                CCL_THROW("unknown alltoall protocol type");
+                break;
+            }
         }
-        case ccl_sycl_alltoall_protocol::write: {
-            return alltoall_vec_write<vec_size>(queue, send_bufs, recv_bufs, count, rank, dep);
-        }
-        default: {
-            CCL_THROW("unknown alltoall protocol type");
-            break;
+    }
+    else {
+        // std::cout << "unaligned data, fallback to sched" << std::endl;
+        // memcpy requires out-of-order queue to work efficiently
+        sycl::queue out_of_order_q(queue.get_context(), queue.get_device());
+        std::cout << "Is in order: " << out_of_order_q.is_in_order() << std::endl;
+        switch (ccl::global_data::env().sycl_alltoall_protocol) {
+            case ccl_sycl_alltoall_protocol::read: {
+                return alltoall_memcpy_read(out_of_order_q, send_bufs, recv_bufs, count, rank, dep);
+            }
+            case ccl_sycl_alltoall_protocol::write: {
+                return alltoall_memcpy_write(
+                    out_of_order_q, send_bufs, recv_bufs, count, rank, dep);
+            }
+            default: {
+                CCL_THROW("unknown alltoall protocol type");
+                break;
+            }
         }
     }
     CCL_THROW("unknown alltoall protocol type");
@@ -190,33 +262,33 @@ ccl::event alltoall_large_impl(const void *send_buf,
 
     LOG_DEBUG("choosing vec_size: ", vec_size);
 
-    sycl::event kernel_event;
+    std::vector<sycl::event> kernel_events;
 
     // convert runtime constant to compile-time constant
     switch (vec_size) {
         case 8: {
-            kernel_event =
+            kernel_events =
                 alltoall_large_vec_size_impl<8>(q, send_pointers, recv_pointers, count, rank, dep);
             break;
         }
         case 4: {
-            kernel_event =
+            kernel_events =
                 alltoall_large_vec_size_impl<4>(q, send_pointers, recv_pointers, count, rank, dep);
             break;
         }
         case 2: {
-            kernel_event =
+            kernel_events =
                 alltoall_large_vec_size_impl<2>(q, send_pointers, recv_pointers, count, rank, dep);
             break;
         }
         default: {
-            kernel_event =
+            kernel_events =
                 alltoall_large_vec_size_impl<1>(q, send_pointers, recv_pointers, count, rank, dep);
             break;
         }
     }
 
-    sycl::event barrier_event2 = invoke_barrier(node_comm, q, { kernel_event }, is_cpu_barrier);
+    sycl::event barrier_event2 = invoke_barrier(node_comm, q, kernel_events, is_cpu_barrier);
 
     return ccl::event::create_from_native(barrier_event2);
 }
