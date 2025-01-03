@@ -225,6 +225,16 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
     selector_param.peer_rank = param.peer_rank;
     selector_param.is_scaleout = param.is_scaleout;
 
+    // Some allgatherv algos hang up because of L0 submissions from multiple schedules MLSL-3258, MLSL-3461
+    // WA is to make allgatherv flat & mullti_bcast synchronous
+    if (param.ctype == ccl_coll_allgatherv &&
+        (ccl::global_data::get().algorithm_selector->get<ccl_coll_allgatherv>(selector_param) ==
+             ccl_coll_allgatherv_flat ||
+         ccl::global_data::get().algorithm_selector->get<ccl_coll_allgatherv>(selector_param) ==
+             ccl_coll_allgatherv_multi_bcast)) {
+        attr.synchronous = 1;
+    }
+
     if ((param.ctype == ccl_coll_send || param.ctype == ccl_coll_recv) && attr.to_cache) {
         // cache mode is disabled for point-to-point operations
         attr.to_cache = 0;
