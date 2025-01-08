@@ -33,60 +33,6 @@ size_t ptr_to_align(uintptr_t ptr) {
     return 1;
 }
 
-// calculate highest possible vec size, up to 8 bytes, given the alignment of the buffers
-//
-// "sycl::vec [...] are aligned to the size of the element type in bytes multiplied by the number of elements"
-//
-// constraints - sycl alignment requirements: https://github.khronos.org/SYCL_Reference/iface/vector-types.html#memory-layout-and-alignment
-template <typename DataType, size_t N_RANKS>
-size_t calculate_vec_size(const std::array<DataType *, N_RANKS> &send_bufs,
-                          const std::array<DataType *, N_RANKS> &recv_bufs,
-                          size_t count) {
-    size_t worst_align = 8;
-    for (DataType *ptr : send_bufs) {
-        size_t start_align = ptr_to_align(reinterpret_cast<uintptr_t>(ptr));
-        if (start_align < worst_align) {
-            worst_align = start_align;
-        }
-        size_t end_align = ptr_to_align(reinterpret_cast<uintptr_t>(&ptr[count]));
-        if (end_align < worst_align) {
-            worst_align = end_align;
-        }
-    }
-    for (DataType *ptr : recv_bufs) {
-        size_t start_align = ptr_to_align(reinterpret_cast<uintptr_t>(ptr));
-        if (start_align < worst_align) {
-            worst_align = start_align;
-        }
-        size_t end_align = ptr_to_align(reinterpret_cast<uintptr_t>(&ptr[count]));
-        if (end_align < worst_align) {
-            worst_align = end_align;
-        }
-    }
-
-    size_t vec_size = worst_align / sizeof(DataType);
-
-    // it has been experimentally verified that PVC accepts data with half the required alignment
-    // for vectors of size 2 and datatypes of 4 bytes or lower
-    // if (vec_size == 1 && sizeof(DataType) < sizeof(uint64_t)) {
-    //     LOG_DEBUG(
-    //         "increasing vec size by 2 for performance; "
-    //         "this causes undefined behavior but has been experimentally validated that it works");
-    //     vec_size = 2;
-    // }
-    if (vec_size == 0) {
-        // further execution might or might not cause SIGBUS/other issues
-        // print warning and continue
-        LOG_WARN(
-            "vec size calculated to be 0; "
-            "user-supplied buffers might not meet alignment requirements for the underlying datatype; "
-            "selecting vec_size 1 and continuing execution");
-        vec_size = 1;
-    }
-
-    return vec_size;
-}
-
 template <typename DataType, size_t N_RANKS>
 std::vector<sycl::event> alltoall_memcpy_write(sycl::queue &queue,
                                                const std::array<DataType *, N_RANKS> &send_bufs,
@@ -137,12 +83,13 @@ std::vector<sycl::event> alltoall_memcpy_read(sycl::queue &queue,
 }
 
 template <size_t vec_size, typename DataType, size_t N_RANKS>
-std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
-                                            const std::array<DataType *, N_RANKS> &send_bufs,
-                                            std::array<DataType *, N_RANKS> &recv_bufs,
-                                            size_t per_rank_count,
-                                            size_t rank,
-                                            sycl::event &dep) {
+std::vector<sycl::event> alltoall_vec_write_aligned(
+    sycl::queue &queue,
+    const std::array<DataType *, N_RANKS> &send_bufs,
+    std::array<DataType *, N_RANKS> &recv_bufs,
+    size_t per_rank_count,
+    size_t rank,
+    sycl::event &dep) {
     assert(vec_size > 0);
 
     return { queue.submit([&](sycl::handler &cgh) {
@@ -163,12 +110,12 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
 }
 
 template <size_t vec_size, typename DataType, size_t N_RANKS>
-std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
-                                           const std::array<DataType *, N_RANKS> &send_bufs,
-                                           std::array<DataType *, N_RANKS> &recv_bufs,
-                                           size_t per_rank_count,
-                                           size_t rank,
-                                           sycl::event &dep) {
+std::vector<sycl::event> alltoall_vec_read_aligned(sycl::queue &queue,
+                                                   const std::array<DataType *, N_RANKS> &send_bufs,
+                                                   std::array<DataType *, N_RANKS> &recv_bufs,
+                                                   size_t per_rank_count,
+                                                   size_t rank,
+                                                   sycl::event &dep) {
     assert(vec_size > 0);
 
     return { queue.submit([&](sycl::handler &cgh) {
@@ -189,6 +136,290 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
     }) };
 }
 
+template <typename DataType, size_t N_RANKS>
+void calculate_peel_counts(const std::array<DataType *, N_RANKS> &buf_to_peel,
+                           std::array<size_t, N_RANKS> &peel_front_count,
+                           size_t alignment_bytes,
+                           size_t per_rank_count) {
+    CCL_THROW_IF_NOT(alignment_bytes != 0, "alignment cannot be 0");
+
+    size_t alignment_elements = alignment_bytes / sizeof(DataType);
+    CCL_THROW_IF_NOT((alignment_bytes % sizeof(DataType)) == 0,
+                     "alignment must be a multiple of DataType size");
+
+    for (size_t i = 0; i < N_RANKS; ++i) {
+        // calculate aligned pointers
+        uintptr_t ptr_val = reinterpret_cast<uintptr_t>(buf_to_peel[i]);
+        DataType *ptr_aligned =
+            reinterpret_cast<DataType *>((ptr_val / alignment_bytes) * alignment_bytes);
+
+        // the first vector is always peeled
+        // so that all buffers have the same aligned loop iterations
+        // this simplifies the kernel and gives good performance
+        ptr_aligned += alignment_elements;
+
+        CCL_THROW_IF_NOT(ptr_aligned > buf_to_peel[i],
+                         "aligned pointer cannot be lower than the buffer start");
+
+        peel_front_count[i] = ptr_aligned - buf_to_peel[i];
+
+        LOG_TRACE("ptr_aligned: ",
+                  ptr_aligned,
+                  ", buf_to_peel[i]: ",
+                  buf_to_peel[i],
+                  ", peel_front_count[i]: ",
+                  peel_front_count[i]);
+
+        // handle corner case - less elements to transfer than to peel
+        if (peel_front_count[i] > per_rank_count) {
+            peel_front_count[i] = per_rank_count;
+        }
+    }
+}
+
+#define div_round_up(x, y) ((x) + (y) - 1) / (y)
+
+template <size_t vec_size, typename DataType, size_t N_RANKS>
+std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
+                                            const std::array<DataType *, N_RANKS> &send_bufs,
+                                            std::array<DataType *, N_RANKS> &recv_bufs,
+                                            size_t per_rank_count,
+                                            size_t rank,
+                                            sycl::event &dep) {
+    CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
+    constexpr size_t vec_size_bytes = vec_size * sizeof(DataType);
+
+    std::array<size_t, N_RANKS> peel_front_count{};
+    std::array<DataType *, N_RANKS> peel_offsets{};
+
+    for (size_t i = 0; i < N_RANKS; ++i) {
+        peel_offsets[i] = &recv_bufs[i][rank * per_rank_count];
+    }
+
+    constexpr size_t alignment_bytes = 128;
+
+    calculate_peel_counts<DataType, N_RANKS>(
+        peel_offsets, peel_front_count, alignment_bytes, per_rank_count);
+
+    size_t max_peel_loop_vec_count = div_round_up(alignment_bytes, vec_size_bytes);
+    size_t max_peel_loop_count = max_peel_loop_vec_count * vec_size;
+
+    bool is_aligned = (per_rank_count * sizeof(DataType) % alignment_bytes) == 0;
+    for (size_t i = 0; i < N_RANKS; ++i) {
+        LOG_TRACE("peel_front_count[", i, "] = ", peel_front_count[i]);
+        CCL_THROW_IF_NOT(peel_front_count[i] <= max_peel_loop_count,
+                         "peeling more elements than the upper limit");
+        is_aligned &= alignment_bytes == peel_front_count[i] * sizeof(DataType);
+    }
+    LOG_TRACE("max_peel_loop_count: ", max_peel_loop_count, ", is_aligned: ", is_aligned);
+    if (is_aligned) {
+        // aligned data, no reason to peel
+        // fallback to simpler implementation for performance reasons
+        return alltoall_vec_write_aligned<vec_size, DataType, N_RANKS>(
+            queue, send_bufs, recv_bufs, per_rank_count, rank, dep);
+    }
+
+    size_t aligned_loop_count = per_rank_count / vec_size;
+    // in order to prevent divergence in the aligned loop
+    // subtract `max_peel_loop_count` three times
+    // one: front, once: back, third: max possible divergence in the aligned loop
+    size_t to_subtract_from_aligned_loop = 3 * max_peel_loop_vec_count;
+    aligned_loop_count = (aligned_loop_count >= to_subtract_from_aligned_loop)
+                             ? aligned_loop_count - to_subtract_from_aligned_loop
+                             : 0;
+
+    // add submissions to out-of-order queue, for performance reasons
+    sycl::queue out_of_order_q(queue.get_context(), queue.get_device());
+
+    return {
+        out_of_order_q.submit([&](sycl::handler &cgh) {
+            cgh.depends_on(dep);
+            // start and end are properly aligned, the internals are a multiple of sycl_vec size
+            // therefore, there is no remainder to handle
+            cgh.parallel_for(sycl::range<1>(1), [=](sycl::id<1> idx) {
+#pragma unroll
+                for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    // peel front
+                    size_t start_send = buffer_index * per_rank_count;
+                    size_t start_recv = rank * per_rank_count;
+
+                    // both accesses unaligned, copy element-by-element
+                    for (size_t i = 0; i < peel_front_count[buffer_index]; ++i) {
+                        DataType data = send_bufs[rank][start_send + i];
+                        recv_bufs[buffer_index][start_recv + i] = data;
+                    }
+                }
+            });
+        }),
+        out_of_order_q.submit([&](sycl::handler &cgh) {
+            cgh.depends_on(dep);
+            // start and end are properly aligned, the internals are a multiple of sycl_vec size
+            // therefore, there is no remainder to handle
+            cgh.parallel_for(sycl::range<1>(aligned_loop_count), [=](sycl::id<1> idx) {
+#pragma unroll
+                for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    // handle aligned data
+                    size_t start_idx = idx * vec_size + peel_front_count[buffer_index];
+                    size_t start_send_idx = buffer_index * per_rank_count + start_idx;
+                    size_t recv_idx = rank * per_rank_count + start_idx;
+                    // the read operation (local) might be unaligned
+                    // read element-by-element into sycl::vec
+                    sycl::vec<DataType, vec_size> data;
+#pragma unroll
+                    for (size_t i = 0; i < vec_size; ++i) {
+                        data[i] = send_bufs[rank][start_send_idx + i];
+                    }
+                    // write operation (remote) is aligned
+                    *(sycl::vec<DataType, vec_size> *)static_cast<void *>(
+                        &recv_bufs[buffer_index][recv_idx]) = data;
+                }
+            });
+        }),
+        out_of_order_q.submit([&](sycl::handler &cgh) {
+            cgh.depends_on(dep);
+            // start and end are properly aligned, the internals are a multiple of sycl_vec size
+            // therefore, there is no remainder to handle
+            cgh.parallel_for(sycl::range<1>(1), [=](sycl::id<1> idx) {
+#pragma unroll
+                for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    // peel back
+                    size_t start_idx =
+                        peel_front_count[buffer_index] + aligned_loop_count * vec_size;
+                    size_t start_send = buffer_index * per_rank_count;
+                    size_t start_recv = rank * per_rank_count;
+
+                    // both accesses unaligned, copy element-by-element
+                    for (size_t i = start_idx; i < per_rank_count; ++i) {
+                        DataType data = send_bufs[rank][start_send + i];
+                        recv_bufs[buffer_index][start_recv + i] = data;
+                    }
+                }
+            });
+        }),
+    };
+}
+
+template <size_t vec_size, typename DataType, size_t N_RANKS>
+std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
+                                           const std::array<DataType *, N_RANKS> &send_bufs,
+                                           std::array<DataType *, N_RANKS> &recv_bufs,
+                                           size_t per_rank_count,
+                                           size_t rank,
+                                           sycl::event &dep) {
+    CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
+    constexpr size_t vec_size_bytes = vec_size * sizeof(DataType);
+
+    std::array<size_t, N_RANKS> peel_front_count{};
+    std::array<DataType *, N_RANKS> peel_offsets{};
+
+    for (size_t i = 0; i < N_RANKS; ++i) {
+        peel_offsets[i] = &send_bufs[i][rank * per_rank_count];
+    }
+
+    constexpr size_t alignment_bytes = 128;
+
+    calculate_peel_counts<DataType, N_RANKS>(
+        peel_offsets, peel_front_count, alignment_bytes, per_rank_count);
+
+    size_t max_peel_loop_vec_count = div_round_up(alignment_bytes, vec_size_bytes);
+    size_t max_peel_loop_count = max_peel_loop_vec_count * vec_size;
+
+    bool is_aligned = (per_rank_count * sizeof(DataType) % alignment_bytes) == 0;
+    for (size_t i = 0; i < N_RANKS; ++i) {
+        LOG_TRACE("peel_front_count[", i, "] = ", peel_front_count[i]);
+        CCL_THROW_IF_NOT(peel_front_count[i] <= max_peel_loop_count,
+                         "peeling more elements than the upper limit");
+        is_aligned &= alignment_bytes == peel_front_count[i] * sizeof(DataType);
+    }
+    LOG_TRACE("max_peel_loop_count: ", max_peel_loop_count, ", is_aligned: ", is_aligned);
+    if (is_aligned) {
+        // aligned data, no reason to peel
+        // fallback to simpler implementation for performance reasons
+        return alltoall_vec_read_aligned<vec_size, DataType, N_RANKS>(
+            queue, send_bufs, recv_bufs, per_rank_count, rank, dep);
+    }
+
+    size_t aligned_loop_count = per_rank_count / vec_size;
+    // in order to prevent divergence in the aligned loop
+    // subtract `max_peel_loop_count` three times
+    // one: front, once: back, third: max possible divergence in the aligned loop
+    size_t to_subtract_from_aligned_loop = 3 * max_peel_loop_vec_count;
+    aligned_loop_count = (aligned_loop_count >= to_subtract_from_aligned_loop)
+                             ? aligned_loop_count - to_subtract_from_aligned_loop
+                             : 0;
+
+    // add submissions to out-of-order queue, for performance reasons
+    sycl::queue out_of_order_q(queue.get_context(), queue.get_device());
+
+    return {
+        out_of_order_q.submit([&](sycl::handler &cgh) {
+            cgh.depends_on(dep);
+            // start and end are properly aligned, the internals are a multiple of sycl_vec size
+            // therefore, there is no remainder to handle
+            cgh.parallel_for(sycl::range<1>(1), [=](sycl::id<1> idx) {
+#pragma unroll
+                for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    // peel front
+                    size_t start_recv = buffer_index * per_rank_count;
+                    size_t start_send = rank * per_rank_count;
+
+                    // both accesses unaligned, copy element-by-element
+                    for (size_t i = 0; i < peel_front_count[buffer_index]; ++i) {
+                        DataType data = send_bufs[buffer_index][start_send + i];
+                        recv_bufs[rank][start_recv + i] = data;
+                    }
+                }
+            });
+        }),
+        out_of_order_q.submit([&](sycl::handler &cgh) {
+            cgh.depends_on(dep);
+            // start and end are properly aligned, the internals are a multiple of sycl_vec size
+            // therefore, there is no remainder to handle
+            cgh.parallel_for(sycl::range<1>(aligned_loop_count), [=](sycl::id<1> idx) {
+#pragma unroll
+                for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    // handle aligned data
+                    size_t start_idx = idx * vec_size + peel_front_count[buffer_index];
+                    size_t start_recv_idx = buffer_index * per_rank_count + start_idx;
+                    size_t send_idx = rank * per_rank_count + start_idx;
+
+                    // the read operation (remote) is aligned
+                    sycl::vec<DataType, vec_size> data =
+                        *static_cast<sycl::vec<DataType, vec_size> *>(
+                            (void *)&send_bufs[buffer_index][send_idx]);
+                // write operation (local) might be unaligned
+                // write element-by-element from sycl::vec
+#pragma unroll
+                    for (size_t i = 0; i < vec_size; ++i) {
+                        recv_bufs[rank][start_recv_idx + i] = data[i];
+                    }
+                }
+            });
+        }),
+        out_of_order_q.submit([&](sycl::handler &cgh) {
+            cgh.depends_on(dep);
+            // start and end are properly aligned, the internals are a multiple of sycl_vec size
+            // therefore, there is no remainder to handle
+            cgh.parallel_for(sycl::range<1>(1), [=](sycl::id<1> idx) {
+#pragma unroll
+                for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    // peel back
+                    size_t start_idx =
+                        peel_front_count[buffer_index] + aligned_loop_count * vec_size;
+                    size_t start_recv = buffer_index * per_rank_count;
+                    size_t start_send = rank * per_rank_count;
+
+                    // both accesses unaligned, copy element-by-element
+                    for (size_t i = start_idx; i < per_rank_count; ++i) {
+                        DataType data = send_bufs[buffer_index][start_send + i];
+                        recv_bufs[rank][start_recv + i] = data;
+                    }
+                }
+            });
+        }),
+    };
+}
+
 template <size_t vec_size, typename DataType, size_t N_RANKS>
 std::vector<sycl::event> alltoall_large_vec_size_impl(
     sycl::queue &queue,
@@ -197,38 +428,16 @@ std::vector<sycl::event> alltoall_large_vec_size_impl(
     size_t count,
     size_t rank,
     sycl::event &dep) {
-    constexpr size_t desired_vec_size_bytes = 8; // for performance reasons
-    if (vec_size * sizeof(DataType) >= desired_vec_size_bytes && false) {
-        switch (ccl::global_data::env().sycl_alltoall_protocol) {
-            case ccl_sycl_alltoall_protocol::read: {
-                return alltoall_vec_read<vec_size>(queue, send_bufs, recv_bufs, count, rank, dep);
-            }
-            case ccl_sycl_alltoall_protocol::write: {
-                return alltoall_vec_write<vec_size>(queue, send_bufs, recv_bufs, count, rank, dep);
-            }
-            default: {
-                CCL_THROW("unknown alltoall protocol type");
-                break;
-            }
+    switch (ccl::global_data::env().sycl_alltoall_protocol) {
+        case ccl_sycl_alltoall_protocol::read: {
+            return alltoall_vec_read<vec_size>(queue, send_bufs, recv_bufs, count, rank, dep);
         }
-    }
-    else {
-        // std::cout << "unaligned data, fallback to sched" << std::endl;
-        // memcpy requires out-of-order queue to work efficiently
-        sycl::queue out_of_order_q(queue.get_context(), queue.get_device());
-        std::cout << "Is in order: " << out_of_order_q.is_in_order() << std::endl;
-        switch (ccl::global_data::env().sycl_alltoall_protocol) {
-            case ccl_sycl_alltoall_protocol::read: {
-                return alltoall_memcpy_read(out_of_order_q, send_bufs, recv_bufs, count, rank, dep);
-            }
-            case ccl_sycl_alltoall_protocol::write: {
-                return alltoall_memcpy_write(
-                    out_of_order_q, send_bufs, recv_bufs, count, rank, dep);
-            }
-            default: {
-                CCL_THROW("unknown alltoall protocol type");
-                break;
-            }
+        case ccl_sycl_alltoall_protocol::write: {
+            return alltoall_vec_write<vec_size>(queue, send_bufs, recv_bufs, count, rank, dep);
+        }
+        default: {
+            CCL_THROW("unknown alltoall protocol type");
+            break;
         }
     }
     CCL_THROW("unknown alltoall protocol type");
@@ -258,9 +467,7 @@ ccl::event alltoall_large_impl(const void *send_buf,
 
     auto dep = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
-    const size_t vec_size = calculate_vec_size(send_pointers, recv_pointers, count);
-
-    LOG_DEBUG("choosing vec_size: ", vec_size);
+    constexpr size_t vec_size = 8 / sizeof(T) > 0 ? 8 / sizeof(T) : 1;
 
     std::vector<sycl::event> kernel_events;
 
