@@ -280,8 +280,6 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
         }
         l_recv_ptr = (char *)recv_buf + chunk_offset;
 
-        constexpr bool subgroup_api = false;
-
         // for 2 byte types with odd count or non 4 byte aligned data, use 4 byte vectors instead of 8 bytes
         constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
         const size_t work_group_size = 16;
@@ -305,7 +303,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size_cp),
                     [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size_cp)]] {
-                        copy_data<T, N, vec_size_cp, subgroup_api>(l_cp_dst_ptrs, l_cp_src_ptrs, data_count, it);
+                        copy_data<T, N, vec_size_cp>(l_cp_dst_ptrs, l_cp_src_ptrs, data_count, it);
                     });
             });
         }
@@ -356,8 +354,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                     }
 
                     if (is_tmp_used && nc < num_chunks - 1 && is_multi_tile) {
-                        copy_data<T, N, vec_size, subgroup_api>(
-                            l_cp_dst_ptrs_next, l_cp_src_ptrs_next, data_count_next, it);
+                        copy_data<T, N, vec_size>(l_cp_dst_ptrs_next, l_cp_src_ptrs_next, data_count_next, it);
                     }
                 });
         });
