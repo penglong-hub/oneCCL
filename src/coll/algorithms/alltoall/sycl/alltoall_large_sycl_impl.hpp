@@ -4,33 +4,9 @@
 #include "common/global/global.hpp"
 #include "common/log/log.hpp"
 
-// calculates highest power-of-two alignment of ptr, up to 8 bytes
-size_t ptr_to_align(uintptr_t ptr) {
-    // calculate modulo once, then use lookup table
-    size_t temp = ptr % 8;
-
-    // mapping:
-    // 0 -> 8-byte
-    // 4 -> 4-byte
-    // 2, 6 -> 2-byte
-    // 1, 3, 5, 7 -> 1-byte
-    switch (temp) {
-        case 0: {
-            return 8;
-        }
-        case 4: {
-            return 4;
-        }
-        case 2:
-        case 6: {
-            return 2;
-        }
-        default: {
-            return 1;
-        }
-    }
-
-    return 1;
+template <typename DataType>
+DataType divide_round_up(DataType x, DataType y) {
+    return (x + y - 1) / y;
 }
 
 template <typename DataType, size_t N_RANKS>
@@ -90,7 +66,7 @@ std::vector<sycl::event> alltoall_vec_write_aligned(
     size_t per_rank_count,
     size_t rank,
     sycl::event &dep) {
-    assert(vec_size > 0);
+    CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
 
     return { queue.submit([&](sycl::handler &cgh) {
         cgh.depends_on(dep);
@@ -116,7 +92,7 @@ std::vector<sycl::event> alltoall_vec_read_aligned(sycl::queue &queue,
                                                    size_t per_rank_count,
                                                    size_t rank,
                                                    sycl::event &dep) {
-    assert(vec_size > 0);
+    CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
 
     return { queue.submit([&](sycl::handler &cgh) {
         cgh.depends_on(dep);
@@ -150,13 +126,11 @@ void calculate_peel_counts(const std::array<DataType *, N_RANKS> &buf_to_peel,
     for (size_t i = 0; i < N_RANKS; ++i) {
         // calculate aligned pointers
         uintptr_t ptr_val = reinterpret_cast<uintptr_t>(buf_to_peel[i]);
-        DataType *ptr_aligned =
-            reinterpret_cast<DataType *>((ptr_val / alignment_bytes) * alignment_bytes);
-
         // the first vector is always peeled
         // so that all buffers have the same aligned loop iterations
         // this simplifies the kernel and gives good performance
-        ptr_aligned += alignment_elements;
+        DataType *ptr_aligned =
+            reinterpret_cast<DataType *>((ptr_val / alignment_bytes + 1) * alignment_bytes);
 
         CCL_THROW_IF_NOT(ptr_aligned > buf_to_peel[i],
                          "aligned pointer cannot be lower than the buffer start");
@@ -176,8 +150,6 @@ void calculate_peel_counts(const std::array<DataType *, N_RANKS> &buf_to_peel,
         }
     }
 }
-
-#define div_round_up(x, y) ((x) + (y) - 1) / (y)
 
 template <size_t vec_size, typename DataType, size_t N_RANKS>
 std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
@@ -201,7 +173,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
     calculate_peel_counts<DataType, N_RANKS>(
         peel_offsets, peel_front_count, alignment_bytes, per_rank_count);
 
-    size_t max_peel_loop_vec_count = div_round_up(alignment_bytes, vec_size_bytes);
+    size_t max_peel_loop_vec_count = divide_round_up(alignment_bytes, vec_size_bytes);
     size_t max_peel_loop_count = max_peel_loop_vec_count * vec_size;
 
     bool is_aligned = (per_rank_count * sizeof(DataType) % alignment_bytes) == 0;
@@ -324,7 +296,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
     calculate_peel_counts<DataType, N_RANKS>(
         peel_offsets, peel_front_count, alignment_bytes, per_rank_count);
 
-    size_t max_peel_loop_vec_count = div_round_up(alignment_bytes, vec_size_bytes);
+    size_t max_peel_loop_vec_count = divide_round_up(alignment_bytes, vec_size_bytes);
     size_t max_peel_loop_count = max_peel_loop_vec_count * vec_size;
 
     bool is_aligned = (per_rank_count * sizeof(DataType) % alignment_bytes) == 0;
