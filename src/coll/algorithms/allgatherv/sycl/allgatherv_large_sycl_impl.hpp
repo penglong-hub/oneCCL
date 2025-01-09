@@ -219,7 +219,7 @@ ccl::event allgatherv_large_impl_ipc(const void* send_buf,
         h.depends_on(barrier_event1);
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
-            [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                 read_write<T, N, vec_size>(
                     local_peer_even_ptrs, local_local_ptrs, local_peer_pair_ptrs, is_multi_tile, send_count, it);
             });
@@ -370,7 +370,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
             h.depends_on(barrier_event1);
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                     read_write<T, N, vec_size>(local_peer_even_ptrs,
                                                local_local_ptrs,
                                                local_peer_pair_ptrs,
@@ -452,7 +452,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
                         ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
                     h.parallel_for(
                         sycl::nd_range<1>(kernel_size, work_group_size),
-                        [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                             copy_data<T, N, vec_size>(recv_buf_dst_ptrs, tmp_buf_src_ptrs, data_count, it);
                         });
                 });

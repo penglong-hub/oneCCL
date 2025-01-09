@@ -201,7 +201,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
             h.depends_on(sycl_deps);
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, wg_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                     gather<T, N, VS, use_block, LB, GB>(send_buf,
                                                         local_tmp_buf,
                                                         out_ptrs,

@@ -78,7 +78,7 @@ ccl::event broadcast_small_impl(const void* send_buf,
             h.depends_on(sycl_deps);
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, wg_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                     broadcast<T, N, VS, use_block>(send_buf, remote_ptrs, count, it);
                 });
         });

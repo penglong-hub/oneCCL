@@ -74,7 +74,7 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
         const size_t kernel_size = ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
-            [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
+            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                 reduce_sum<T, N, vec_size, 1, 0, 0>(
                     nullptr, recv_ptr, nullptr, src_ptrs, src_ptrs, dummy_kbd, dummy_cbd, count, it);
             });
@@ -302,7 +302,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size_cp),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size_cp)]] {
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size_cp)]] {
                         copy_data<T, N, vec_size_cp>(l_cp_dst_ptrs, l_cp_src_ptrs, data_count, it);
                     });
             });
@@ -337,7 +337,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                     read_reduce_write<T, N, vec_size>(
                         l_mdfi_send_ptrs, l_send_ptrs, l_xelink_work_ptrs, is_multi_tile, data_count, it);
 
@@ -382,7 +382,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                         reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
                                                             l_recv_ptr,
                                                             nullptr,

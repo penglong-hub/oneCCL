@@ -75,7 +75,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
 
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
-            [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
+            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                 reduce_sum<T, N, vec_size, 1, 0, 0, 0>(nullptr,
                                                        nullptr,
                                                        nullptr,
@@ -191,7 +191,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                     reduce_sum<T, N, vec_size, 1, 0, 0, 0>(nullptr,
                                                            nullptr,
                                                            nullptr,
@@ -445,7 +445,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 l_send_buf_pack_ptr[0] = (char *)send_buf + pack_count * dsize;
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                         // copy first chunk from send buf to tmp buf
                         copy_data<T, N, vec_size>(
                             l_send_cp_dst_ptrs, l_send_cp_src_ptrs, data_count, it);
@@ -501,7 +501,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                     read_reduce_write<T, N, vec_size>(l_mdfi_send_ptrs,
                                                       l_send_ptrs,
                                                       l_xelink_work_wr_ptrs,
@@ -562,7 +562,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                         read_write<T, N, vec_size>(l_xelink_work_rd_ptrs_prev,
                                                    l_recv_ptrs_prev,
                                                    l_mdfi_recv_ptrs_prev,
@@ -618,7 +618,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                         reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
                                                             l_reduce_sum_dst,
                                                             nullptr,
@@ -639,7 +639,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                     h.parallel_for(
                         sycl::nd_range<1>(kernel_size_rw, work_group_size),
-                        [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                             read_write<T, N, vec_size>(l_xelink_work_rd_ptrs,
                                                        l_recv_ptrs,
                                                        l_mdfi_recv_ptrs,
@@ -663,7 +663,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                         h.parallel_for(
                             sycl::nd_range<1>(kernel_size, work_group_size),
                             [=](sycl::nd_item<1> it)
-                                [[intel::reqd_sub_group_size(work_group_size)]] {
+                                [[sycl::reqd_sub_group_size(work_group_size)]] {
                                     copy_data<T, N, vec_size>(
                                         l_recv_cp_dst_ptrs, l_recv_cp_src_ptrs, data_count, it);
                                 });
@@ -694,7 +694,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                     read_write<T, N, vec_size>(l_peer_even_ptrs,
                                                l_local_ptrs,
                                                l_peer_pair_ptrs,
