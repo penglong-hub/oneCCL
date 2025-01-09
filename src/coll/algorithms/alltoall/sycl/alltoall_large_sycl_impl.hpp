@@ -220,13 +220,15 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
     }
 
     size_t aligned_loop_count = per_rank_count / vec_size;
-    // in order to prevent divergence in the aligned loop
-    // subtract `max_peel_loop_count` three times
-    // one: front, once: back, third: max possible divergence in the aligned loop
-    size_t to_subtract_from_aligned_loop = 3 * max_peel_loop_vec_count;
+    // subtract max number that can be processed in the prefix loop
+    size_t to_subtract_from_aligned_loop = max_peel_loop_vec_count;
     aligned_loop_count = (aligned_loop_count >= to_subtract_from_aligned_loop)
                              ? aligned_loop_count - to_subtract_from_aligned_loop
                              : 0;
+    // the remainder must process all that is left
+    // the peel front loop should process at least 1 element
+    // but we are ignoring this fact here and we assume it might process 0
+    size_t end_loop_count = per_rank_count - aligned_loop_count * vec_size;
 
     // add submissions to out-of-order queue, for performance reasons
     sycl::queue out_of_order_q(queue.get_context(), queue.get_device());
@@ -236,7 +238,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
             cgh.depends_on(dep);
             // start and end are properly aligned, the internals are a multiple of sycl_vec size
             // therefore, there is no remainder to handle
-            cgh.parallel_for(sycl::range<1>(1), [=](sycl::id<1> idx) {
+            cgh.parallel_for(sycl::range<1>(max_peel_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
                 for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
                     // peel front
@@ -244,9 +246,9 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                     size_t start_recv = rank * per_rank_count;
 
                     // both accesses unaligned, copy element-by-element
-                    for (size_t i = 0; i < peel_front_count[buffer_index]; ++i) {
-                        DataType data = send_bufs[rank][start_send + i];
-                        recv_bufs[buffer_index][start_recv + i] = data;
+                    if (idx < peel_front_count[buffer_index]) {
+                        DataType data = send_bufs[rank][start_send + idx];
+                        recv_bufs[buffer_index][start_recv + idx] = data;
                     }
                 }
             });
@@ -279,7 +281,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
             cgh.depends_on(dep);
             // start and end are properly aligned, the internals are a multiple of sycl_vec size
             // therefore, there is no remainder to handle
-            cgh.parallel_for(sycl::range<1>(1), [=](sycl::id<1> idx) {
+            cgh.parallel_for(sycl::range<1>(end_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
                 for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
                     // peel back
@@ -288,10 +290,11 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                     size_t start_send = buffer_index * per_rank_count;
                     size_t start_recv = rank * per_rank_count;
 
+                    size_t loop_idx = start_idx + idx;
                     // both accesses unaligned, copy element-by-element
-                    for (size_t i = start_idx; i < per_rank_count; ++i) {
-                        DataType data = send_bufs[rank][start_send + i];
-                        recv_bufs[buffer_index][start_recv + i] = data;
+                    if (loop_idx < per_rank_count) {
+                        DataType data = send_bufs[rank][start_send + loop_idx];
+                        recv_bufs[buffer_index][start_recv + loop_idx] = data;
                     }
                 }
             });
@@ -340,13 +343,15 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
     }
 
     size_t aligned_loop_count = per_rank_count / vec_size;
-    // in order to prevent divergence in the aligned loop
-    // subtract `max_peel_loop_count` three times
-    // one: front, once: back, third: max possible divergence in the aligned loop
-    size_t to_subtract_from_aligned_loop = 3 * max_peel_loop_vec_count;
+    // subtract max number that can be processed in the prefix loop
+    size_t to_subtract_from_aligned_loop = max_peel_loop_vec_count;
     aligned_loop_count = (aligned_loop_count >= to_subtract_from_aligned_loop)
                              ? aligned_loop_count - to_subtract_from_aligned_loop
                              : 0;
+    // the remainder must process all that is left
+    // the peel front loop should process at least 1 element
+    // but we are ignoring this fact here and we assume it might process 0
+    size_t end_loop_count = per_rank_count - aligned_loop_count * vec_size;
 
     // add submissions to out-of-order queue, for performance reasons
     sycl::queue out_of_order_q(queue.get_context(), queue.get_device());
@@ -356,7 +361,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
             cgh.depends_on(dep);
             // start and end are properly aligned, the internals are a multiple of sycl_vec size
             // therefore, there is no remainder to handle
-            cgh.parallel_for(sycl::range<1>(1), [=](sycl::id<1> idx) {
+            cgh.parallel_for(sycl::range<1>(max_peel_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
                 for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
                     // peel front
@@ -364,9 +369,9 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
                     size_t start_send = rank * per_rank_count;
 
                     // both accesses unaligned, copy element-by-element
-                    for (size_t i = 0; i < peel_front_count[buffer_index]; ++i) {
-                        DataType data = send_bufs[buffer_index][start_send + i];
-                        recv_bufs[rank][start_recv + i] = data;
+                    if (idx < peel_front_count[buffer_index]) {
+                        DataType data = send_bufs[buffer_index][start_send + idx];
+                        recv_bufs[rank][start_recv + idx] = data;
                     }
                 }
             });
@@ -400,7 +405,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
             cgh.depends_on(dep);
             // start and end are properly aligned, the internals are a multiple of sycl_vec size
             // therefore, there is no remainder to handle
-            cgh.parallel_for(sycl::range<1>(1), [=](sycl::id<1> idx) {
+            cgh.parallel_for(sycl::range<1>(end_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
                 for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
                     // peel back
@@ -409,10 +414,11 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
                     size_t start_recv = buffer_index * per_rank_count;
                     size_t start_send = rank * per_rank_count;
 
+                    size_t loop_idx = start_idx + idx;
                     // both accesses unaligned, copy element-by-element
-                    for (size_t i = start_idx; i < per_rank_count; ++i) {
-                        DataType data = send_bufs[buffer_index][start_send + i];
-                        recv_bufs[rank][start_recv + i] = data;
+                    if (loop_idx < per_rank_count) {
+                        DataType data = send_bufs[buffer_index][start_send + loop_idx];
+                        recv_bufs[rank][start_recv + loop_idx] = data;
                     }
                 }
             });
