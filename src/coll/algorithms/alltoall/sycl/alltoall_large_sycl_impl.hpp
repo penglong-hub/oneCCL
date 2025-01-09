@@ -4,6 +4,21 @@
 #include "common/global/global.hpp"
 #include "common/log/log.hpp"
 
+static size_t get_alignment_bytes(size_t min_alignment_bytes) {
+    static bool warning_printed = false;
+    size_t alignment_bytes = ccl::global_data::env().kernel_mem_align;
+    if (alignment_bytes < min_alignment_bytes && !warning_printed) {
+        LOG_WARN("requested alignment [",
+                 min_alignment_bytes,
+                 "] bytes is lower than minimal alignment required by the selected algorithm [",
+                 min_alignment_bytes,
+                 "]; further execution might cause alignment errors or crashes; "
+                 "this warning will not be printed again");
+        warning_printed = true;
+    }
+    return alignment_bytes;
+}
+
 template <typename DataType>
 DataType divide_round_up(DataType x, DataType y) {
     return (x + y - 1) / y;
@@ -168,7 +183,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
         peel_offsets[i] = &recv_bufs[i][rank * per_rank_count];
     }
 
-    constexpr size_t alignment_bytes = 128;
+    size_t alignment_bytes = get_alignment_bytes(vec_size_bytes);
 
     calculate_peel_counts<DataType, N_RANKS>(
         peel_offsets, peel_front_count, alignment_bytes, per_rank_count);
@@ -291,7 +306,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
         peel_offsets[i] = &send_bufs[i][rank * per_rank_count];
     }
 
-    constexpr size_t alignment_bytes = 128;
+    size_t alignment_bytes = get_alignment_bytes(vec_size_bytes);
 
     calculate_peel_counts<DataType, N_RANKS>(
         peel_offsets, peel_front_count, alignment_bytes, per_rank_count);
