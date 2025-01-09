@@ -140,6 +140,8 @@ check_environment()
             [[ -z "$DASHBOARD_PLATFORM_HW_DISCRETE_GPU" && "$DASHBOARD_PLATFORM_HW_INTEGRATED_GPU" == $platform ]]
          then
             echo "Warning: oneCCL is not supported on $platform. Testing will not be run."
+            # generate an empty json report, since no tests were processed
+            echo "[]" > "${SCRIPT_DIR}/${JSON_REPORT}"
             exit 0
         fi
     done
