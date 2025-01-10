@@ -5,17 +5,42 @@
 #include "common/log/log.hpp"
 
 static size_t get_alignment_bytes(size_t min_alignment_bytes) {
-    static bool warning_printed = false;
     size_t alignment_bytes = ccl::global_data::env().kernel_mem_align;
-    if (alignment_bytes < min_alignment_bytes && !warning_printed) {
+
+    static bool min_alignment_warning_printed = false;
+    if (alignment_bytes < min_alignment_bytes && !min_alignment_warning_printed) {
         LOG_WARN("requested alignment [",
-                 min_alignment_bytes,
+                 alignment_bytes,
                  "] bytes is lower than minimal alignment required by the selected algorithm [",
                  min_alignment_bytes,
                  "]; further execution might cause alignment errors or crashes; "
                  "this warning will not be printed again");
-        warning_printed = true;
+        min_alignment_warning_printed = true;
     }
+
+    static bool mvec_alignment_warning_printed = false;
+    if (alignment_bytes % min_alignment_bytes != 0 && !mvec_alignment_warning_printed) {
+        LOG_WARN("requested alignment [",
+                 alignment_bytes,
+                 "] bytes is not a multiple of alignment required by the selected algorithm [",
+                 min_alignment_bytes,
+                 "]; further execution might cause alignment errors or crashes; "
+                 "this warning will not be printed again");
+        mvec_alignment_warning_printed = true;
+    }
+
+    static bool suggested_alignment_warning_printed = false;
+    constexpr size_t validated_perf_alignment = 128;
+    if (alignment_bytes % validated_perf_alignment != 0 && !suggested_alignment_warning_printed) {
+        LOG_WARN("requested alignment [",
+                 alignment_bytes,
+                 "] bytes is not a multiple of the suggested alignment [",
+                 validated_perf_alignment,
+                 "]; perf might be suboptimal; "
+                 "this warning will not be printed again");
+        suggested_alignment_warning_printed = true;
+    }
+
     return alignment_bytes;
 }
 
