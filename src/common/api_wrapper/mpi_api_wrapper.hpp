@@ -331,6 +331,7 @@ extern ccl::mpi_lib_ops_t mpi_lib_ops;
 
 bool mpi_api_init();
 void mpi_api_fini();
+const CCL_API mpi_lib_ops_t &get_mpi_lib_ops();
 
 } //namespace ccl
 

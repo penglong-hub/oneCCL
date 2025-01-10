@@ -64,15 +64,16 @@ void allreduce_impl(const void* send_buf,
     int seg_count = count / num_segs;
     int seg_count_max = seg_count + count % num_segs;
     int type_size = 0;
-    MPI_Type_size(mpi_dtype, &type_size);
+    ccl::mpi_lib_ops_t local_mpi_lib_ops = ccl::get_mpi_lib_ops();
+    local_mpi_lib_ops.MPI_Type_size_ptr(mpi_dtype, &type_size);
     MPI_Comm mpi_comm = comm->get_atl_comm()->get_mpi_comm();
     if (static_comm != mpi_comm || static_num_segs != num_segs) {
         // cannot reuse comm_array, reset it
         for (int i = 0; i < static_num_segs; i++) {
-            MPI_Comm_free(&comm_array[i]);
+            local_mpi_lib_ops.MPI_Comm_free_ptr(&comm_array[i]);
         }
         for (int i = 0; i < num_segs; i++) {
-            MPI_Comm_dup(mpi_comm, &comm_array[i]);
+            local_mpi_lib_ops.MPI_Comm_dup_ptr(mpi_comm, &comm_array[i]);
         }
         static_comm = mpi_comm;
         static_num_segs = num_segs;
@@ -83,7 +84,7 @@ void allreduce_impl(const void* send_buf,
         int local_seg_count = (tid == num_segs - 1) ? seg_count_max : seg_count;
         void* local_send_buf = (void*)((char*)send_buf + tid * seg_count * type_size);
         void* local_recv_buf = (void*)((char*)recv_buf + tid * seg_count * type_size);
-        MPI_Allreduce(
+        local_mpi_lib_ops.MPI_Allreduce_ptr(
             (local_send_buf && (local_send_buf == local_recv_buf)) ? MPI_IN_PLACE : local_send_buf,
             local_recv_buf,
             local_seg_count,
