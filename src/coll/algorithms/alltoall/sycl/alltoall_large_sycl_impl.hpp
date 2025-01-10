@@ -191,6 +191,41 @@ void calculate_peel_counts(const std::array<DataType *, N_RANKS> &buf_to_peel,
     }
 }
 
+template <typename DataType, size_t N_RANKS>
+bool check_all_aligned(std::array<size_t, N_RANKS> &peel_front_count,
+                       size_t max_peel_loop_count,
+                       DataType *local_buffer,
+                       size_t alignment_bytes,
+                       size_t per_rank_count,
+                       size_t vec_size_bytes) {
+    // local buffer needs to meet alignment for sycl_vec
+    bool local_buf_vec_aligned = (reinterpret_cast<uintptr_t>(local_buffer) % vec_size_bytes) == 0;
+    // end needs to be aligned on vec_size_bytes to produce no remainder
+    bool is_count_alignment_mul = (per_rank_count * sizeof(DataType) % vec_size_bytes) == 0;
+    // initial value, to be modified
+    bool are_all_ranks_aligned = is_count_alignment_mul && local_buf_vec_aligned;
+
+    for (size_t i = 0; i < N_RANKS; ++i) {
+        LOG_TRACE("peel_front_count[", i, "] = ", peel_front_count[i]);
+        // additional precondition check
+        CCL_THROW_IF_NOT(peel_front_count[i] <= max_peel_loop_count,
+                         "peeling more elements than the upper limit");
+        size_t peel_front_bytes = peel_front_count[i] * sizeof(DataType);
+        bool is_rank_aligned = (peel_front_bytes == alignment_bytes);
+        are_all_ranks_aligned = (are_all_ranks_aligned && is_rank_aligned);
+    }
+    LOG_TRACE("max_peel_loop_count: ",
+              max_peel_loop_count,
+              ", local_buf_vec_aligned:",
+              local_buf_vec_aligned,
+              ", is_count_alignment_mul",
+              is_count_alignment_mul,
+              ", is_aligned: ",
+              are_all_ranks_aligned);
+
+    return are_all_ranks_aligned;
+}
+
 template <size_t vec_size, typename DataType, size_t N_RANKS>
 std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                                             const std::array<DataType *, N_RANKS> &send_bufs,
@@ -216,15 +251,13 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
     size_t max_peel_loop_vec_count = divide_round_up(alignment_bytes, vec_size_bytes);
     size_t max_peel_loop_count = max_peel_loop_vec_count * vec_size;
 
-    bool is_aligned = (per_rank_count * sizeof(DataType) % alignment_bytes) == 0;
-    for (size_t i = 0; i < N_RANKS; ++i) {
-        LOG_TRACE("peel_front_count[", i, "] = ", peel_front_count[i]);
-        CCL_THROW_IF_NOT(peel_front_count[i] <= max_peel_loop_count,
-                         "peeling more elements than the upper limit");
-        is_aligned &= alignment_bytes == peel_front_count[i] * sizeof(DataType);
-    }
-    LOG_TRACE("max_peel_loop_count: ", max_peel_loop_count, ", is_aligned: ", is_aligned);
-    if (is_aligned) {
+    bool are_all_ranks_aligned = check_all_aligned(peel_front_count,
+                                                   max_peel_loop_count,
+                                                   send_bufs[rank],
+                                                   alignment_bytes,
+                                                   per_rank_count,
+                                                   vec_size_bytes);
+    if (are_all_ranks_aligned) {
         // aligned data, no reason to peel
         // fallback to simpler implementation for performance reasons
         return alltoall_vec_write_aligned<vec_size, DataType, N_RANKS>(
@@ -339,15 +372,13 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
     size_t max_peel_loop_vec_count = divide_round_up(alignment_bytes, vec_size_bytes);
     size_t max_peel_loop_count = max_peel_loop_vec_count * vec_size;
 
-    bool is_aligned = (per_rank_count * sizeof(DataType) % alignment_bytes) == 0;
-    for (size_t i = 0; i < N_RANKS; ++i) {
-        LOG_TRACE("peel_front_count[", i, "] = ", peel_front_count[i]);
-        CCL_THROW_IF_NOT(peel_front_count[i] <= max_peel_loop_count,
-                         "peeling more elements than the upper limit");
-        is_aligned &= alignment_bytes == peel_front_count[i] * sizeof(DataType);
-    }
-    LOG_TRACE("max_peel_loop_count: ", max_peel_loop_count, ", is_aligned: ", is_aligned);
-    if (is_aligned) {
+    bool are_all_ranks_aligned = check_all_aligned(peel_front_count,
+                                                   max_peel_loop_count,
+                                                   recv_bufs[rank],
+                                                   alignment_bytes,
+                                                   per_rank_count,
+                                                   vec_size_bytes);
+    if (are_all_ranks_aligned) {
         // aligned data, no reason to peel
         // fallback to simpler implementation for performance reasons
         return alltoall_vec_read_aligned<vec_size, DataType, N_RANKS>(
