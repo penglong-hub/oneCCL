@@ -652,3 +652,10 @@ constexpr inline size_t get_num_elements() {
         return size > 0 ? size : 1;
     }
 }
+
+sycl::event sycl_average(sycl::queue &q,
+                         void *reduce_buf,
+                         const size_t reduce_count,
+                         const size_t total_ranks,
+                         ccl::datatype dtype,
+                         std::vector<sycl::event> &dep_events);

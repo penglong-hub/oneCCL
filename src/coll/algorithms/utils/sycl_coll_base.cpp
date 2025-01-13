@@ -563,3 +563,25 @@ void copy_data(const int dsize,
         out.push_back(e);
     }
 }
+
+sycl::event sycl_average(sycl::queue &q,
+                         void *reduce_buf,
+                         const size_t reduce_count,
+                         const size_t total_ranks,
+                         ccl::datatype dtype,
+                         std::vector<sycl::event> &dep_events) {
+    auto lambda = [&]<typename T>() {
+        bool use_full_vector = can_use_full_vector(reduce_buf, reduce_buf, reduce_count);
+        if (use_full_vector) {
+            constexpr int vec_size = get_num_elements<T, 8, true>();
+            return reduce_average_invoke<T, vec_size, 16>(
+                q, reduce_buf, reduce_count, total_ranks, dep_events);
+        }
+        else {
+            constexpr int vec_size = get_num_elements<T, 8, false>();
+            return reduce_average_invoke<T, vec_size, 64>(
+                q, reduce_buf, reduce_count, total_ranks, dep_events);
+        }
+    };
+    return invoke_scaleout(lambda, dtype);
+}

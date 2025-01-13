@@ -58,8 +58,6 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
                                              std::shared_ptr<ccl_comm> comm,
                                              sycl::queue &q,
                                              std::vector<sycl::event> deps,
-                                             bool is_avg,
-                                             const int node_comm_size,
                                              size_t offset = 0) {
     std::array<void *, MAX_NODE_RANKS> src_ptrs;
     for (int i = 0; i < N; i++) {
@@ -77,17 +75,8 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
-                                                    recv_ptr,
-                                                    nullptr,
-                                                    src_ptrs,
-                                                    src_ptrs,
-                                                    dummy_kbd,
-                                                    dummy_cbd,
-                                                    count,
-                                                    it,
-                                                    is_avg,
-                                                    node_comm_size);
+                reduce_sum<T, N, vec_size, 1, 0, 0>(
+                    nullptr, recv_ptr, nullptr, src_ptrs, src_ptrs, dummy_kbd, dummy_cbd, count, it);
             });
     });
     return work_event;
@@ -114,8 +103,7 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
                                          ccl_comm *comm,
                                          ccl_stream *global_stream,
                                          sycl_ptrs_type &sycl_ptrs,
-                                         const ccl::vector_class<ccl::event> &deps,
-                                         bool is_avg) {
+                                         const ccl::vector_class<ccl::event> &deps) {
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
@@ -153,23 +141,28 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
     // perform kernel on the peeled first unaligned small chunk
     if (offset_byte != 0) {
         dep_event = reduce_scatter_large_read_invoke<T, N, 1>(
-            src_ptrs, recv_buf, offset_count, reduction, node_comm, q, { barrier_event }, is_avg, node_comm_size);
+            src_ptrs, recv_buf, offset_count, reduction, node_comm, q, { barrier_event });
     }
     else {
         dep_event = barrier_event;
     }
 
     // perform kernel on the aligned large chunk
-    work_event = reduce_scatter_large_read_invoke<T, N, vec_size>(src_ptrs,
-                                                                  recv_buf,
-                                                                  recv_count - offset_count,
-                                                                  reduction,
-                                                                  node_comm,
-                                                                  q,
-                                                                  { dep_event },
-                                                                  is_avg,
-                                                                  node_comm_size,
-                                                                  offset_byte);
+    work_event = reduce_scatter_large_read_invoke<T, N, vec_size>(
+        src_ptrs, recv_buf, recv_count - offset_count, reduction, node_comm, q, { dep_event }, offset_byte);
+
+    // do the average reduction separately after sum
+    if (reduction == ccl::reduction::avg) {
+        // set dependencies
+        std::vector<sycl::event> avg_deps_evs;
+        avg_deps_evs.push_back(work_event);
+
+        LOG_DEBUG("reduce_scatter_large_read_ipc calculate average on counts: ",
+                  recv_count,
+                  ", ranks: ",
+                  node_comm_size);
+        work_event = sycl_average(q, recv_buf, recv_count, node_comm_size, dtype, avg_deps_evs);
+    }
 
     return ccl::event::create_from_native(work_event);
 }
@@ -209,11 +202,6 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     const bool is_multi_gpu = even_comm_size > 1;
     const bool is_single_gpu = even_comm_size == 1;
 
-    bool is_avg = false;
-    if (reduction == ccl::reduction::avg) {
-        is_avg = true;
-    }
-
     // TODO : generalize constraints for different hardware.
     // kernels with remote access is best performant at 64 bytes alignment (sycl_kernels_line_size/2) on PVC
     const size_t align_size = ccl::global_data::env().sycl_kernels_line_size / 2;
@@ -230,7 +218,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     if (is_single_gpu && !is_tmp_used) {
         constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
         return reduce_scatter_large_read_ipc<T, NP, vec_size>(
-            send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, sycl_ptrs, deps, is_avg);
+            send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);
     }
 
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
@@ -377,9 +365,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             dummy_kbd,
                                                             dummy_cbd,
                                                             data_count_prev,
-                                                            it,
-                                                            is_avg,
-                                                            node_comm_size);
+                                                            it);
                     }
 
                     if (is_tmp_used && nc < num_chunks - 1 && is_multi_tile) {
@@ -420,12 +406,20 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             dummy_kbd,
                                                             dummy_cbd,
                                                             data_count,
-                                                            it,
-                                                            is_avg,
-                                                            node_comm_size);
+                                                            it);
                     });
             });
         }
+    }
+
+    // do the average reduction separately after sum
+    if (reduction == ccl::reduction::avg) {
+        // set dependencies
+        std::vector<sycl::event> avg_deps_evs;
+        avg_deps_evs.push_back(work_event);
+
+        LOG_DEBUG("reduce_scatter_large calculate average on counts: ", recv_count, ", ranks: ", node_comm_size);
+        work_event = sycl_average(q, recv_buf, recv_count, node_comm_size, dtype, avg_deps_evs);
     }
 
     return ccl::event::create_from_native(work_event);

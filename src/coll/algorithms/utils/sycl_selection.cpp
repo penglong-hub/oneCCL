@@ -132,8 +132,9 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().reduce_scatter_algo_raw,
                         " not supported");
-        RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
-                        "Reduce_scatter only supports sum reduction");
+        RETURN_FALSE_IF(
+            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg,
+            "Reduce_scatter only supports sum reduction");
     }
 
     if (!ccl::global_data::env().disable_ze_port_check) {
