@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <algorithm>
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "common/global/global.hpp"
 #include "common/log/log.hpp"
@@ -516,33 +517,11 @@ ccl::event alltoall_large_impl(const void *send_buf,
 
     auto dep = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
-    constexpr size_t vec_size = 8 / sizeof(T) > 0 ? 8 / sizeof(T) : 1;
+    constexpr size_t vec_size =
+        std::max(static_cast<size_t>(8 / sizeof(T)), static_cast<size_t>(1));
 
-    std::vector<sycl::event> kernel_events;
-
-    // convert runtime constant to compile-time constant
-    switch (vec_size) {
-        case 8: {
-            kernel_events =
-                alltoall_large_vec_size_impl<8>(q, send_pointers, recv_pointers, count, rank, dep);
-            break;
-        }
-        case 4: {
-            kernel_events =
-                alltoall_large_vec_size_impl<4>(q, send_pointers, recv_pointers, count, rank, dep);
-            break;
-        }
-        case 2: {
-            kernel_events =
-                alltoall_large_vec_size_impl<2>(q, send_pointers, recv_pointers, count, rank, dep);
-            break;
-        }
-        default: {
-            kernel_events =
-                alltoall_large_vec_size_impl<1>(q, send_pointers, recv_pointers, count, rank, dep);
-            break;
-        }
-    }
+    std::vector<sycl::event> kernel_events =
+        alltoall_large_vec_size_impl<vec_size>(q, send_pointers, recv_pointers, count, rank, dep);
 
     sycl::event barrier_event2 = invoke_barrier(node_comm, q, kernel_events, is_cpu_barrier);
 
