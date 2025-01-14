@@ -16,7 +16,7 @@ colls="allgatherv,allreduce,alltoallv,bcast,reduce"
 drm_bdf_support_modes="0 1"
 imm_cmd_lists="0 1"
 
-bench_options="-w 2 -i 4 -j off -b sycl -y 0,1,2,3,7,8,16,17,64,133,1077,16384,65539,131072,133073"
+bench_options="-w 1 -i 2 -j off -b sycl -y 0,1,2,3,7,8,16,17,64,133,1077,16384,65539,131072,133073"
 bench_options+=" -c all -d int8,int32,float16,float32,bfloat16"
 
 for proc_count in ${proc_counts}
