@@ -373,7 +373,8 @@ bool topo_manager::build_fabric_connectivity_matrix(
     bool is_matrix_connected = true;
     std::vector<std::pair<ze_fabric_vertex_handle_t, char>> all_vertices;
 
-    if (driver_props.driverVersion < 17002026) {
+    if (driver_props.driverVersion < 17002962) {
+        LOG_DEBUG("multi-hop fabric connectivity check is disabled");
         bool is_include_devices = true;
         bool is_include_sub_devices_enabled = false;
 
@@ -407,6 +408,7 @@ bool topo_manager::build_fabric_connectivity_matrix(
         }
     }
     else {
+        LOG_DEBUG("multi-hop fabric connectivity check is enabled");
         for (const auto& device : devices) {
             ze_fabric_vertex_handle_t vertex = nullptr;
             ZE_CALL(zeDeviceGetFabricVertexExp, (device, &vertex));
