@@ -75,7 +75,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
 
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
-            [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
+            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                 reduce_sum<T, N, vec_size, 1, 0, 0, 0>(nullptr,
                                                        nullptr,
                                                        nullptr,
@@ -191,7 +191,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sub_group_size)]] {
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                     reduce_sum<T, N, vec_size, 1, 0, 0, 0>(nullptr,
                                                            nullptr,
                                                            nullptr,
@@ -253,7 +253,6 @@ ccl::event allreduce_large_impl(const void *send_buf,
     const bool is_use_rw_opt = is_single_gpu || is_single_plane;
 
     constexpr int pipeline_size = 2;
-    constexpr bool subgroup_api = false;
     constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
     const size_t work_group_size = 16;
 
@@ -446,12 +445,12 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 l_send_buf_pack_ptr[0] = (char *)send_buf + pack_count * dsize;
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                         // copy first chunk from send buf to tmp buf
-                        copy_data<T, N, vec_size, subgroup_api>(
+                        copy_data<T, N, vec_size>(
                             l_send_cp_dst_ptrs, l_send_cp_src_ptrs, data_count, it);
                         // copy the tail unaligned data from send buf to tmp buf's next offset
-                        copy_data<T, 1, vec_size, subgroup_api>(
+                        copy_data<T, 1, vec_size>(
                             l_send_ptrs_rem, l_send_buf_pack_ptr, rem_count, it);
                     });
             });
@@ -502,7 +501,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                     read_reduce_write<T, N, vec_size>(l_mdfi_send_ptrs,
                                                       l_send_ptrs,
                                                       l_xelink_work_wr_ptrs,
@@ -524,7 +523,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                     }
 
                     if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
-                        copy_data<T, N, vec_size, subgroup_api>(
+                        copy_data<T, N, vec_size>(
                             l_send_cp_dst_ptrs_next, l_send_cp_src_ptrs_next, data_count_next, it);
                     }
 
@@ -563,19 +562,19 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
-                        read_write<T, N, vec_size, subgroup_api>(l_xelink_work_rd_ptrs_prev,
-                                                                 l_recv_ptrs_prev,
-                                                                 l_mdfi_recv_ptrs_prev,
-                                                                 is_multi_tile,
-                                                                 data_count_prev,
-                                                                 it);
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
+                        read_write<T, N, vec_size>(l_xelink_work_rd_ptrs_prev,
+                                                   l_recv_ptrs_prev,
+                                                   l_mdfi_recv_ptrs_prev,
+                                                   is_multi_tile,
+                                                   data_count_prev,
+                                                   it);
 
                         if (nc > 1 && is_multi_tile) {
-                            copy_data<T, N, vec_size, subgroup_api>(l_recv_cp_dst_ptrs_prev_2,
-                                                                    l_recv_cp_src_ptrs,
-                                                                    data_count_prev_2,
-                                                                    it);
+                            copy_data<T, N, vec_size>(l_recv_cp_dst_ptrs_prev_2,
+                                                      l_recv_cp_src_ptrs,
+                                                      data_count_prev_2,
+                                                      it);
                         }
                     });
             });
@@ -619,7 +618,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                         reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
                                                             l_reduce_sum_dst,
                                                             nullptr,
@@ -640,18 +639,18 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                     h.parallel_for(
                         sycl::nd_range<1>(kernel_size_rw, work_group_size),
-                        [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
-                            read_write<T, N, vec_size, subgroup_api>(l_xelink_work_rd_ptrs,
-                                                                     l_recv_ptrs,
-                                                                     l_mdfi_recv_ptrs,
-                                                                     is_multi_tile,
-                                                                     data_count,
-                                                                     it);
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
+                            read_write<T, N, vec_size>(l_xelink_work_rd_ptrs,
+                                                       l_recv_ptrs,
+                                                       l_mdfi_recv_ptrs,
+                                                       is_multi_tile,
+                                                       data_count,
+                                                       it);
                             if (nc > 0 && is_multi_tile) {
-                                copy_data<T, N, vec_size, subgroup_api>(l_recv_cp_dst_ptrs_prev_2,
-                                                                        l_recv_cp_src_ptrs_prev_2,
-                                                                        data_count_prev,
-                                                                        it);
+                                copy_data<T, N, vec_size>(l_recv_cp_dst_ptrs_prev_2,
+                                                          l_recv_cp_src_ptrs_prev_2,
+                                                          data_count_prev,
+                                                          it);
                             }
                         });
                 });
@@ -664,8 +663,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                         h.parallel_for(
                             sycl::nd_range<1>(kernel_size, work_group_size),
                             [=](sycl::nd_item<1> it)
-                                [[intel::reqd_sub_group_size(work_group_size)]] {
-                                    copy_data<T, N, vec_size, subgroup_api>(
+                                [[sycl::reqd_sub_group_size(work_group_size)]] {
+                                    copy_data<T, N, vec_size>(
                                         l_recv_cp_dst_ptrs, l_recv_cp_src_ptrs, data_count, it);
                                 });
                     });
@@ -695,13 +694,13 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(work_group_size)]] {
-                    read_write<T, N, vec_size, subgroup_api>(l_peer_even_ptrs,
-                                                             l_local_ptrs,
-                                                             l_peer_pair_ptrs,
-                                                             is_multi_tile,
-                                                             recv_count,
-                                                             it);
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
+                    read_write<T, N, vec_size>(l_peer_even_ptrs,
+                                               l_local_ptrs,
+                                               l_peer_pair_ptrs,
+                                               is_multi_tile,
+                                               recv_count,
+                                               it);
                 });
         });
     }

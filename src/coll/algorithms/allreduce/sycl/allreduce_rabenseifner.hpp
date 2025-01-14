@@ -73,7 +73,7 @@ sycl::event allreduce_sycl_rabenseifner_blocking(sycl::queue &q,
         return q.submit([=](sycl::handler &h) {
             h.depends_on(l_dep_events);
             h.parallel_for(sycl::nd_range<1>(kernel_size, wg_size),
-                           //[=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
+                           //[=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                            [=](sycl::nd_item<1> it) {
                                reduce_pair<T, vec_size>(in1, in2, out, reduce_count, it);
                            });
@@ -341,7 +341,7 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
         return q.submit([=](sycl::handler &h) {
             h.depends_on(l_dep_events);
             h.parallel_for(sycl::nd_range<1>(kernel_size, wg_size),
-                           //[=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
+                           //[=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                            [=](sycl::nd_item<1> it) {
                                reduce_pair<T, vec_size>(in1, in2, out, reduce_count, it);
                            });

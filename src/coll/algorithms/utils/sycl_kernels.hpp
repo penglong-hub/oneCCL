@@ -22,7 +22,7 @@ get_multi_ptr(T *ptr) {
     return sycl::address_space_cast<Space, IsDecorated>(ptr);
 }
 
-template <typename T, int N, int vec_size, bool use_subgroup>
+template <typename T, int N, int vec_size>
 void inline copy_data(std::array<void *, MAX_GPUS> dst,
                       std::array<void *, MAX_GPUS> src,
                       const size_t count,
@@ -36,29 +36,19 @@ void inline copy_data(std::array<void *, MAX_GPUS> dst,
     int base = (idx / sgSize) * sgSize * vec_size;
     const long rem_elem_count = count - base;
 
-    if (use_subgroup && rem_elem_count > 0 && (size_t)rem_elem_count >= sgSize * vec_size) {
+    if (idx < packed_count) {
+        using AT = sycl::vec<T, vec_size>;
 #pragma unroll
         for (int i = 0; i < N; i++) {
-            const sycl::vec<T, vec_size> val =
-                sg.load<vec_size>(get_multi_ptr(&(((T *)src[i])[base])));
-            sg.store<vec_size>(get_multi_ptr(&(((T *)dst[i])[base])), val);
+            ((AT *)dst[i])[idx] = ((AT *)src[i])[idx];
         }
     }
     else {
-        if (idx < packed_count) {
-            using AT = sycl::vec<T, vec_size>;
+        const size_t new_idx = idx + (vec_size - 1) * packed_count;
+        if (new_idx < count) {
 #pragma unroll
             for (int i = 0; i < N; i++) {
-                ((AT *)dst[i])[idx] = ((AT *)src[i])[idx];
-            }
-        }
-        else {
-            const size_t new_idx = idx + (vec_size - 1) * packed_count;
-            if (new_idx < count) {
-#pragma unroll
-                for (int i = 0; i < N; i++) {
-                    ((T *)dst[i])[new_idx] = ((T *)src[i])[new_idx];
-                }
+                ((T *)dst[i])[new_idx] = ((T *)src[i])[new_idx];
             }
         }
     }

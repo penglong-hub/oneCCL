@@ -518,7 +518,7 @@ sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
             h.parallel_for(
                 sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),
                 [=](sycl::nd_item<1> it)
-                    [[intel::reqd_sub_group_size(16)]] { comm_barrier(barrier_data, it); });
+                    [[sycl::reqd_sub_group_size(16)]] { comm_barrier(barrier_data, it); });
         });
     }
     return e;

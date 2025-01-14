@@ -104,7 +104,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                 h.depends_on(l_dep_events);
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, wg_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                         reduce_sum<T, N, VS, use_block, LB, GB, 1, N>(send_buf,
                                                                       recv_buf,
                                                                       local_tmp_buf,
@@ -125,7 +125,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                 h.depends_on(l_dep_events);
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, wg_size),
-                    [=](sycl::nd_item<1> it) [[intel::reqd_sub_group_size(sg_size)]] {
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                         reduce_sum_general<T, N, vec_size, use_block, LB, GB, 1, N>(send_buf,
                                                                                     recv_buf,
                                                                                     local_tmp_buf,
