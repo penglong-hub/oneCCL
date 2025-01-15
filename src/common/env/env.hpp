@@ -66,6 +66,11 @@ template <typename algo_group_type>
 using ccl_selection_table_t =
     std::map<size_t, std::pair<algo_group_type, ccl_selection_border_type>>;
 
+enum class ccl_sycl_alltoall_protocol {
+    read,
+    write
+};
+
 namespace ccl {
 
 class env_data {
@@ -331,6 +336,7 @@ public:
     bool ze_enable;
     bool ze_fini_wa;
     bool ze_multi_workers;
+    ccl_sycl_alltoall_protocol sycl_alltoall_protocol;
     bool enable_ze_auto_tune_ports;
     ccl::ze::ipc_exchange_mode ze_ipc_exchange;
     bool ze_drm_bdf_support;
