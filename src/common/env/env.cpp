@@ -1237,6 +1237,8 @@ int env_data::parse_affinity(const std::string& input,
 
     output.clear();
 
+    bool list_too_long = false;
+
     while (input_str) {
         range_str = strsep(&input_str, ",");
         if (!range_str) {
@@ -1271,32 +1273,34 @@ int env_data::parse_affinity(const std::string& input,
                       ", first value should be less or equal to last value");
             return 0;
         }
-        const size_t num_values_in_range = last_value - first_value + 1;
-        if (num_values_in_range > expected_output_size) {
-            LOG_ERROR("affinity list too long, a range [",
-                      first_value,
-                      "-",
-                      last_value,
-                      "] contains ",
-                      num_values_in_range,
-                      " elements, affinity list is expected to contain ",
-                      expected_output_size,
-                      " elements in total");
-            return 0;
-        }
 
         for (idx = first_value; idx <= last_value; idx++) {
-            output.push_back(idx);
+            if (output.size() < expected_output_size) {
+                output.push_back(idx);
+            }
+            else {
+                list_too_long = true;
+                input_str = nullptr;
+                break;
+            }
         }
     }
 
-    if (output.size() != expected_output_size) {
+    if (output.size() < expected_output_size) {
         LOG_ERROR("unexpected number of values in input: ",
                   input,
-                  ", expected ",
+                  ", expected at least ",
                   expected_output_size,
                   " values");
         return 0;
+    }
+
+    if (list_too_long) {
+        LOG_WARN("unexpected number of values in input: ",
+                 input,
+                 ", expected ",
+                 expected_output_size,
+                 " values; input truncated to match the expected size`");
     }
 
     return 1;
