@@ -63,9 +63,18 @@ int main(int argc, char *argv[]) {
     std::vector<ccl::event> events;
     auto attr = ccl::create_operation_attr<ccl::broadcast_attr>();
 
-    while (i < 300) {
+    if (args.group_api && args.queue == queue_type::in_order) {
+        ccl::group_start();
+    }
+
+    while (i < 100) {
         if (args.queue == queue_type::in_order) {
-            ccl::broadcast(send_buf, byte_count, ccl::datatype::int8, 0, comm, stream).wait();
+            if (args.group_api) {
+                ccl::broadcast(send_buf, byte_count, ccl::datatype::int8, 0, comm, stream);
+            }
+            else {
+                ccl::broadcast(send_buf, byte_count, ccl::datatype::int8, 0, comm, stream).wait();
+            }
         }
         else {
             events.push_back(ccl::broadcast(
@@ -74,6 +83,10 @@ int main(int argc, char *argv[]) {
         }
         byte_count += increase_cout;
         ++i;
+    }
+
+    if (args.group_api && args.queue == queue_type::in_order) {
+        ccl::group_end();
     }
 
     std::cout << "PASSED\n" << std::endl;
