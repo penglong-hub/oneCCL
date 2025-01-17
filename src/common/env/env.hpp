@@ -270,6 +270,8 @@ public:
     int enable_p2p_access;
     bool enable_fabric_vertex_connection_check;
     bool enable_wa_fabric_vertex_connection_check;
+    bool use_mpi_bcast_wa;
+    bool use_root_print_wa;
 
 #ifdef CCL_ENABLE_MPI
     std::string mpi_lib_path;
