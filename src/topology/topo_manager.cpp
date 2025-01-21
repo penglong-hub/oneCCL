@@ -990,6 +990,13 @@ fabric_ports_t topo_manager::get_fabric_ports() {
     if (ccl::global_data::env().atl_transport == ccl_atl_ofi) {
         use_all_ports = true;
     }
+
+    // topo port discovery not used for implicit mode
+    auto& rank_info = ze_rank_info_vec[comm->get_rank()];
+    if (rank_info.subdev_count >= 2) {
+        use_all_ports = true;
+    }
+
     LOG_DEBUG("use all fabric ports: ", use_all_ports);
 
     std::vector<topo_ze_port_info> my_ports;
