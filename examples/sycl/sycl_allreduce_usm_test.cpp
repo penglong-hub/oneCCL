@@ -93,12 +93,39 @@ int average_reduction(queue &q,
     auto recv_buf = allocator.allocate(count, usm_alloc_type);
 
     /* open buffers and modify them on the device side */
+    /* Average allreduce calculation is the same as the sum example above,
+     * except the division by the number of nodes (size).
+     *
+     * Note that the sum is not divisible by the size for even-sized number
+     * of nodes and integer division is applied (fractional part is truncated)
+     * as seen in the example below.
+     *
+     * Example of send/recv/expected allreduce average initial data and results.
+     * RANK 0:
+     * * SEND          -> (1) (2) (3) (4) - initial data
+     * * RECV/EXPECTED -> (2) (3) (4) (5)
+     * RANK 1:
+     * * SEND          -> (2) (3) (4) (5) - initial data
+     * * RECV/EXPECTED -> (2) (3) (4) (5)
+     * RANK 2:
+     * * SEND          -> (3) (4) (5) (6) - initial data
+     * * RECV/EXPECTED -> (2) (3) (4) (5)
+     * RANK 3:
+     * * SEND          -> (4) (5) (6) (7) - initial data
+     * * RECV/EXPECTED -> (2) (3) (4) (5)
+    */
+
     auto e = q.submit([&](auto &h) {
         h.parallel_for(count, [=](auto id) {
-            send_buf[id] = 2 * rank + id;
+            send_buf[id] = rank + id + 1;
             recv_buf[id] = -1;
         });
     });
+
+    int check_sum = 0;
+    for (int i = 1; i <= size; ++i) {
+        check_sum += i;
+    }
 
     /* do not wait completion of kernel and provide it as dependency for operation */
     vector<ccl::event> deps;
@@ -122,7 +149,7 @@ int average_reduction(queue &q,
     q.submit([&](auto &h) {
         sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
         h.parallel_for(count, [=](auto id) {
-            if (recv_buf[id] != static_cast<int>(id + size - 1)) {
+            if (recv_buf[id] != static_cast<int>(check_sum / size + id)) {
                 check_buf_acc[id] = -1;
             }
             else {
