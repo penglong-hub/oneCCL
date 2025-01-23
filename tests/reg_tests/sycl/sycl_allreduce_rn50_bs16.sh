@@ -60,6 +60,11 @@ function single_test_run() {
         cmd_args+=" -c 1"
     fi
 
+    if [[ $group_api_mode == "1" ]]
+    then
+        cmd_args+=" -a"
+    fi
+
     cmd_args+=" -i $iter_count"
     cmd_args+=" -g $group_count"
 
@@ -76,6 +81,7 @@ function test_run() {
     algos="topo"
     cache_modes="0 1"
     out_of_order_modes="0 1"
+    group_api_modes="0 1"
     iter_counts="1"
     proc_counts="2 4"
     group_counts="24,137 12,149"
@@ -98,8 +104,11 @@ function test_run() {
                     do
                         for proc_count in $proc_counts
                         do
-                            single_test_run $algo $out_of_order_mode $group_count $cache_mode $iter_count $proc_count
-                            check_log ${TEST_LOG}
+                            for group_api_mode in $group_api_modes
+                            do
+                                single_test_run $algo $out_of_order_mode $group_count $cache_mode $iter_count $proc_count $group_api_mode
+                                check_log ${TEST_LOG}
+                            done
                         done
                     done
                 done

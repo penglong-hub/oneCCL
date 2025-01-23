@@ -202,7 +202,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 
     ccl::global_data& data = ccl::global_data::get();
 
-    if (group_impl::is_group_active && param.is_pt2pt) {
+    if (group_impl::is_group_active) {
         LOG_DEBUG("group API is applied for: ", ccl_coll_type_to_str(param.ctype));
     }
 
@@ -1064,6 +1064,11 @@ ccl::event ccl_allgather(const void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
+    std::function<ccl::event()> collective =
+        [send_buf, recv_buf, count, dtype, attr, comm, stream, &deps]() -> ccl::event {
+        auto req = ccl_allgather_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     ccl_selector_param param = ccl_selector_param::create(ccl_coll_allgather,
                                                           count,
@@ -1077,7 +1082,6 @@ ccl::event ccl_allgather(const void* send_buf,
                                                           CCL_INVALID_PEER_RANK_IDX, // peer_rank
                                                           {}, // hint_algo
                                                           false); // is_scaleout
-
     if (can_use_sycl_kernels(param)) {
         if (comm->is_multi_thread_instance() == true) {
             CCL_THROW("allgather is not supported for multithreaded communicator yet");
@@ -1086,34 +1090,49 @@ ccl::event ccl_allgather(const void* send_buf,
         LOG_DEBUG(
             "|CCL_SYCL| allgather selects sycl-kernels count: ", count, ", datatype: ", dtype);
 
-        bool done = false;
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
         const ccl::vector_class<size_t> recv_counts(comm->size(), count);
-        ccl::event ccl_event = ccl::allgather_sycl(q,
-                                                   send_buf,
-                                                   count,
-                                                   recv_buf,
-                                                   recv_counts,
-                                                   dtype,
-                                                   comm,
-                                                   op_stream,
-                                                   dummy_unused_attr,
-                                                   deps,
-                                                   done);
-        if (done) {
-            if (ccl::global_data::env().enable_op_sync) {
-                ccl_event.wait();
+        collective = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event = ccl::allgather_sycl(q,
+                                                       send_buf,
+                                                       count,
+                                                       recv_buf,
+                                                       recv_counts,
+                                                       dtype,
+                                                       comm,
+                                                       op_stream,
+                                                       dummy_unused_attr,
+                                                       deps,
+                                                       done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
+                }
+                return ccl_event;
             }
-            return ccl_event;
-        }
+            return collective();
+        };
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-    ccl_request* req =
-        ccl_allgather_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_allgather;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
 }
 
 ccl_request* ccl_allgather_impl(const void* send_buf,
@@ -1141,6 +1160,13 @@ ccl::event ccl_allgatherv(const void* send_buf,
                           ccl_comm* comm,
                           const ccl_stream* stream,
                           const std::vector<ccl::event>& deps) {
+    std::function<ccl::event()> collective =
+        [send_buf, send_count, recv_buf, recv_counts, dtype, attr, comm, stream, &deps]()
+        -> ccl::event {
+        auto req = ccl_allgatherv_impl(
+            send_buf, send_count, recv_buf, recv_counts.data(), dtype, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     ccl_selector_param param = ccl_selector_param::create(ccl_coll_allgatherv,
                                                           send_count,
@@ -1154,7 +1180,6 @@ ccl::event ccl_allgatherv(const void* send_buf,
                                                           CCL_INVALID_PEER_RANK_IDX, // peer_rank
                                                           {}, // hint_algo
                                                           false); // is_scaleout
-
     if (can_use_sycl_kernels(param)) {
         if (comm->is_multi_thread_instance() == true) {
             CCL_THROW("allgatherv is not supported for multithreaded communicator yet");
@@ -1165,32 +1190,48 @@ ccl::event ccl_allgatherv(const void* send_buf,
                   ", datatype: ",
                   dtype);
 
-        bool done = false;
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
-        ccl::event ccl_event = ccl::allgather_sycl(q,
-                                                   send_buf,
-                                                   send_count,
-                                                   recv_buf,
-                                                   recv_counts,
-                                                   dtype,
-                                                   comm,
-                                                   op_stream,
-                                                   dummy_unused_attr,
-                                                   deps,
-                                                   done);
-        if (done) {
-            if (ccl::global_data::env().enable_op_sync) {
-                ccl_event.wait();
+        collective = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event = ccl::allgather_sycl(q,
+                                                       send_buf,
+                                                       send_count,
+                                                       recv_buf,
+                                                       recv_counts,
+                                                       dtype,
+                                                       comm,
+                                                       op_stream,
+                                                       dummy_unused_attr,
+                                                       deps,
+                                                       done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
+                }
+                return ccl_event;
             }
-            return ccl_event;
-        }
+            return collective();
+        };
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-    ccl_request* req = ccl_allgatherv_impl(
-        send_buf, send_count, recv_buf, recv_counts.data(), dtype, attr, comm, stream, deps);
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_allgatherv;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
 }
 
 ccl_request* ccl_allgatherv_impl(const void* send_buf,
@@ -1219,6 +1260,12 @@ ccl::event ccl_allreduce(const void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
+    std::function<ccl::event()> collective =
+        [send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, &deps]() -> ccl::event {
+        auto req = ccl_allreduce_impl(
+            send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     ccl_selector_param param = ccl_selector_param::create(ccl_coll_allreduce,
                                                           count,
@@ -1232,7 +1279,6 @@ ccl::event ccl_allreduce(const void* send_buf,
                                                           CCL_INVALID_PEER_RANK_IDX, // peer_rank
                                                           {}, // hint_algo
                                                           false); // is_scaleout
-
     if (can_use_sycl_kernels(param)) {
         if (comm->is_multi_thread_instance() == true && count < comm->size()) {
             CCL_THROW("|CCL_SYCL| allreduce doesn't support count(",
@@ -1246,33 +1292,48 @@ ccl::event ccl_allreduce(const void* send_buf,
         LOG_DEBUG(
             "|CCL_SYCL| allreduce selects sycl-kernels count: ", count, ", datatype: ", dtype);
 
-        bool done = false;
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::allreduce_attr>();
-        ccl::event ccl_event = allreduce_sycl(q,
-                                              send_buf,
-                                              recv_buf,
-                                              count,
-                                              dtype,
-                                              reduction,
-                                              comm,
-                                              const_cast<ccl_stream*>(stream),
-                                              dummy_unused_attr,
-                                              deps,
-                                              done);
-        if (done) {
-            if (ccl::global_data::env().enable_op_sync) {
-                ccl_event.wait();
+        collective = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event = allreduce_sycl(q,
+                                                  send_buf,
+                                                  recv_buf,
+                                                  count,
+                                                  dtype,
+                                                  reduction,
+                                                  comm,
+                                                  const_cast<ccl_stream*>(stream),
+                                                  dummy_unused_attr,
+                                                  deps,
+                                                  done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
+                }
+                return ccl_event;
             }
-            return ccl_event;
-        }
+            return collective();
+        };
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-
-    ccl_request* req =
-        ccl_allreduce_impl(send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_allreduce;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
 }
 
 ccl_request* ccl_allreduce_impl(const void* send_buf,
@@ -1300,6 +1361,11 @@ ccl::event ccl_alltoall(const void* send_buf,
                         ccl_comm* comm,
                         const ccl_stream* stream,
                         const std::vector<ccl::event>& deps) {
+    std::function<ccl::event()> collective =
+        [send_buf, recv_buf, count, dtype, attr, comm, stream, &deps]() -> ccl::event {
+        auto req = ccl_alltoall_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     ccl_selector_param param = ccl_selector_param::create(ccl_coll_alltoall,
                                                           count,
@@ -1318,23 +1384,47 @@ ccl::event ccl_alltoall(const void* send_buf,
         LOG_DEBUG(
             "|CCL_SYCL| alltoall selects sycl-kernels send_count: ", count, ", datatype: ", dtype);
 
-        bool done = false;
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::alltoall_attr>();
-        ccl::event ccl_event = ccl::alltoall_sycl(
-            q, send_buf, recv_buf, count, dtype, comm, op_stream, dummy_unused_attr, deps, done);
-        if (done) {
-            if (ccl::global_data::env().enable_op_sync) {
-                ccl_event.wait();
+        collective = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event = ccl::alltoall_sycl(q,
+                                                      send_buf,
+                                                      recv_buf,
+                                                      count,
+                                                      dtype,
+                                                      comm,
+                                                      op_stream,
+                                                      dummy_unused_attr,
+                                                      deps,
+                                                      done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
+                }
+                return ccl_event;
             }
-            return ccl_event;
-        }
+            return collective();
+        };
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-    ccl_request* req =
-        ccl_alltoall_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_alltoall;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
 }
 
 ccl_request* ccl_alltoall_impl(const void* send_buf,
@@ -1353,6 +1443,40 @@ ccl_request* ccl_alltoall_impl(const void* send_buf,
     return req;
 }
 
+ccl::event ccl_alltoallv(const void* send_buf,
+                         const size_t* send_counts,
+                         void* recv_buf,
+                         const size_t* recv_counts,
+                         ccl::datatype dtype,
+                         const ccl_coll_attr& attr,
+                         ccl_comm* comm,
+                         const ccl_stream* stream,
+                         const std::vector<ccl::event>& deps) {
+    auto collective =
+        [send_buf, send_counts, recv_buf, recv_counts, dtype, attr, comm, stream, &deps]()
+        -> ccl::event {
+        auto req = ccl_alltoallv_impl(
+            send_buf, send_counts, recv_buf, recv_counts, dtype, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_alltoallv;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
+}
+
 ccl_request* ccl_alltoallv_impl(const void* send_buf,
                                 const size_t* send_counts,
                                 void* recv_buf,
@@ -1368,6 +1492,31 @@ ccl_request* ccl_alltoallv_impl(const void* send_buf,
     auto req = ccl_coll_create(param, attr);
     LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;
+}
+
+ccl::event ccl_barrier(ccl_comm* comm,
+                       const ccl_stream* stream,
+                       const std::vector<ccl::event>& deps) {
+    auto collective = [comm, stream, &deps]() -> ccl::event {
+        auto req = ccl_barrier_impl(comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_barrier;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
 }
 
 ccl_request* ccl_barrier_impl(ccl_comm* comm,
@@ -1398,6 +1547,36 @@ ccl_request* ccl_barrier_impl(ccl_comm* comm,
     return req;
 }
 
+ccl::event ccl_broadcast(void* buf,
+                         size_t count,
+                         ccl::datatype dtype,
+                         int root,
+                         const ccl_coll_attr& attr,
+                         ccl_comm* comm,
+                         const ccl_stream* stream,
+                         const std::vector<ccl::event>& deps) {
+    auto collective = [buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
+        auto req = ccl_broadcast_impl(buf, count, dtype, root, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_bcast;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
+}
+
 ccl_request* ccl_broadcast_impl(void* buf,
                                 size_t count,
                                 ccl::datatype dtype,
@@ -1412,6 +1591,39 @@ ccl_request* ccl_broadcast_impl(void* buf,
     auto req = ccl_coll_create(param, attr);
     LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;
+}
+
+ccl::event ccl_broadcast(void* send_buf,
+                         void* recv_buf,
+                         size_t count,
+                         ccl::datatype dtype,
+                         int root,
+                         const ccl_coll_attr& attr,
+                         ccl_comm* comm,
+                         const ccl_stream* stream,
+                         const std::vector<ccl::event>& deps) {
+    auto collective =
+        [send_buf, recv_buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
+        auto req =
+            ccl_broadcast_impl(send_buf, recv_buf, count, dtype, root, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_broadcast;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
 }
 
 ccl_request* ccl_broadcast_impl(void* send_buf,
@@ -1429,6 +1641,41 @@ ccl_request* ccl_broadcast_impl(void* send_buf,
     auto req = ccl_coll_create(param, attr);
     LOG_DEBUG("coll ", ccl_coll_type_to_str(param.ctype), " created, req ", req);
     return req;
+}
+
+ccl::event ccl_reduce(const void* send_buf,
+                      void* recv_buf,
+                      size_t count,
+                      ccl::datatype dtype,
+                      ccl::reduction reduction,
+                      int root,
+                      const ccl_coll_attr& attr,
+                      ccl_comm* comm,
+                      const ccl_stream* stream,
+                      const std::vector<ccl::event>& deps) {
+    auto collective =
+        [send_buf, recv_buf, count, dtype, reduction, root, attr, comm, stream, &deps]()
+        -> ccl::event {
+        auto req = ccl_reduce_impl(
+            send_buf, recv_buf, count, dtype, reduction, root, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_reduce;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
 }
 
 ccl_request* ccl_reduce_impl(const void* send_buf,
@@ -1458,6 +1705,14 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
                               ccl_comm* comm,
                               const ccl_stream* stream,
                               const std::vector<ccl::event>& deps) {
+    std::function<ccl::event()> collective =
+        [send_buf, recv_buf, recv_count, dtype, reduction, attr, comm, stream, &deps]()
+        -> ccl::event {
+        auto req = ccl_reduce_scatter_impl(
+            send_buf, recv_buf, recv_count, dtype, reduction, attr, comm, stream, deps);
+        return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    };
+    ;
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     ccl_selector_param param = ccl_selector_param::create(ccl_coll_reduce_scatter,
                                                           recv_count,
@@ -1471,7 +1726,6 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
                                                           CCL_INVALID_PEER_RANK_IDX, // peer_rank
                                                           {}, // hint_algo
                                                           false); // is_scaleout
-
     if (can_use_sycl_kernels(param)) {
         if (comm->is_multi_thread_instance() == true) {
             CCL_THROW(
@@ -1480,34 +1734,49 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects sycl-kernels recv_count: ",
                   recv_count,
                   ", datatype: ",
-                  dtype)
-        bool done = false;
+                  dtype);
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
-        ccl::event ccl_event = reduce_scatter_sycl(q,
-                                                   send_buf,
-                                                   recv_buf,
-                                                   recv_count,
-                                                   dtype,
-                                                   reduction,
-                                                   comm,
-                                                   const_cast<ccl_stream*>(stream),
-                                                   dummy_unused_attr,
-                                                   deps,
-                                                   done);
-        if (done) {
-            if (ccl::global_data::env().enable_op_sync) {
-                ccl_event.wait();
+        collective = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event = reduce_scatter_sycl(q,
+                                                       send_buf,
+                                                       recv_buf,
+                                                       recv_count,
+                                                       dtype,
+                                                       reduction,
+                                                       comm,
+                                                       const_cast<ccl_stream*>(stream),
+                                                       dummy_unused_attr,
+                                                       deps,
+                                                       done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
+                }
+                return ccl_event;
             }
-            return ccl_event;
-        }
+            return collective();
+        };
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
-    ccl_request* req = ccl_reduce_scatter_impl(
-        send_buf, recv_buf, recv_count, dtype, reduction, attr, comm, stream, deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    ccl_request* req{};
+    ccl::event event = std::unique_ptr<ccl::event_impl>(
+        new ccl::host_event_impl(req, group_impl::is_group_active));
+    if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_reduce_scatter;
+        if (deps.size() != 0) {
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
+        }
+        group_impl::add_operation(ctype, std::move(collective));
+        // operation will be started later, currently returning empty event
+    }
+    else {
+        event = collective();
+    }
+    return event;
 }
 
 ccl_request* ccl_reduce_scatter_impl(const void* send_buf,
@@ -1545,11 +1814,13 @@ ccl::event ccl_recv(void* recv_buf,
     ccl::event event = std::unique_ptr<ccl::event_impl>(
         new ccl::host_event_impl(req, group_impl::is_group_active));
     if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_recv;
         if (deps.size() != 0) {
-            LOG_WARN("ccl_recv doesn't expect deps with group calls");
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
         }
-        group_impl::add_operation(ccl_coll_recv, std::move(recv_operation));
-        // async behavior is expected, no need to return event
+        group_impl::add_operation(ctype, std::move(recv_operation));
+        // operation will be started later, currently returning empty event
     }
     else {
         event = recv_operation();
@@ -1593,11 +1864,13 @@ ccl::event ccl_send(const void* send_buf,
     ccl::event event = std::unique_ptr<ccl::event_impl>(
         new ccl::host_event_impl(req, group_impl::is_group_active));
     if (group_impl::is_group_active) {
+        auto ctype = ccl_coll_send;
         if (deps.size() != 0) {
-            LOG_WARN("ccl_send doesn't expect deps with group calls");
+            LOG_WARN("explicit dependencies are not supported for group calls: ",
+                     ccl_coll_type_to_str(ctype));
         }
-        group_impl::add_operation(ccl_coll_send, std::move(send_operation));
-        // async behavior is expected, no need to return event
+        group_impl::add_operation(ctype, std::move(send_operation));
+        // operation will be started later, currently returning empty event
     }
     else {
         event = send_operation();

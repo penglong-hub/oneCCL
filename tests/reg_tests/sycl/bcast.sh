@@ -14,14 +14,19 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
-queue_modes="0 1"
+queue_modes="in_order out_of_order"
+group_api_modes="0 1"
 
-for queue_mode in ${queue_modes}
+for group_api_mode in ${group_api_modes}
 do
-    cmd=" mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE}"
-    cmd+=" --queue ${queue_mode} > ${TEST_LOG} 2>&1"
-    run_cmd "${cmd}"
-    check_log ${TEST_LOG}
+    for queue_mode in ${queue_modes}
+    do
+        cmd=" CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK=0 mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE}"
+        cmd+=" --group_api ${group_api_mode}"
+        cmd+=" --queue_type ${queue_mode} > ${TEST_LOG} 2>&1"
+        run_cmd "${cmd}"
+        check_log ${TEST_LOG}
+    done
 done
 
 rm ${TEST_LOG}

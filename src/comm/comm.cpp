@@ -101,6 +101,10 @@ void ccl_comm::init(int comm_id,
                     const std::shared_ptr<atl_base_comm>& atl_comm,
                     bool share_resources,
                     bool is_sub_communicator) {
+    if (group_impl::is_group_active) {
+        LOG_WARN("Creating communicator inside group operation");
+    }
+
     comm_rank = atl_comm->get_rank();
     comm_size = atl_comm->get_size();
 
@@ -844,8 +848,7 @@ ccl::event ccl_comm::barrier(const ccl::stream::impl_value_t& stream,
 ccl::event ccl_comm::barrier_impl(const ccl::stream::impl_value_t& stream,
                                   const ccl::barrier_attr& attr,
                                   const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req = ccl_barrier_impl(this, stream.get(), deps);
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_barrier(this, stream.get(), deps);
 }
 
 /* allgather */
@@ -870,8 +873,14 @@ ccl::event ccl_comm::allgather_impl(const void* send_buf,
     ccl_coll_attr internal_attr(attr);
     internal_attr.is_vector_buf = 1;
 
-    return ccl_allgather(
-        send_buf, (void*)(recv_buf.data()), count, dtype, attr, this, get_stream_ptr(stream), deps);
+    return ccl_allgather(reinterpret_cast<const void*>(send_buf),
+                         (void*)(recv_buf.data()),
+                         count,
+                         dtype,
+                         internal_attr,
+                         this,
+                         get_stream_ptr(stream),
+                         deps);
 }
 
 /* allgatherv */
@@ -969,17 +978,15 @@ ccl::event ccl_comm::alltoallv_impl(const void* send_buf,
                                     const ccl::stream::impl_value_t& stream,
                                     const ccl::alltoallv_attr& attr,
                                     const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req = ccl_alltoallv_impl(send_buf,
-                                          send_counts.data(),
-                                          recv_buf,
-                                          recv_counts.data(),
-                                          dtype,
-                                          attr,
-                                          this,
-                                          get_stream_ptr(stream),
-                                          deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_alltoallv(send_buf,
+                         send_counts.data(),
+                         recv_buf,
+                         recv_counts.data(),
+                         dtype,
+                         attr,
+                         this,
+                         get_stream_ptr(stream),
+                         deps);
 }
 
 ccl::event ccl_comm::alltoallv_impl(const ccl::vector_class<void*>& send_buf,
@@ -993,17 +1000,15 @@ ccl::event ccl_comm::alltoallv_impl(const ccl::vector_class<void*>& send_buf,
     ccl_coll_attr internal_attr(attr);
     internal_attr.is_vector_buf = 1;
 
-    ccl_request* req = ccl_alltoallv_impl((void*)send_buf.data(),
-                                          send_counts.data(),
-                                          (void*)recv_buf.data(),
-                                          recv_counts.data(),
-                                          dtype,
-                                          internal_attr,
-                                          this,
-                                          get_stream_ptr(stream),
-                                          deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_alltoallv((void*)send_buf.data(),
+                         send_counts.data(),
+                         (void*)recv_buf.data(),
+                         recv_counts.data(),
+                         dtype,
+                         internal_attr,
+                         this,
+                         get_stream_ptr(stream),
+                         deps);
 }
 
 /* bcast */
@@ -1014,10 +1019,7 @@ ccl::event ccl_comm::broadcast_impl(void* buf,
                                     const ccl::stream::impl_value_t& stream,
                                     const ccl::broadcast_attr& attr,
                                     const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req =
-        ccl_broadcast_impl(buf, count, dtype, root, attr, this, get_stream_ptr(stream), deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_broadcast(buf, count, dtype, root, attr, this, get_stream_ptr(stream), deps);
 }
 
 /* broadcast */
@@ -1029,10 +1031,8 @@ ccl::event ccl_comm::broadcast_impl(void* send_buf,
                                     const ccl::stream::impl_value_t& stream,
                                     const ccl::broadcast_attr& attr,
                                     const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req = ccl_broadcast_impl(
+    return ccl_broadcast(
         send_buf, recv_buf, count, dtype, root, attr, this, get_stream_ptr(stream), deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
 }
 
 /* reduce */
@@ -1045,18 +1045,16 @@ ccl::event ccl_comm::reduce_impl(const void* send_buf,
                                  const ccl::stream::impl_value_t& stream,
                                  const ccl::reduce_attr& attr,
                                  const ccl::vector_class<ccl::event>& deps) {
-    ccl_request* req = ccl_reduce_impl(send_buf,
-                                       recv_buf,
-                                       count,
-                                       dtype,
-                                       reduction,
-                                       root,
-                                       attr,
-                                       this,
-                                       get_stream_ptr(stream),
-                                       deps);
-
-    return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
+    return ccl_reduce(send_buf,
+                      recv_buf,
+                      count,
+                      dtype,
+                      reduction,
+                      root,
+                      attr,
+                      this,
+                      get_stream_ptr(stream),
+                      deps);
 }
 
 /* reduce_scatter */

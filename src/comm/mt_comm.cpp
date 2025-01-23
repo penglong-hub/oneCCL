@@ -117,6 +117,10 @@ void ccl_comm::initExt(int size,
                        bool share_resources,
                        bool is_sub_communicator,
                        int group_id) {
+    if (group_impl::is_group_active) {
+        LOG_WARN("Creating communicator inside group operation");
+    }
+
     enable_multi_thread_instance = true;
 #ifdef CCL_ENABLE_SYCL
     // TODO: choose more correct place for falling back

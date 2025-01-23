@@ -560,6 +560,7 @@ struct test_args {
     int rank = 0;
     queue_type queue = queue_type::in_order;
     size_t count = 0;
+    bool group_api = false;
 
     static const size_t DEFAULT_COUNT = 10 * 1024 * 1024;
 
@@ -575,6 +576,7 @@ struct test_args {
     void print() const {
         if (rank == 0) {
             std::cout << "queue_type: " << convert_queue_type(queue) << "\n";
+            std::cout << "group_api: " << group_api << "\n";
             std::cout << "count: " << count << "\n";
         }
     }
@@ -623,6 +625,20 @@ struct test_args {
             }
             else {
                 std::cerr << "Invalid queue_type: " << type_str << std::endl;
+                exit(1);
+            }
+        }
+
+        if (args_map.find("group_api") != args_map.end()) {
+            std::string type_str = args_map["group_api"];
+            if (type_str == "1") {
+                group_api = true;
+            }
+            else if (type_str == "0") {
+                group_api = false;
+            }
+            else {
+                std::cerr << "Invalid group_api argument: " << type_str << std::endl;
                 exit(1);
             }
         }

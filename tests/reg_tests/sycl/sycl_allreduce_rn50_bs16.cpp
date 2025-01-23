@@ -64,11 +64,13 @@ int main(int argc, char *argv[]) {
     vector<float *> entries;
     int c, dtype_size = 4, warmup = 20, iters = 10;
     bool enable_cache = false, root_as_device = false, out_of_order = false;
+    bool group_api = false;
     string group;
     std::vector<int> groups{ 161 };
 
-    while ((c = getopt(argc, argv, "orc:g:i:w:")) != -1)
+    while ((c = getopt(argc, argv, "aorc:g:i:w:")) != -1)
         switch (c) {
+            case 'a': group_api = true; break;
             case 'c': enable_cache = true; break;
             case 'r': root_as_device = true; break;
             case 'o': out_of_order = true; break;
@@ -98,12 +100,11 @@ int main(int argc, char *argv[]) {
     CTEvent::setconfig("/dev/null");
 
     atexit(mpi_finalize);
-    test_args args(argc, argv, rank);
 
-    sycl::queue q;
-    if (!create_test_sycl_queue("gpu", rank, q, args))
-        return -1;
-
+    auto q = out_of_order
+                 ? create_sycl_queues("gpu", { rank }, root_as_device, {})[0]
+                 : create_sycl_queues(
+                       "gpu", { rank }, root_as_device, { sycl::property::queue::in_order() })[0];
     buf_allocator<float> allocator(q);
     auto usm_alloc_type = usm::alloc::device;
 
@@ -136,6 +137,10 @@ int main(int argc, char *argv[]) {
     }
     auto send_buf = allocator.allocate(count, usm_alloc_type);
 
+    if (group_api) {
+        ccl::group_start();
+    }
+
     /* invoke allreduce */
     for (int i = 0; i < warmup + iters; i++) {
         if (i >= warmup)
@@ -166,15 +171,28 @@ int main(int argc, char *argv[]) {
             else {
                 attr.set<ccl::operation_attr_id::to_cache>(false);
             }
-            ccl::allreduce(send_buf,
-                           send_buf,
-                           cur_count,
-                           ccl::datatype::float32,
-                           ccl::reduction::sum,
-                           comm,
-                           stream,
-                           attr)
-                .wait();
+
+            if (group_api) {
+                ccl::allreduce(send_buf,
+                               send_buf,
+                               cur_count,
+                               ccl::datatype::float32,
+                               ccl::reduction::sum,
+                               comm,
+                               stream,
+                               attr);
+            }
+            else {
+                ccl::allreduce(send_buf,
+                               send_buf,
+                               cur_count,
+                               ccl::datatype::float32,
+                               ccl::reduction::sum,
+                               comm,
+                               stream,
+                               attr)
+                    .wait();
+            }
             if (i >= warmup) {
                 CTEvent::pop();
                 CTEvent::push("memcpy_out_" + suffix);
@@ -187,6 +205,10 @@ int main(int argc, char *argv[]) {
         }
         if (i >= warmup)
             CTEvent::pop();
+    }
+
+    if (group_api) {
+        ccl::group_end();
     }
 
     if (!handle_exception(q))
