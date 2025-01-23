@@ -562,11 +562,28 @@ inline bool can_use_full_vector(const void *send_buf,
            ccl::global_data::env().sycl_full_vector;
 }
 
+inline sycl::event get_last_event(const sycl::queue &q) {
+#if __INTEL_LLVM_COMPILER >= 20250200
+    // For Intel LLVM compiler version 2025.2.0 or later
+    auto last_event_opt = q.ext_oneapi_get_last_event();
+    if (last_event_opt.has_value()) {
+        return last_event_opt.value();
+    }
+    else {
+        // Fallback to a default-constructed event if none is available
+        return sycl::event{};
+    }
+#else
+    // For older versions of the compiler
+    return q.ext_oneapi_get_last_event();
+#endif
+}
+
 inline sycl::event submit_wait_on_events(sycl::queue q, const std::vector<sycl::event> &deps) {
     if (deps.size() == 0) {
         //if (deps.size() == 1)
         //    q.ext_oneapi_set_external_event(deps[0]);
-        return q.ext_oneapi_get_last_event();
+        return get_last_event(q);
     }
     else {
         return q.submit([=](sycl::handler &h) {
