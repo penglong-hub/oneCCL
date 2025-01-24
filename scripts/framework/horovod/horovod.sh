@@ -174,7 +174,9 @@ DEFAULT_DOWNLOAD_HVD="0"
 DEFAULT_INSTALL_HVD="0"
 DEFAULT_CHECK_HVD_TF="0"
 DEFAULT_CHECK_HVD_PT="0"
-DEFAULT_HVD_BRANCH="master"
+# When https://github.com/intel-innersource/frameworks.ai.horovod/pull/299 is merged
+# replace back with "master" as usual
+DEFAULT_HVD_BRANCH="kranipa/compiler_fix_2025_1_sycl_includes"
 
 DEFAULT_DOWNLOAD_MODEL_TF="0"
 DEFAULT_RUN_MODEL_TF="0"
