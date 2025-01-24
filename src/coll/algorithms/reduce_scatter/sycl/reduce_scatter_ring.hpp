@@ -437,7 +437,7 @@ inline sycl::event reduce_scatter_ring_nonblocking(sycl::queue &q,
     size_t total_count = recv_count * comm->size();
 
     // TODO: move tuning to upper level
-    size_t auto_pipeline_chunk_size = select_chunk_size();
+    size_t auto_pipeline_chunk_size = reduce_scatter_select_chunk_size();
     sycl_reduce_scatter_tune_attr tune_attr = { reduce_scatter_scaleout_algo::ring, auto_pipeline_chunk_size };
 
     return reduce_scatter_ring_nonblocking_impl<T>(

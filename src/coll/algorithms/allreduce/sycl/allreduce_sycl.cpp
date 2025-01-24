@@ -371,7 +371,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
     // only do scale-out
     if (node_comm->size() == 1) {
         sycl_allreduce_tune_attr scaleout_tune_attr =
-            select_tune_attr(count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
+            allreduce_select_tune_attr(count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
         ev = allreduce_scaleout_sycl(q,
                                      send_buf,
                                      recv_buf,
@@ -560,8 +560,8 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                       " and scaleout_count: ",
                       scaleout_counts,
                       " - allreduce_scaleout_sycl");
-            sycl_allreduce_tune_attr scaleout_tune_attr =
-                select_tune_attr(counts_per_rank * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
+            sycl_allreduce_tune_attr scaleout_tune_attr = allreduce_select_tune_attr(
+                counts_per_rank * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
             void* scaleout_send_ptr = scaleout_tune_attr.algo == allreduce_scaleout_algo::direct
                                           ? MPI_IN_PLACE
                                           : recv_rank_ptr;

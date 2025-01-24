@@ -221,7 +221,7 @@ inline sycl::event allgatherv_scaleout_sycl_ring(sycl::queue& q,
                                                  bool original_deps,
                                                  bool& done) {
     // TODO: move tuning to upper level
-    size_t auto_pipeline_chunk_size = select_chunk_size();
+    size_t auto_pipeline_chunk_size = allgatherv_select_chunk_size();
     sycl_allgatherv_tune_attr tune_attr = { allgatherv_scaleout_algo::ring, auto_pipeline_chunk_size };
 
     auto lambda = [&]<typename T>() {

@@ -170,8 +170,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     return true;
 }
 
-// allreduce
-size_t select_chunk_size(allreduce_scaleout_algo algo, size_t comm_size) {
+size_t allreduce_select_chunk_size(allreduce_scaleout_algo algo, size_t comm_size) {
     // read defaults and user input
     size_t max_pipeline_chunk_size = ccl::global_data::env().sycl_max_pipeline_chunk_size;
     ssize_t env_pipeline_chunk_size = ccl::global_data::env().sycl_pipeline_chunk_size;
@@ -196,15 +195,16 @@ size_t select_chunk_size(allreduce_scaleout_algo algo, size_t comm_size) {
     return std::min(auto_pipeline_chunk_size, max_pipeline_chunk_size);
 }
 
-sycl_allreduce_tune_attr select_large_algorithm(size_t comm_size) {
+sycl_allreduce_tune_attr allreduce_select_large_algorithm(size_t comm_size) {
     if (is_pof2(comm_size)) {
         size_t raben_chunk_size =
-            select_chunk_size(allreduce_scaleout_algo::rabenseifner, comm_size);
+            allreduce_select_chunk_size(allreduce_scaleout_algo::rabenseifner, comm_size);
         return { allreduce_scaleout_algo::rabenseifner, raben_chunk_size };
     }
     // TODO: do the performance analysis of larger scale ring problems
     if (comm_size <= 16) {
-        size_t ring_chunk_size = select_chunk_size(allreduce_scaleout_algo::ring, comm_size);
+        size_t ring_chunk_size =
+            allreduce_select_chunk_size(allreduce_scaleout_algo::ring, comm_size);
         return { allreduce_scaleout_algo::ring, ring_chunk_size };
     }
     // no other choices left
@@ -215,9 +215,9 @@ sycl_allreduce_tune_attr select_large_algorithm(size_t comm_size) {
 }
 
 // TODO: collect larger scale to enable >64 nodes selection
-sycl_allreduce_tune_attr auto_select_tune_attr(size_t size,
-                                               size_t comm_size,
-                                               ccl_datatype ccl_dtype) {
+sycl_allreduce_tune_attr allreduce_auto_select_tune_attr(size_t size,
+                                                         size_t comm_size,
+                                                         ccl_datatype ccl_dtype) {
     // small message size
     // direct is the best option based on the latest perf results
     // and message/comm size ranges
@@ -249,38 +249,40 @@ sycl_allreduce_tune_attr auto_select_tune_attr(size_t size,
     }
     // medium/large message size
     if (comm_size <= 64) {
-        return select_large_algorithm(comm_size);
+        return allreduce_select_large_algorithm(comm_size);
     }
     // default/other cases, larger scale
     if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
         return { allreduce_scaleout_algo::direct };
     }
     else {
-        return select_large_algorithm(comm_size);
+        return allreduce_select_large_algorithm(comm_size);
     }
 }
 
 // TODO: work on selection framework MLSL-3253
-sycl_allreduce_tune_attr select_tune_attr(size_t size, size_t comm_size, ccl_datatype ccl_dtype) {
+sycl_allreduce_tune_attr allreduce_select_tune_attr(size_t size,
+                                                    size_t comm_size,
+                                                    ccl_datatype ccl_dtype) {
     if (ccl::global_data::env().sycl_allreduce_scaleout_algo == "auto") {
-        return auto_select_tune_attr(size, comm_size, ccl_dtype);
+        return allreduce_auto_select_tune_attr(size, comm_size, ccl_dtype);
     }
     if (ccl::global_data::env().sycl_allreduce_scaleout_algo == "direct") {
         return { allreduce_scaleout_algo::direct };
     }
     if (ccl::global_data::env().sycl_allreduce_scaleout_algo == "rabenseifner") {
-        size_t chunk_size = select_chunk_size(allreduce_scaleout_algo::rabenseifner, comm_size);
+        size_t chunk_size =
+            allreduce_select_chunk_size(allreduce_scaleout_algo::rabenseifner, comm_size);
         return { allreduce_scaleout_algo::rabenseifner, chunk_size };
     }
     if (ccl::global_data::env().sycl_allreduce_scaleout_algo == "ring") {
-        size_t chunk_size = select_chunk_size(allreduce_scaleout_algo::ring, comm_size);
+        size_t chunk_size = allreduce_select_chunk_size(allreduce_scaleout_algo::ring, comm_size);
         return { allreduce_scaleout_algo::ring, chunk_size };
     }
     CCL_THROW("unsupported selection");
 }
 
-// reduce-scatter, allgatherv
-size_t select_chunk_size() {
+size_t default_select_chunk_size() {
     // read defaults and user input
     size_t max_pipeline_chunk_size = ccl::global_data::env().sycl_max_pipeline_chunk_size;
     ssize_t env_pipeline_chunk_size = ccl::global_data::env().sycl_pipeline_chunk_size;
@@ -291,4 +293,12 @@ size_t select_chunk_size() {
     }
     // error protection
     return std::min(auto_pipeline_chunk_size, max_pipeline_chunk_size);
+}
+
+size_t reduce_scatter_select_chunk_size() {
+    return default_select_chunk_size();
+}
+
+size_t allgatherv_select_chunk_size() {
+    return default_select_chunk_size();
 }
