@@ -237,6 +237,8 @@ private:
 
 class alignas(CACHELINE_SIZE) ccl_scaleout_pipeline_bufs {
 public:
+    static constexpr int num_chunk_buffs = 3;
+
     ccl_scaleout_pipeline_bufs() = default;
     ~ccl_scaleout_pipeline_bufs();
     ccl_scaleout_pipeline_bufs(const ccl_scaleout_pipeline_bufs& other);
@@ -254,7 +256,6 @@ public:
 private:
     void allocate_pipe_chunks(int num_bufs);
 
-    static constexpr int num_chunk_buffs = 3;
     void* send_pipe_buffer = NULL;
     void* send_pipe_chunks[num_chunk_buffs] = { NULL };
     void* recv_pipe_buffer = NULL;

@@ -251,7 +251,11 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
     return remote_ptrs;
 }
 
-void pipe_prep(size_t min_msg_count, size_t max_msg_count, int dsize, size_t &nchunks);
+void pipe_prep(size_t min_msg_count,
+               size_t max_msg_count,
+               int dsize,
+               size_t pipeline_chunk_size,
+               size_t &nchunks);
 
 sycl::event pipe_sendrecv(sycl::queue &q,
                           const void *send_buf,
@@ -278,7 +282,6 @@ sycl::event sendrecv_rdma(sycl::queue &q,
                           int src,
                           int recvtag,
                           ccl::datatype dtype,
-                          size_t nchunks,
                           ccl_comm *comm,
                           const ccl::vector_class<sycl::event> &deps);
 
@@ -668,6 +671,10 @@ constexpr inline size_t get_num_elements() {
         size_t size = 4 / sizeof(T);
         return size > 0 ? size : 1;
     }
+}
+
+inline bool is_pof2(size_t x) {
+    return x && !(x & (x - 1));
 }
 
 sycl::event sycl_average(sycl::queue &q,

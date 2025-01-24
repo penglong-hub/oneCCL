@@ -488,10 +488,10 @@ void* ccl_scaleout_host_bufs::get_scaleout_host_buf() {
         CCL_THROW_IF_NOT(get_scaleout_host_buf_size() > 0,
                          "CCL_SCALEOUT_HOST_BUF_SIZE must be greater than zero");
 
+        auto& env = ccl::global_data::env();
         auto& global_data = ccl::global_data::get();
-        switch (ccl::global_data::env().sycl_scaleout_buf_alloc_mode) {
+        switch (env.sycl_scaleout_buf_alloc_mode) {
             case ccl::utils::alloc_mode::hwloc: {
-                auto& env = ccl::global_data::env();
                 // fallback to memalign if worker_affinity is not set by user
                 if (env.worker_affinity_set) {
                     auto worker_count = env.worker_count;
@@ -676,13 +676,13 @@ ccl_scaleout_device_bufs& ccl_scaleout_device_bufs::operator=(
 }
 
 void ccl_scaleout_pipeline_bufs::allocate_pipe_chunks(int num_bufs) {
-    assert(num_chunk_buffs == num_bufs);
-    if (send_pipe_buffer)
+    CCL_ASSERT(num_chunk_buffs == num_bufs);
+    if (send_pipe_buffer || recv_pipe_buffer)
         return;
 
     auto& env = ccl::global_data::env();
     auto& global_data = ccl::global_data::get();
-    size_t chunk_size = ccl::global_data::env().sycl_pipeline_chunk_size;
+    size_t max_chunk_size = env.sycl_max_pipeline_chunk_size;
     switch (env.sycl_scaleout_buf_alloc_mode) {
         case ccl::utils::alloc_mode::hwloc: {
             // fallback to memalign if worker_affinity is not set by user
@@ -691,9 +691,9 @@ void ccl_scaleout_pipeline_bufs::allocate_pipe_chunks(int num_bufs) {
                 int numa_node_os_idx =
                     env.worker_mem_affinity[global_data.get_local_proc_idx() * worker_count];
                 send_pipe_buffer = global_data.hwloc_wrapper->alloc_memory(
-                    CCL_REG_MSG_ALIGNMENT, num_chunk_buffs * chunk_size, numa_node_os_idx);
+                    CCL_REG_MSG_ALIGNMENT, num_chunk_buffs * max_chunk_size, numa_node_os_idx);
                 recv_pipe_buffer = global_data.hwloc_wrapper->alloc_memory(
-                    CCL_REG_MSG_ALIGNMENT, num_chunk_buffs * chunk_size, numa_node_os_idx);
+                    CCL_REG_MSG_ALIGNMENT, num_chunk_buffs * max_chunk_size, numa_node_os_idx);
                 break;
             }
             [[fallthrough]];
@@ -701,13 +701,13 @@ void ccl_scaleout_pipeline_bufs::allocate_pipe_chunks(int num_bufs) {
         case ccl::utils::alloc_mode::memalign: {
             // internally, CCL_MALLOC calls posix_memalign
             send_pipe_buffer =
-                CCL_MALLOC(num_chunk_buffs * chunk_size, "ccl_scaleout_pipeline_bufs");
+                CCL_MALLOC(num_chunk_buffs * max_chunk_size, "ccl_scaleout_pipeline_bufs");
             recv_pipe_buffer =
-                CCL_MALLOC(num_chunk_buffs * chunk_size, "ccl_scaleout_pipeline_bufs");
+                CCL_MALLOC(num_chunk_buffs * max_chunk_size, "ccl_scaleout_pipeline_bufs");
         } break;
         case ccl::utils::alloc_mode::malloc: {
-            send_pipe_buffer = malloc(num_chunk_buffs * chunk_size);
-            recv_pipe_buffer = malloc(num_chunk_buffs * chunk_size);
+            send_pipe_buffer = malloc(num_chunk_buffs * max_chunk_size);
+            recv_pipe_buffer = malloc(num_chunk_buffs * max_chunk_size);
         } break;
         default: CCL_THROW("unexpected alloc_mode");
     }
@@ -715,13 +715,13 @@ void ccl_scaleout_pipeline_bufs::allocate_pipe_chunks(int num_bufs) {
     CCL_THROW_IF_NOT(recv_pipe_buffer, "malloc recv_pipe_buffer failed");
     if (global_data.ze_data->external_pointer_registration_enabled) {
         global_data.ze_data->import_external_pointer(send_pipe_buffer,
-                                                     num_chunk_buffs * chunk_size);
+                                                     num_chunk_buffs * max_chunk_size);
         global_data.ze_data->import_external_pointer(recv_pipe_buffer,
-                                                     num_chunk_buffs * chunk_size);
+                                                     num_chunk_buffs * max_chunk_size);
     }
     for (int i = 0; i < num_chunk_buffs; i++) {
-        send_pipe_chunks[i] = (char*)send_pipe_buffer + i * chunk_size;
-        recv_pipe_chunks[i] = (char*)recv_pipe_buffer + i * chunk_size;
+        send_pipe_chunks[i] = (char*)send_pipe_buffer + i * max_chunk_size;
+        recv_pipe_chunks[i] = (char*)recv_pipe_buffer + i * max_chunk_size;
     }
 }
 
@@ -764,30 +764,32 @@ ccl_scaleout_pipeline_bufs::~ccl_scaleout_pipeline_bufs() {
 }
 
 ccl_scaleout_pipeline_bufs::ccl_scaleout_pipeline_bufs(const ccl_scaleout_pipeline_bufs& other) {
-    size_t chunk_size = ccl::global_data::env().sycl_pipeline_chunk_size;
+    size_t max_chunk_size = ccl::global_data::env().sycl_max_pipeline_chunk_size;
     if (other.send_pipe_buffer) {
-        send_pipe_buffer = CCL_MALLOC(num_chunk_buffs * chunk_size, "ccl_scaleout_pipeline_bufs");
+        send_pipe_buffer =
+            CCL_MALLOC(num_chunk_buffs * max_chunk_size, "ccl_scaleout_pipeline_bufs");
         CCL_THROW_IF_NOT(send_pipe_buffer, "malloc scaleout_device_buf failed");
-        std::memcpy(send_pipe_buffer, other.send_pipe_buffer, num_chunk_buffs * chunk_size);
+        std::memcpy(send_pipe_buffer, other.send_pipe_buffer, num_chunk_buffs * max_chunk_size);
         ccl::global_data::get().ze_data->import_external_pointer(send_pipe_buffer,
-                                                                 num_chunk_buffs * chunk_size);
+                                                                 num_chunk_buffs * max_chunk_size);
 
         for (int i = 0; i < num_chunk_buffs; i++) {
-            send_pipe_chunks[i] = (char*)send_pipe_buffer + i * chunk_size;
+            send_pipe_chunks[i] = (char*)send_pipe_buffer + i * max_chunk_size;
         }
     }
 
     if (other.recv_pipe_buffer) {
-        recv_pipe_buffer = CCL_MALLOC(num_chunk_buffs * chunk_size, "ccl_scaleout_pipeline_bufs");
+        recv_pipe_buffer =
+            CCL_MALLOC(num_chunk_buffs * max_chunk_size, "ccl_scaleout_pipeline_bufs");
         if (!recv_pipe_buffer) {
             CCL_THROW_IF_NOT(recv_pipe_buffer, "malloc scaleout_device_buf failed");
         }
-        std::memcpy(recv_pipe_buffer, other.recv_pipe_buffer, num_chunk_buffs * chunk_size);
+        std::memcpy(recv_pipe_buffer, other.recv_pipe_buffer, num_chunk_buffs * max_chunk_size);
         ccl::global_data::get().ze_data->import_external_pointer(recv_pipe_buffer,
-                                                                 num_chunk_buffs * chunk_size);
+                                                                 num_chunk_buffs * max_chunk_size);
 
         for (int i = 0; i < num_chunk_buffs; i++) {
-            recv_pipe_chunks[i] = (char*)recv_pipe_buffer + i * chunk_size;
+            recv_pipe_chunks[i] = (char*)recv_pipe_buffer + i * max_chunk_size;
         }
     }
 }
@@ -807,29 +809,31 @@ ccl_scaleout_pipeline_bufs& ccl_scaleout_pipeline_bufs::operator=(
         recv_pipe_buffer = nullptr;
     }
 
-    size_t chunk_size = ccl::global_data::env().sycl_pipeline_chunk_size;
+    size_t max_chunk_size = ccl::global_data::env().sycl_max_pipeline_chunk_size;
 
     if (other.send_pipe_buffer) {
-        send_pipe_buffer = CCL_MALLOC(num_chunk_buffs * chunk_size, "ccl_scaleout_pipeline_bufs");
+        send_pipe_buffer =
+            CCL_MALLOC(num_chunk_buffs * max_chunk_size, "ccl_scaleout_pipeline_bufs");
         CCL_THROW_IF_NOT(send_pipe_buffer, "malloc scaleout_device_buf failed");
-        std::memcpy(send_pipe_buffer, other.send_pipe_buffer, num_chunk_buffs * chunk_size);
+        std::memcpy(send_pipe_buffer, other.send_pipe_buffer, num_chunk_buffs * max_chunk_size);
         ccl::global_data::get().ze_data->import_external_pointer(send_pipe_buffer,
-                                                                 num_chunk_buffs * chunk_size);
+                                                                 num_chunk_buffs * max_chunk_size);
 
         for (int i = 0; i < num_chunk_buffs; i++) {
-            send_pipe_chunks[i] = (char*)send_pipe_buffer + i * chunk_size;
+            send_pipe_chunks[i] = (char*)send_pipe_buffer + i * max_chunk_size;
         }
     }
 
     if (other.recv_pipe_buffer) {
-        recv_pipe_buffer = CCL_MALLOC(num_chunk_buffs * chunk_size, "ccl_scaleout_pipeline_bufs");
+        recv_pipe_buffer =
+            CCL_MALLOC(num_chunk_buffs * max_chunk_size, "ccl_scaleout_pipeline_bufs");
         CCL_THROW_IF_NOT(recv_pipe_buffer, "malloc scaleout_device_buf failed");
-        std::memcpy(recv_pipe_buffer, other.recv_pipe_buffer, num_chunk_buffs * chunk_size);
+        std::memcpy(recv_pipe_buffer, other.recv_pipe_buffer, num_chunk_buffs * max_chunk_size);
         ccl::global_data::get().ze_data->import_external_pointer(recv_pipe_buffer,
-                                                                 num_chunk_buffs * chunk_size);
+                                                                 num_chunk_buffs * max_chunk_size);
 
         for (int i = 0; i < num_chunk_buffs; i++) {
-            recv_pipe_chunks[i] = (char*)recv_pipe_buffer + i * chunk_size;
+            recv_pipe_chunks[i] = (char*)recv_pipe_buffer + i * max_chunk_size;
         }
     }
 

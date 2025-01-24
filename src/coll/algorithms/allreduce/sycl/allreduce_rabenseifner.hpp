@@ -280,6 +280,7 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
                                                     ccl_comm *comm,
                                                     const ccl::vector_class<ccl::event> &deps,
                                                     bool original_deps,
+                                                    sycl_allreduce_tune_attr tune_attr,
                                                     bool &done) {
     sycl::event sycl_e;
     int newrank;
@@ -288,6 +289,9 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
     int rank = comm->rank();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+
+    // tuning parameters
+    size_t pipeline_chunk_size = tune_attr.pipeline_chunk_size;
 
     int pow2 = comm->pof2();
     if (count < pow2) {
@@ -437,13 +441,16 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
             pipe_prep(send_cnt > recv_cnt ? recv_cnt : send_cnt,
                       send_cnt > recv_cnt ? send_cnt : recv_cnt,
                       ccl_dtype.size(),
+                      pipeline_chunk_size,
                       nchunks);
             LOG_DEBUG("Allreduce rabenseifner RS send count: ",
                       send_cnt,
                       " recv count: ",
                       recv_cnt,
                       " nchunks: ",
-                      nchunks);
+                      nchunks,
+                      " pipeline_chunk_size: ",
+                      pipeline_chunk_size);
 
             //fprintf(stderr, "Rank %d, newrank: %d dst: %d send_idx %d, recv_idx %d, send_size %ld, recv_size %ld, last_idx %d\n", rank, newrank, dst, send_idx, recv_idx, send_size, recv_size, last_idx);
 
@@ -517,13 +524,16 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
             pipe_prep(send_cnt > recv_cnt ? recv_cnt : send_cnt,
                       send_cnt > recv_cnt ? send_cnt : recv_cnt,
                       ccl_dtype.size(),
+                      pipeline_chunk_size,
                       nchunks);
             LOG_DEBUG("Allreduce rabenseifner AG send count: ",
                       send_cnt,
                       " recv count: ",
                       recv_cnt,
                       " nchunks: ",
-                      nchunks);
+                      nchunks,
+                      " pipeline_chunk_size: ",
+                      pipeline_chunk_size);
 
             void *sbuf = (char *)recv_buf + newdisps[send_idx] * ccl_dtype.size();
             void *rbuf = (char *)recv_buf + newdisps[recv_idx] * ccl_dtype.size();
@@ -591,6 +601,7 @@ inline sycl::event allreduce_scaleout_sycl_rabenseifner(sycl::queue &q,
                                                         ccl_comm *comm,
                                                         const ccl::vector_class<ccl::event> &deps,
                                                         bool original_deps,
+                                                        sycl_allreduce_tune_attr tune_attr,
                                                         bool &done) {
     auto lambda = [&]<typename T>() {
         if (ccl::global_data::env().enable_op_sync) {
@@ -598,8 +609,17 @@ inline sycl::event allreduce_scaleout_sycl_rabenseifner(sycl::queue &q,
                 q, send_buf, recv_buf, count, dtype, reduction, comm, deps, done);
         }
         else {
-            return allreduce_sycl_rabenseifner_nonblocking<T>(
-                q, send_buf, recv_buf, count, dtype, reduction, comm, deps, original_deps, done);
+            return allreduce_sycl_rabenseifner_nonblocking<T>(q,
+                                                              send_buf,
+                                                              recv_buf,
+                                                              count,
+                                                              dtype,
+                                                              reduction,
+                                                              comm,
+                                                              deps,
+                                                              original_deps,
+                                                              tune_attr,
+                                                              done);
         }
     };
 
