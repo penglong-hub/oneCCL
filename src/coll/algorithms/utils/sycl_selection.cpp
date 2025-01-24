@@ -102,6 +102,17 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
             "Allreduce only supports sum/avg reductions");
     }
 
+    // Conditions specific to allgather
+    if (param.ctype == ccl_coll_allgather) {
+        RETURN_FALSE_IF(!ccl::global_data::env().allgather_algo_raw.empty() &&
+                            ccl::global_data::env().allgather_algo_raw != "topo",
+                        "algo of coll: ",
+                        ccl_coll_type_to_str(param.ctype),
+                        " is specified explicitly as: ",
+                        ccl::global_data::env().allgather_algo_raw,
+                        " not supported");
+    }
+
     // Conditions specific to allgatherv
     if (param.ctype == ccl_coll_allgatherv) {
         RETURN_FALSE_IF(!ccl::global_data::env().allgatherv_algo_raw.empty() &&
@@ -111,6 +122,30 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().allgatherv_algo_raw,
                         " not supported");
+
+        for (int i = 0; i < param.comm->size(); i++) {
+            RETURN_FALSE_IF(
+                param.recv_counts[i] != param.count,
+                "Allgatherv Sycl kernel is called with non-equal receive counts, fallback to schedule-based implementation");
+        }
+    }
+
+    // Conditions specific to both allgather/allgatherv
+    if (param.ctype == ccl_coll_allgatherv || param.ctype == ccl_coll_allgather) {
+        if (!is_single_node) {
+            RETURN_FALSE_IF(
+                ccl::global_data::env().atl_transport == ccl_atl_ofi,
+                "SYCL based Allgather/Allgatherv in multiple node mode supports only MPI transport");
+
+            ccl_comm* r2r_comm = param.comm->get_r2r_comm().get();
+            // Since SYCL based Allgatherv supports only equal receive counts,
+            // (send_count == recv_counts[i]) we can simplify the operation
+            size_t scaleout_count = r2r_comm->size() * param.count;
+            RETURN_FALSE_IF(scaleout_count * param.dtype.size() >
+                                ccl::global_data::env().sycl_allgatherv_scaleout_threshold,
+                            "The total amount of data for SYCL based Allgather/Allgatherv",
+                            " exceeds the threshold for multiple node mode");
+        }
     }
 
     // Conditions specific to alltoall

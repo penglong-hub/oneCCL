@@ -1180,6 +1180,8 @@ ccl::event ccl_allgatherv(const void* send_buf,
                                                           CCL_INVALID_PEER_RANK_IDX, // peer_rank
                                                           {}, // hint_algo
                                                           false); // is_scaleout
+    param.recv_counts = recv_counts.data();
+
     if (can_use_sycl_kernels(param)) {
         if (comm->is_multi_thread_instance() == true) {
             CCL_THROW("allgatherv is not supported for multithreaded communicator yet");
