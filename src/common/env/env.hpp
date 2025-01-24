@@ -122,6 +122,7 @@ public:
     bool enable_auto_cache;
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
     bool enable_omp_allreduce;
+    std::string omp_allreduce_num_threads;
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
 
     atl_mnic_t mnic_type;

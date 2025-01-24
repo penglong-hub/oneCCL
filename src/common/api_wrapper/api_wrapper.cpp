@@ -73,6 +73,10 @@ void api_wrappers_init() {
     if (!openmp_api_init()) {
         ccl::openmp_lib_ops.allreduce = nullptr;
         ccl::openmp_lib_ops.thread_num = nullptr;
+        ccl::openmp_lib_ops.init = nullptr;
+    }
+    else {
+        ccl::openmp_lib_ops.init(ccl::global_data::env().omp_allreduce_num_threads);
     }
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
 }

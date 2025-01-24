@@ -234,6 +234,8 @@ constexpr const char* CCL_ENABLE_AUTO_CACHE = "CCL_ENABLE_AUTO_CACHE";
  */
 constexpr const char* CCL_ENABLE_OMP_ALLREDUCE = "CCL_ENABLE_OMP_ALLREDUCE";
 /**  @} */
+
+constexpr const char* CCL_OMP_ALLREDUCE_NUM_THREADS = "CCL_OMP_ALLREDUCE_NUM_THREADS";
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
 
 constexpr const char* CCL_MNIC = "CCL_MNIC";

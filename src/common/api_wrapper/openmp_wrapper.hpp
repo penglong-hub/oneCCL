@@ -9,6 +9,7 @@
 namespace ccl {
 
 typedef struct openmp_lib_ops {
+    void (*init)(const std::string& omp_allreduce_num_threads);
     void (*allreduce)(const void* send_buf,
                       void* recv_buf,
                       size_t count,
@@ -25,6 +26,7 @@ static std::vector<std::string> openmp_fn_names = {
     // The name must contain `ccl` in order for the symbol
     // to be visible externally (i.e from libccl.so).
     // Please see ccl.map for more details.
+    "ccl_openmp_init",
     "ccl_openmp_allreduce",
     "ccl_openmp_thread_num"
 };
