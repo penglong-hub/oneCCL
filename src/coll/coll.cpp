@@ -1712,7 +1712,6 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
             send_buf, recv_buf, recv_count, dtype, reduction, attr, comm, stream, deps);
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
     };
-    ;
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     ccl_selector_param param = ccl_selector_param::create(ccl_coll_reduce_scatter,
                                                           recv_count,

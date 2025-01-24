@@ -211,5 +211,15 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
         kernel_event = memcpy_reduce_sum.template operator()<vec_size>();
     }
 
+    // do the average reduction separately after sum
+    if (reduction == ccl::reduction::avg) {
+        // set dependencies
+        std::vector<sycl::event> avg_deps_evs;
+        avg_deps_evs.push_back(kernel_event);
+
+        LOG_DEBUG("reduce_scatter_small calculate average on counts: ", count, ", ranks: ", comm_size);
+        kernel_event = sycl_average(q, recv_buf, count, comm_size, dtype, avg_deps_evs);
+    }
+
     return ccl::event::create_from_native(kernel_event);
 }

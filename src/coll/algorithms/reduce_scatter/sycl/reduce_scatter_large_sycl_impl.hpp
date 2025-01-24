@@ -109,6 +109,7 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+    const int node_comm_size = node_comm->size();
     CCL_THROW_IF_NOT(node_comm->size() == N,
                      "SYCL reduce_scatter read algo is only implemented for single GPU case");
 
@@ -150,6 +151,19 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
     work_event = reduce_scatter_large_read_invoke<T, N, vec_size>(
         src_ptrs, recv_buf, recv_count - offset_count, reduction, node_comm, q, { dep_event }, offset_byte);
 
+    // do the average reduction separately after sum
+    if (reduction == ccl::reduction::avg) {
+        // set dependencies
+        std::vector<sycl::event> avg_deps_evs;
+        avg_deps_evs.push_back(work_event);
+
+        LOG_DEBUG("reduce_scatter_large_read_ipc calculate average on counts: ",
+                  recv_count,
+                  ", ranks: ",
+                  node_comm_size);
+        work_event = sycl_average(q, recv_buf, recv_count, node_comm_size, dtype, avg_deps_evs);
+    }
+
     return ccl::event::create_from_native(work_event);
 }
 
@@ -180,6 +194,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
     const int pair_comm_size = pair_comm->size();
     const int even_comm_size = even_comm->size();
+    const int node_comm_size = node_comm->size();
 
     constexpr int pipeline_size = 2;
 
@@ -395,6 +410,16 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                     });
             });
         }
+    }
+
+    // do the average reduction separately after sum
+    if (reduction == ccl::reduction::avg) {
+        // set dependencies
+        std::vector<sycl::event> avg_deps_evs;
+        avg_deps_evs.push_back(work_event);
+
+        LOG_DEBUG("reduce_scatter_large calculate average on counts: ", recv_count, ", ranks: ", node_comm_size);
+        work_event = sycl_average(q, recv_buf, recv_count, node_comm_size, dtype, avg_deps_evs);
     }
 
     return ccl::event::create_from_native(work_event);

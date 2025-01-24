@@ -341,6 +341,17 @@ ccl::event allreduce_small_impl(const void *send_buf,
             });
         }
     }
+
+    // do the average reduction separately after sum
+    if (reduction == ccl::reduction::avg) {
+        // set dependencies
+        std::vector<sycl::event> avg_deps_evs;
+        avg_deps_evs.push_back(kernel_event);
+
+        LOG_DEBUG("allreduce_small calculate average on counts: ", count, ", ranks: ", comm_size);
+        kernel_event = sycl_average(q, recv_buf, count, comm_size, dtype, avg_deps_evs);
+    }
+
     if (comm->is_multi_thread_instance() == true) {
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);

@@ -120,3 +120,46 @@ inline void comm_barrier(ccl_comm_barrier_data barrier_data,
         }
     }
 }
+
+template <typename T>
+inline void reduce_average_kernel(void *buf, const size_t n, size_t idx) {
+    ((T *)buf)[idx] /= n;
+}
+
+template <typename T, int vec_size>
+inline void reduce_average(void *reduce_buf,
+                           const size_t count,
+                           const size_t average_divisor,
+                           const sycl::nd_item<1> it) {
+    const size_t idx = it.get_global_linear_id();
+    const size_t packed_count = count / vec_size;
+    if (idx < packed_count) {
+        using AT = sycl::vec<T, vec_size>;
+        reduce_average_kernel<AT>(reduce_buf, average_divisor, idx);
+    }
+    else {
+        const size_t new_idx = vec_size * packed_count + idx - packed_count;
+        if (new_idx < count) {
+            reduce_average_kernel<T>(reduce_buf, average_divisor, new_idx);
+        }
+    }
+}
+
+template <typename T, int vec_size, int SGS>
+inline sycl::event reduce_average_invoke(sycl::queue &q,
+                                         void *reduce_buf,
+                                         const size_t reduce_count,
+                                         const size_t average_divisor,
+                                         std::vector<sycl::event> &dep_events) {
+    constexpr int wg_size = SGS;
+    constexpr int sg_size = SGS;
+    int kernel_threads = reduce_count / vec_size + reduce_count % vec_size;
+    int kernel_size = (kernel_threads + wg_size - 1) / wg_size * wg_size;
+    sycl::event e = q.submit([=](sycl::handler &h) {
+        h.depends_on(dep_events);
+        h.parallel_for(sycl::nd_range<1>(kernel_size, wg_size), [=](sycl::nd_item<1> it) {
+            reduce_average<T, vec_size>(reduce_buf, reduce_count, average_divisor, it);
+        });
+    });
+    return e;
+}

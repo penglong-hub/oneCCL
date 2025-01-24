@@ -96,8 +96,9 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().allreduce_algo_raw,
                         " not supported");
-        RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
-                        "Allreduce only supports sum reduction");
+        RETURN_FALSE_IF(
+            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg,
+            "Allreduce only supports sum/avg reductions");
     }
 
     // Conditions specific to allgatherv
@@ -131,8 +132,9 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().reduce_scatter_algo_raw,
                         " not supported");
-        RETURN_FALSE_IF(param.reduction != ccl::reduction::sum,
-                        "Reduce_scatter only supports sum reduction");
+        RETURN_FALSE_IF(
+            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg,
+            "Reduce_scatter only supports sum/avg reductions");
     }
 
     if (!ccl::global_data::env().disable_ze_port_check) {

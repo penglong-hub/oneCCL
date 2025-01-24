@@ -361,6 +361,19 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                       (r2r_comm->size() >= 64 || r2r_comm->size() < 4);
         ev = reduce_scatter_scaleout_sycl(
             q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, true, done, direct);
+
+        if (reduction == ccl::reduction::avg) {
+            // set dependencies
+            std::vector<sycl::event> avg_deps_evs;
+            avg_deps_evs.push_back(ev.get_native());
+            // average divisor
+            int total_ranks = comm->size();
+            LOG_DEBUG(
+                "reduce_scatter_sycl calculate average on recv_count: ", recv_count, ", ranks: ", total_ranks);
+
+            sycl::event reduce_event = sycl_average(q, recv_buf, recv_count, total_ranks, dtype, avg_deps_evs);
+            ev = ccl::event::create_from_native(reduce_event);
+        }
         return ev;
     }
 
@@ -432,7 +445,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                              scaleup_buf,
                                              scaleup_recv_count,
                                              dtype,
-                                             reduction,
+                                             ccl::reduction::sum,
                                              node_comm.get(),
                                              global_stream,
                                              evs,
@@ -466,7 +479,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                           scaleout_recv_buf,
                                           pack_count,
                                           dtype,
-                                          reduction,
+                                          ccl::reduction::sum,
                                           r2r_comm.get(),
                                           evs,
                                           false,
@@ -485,6 +498,19 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                 r2r_comm->size(),
                 displ);
 #endif // PRINT_TIMING
+
+        if (reduction == ccl::reduction::avg) {
+            // set dependencies
+            std::vector<sycl::event> avg_deps_evs;
+            avg_deps_evs.push_back(ev.get_native());
+            // average divisor
+            int total_ranks = comm->size();
+            LOG_DEBUG("reduce_scatter_sycl calculate average on counts: ", pack_count, ", ranks: ", total_ranks);
+
+            sycl::event reduce_event =
+                sycl_average(q, scaleout_recv_buf, pack_count, total_ranks, dtype, avg_deps_evs);
+            ev = ccl::event::create_from_native(reduce_event);
+        }
 
         //ev.wait();
         if (i < nchunks - 1) {

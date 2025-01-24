@@ -22,6 +22,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+    const int node_comm_size = node_comm->size();
 
     CCL_THROW_IF_NOT(
         node_comm->size() == N,
@@ -88,6 +89,20 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
             });
     });
     barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
+
+    // do the average reduction separately after sum
+    if (reduction == ccl::reduction::avg) {
+        // set dependencies
+        std::vector<sycl::event> avg_deps_evs;
+        avg_deps_evs.push_back(barrier_event);
+
+        LOG_DEBUG("allreduce_large_ipc calculate average on counts: ",
+                  count,
+                  ", ranks: ",
+                  node_comm_size);
+        barrier_event = sycl_average(q, recv_buf, count, node_comm_size, dtype, avg_deps_evs);
+    }
+
     return ccl::event::create_from_native(barrier_event);
 }
 
@@ -109,10 +124,10 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int node_comm_size = node_comm->size();
+    const int rank = node_comm->rank();
     CCL_THROW_IF_NOT(
         node_comm->size() == N,
         "SYCL allreduce read write algo implemented for single plane or single GPU cases");
-    const int rank = node_comm->rank();
 
     std::array<void *, MAX_NODE_RANKS> l_src_ptrs, l_dst_ptrs;
     void *src_tmp_ptr = get_tmp_buf(1, comm);
@@ -213,6 +228,19 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
         if (nc < num_chunks - 1) {
             memcpy_events.push_back(memcpy_event);
         }
+    }
+
+    // do the average reduction separately after sum
+    if (reduction == ccl::reduction::avg) {
+        // set dependencies
+        std::vector<sycl::event> avg_deps_evs;
+        avg_deps_evs.push_back(memcpy_event);
+
+        LOG_DEBUG("allreduce_large_tmp calculate average on counts: ",
+                  count,
+                  ", ranks: ",
+                  node_comm_size);
+        memcpy_event = sycl_average(q, recv_buf, count, node_comm_size, dtype, avg_deps_evs);
     }
 
     return ccl::event::create_from_native(memcpy_event);
@@ -704,6 +732,18 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 });
         });
     }
+
+    // do the average reduction separately after sum
+    if (reduction == ccl::reduction::avg) {
+        // set dependencies
+        std::vector<sycl::event> avg_deps_evs;
+        avg_deps_evs.push_back(work_event);
+
+        LOG_DEBUG(
+            "allreduce_large calculate average on counts: ", count, ", ranks: ", node_comm_size);
+        work_event = sycl_average(q, recv_buf, count, node_comm_size, dtype, avg_deps_evs);
+    }
+
     if (comm->is_multi_thread_instance() == true) {
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
