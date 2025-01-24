@@ -37,8 +37,7 @@ void ccl_selection_unpack_elem(size_t& size,
 }
 
 template <typename algo_group_type>
-void fill_table_from_str(ccl_algorithm_selector_base<algo_group_type>* selector,
-                         const std::string& str_to_parse,
+void fill_table_from_str(const std::string& str_to_parse,
                          ccl_selection_table_t<algo_group_type>& table) {
     std::string block;
     std::string algo_name_str;
@@ -51,6 +50,9 @@ void fill_table_from_str(ccl_algorithm_selector_base<algo_group_type>* selector,
 
     full_stream.str(str_to_parse);
     while (std::getline(full_stream, block, CCL_SELECTION_BLOCK_DELIMETER)) {
+        if (block.empty()) {
+            CCL_THROW("Empty block detected in string: ", str_to_parse);
+        }
         LOG_TRACE(block);
         block_stream.str(block);
         try {
@@ -73,13 +75,13 @@ void fill_table_from_str(ccl_algorithm_selector_base<algo_group_type>* selector,
 
         LOG_TRACE("block ", block, ", algo_name_str ", algo_name_str);
 
-        algo_group_type algo =
-            ccl_algorithm_selector_helper<algo_group_type>::algo_from_str(algo_name_str);
+        algo_group_type algo = ccl_coll_algorithm_from_str<algo_group_type>(algo_name_str);
 
         if (algo_name_str.length() == block.length()) {
             /* set the single algorithm for the whole range */
             table.clear();
-            selector->insert(table, 0, CCL_SELECTION_MAX_COLL_SIZE, algo);
+            ccl_algorithm_selector_base<algo_group_type>::insert(
+                table, 0, CCL_SELECTION_MAX_COLL_SIZE, algo);
         }
         else {
             try {
@@ -125,7 +127,8 @@ void fill_table_from_str(ccl_algorithm_selector_base<algo_group_type>* selector,
                              right_size,
                              ")");
 
-            selector->insert(table, left_size, right_size, algo);
+            ccl_algorithm_selector_base<algo_group_type>::insert(
+                table, left_size, right_size, algo);
         }
         block_stream.clear();
     }
@@ -142,8 +145,8 @@ void ccl_algorithm_selector_base<algo_group_type>::init() {
     algo_group_type elem_algo;
     ccl_selection_border_type elem_border;
 
-    fill_table_from_str<algo_group_type>(this, main_str_to_parse, main_table);
-    fill_table_from_str<algo_group_type>(this, scaleout_str_to_parse, scaleout_table);
+    fill_table_from_str<algo_group_type>(main_str_to_parse, main_table);
+    fill_table_from_str<algo_group_type>(scaleout_str_to_parse, scaleout_table);
 
     auto tables_to_check = std::vector<const ccl_selection_table_t<algo_group_type>*>{
         &main_table, &fallback_table, &scaleout_table
