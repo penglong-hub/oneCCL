@@ -594,7 +594,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                           total_ranks);
 
                 sycl::event reduce_event = sycl_average(
-                    q, scaleout_ptr, scaleout_counts, total_ranks, dtype, avg_deps_evs);
+                    q, recv_rank_ptr, scaleout_counts, total_ranks, dtype, avg_deps_evs);
                 ev = ccl::event::create_from_native(reduce_event);
             }
         }
