@@ -365,9 +365,6 @@ post_build()
     cp ${COMPILER_DIR}/lib/libimf.a ./
     cp ${WORKSPACE}/build/_install/lib/libccl.a ./
 
-    # libccl_openmp.so (We copy just the library, no need to copy symlinks)
-    cp ${WORKSPACE}/build/_install/lib/libccl_openmp.so.0.1 ./
-
     if [ "${ENABLE_CODECOV}" = "yes" ]
     then
         cp ${COMPILER_DIR}/compiler/lib/intel64/libipgo.a ./
