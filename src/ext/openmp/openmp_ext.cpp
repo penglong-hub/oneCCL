@@ -83,8 +83,9 @@ void allreduce_impl(const void* send_buf,
     int seg_count = count / num_segs;
     int seg_count_max = seg_count + count % num_segs;
     MPI_Comm mpi_comm = comm->get_atl_comm()->get_mpi_comm();
-    if (static_comm != mpi_comm || static_num_segs != num_segs) {
+    if (static_comm != mpi_comm || static_num_segs < num_segs) {
         // cannot reuse comm_array, reset it
+        // only need to reset it if communicator is different or more num_segs are requried
         for (int i = 0; i < static_num_segs; i++) {
             local_mpi_lib_ops.MPI_Comm_free_ptr(&comm_array[i]);
         }
