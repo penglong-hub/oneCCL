@@ -4,6 +4,7 @@ ccl::event allgatherv_large(const void* send_buf,
                             size_t send_count,
                             void* recv_buf,
                             const ccl::vector_class<size_t>& recv_counts,
+                            const ccl::vector_class<size_t>& offsets,
                             ccl::datatype dtype,
                             ccl_comm* comm,
                             ccl_stream* global_stream,
@@ -91,11 +92,11 @@ ccl::event allgatherv_large(const void* send_buf,
     auto lambda = [&]<typename T, int NE, int NP>() {
         if (use_full_vector) {
             return allgatherv_large_impl<T, NE, NP, true>(
-                send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, sycl_ptrs, deps);
+                send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, sycl_ptrs, deps);
         }
         else {
             return allgatherv_large_impl<T, NE, NP, false>(
-                send_buf, send_count, recv_buf, recv_counts, dtype, comm, global_stream, sycl_ptrs, deps);
+                send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, sycl_ptrs, deps);
         }
     };
 

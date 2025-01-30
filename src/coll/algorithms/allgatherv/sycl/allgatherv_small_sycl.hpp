@@ -328,7 +328,7 @@ public:
                     int r = idx / threads_per_rank;
                     int idx_rank = idx % threads_per_rank;
 
-                    int in_place = (char *)recv_buf + temp_rank * send_count * sizeof(data_type) == send_buf;
+                    int in_place = ((char *)recv_buf + temp_rank * send_count * sizeof(data_type)) == send_buf;
                     if (r == temp_rank && in_place) {
                         return;
                     }
@@ -540,7 +540,7 @@ public:
                     uint32_t r = idx / threads_per_rank;
                     int idx_rank = idx % threads_per_rank;
 
-                    int in_place = (char *)recv_buf + temp_rank * send_count * sizeof(data_type) == send_buf;
+                    int in_place = ((char *)recv_buf + temp_rank * send_count * sizeof(data_type)) == send_buf;
                     if (r == temp_rank && in_place)
                         return;
 
