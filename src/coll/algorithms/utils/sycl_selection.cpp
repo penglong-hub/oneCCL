@@ -232,7 +232,7 @@ size_t allreduce_select_chunk_size(allreduce_scaleout_algo algo, size_t comm_siz
     return std::min(auto_pipeline_chunk_size, max_pipeline_chunk_size);
 }
 
-sycl_allreduce_tune_attr allreduce_select_large_algorithm(size_t comm_size) {
+static sycl_allreduce_tune_attr allreduce_select_large_algorithm(size_t comm_size) {
     if (is_pof2(comm_size)) {
         size_t raben_chunk_size =
             allreduce_select_chunk_size(allreduce_scaleout_algo::rabenseifner, comm_size);
@@ -252,9 +252,9 @@ sycl_allreduce_tune_attr allreduce_select_large_algorithm(size_t comm_size) {
 }
 
 // TODO: collect larger scale to enable >64 nodes selection
-sycl_allreduce_tune_attr allreduce_auto_select_tune_attr(size_t size,
-                                                         size_t comm_size,
-                                                         ccl_datatype ccl_dtype) {
+static sycl_allreduce_tune_attr allreduce_auto_select_tune_attr(size_t size,
+                                                                size_t comm_size,
+                                                                ccl_datatype ccl_dtype) {
     // small message size
     // direct is the best option based on the latest perf results
     // and message/comm size ranges
@@ -319,6 +319,111 @@ sycl_allreduce_tune_attr allreduce_select_tune_attr(size_t size,
     CCL_THROW("unsupported selection");
 }
 
+// reduce-scatter
+size_t reduce_scatter_select_chunk_size(reduce_scatter_scaleout_algo algo, size_t comm_size) {
+    // read defaults and user input
+    size_t max_pipeline_chunk_size = ccl::global_data::env().sycl_max_pipeline_chunk_size;
+    ssize_t env_pipeline_chunk_size = ccl::global_data::env().sycl_pipeline_chunk_size;
+    size_t auto_pipeline_chunk_size = 2 * 1024 * 1024;
+    // respect user input
+    if (env_pipeline_chunk_size != CCL_ENV_SIZET_NOT_SPECIFIED) {
+        return std::min((size_t)env_pipeline_chunk_size, max_pipeline_chunk_size);
+    }
+    // auto tuning, based on the latest perf measurements
+    switch (algo) {
+        case reduce_scatter_scaleout_algo::ring:
+            if (comm_size >= 16)
+                auto_pipeline_chunk_size = 8 * 1024 * 1024;
+            else if (comm_size >= 4)
+                auto_pipeline_chunk_size = 4 * 1024 * 1024;
+            else
+                auto_pipeline_chunk_size = 2 * 1024 * 1024;
+            break;
+        case reduce_scatter_scaleout_algo::direct:
+            LOG_WARN("direct alogrithm is not supporting pipeline chunk size tuning");
+            break;
+    }
+    // error protection
+    return std::min(auto_pipeline_chunk_size, max_pipeline_chunk_size);
+}
+
+static sycl_reduce_scatter_tune_attr reduce_scatter_select_large_algorithm(size_t comm_size) {
+    // TODO: do the performance analysis of larger scale ring problems
+    if (comm_size <= 16) {
+        size_t ring_chunk_size =
+            reduce_scatter_select_chunk_size(reduce_scatter_scaleout_algo::ring, comm_size);
+        return { reduce_scatter_scaleout_algo::ring, ring_chunk_size };
+    }
+    // no other choices left
+    // TODO: for OFI case, we shouldn't select direct, but fallback
+    // to the scheduler. Currently, in case of OFI transport,
+    // we fallback to the scheduler at the very beginning of scale-out func.
+    return { reduce_scatter_scaleout_algo::direct };
+}
+
+static sycl_reduce_scatter_tune_attr reduce_scatter_auto_select_tune_attr(size_t size,
+                                                                          size_t comm_size,
+                                                                          ccl_datatype ccl_dtype) {
+    // small message size
+    // direct is the best option based on the latest perf results
+    // and message/comm size ranges
+    if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+        if (ccl_dtype == ccl::datatype::float16) {
+            // half precision data types: fp16
+            if (comm_size <= 8 && size <= 1024 * 1024) {
+                return { reduce_scatter_scaleout_algo::direct };
+            }
+            if (comm_size > 8 && size <= 1024 * 1024) {
+                return { reduce_scatter_scaleout_algo::direct };
+            }
+        }
+        else if (ccl_dtype == ccl::datatype::bfloat16) {
+            // half precision data types: bf16
+            if (comm_size <= 8 && size <= 1024 * 1024) {
+                return { reduce_scatter_scaleout_algo::direct };
+            }
+            if (comm_size > 8 && size <= 1 * 1024 * 1024) {
+                return { reduce_scatter_scaleout_algo::direct };
+            }
+        }
+        else {
+            // full precision data types and other
+            if (size <= 1 * 1024 * 1024) {
+                return { reduce_scatter_scaleout_algo::direct };
+            }
+        }
+    }
+    // medium/large message size
+    if (comm_size <= 64) {
+        return reduce_scatter_select_large_algorithm(comm_size);
+    }
+    // default/other cases, larger scale
+    if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+        return { reduce_scatter_scaleout_algo::direct };
+    }
+    else {
+        return reduce_scatter_select_large_algorithm(comm_size);
+    }
+}
+
+sycl_reduce_scatter_tune_attr reduce_scatter_select_tune_attr(size_t size,
+                                                              size_t comm_size,
+                                                              ccl_datatype ccl_dtype) {
+    if (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto") {
+        return reduce_scatter_auto_select_tune_attr(size, comm_size, ccl_dtype);
+    }
+    if (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "direct") {
+        return { reduce_scatter_scaleout_algo::direct };
+    }
+    if (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "ring") {
+        size_t chunk_size =
+            reduce_scatter_select_chunk_size(reduce_scatter_scaleout_algo::ring, comm_size);
+        return { reduce_scatter_scaleout_algo::ring, chunk_size };
+    }
+    CCL_THROW("unsupported reduce-scatter algo selection");
+}
+
+// allgatherv
 size_t default_select_chunk_size() {
     // read defaults and user input
     size_t max_pipeline_chunk_size = ccl::global_data::env().sycl_max_pipeline_chunk_size;
@@ -330,10 +435,6 @@ size_t default_select_chunk_size() {
     }
     // error protection
     return std::min(auto_pipeline_chunk_size, max_pipeline_chunk_size);
-}
-
-size_t reduce_scatter_select_chunk_size() {
-    return default_select_chunk_size();
 }
 
 size_t allgatherv_select_chunk_size() {

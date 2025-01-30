@@ -154,17 +154,18 @@ ccl::event reduce_scatter_scaleout_sycl(sycl::queue& q,
                                         ccl_comm* comm,
                                         const ccl::vector_class<ccl::event>& deps,
                                         bool original_deps,
+                                        sycl_reduce_scatter_tune_attr& tune_attr,
                                         bool& done,
-                                        bool direct,
                                         bool is_cpu_buffers) {
-    if (direct) {
+    reduce_scatter_scaleout_algo algo = tune_attr.algo;
+    if (algo == reduce_scatter_scaleout_algo::direct) {
         bool copy_to_host = ccl::global_data::env().sycl_enable_direct_gpu_rdma ? false : true;
         return reduce_scatter_scaleout_sycl_simple(
             q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, done, copy_to_host, is_cpu_buffers);
     }
     else {
         sycl::event e = reduce_scatter_ring(
-            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, original_deps, done);
+            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, original_deps, tune_attr, done);
         return ccl::event::create_from_native(e);
     }
 }

@@ -304,18 +304,17 @@ static sycl::event rearrange(sycl::queue& q,
     return e;
 }
 
-static inline bool select_direct(size_t size, int comm_size) {
-    bool direct = false;
-    if (comm_size >= 64 || size <= ccl::global_data::env().sycl_reduce_scatter_scaleout_direct_threshold) {
-        direct = true;
-    }
-    if (ccl::global_data::env().atl_transport != ccl_atl_mpi) {
-        direct = false;
-    }
-    return direct;
-}
-
 //#define PRINT_TIMING
+
+static bool do_fallback_to_scheduler(size_t size) {
+    if (size > ccl::global_data::env().sycl_reduce_scatter_scaleout_threshold)
+        return true;
+    if (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
+        (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto" ||
+         ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "direct"))
+        return true;
+    return false;
+}
 
 ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                           const void* send_buf,
@@ -346,20 +345,18 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
     size_t total_size = recv_count * ccl_dtype.size() * world;
     CCL_ASSERT(recv_count > 0);
 
-    // check threshold to disable scaleout algorithm
-    if (recv_count * ccl_dtype.size() > ccl::global_data::env().sycl_reduce_scatter_scaleout_threshold) {
-        // fallback
+    // check if to fallback
+    if (do_fallback_to_scheduler(recv_count * ccl_dtype.size())) {
         done = false;
         return ev;
     }
 
     // only do scale-out or small message sizes
-    if (node_comm->size() == 1 || (comm->size() < 4 && total_size <= 131072)) {
-        // for small scale, call MPI directly
-        bool direct = select_direct(recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size()) &&
-                      (r2r_comm->size() >= 64 || r2r_comm->size() < 4);
+    if (node_comm->size() == 1) {
+        sycl_reduce_scatter_tune_attr scaleout_tune_attr = reduce_scatter_select_tune_attr(
+            recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size(), ccl_dtype);
         ev = reduce_scatter_scaleout_sycl(
-            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, true, done, direct);
+            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, true, scaleout_tune_attr, done);
 
         if (reduction == ccl::reduction::avg) {
             // set dependencies
@@ -471,7 +468,8 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         // scale out
         evs.clear();
         evs.push_back(std::move(ev));
-        bool direct = select_direct(pack_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size());
+        sycl_reduce_scatter_tune_attr scaleout_tune_attr =
+            reduce_scatter_select_tune_attr(pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
         void* scaleout_recv_buf = (char*)recv_buf + displ * ccl_dtype.size();
         ev = reduce_scatter_scaleout_sycl(q,
                                           scaleup_buf,
@@ -482,8 +480,8 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                           r2r_comm.get(),
                                           evs,
                                           false,
-                                          done,
-                                          direct);
+                                          scaleout_tune_attr,
+                                          done);
         CCL_ASSERT(done);
 
 #ifdef PRINT_TIMING
