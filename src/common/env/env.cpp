@@ -94,8 +94,10 @@ env_data::env_data()
           enable_sync_coll(0),
           enable_extra_ep(0),
           enable_auto_cache(1),
+#if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
           enable_omp_allreduce(1),
-
+          omp_allreduce_num_threads("1:1-511;2:512-1023;4:1024-4095;8:4096-8191;16:8192-32767;32:32768-max"),
+#endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
           mnic_type(ATL_MNIC_NONE),
           mnic_count(CCL_ENV_SIZET_NOT_SPECIFIED),
           mnic_offset(ATL_MNIC_OFFSET_NONE),
@@ -389,8 +391,10 @@ void env_data::parse() {
     p.env_2_type(CCL_ATL_SYNC_COLL, enable_sync_coll);
     p.env_2_type(CCL_ATL_EXTRA_EP, enable_extra_ep);
     p.env_2_type(CCL_ENABLE_AUTO_CACHE, enable_auto_cache);
+#if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
     p.env_2_type(CCL_ENABLE_OMP_ALLREDUCE, enable_omp_allreduce);
-
+    p.env_2_type(CCL_OMP_ALLREDUCE_NUM_THREADS, omp_allreduce_num_threads);
+#endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
     p.env_2_enum(CCL_MNIC, mnic_type_names, mnic_type);
     p.env_2_type(CCL_MNIC_NAME, mnic_name_raw);
     p.env_2_type(CCL_MNIC_COUNT, mnic_count);
@@ -813,8 +817,10 @@ void env_data::print(int rank, bool is_mt_enabled) {
     LOG_DEBUG(CCL_ATL_SYNC_COLL, ": ", enable_sync_coll);
     LOG_DEBUG(CCL_ATL_EXTRA_EP, ": ", enable_extra_ep);
     LOG_DEBUG(CCL_ENABLE_AUTO_CACHE, ": ", enable_auto_cache);
+#if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
     LOG_DEBUG(CCL_ENABLE_OMP_ALLREDUCE, ": ", enable_omp_allreduce);
-
+    LOG_DEBUG(CCL_OMP_ALLREDUCE_NUM_THREADS, ": ", omp_allreduce_num_threads);
+#endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
     LOG_INFO(CCL_MNIC, ": ", str_by_enum(mnic_type_names, mnic_type));
     LOG_INFO(
         CCL_MNIC_NAME, ": ", (mnic_name_raw.length()) ? mnic_name_raw : CCL_ENV_STR_NOT_SPECIFIED);

@@ -6,6 +6,8 @@
 #include "atl/mpi/atl_mpi.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
 #include "comm/comm.hpp"
+#include "coll/selection/selector.hpp"
+#include "coll/selection/selector_impl.hpp"
 #include <omp.h>
 
 #define CCL_MAX_OPENMP_THREADS 64
@@ -24,7 +26,7 @@ static MPI_Datatype ccl2mpi_dtype(ccl::datatype dtype) {
         case ccl::datatype::float32: return MPI_FLOAT;
         case ccl::datatype::float64: return MPI_DOUBLE;
         case ccl::datatype::bfloat16: return MPIX_C_BF16;
-        default: printf("unknown datatype: %d\n", static_cast<int>(dtype)); exit(1);
+        default: CCL_THROW("unsupported datatype: ", dtype);
     }
 }
 
@@ -34,13 +36,18 @@ static MPI_Op ccl2mpi_op(ccl::reduction rtype) {
         case ccl::reduction::prod: return MPI_PROD;
         case ccl::reduction::min: return MPI_MIN;
         case ccl::reduction::max: return MPI_MAX;
-        default: printf("unknown reduction type: %d\n", static_cast<int>(rtype)); exit(1);
+        default: CCL_THROW("unknown reduction type: ", static_cast<int>(rtype));
     }
 }
 
 static MPI_Comm comm_array[CCL_MAX_OPENMP_THREADS];
 static MPI_Comm static_comm = MPI_COMM_NULL;
 static int static_num_segs = 0;
+static ccl_selection_table_t<int> allreduce_selection_table;
+
+void init(const std::string& omp_allreduce_num_threads) {
+    fill_table_from_str(omp_allreduce_num_threads, allreduce_selection_table);
+}
 
 void allreduce_impl(const void* send_buf,
                     void* recv_buf,
@@ -51,10 +58,22 @@ void allreduce_impl(const void* send_buf,
                     ccl_comm* comm,
                     const ccl_stream* stream,
                     const std::vector<ccl::event>& deps) {
+    if (count == 0) {
+        return;
+    }
     MPI_Datatype mpi_dtype = ccl2mpi_dtype(dtype);
     MPI_Op mpi_op = ccl2mpi_op(reduction);
-    int num_segs = omp_get_max_threads();
-    // set num_segs to min(omp_get_max_threads, CCL_MAX_OPENMP_THREADS, count)
+    int type_size = 0;
+    ccl::mpi_lib_ops_t local_mpi_lib_ops = ccl::get_mpi_lib_ops();
+    local_mpi_lib_ops.MPI_Type_size_ptr(mpi_dtype, &type_size);
+    size_t message_size = count * type_size;
+    // get number of threads from the table based on message size
+    // set num_segs to min(num_threads from the table, omp_get_max_threads, CCL_MAX_OPENMP_THREADS, count)
+    int num_segs = ccl_algorithm_selector_base<int>::get_value_from_table(
+        message_size, allreduce_selection_table);
+    if (num_segs > omp_get_max_threads()) {
+        num_segs = omp_get_max_threads();
+    }
     if (num_segs > CCL_MAX_OPENMP_THREADS) {
         num_segs = CCL_MAX_OPENMP_THREADS;
     }
@@ -63,16 +82,15 @@ void allreduce_impl(const void* send_buf,
     }
     int seg_count = count / num_segs;
     int seg_count_max = seg_count + count % num_segs;
-    int type_size = 0;
-    MPI_Type_size(mpi_dtype, &type_size);
     MPI_Comm mpi_comm = comm->get_atl_comm()->get_mpi_comm();
-    if (static_comm != mpi_comm || static_num_segs != num_segs) {
+    if (static_comm != mpi_comm || static_num_segs < num_segs) {
         // cannot reuse comm_array, reset it
+        // only need to reset it if communicator is different or more num_segs are requried
         for (int i = 0; i < static_num_segs; i++) {
-            MPI_Comm_free(&comm_array[i]);
+            local_mpi_lib_ops.MPI_Comm_free_ptr(&comm_array[i]);
         }
         for (int i = 0; i < num_segs; i++) {
-            MPI_Comm_dup(mpi_comm, &comm_array[i]);
+            local_mpi_lib_ops.MPI_Comm_dup_ptr(mpi_comm, &comm_array[i]);
         }
         static_comm = mpi_comm;
         static_num_segs = num_segs;
@@ -83,7 +101,7 @@ void allreduce_impl(const void* send_buf,
         int local_seg_count = (tid == num_segs - 1) ? seg_count_max : seg_count;
         void* local_send_buf = (void*)((char*)send_buf + tid * seg_count * type_size);
         void* local_recv_buf = (void*)((char*)recv_buf + tid * seg_count * type_size);
-        MPI_Allreduce(
+        local_mpi_lib_ops.MPI_Allreduce_ptr(
             (local_send_buf && (local_send_buf == local_recv_buf)) ? MPI_IN_PLACE : local_send_buf,
             local_recv_buf,
             local_seg_count,
@@ -101,4 +119,9 @@ extern "C" CCL_API void* ccl_openmp_allreduce() {
 extern "C" CCL_API void* ccl_openmp_thread_num() {
     return reinterpret_cast<void*>(&omp_get_max_threads);
 }
+
+extern "C" CCL_API void* ccl_openmp_init() {
+    return reinterpret_cast<void*>(&init);
+}
+
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP

@@ -211,6 +211,8 @@ constexpr const char* CCL_ATL_CACHE = "CCL_ATL_CACHE";
  */
 constexpr const char* CCL_ENABLE_AUTO_CACHE = "CCL_ENABLE_AUTO_CACHE";
 /**  @} */
+
+#if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
 /**
  * @addtogroup OneCCLvars
  * @{
@@ -232,6 +234,10 @@ constexpr const char* CCL_ENABLE_AUTO_CACHE = "CCL_ENABLE_AUTO_CACHE";
  */
 constexpr const char* CCL_ENABLE_OMP_ALLREDUCE = "CCL_ENABLE_OMP_ALLREDUCE";
 /**  @} */
+
+constexpr const char* CCL_OMP_ALLREDUCE_NUM_THREADS = "CCL_OMP_ALLREDUCE_NUM_THREADS";
+#endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
+
 constexpr const char* CCL_MNIC = "CCL_MNIC";
 constexpr const char* CCL_MNIC_NAME = "CCL_MNIC_NAME";
 constexpr const char* CCL_MNIC_COUNT = "CCL_MNIC_COUNT";

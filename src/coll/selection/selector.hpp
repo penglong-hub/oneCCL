@@ -91,6 +91,10 @@ struct ccl_algorithm_selector_base {
                        size_t left,
                        size_t right,
                        algo_group_type algo_id);
+    static std::string table_to_str(const ccl_selection_table_t<algo_group_type>& table);
+    static algo_group_type get_value_from_table(
+        size_t size,
+        const ccl_selection_table_t<algo_group_type>& table);
 };
 
 #define CCL_SELECTION_DECLARE_ALGO_SELECTOR(coll_id, algo_group_type) \
