@@ -226,6 +226,8 @@ env_data::env_data()
           enable_p2p_access(CCL_ENV_INT_NOT_SPECIFIED),
           enable_fabric_vertex_connection_check(1),
           enable_wa_fabric_vertex_connection_check(0),
+          use_mpi_bcast_wa(0),
+          use_root_print_wa(0),
 
 #ifdef CCL_ENABLE_MPI
           mpi_lib_path(),
@@ -579,6 +581,8 @@ void env_data::parse() {
     p.env_2_type(CCL_TOPO_P2P_ACCESS, enable_p2p_access);
     p.env_2_type(CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK, enable_fabric_vertex_connection_check);
     p.env_2_type(CCL_TOPO_WA_FABRIC_VERTEX_CONNECTION_CHECK, enable_wa_fabric_vertex_connection_check);
+    p.env_2_type(CCL_USE_MPI_BCAST_WA, use_mpi_bcast_wa);
+    p.env_2_type(CCL_USE_ROOT_PRINT_WA, use_root_print_wa);
 
 #ifdef CCL_ENABLE_MPI
     p.env_2_type(CCL_MPI_LIBRARY_PATH, mpi_lib_path);
@@ -1040,6 +1044,8 @@ void env_data::print(int rank, bool is_mt_enabled) {
 
     LOG_INFO(CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK, ": ", enable_fabric_vertex_connection_check);
     LOG_INFO(CCL_TOPO_WA_FABRIC_VERTEX_CONNECTION_CHECK, ": ", enable_wa_fabric_vertex_connection_check);
+    LOG_INFO(CCL_USE_MPI_BCAST_WA, ": ", use_mpi_bcast_wa);
+    LOG_INFO(CCL_USE_ROOT_PRINT_WA, ": ", use_root_print_wa);
     LOG_INFO(
         CCL_KERNEL_PATH, ": ", (!kernel_path.empty()) ? kernel_path : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_KERNEL_DEBUG, ": ", kernel_debug);

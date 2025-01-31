@@ -11,6 +11,8 @@
 #include "ccl_api_functions_generators.hpp"
 #include "common/global/global.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
+// WA for broadcast to avoid scheduler completely
+#include "coll/algorithms/broadcast/mpi_bcast_invoke.hpp"
 namespace ccl {
 
 namespace v1 {
@@ -815,6 +817,10 @@ event broadcast(void* buf,
                 const broadcast_attr& attr,
                 const vector_class<event>& deps) {
     impl_dispatch disp;
+    if (ccl::global_data::env().use_mpi_bcast_wa) {
+        ccl_comm* global_comm = (ccl_comm*)(disp(comm).get());
+        return invoke_mpi_bcast(buf, count, dtype, root, global_comm, op_stream, attr, deps);
+    }
     return disp(comm)->bcast(buf, count, dtype, root, disp(op_stream), attr, deps);
 }
 
