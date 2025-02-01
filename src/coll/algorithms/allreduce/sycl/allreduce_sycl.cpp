@@ -376,39 +376,6 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
         return ev;
     }
 
-    // only do scale-out
-    if (node_comm->size() == 1) {
-        sycl_allreduce_tune_attr scaleout_tune_attr =
-            allreduce_select_tune_attr(count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
-        ev = allreduce_scaleout_sycl(q,
-                                     send_buf,
-                                     recv_buf,
-                                     count,
-                                     dtype,
-                                     ccl::reduction::sum,
-                                     global_comm,
-                                     deps,
-                                     true, /* original_deps */
-                                     scaleout_tune_attr,
-                                     done,
-                                     false /*is_cpu_buffers*/);
-
-        if (reduction == ccl::reduction::avg) {
-            // set dependencies
-            std::vector<sycl::event> avg_deps_evs;
-            avg_deps_evs.push_back(ev.get_native());
-            // average divisor
-            int total_ranks = global_comm->size();
-            LOG_DEBUG(
-                "allreduce_sycl calculate average on counts: ", count, ", ranks: ", total_ranks);
-
-            sycl::event reduce_event =
-                sycl_average(q, recv_buf, count, total_ranks, dtype, avg_deps_evs);
-            ev = ccl::event::create_from_native(reduce_event);
-        }
-        return ev;
-    }
-
     // TODO: Sycl allgatherv does not support counts that are non-divisible by the node_comm size.
     //       Once this support is enabled, the algorithm will be simplified.
 
@@ -539,40 +506,49 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                      : counts_per_rank;
 
         // scale-up reduce-scatter phase
-        ev = allreduce_sycl_multi_node_rs_phase(q,
-                                                (char*)send_buf + displ,
-                                                recv_rank_ptr,
-                                                counts_per_rank,
-                                                remainder_send_buf,
-                                                remainder_recv_buf,
-                                                remainder_count,
-                                                dtype,
-                                                reduction,
-                                                node_comm,
-                                                global_stream,
-                                                evs,
-                                                done);
-        if (!done) {
-            LOG_INFO("allreduce_sycl reduce_scatter phase was not done -- falling back");
-            // fallback
-            return ev;
-        }
+        if (node_comm->size() > 1) {
+            ev = allreduce_sycl_multi_node_rs_phase(q,
+                                                    (char*)send_buf + displ,
+                                                    recv_rank_ptr,
+                                                    counts_per_rank,
+                                                    remainder_send_buf,
+                                                    remainder_recv_buf,
+                                                    remainder_count,
+                                                    dtype,
+                                                    reduction,
+                                                    node_comm,
+                                                    global_stream,
+                                                    evs,
+                                                    done);
+            if (!done) {
+                LOG_INFO("allreduce_sycl reduce_scatter phase was not done -- falling back");
+                // fallback
+                return ev;
+            }
 
-        evs.clear();
-        evs.push_back(std::move(ev));
+            evs.clear();
+            evs.push_back(std::move(ev));
+        }
 
         // scaleout allreduce phase
         {
+            sycl_allreduce_tune_attr scaleout_tune_attr = allreduce_select_tune_attr(
+                counts_per_rank * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
             LOG_DEBUG("allreduce_sycl scaleout count: ",
                       count,
                       " and scaleout_count: ",
                       scaleout_counts,
+                      " and pipeline_chunk_size: ",
+                      scaleout_tune_attr.pipeline_chunk_size,
+                      " and #chunk: ",
+                      i,
+                      " of nchunks: ",
+                      nchunks,
                       " - allreduce_scaleout_sycl");
-            sycl_allreduce_tune_attr scaleout_tune_attr = allreduce_select_tune_attr(
-                counts_per_rank * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
             void* scaleout_send_ptr = scaleout_tune_attr.algo == allreduce_scaleout_algo::direct
                                           ? MPI_IN_PLACE
                                           : recv_rank_ptr;
+            bool original_deps = node_comm->size() == 1 ? (evs.size() == 0) : false;
             ev = allreduce_scaleout_sycl(q,
                                          scaleout_send_ptr,
                                          recv_rank_ptr,
@@ -581,7 +557,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          ccl::reduction::sum,
                                          r2r_comm,
                                          evs,
-                                         false, /* original_deps */
+                                         original_deps,
                                          scaleout_tune_attr,
                                          done,
                                          false /*is_cpu_buffers*/);
@@ -607,26 +583,28 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             }
         }
 
-        evs.clear();
-        evs.push_back(std::move(ev));
+        if (node_comm->size() > 1) {
+            evs.clear();
+            evs.push_back(std::move(ev));
 
-        // scale-up allgatherv phase
-        ev = allreduce_sycl_multi_node_ag_phase(q,
-                                                recv_rank_ptr,
-                                                (char*)recv_buf + displ,
-                                                counts_per_rank,
-                                                remainder_send_buf,
-                                                remainder_recv_buf,
-                                                remainder_count,
-                                                dtype,
-                                                node_comm,
-                                                global_stream,
-                                                evs,
-                                                done);
-        if (!done) {
-            // fallback
-            LOG_INFO("allreduce_sycl allgatherv phase was not done -- falling back");
-            return ev;
+            // scale-up allgatherv phase
+            ev = allreduce_sycl_multi_node_ag_phase(q,
+                                                    recv_rank_ptr,
+                                                    (char*)recv_buf + displ,
+                                                    counts_per_rank,
+                                                    remainder_send_buf,
+                                                    remainder_recv_buf,
+                                                    remainder_count,
+                                                    dtype,
+                                                    node_comm,
+                                                    global_stream,
+                                                    evs,
+                                                    done);
+            if (!done) {
+                // fallback
+                LOG_INFO("allreduce_sycl allgatherv phase was not done -- falling back");
+                return ev;
+            }
         }
 
         if (i < nchunks - 1) {

@@ -34,7 +34,7 @@ struct sycl_allgatherv_tune_attr {
 };
 
 // alleduce
-size_t allreduce_select_chunk_size(allreduce_scaleout_algo algo, size_t comm_size);
+size_t allreduce_select_chunk_size(allreduce_scaleout_algo algo, size_t size, size_t comm_size);
 sycl_allreduce_tune_attr allreduce_select_tune_attr(size_t size,
                                                     size_t comm_size,
                                                     ccl_datatype ccl_dtype);
@@ -43,7 +43,9 @@ sycl_allreduce_tune_attr allreduce_select_tune_attr(size_t size,
 sycl_reduce_scatter_tune_attr reduce_scatter_select_tune_attr(size_t size,
                                                               size_t comm_size,
                                                               ccl_datatype ccl_dtype);
-size_t reduce_scatter_select_chunk_size(reduce_scatter_scaleout_algo algo, size_t comm_size);
+size_t reduce_scatter_select_chunk_size(reduce_scatter_scaleout_algo algo,
+                                        size_t size,
+                                        size_t comm_size);
 
 // allgatherv
 size_t allgatherv_select_chunk_size();
