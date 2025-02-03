@@ -1,7 +1,9 @@
+#pragma once
+#include "common/log/log.hpp"
 
 void log_debug(std::string msg) {
     if (ccl::global_data::env().use_root_print_wa) {
-        if (logger.is_root()) {
+        if (ccl_logger::get_instance().is_root()) {
             LOG_DEBUG(msg);
         }
     }
