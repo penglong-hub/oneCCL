@@ -10,8 +10,15 @@ ccl::event allgatherv_large(const void* send_buf,
                             ccl_stream* global_stream,
                             const ccl::vector_class<ccl::event>& deps,
                             bool wait_on_deps) {
-    LOG_DEBUG("invoking allgatherv_large");
-
+    if (comm->is_multi_thread_instance() == true) {
+        LOG_DEBUG("invoking MT allgatherv_large");
+        ccl::global_data::env().sycl_allgatherv_tmp_buf = 1;
+        CCL_THROW_IF_NOT(ccl::global_data::env().sycl_allgatherv_tmp_buf == 1,
+                         "MT large kernel doesnt support disabled tmp buf");
+    }
+    else {
+        LOG_DEBUG("invoking allgatherv_large");
+    }
     sycl_ptrs_type sycl_ptrs;
 
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
@@ -80,7 +87,13 @@ ccl::event allgatherv_large(const void* send_buf,
         coll_init(comm, global_stream);
     }
     else {
-        coll_init(comm, global_stream);
+        if (comm->is_multi_thread_instance() == true) {
+            coll_initExt(comm, ccl::global_data::get().shared_data->hash_table, global_stream);
+        }
+        else {
+            coll_init(comm, global_stream);
+        }
+
         sycl_ptrs.xelink_ptrs_rd = get_remote_even_tmp_buf(0, comm);
         if (pair_comm->size() > 1) {
             assert(pair_comm->size() == MAX_TILES);

@@ -311,7 +311,8 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
 
         for (int i = 0; i < even_comm_size; i++) {
             // offsets for read_write kernel
-            int global_rank = even_comm->get_node_rank(i);
+            int global_rank = comm->is_multi_thread_instance() ? i * pair_comm->size() + pair_comm->rank()
+                                                               : even_comm->get_node_rank(i);
             const size_t offset_bytes = !offsets.empty() ? offsets[global_rank] + chunk_count * nc * dsize
                                                          : (send_count * global_rank + chunk_count * nc) * dsize;
             const size_t offset_bytes_tmp = chunk_count * global_rank * dsize;
