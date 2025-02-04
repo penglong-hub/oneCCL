@@ -115,11 +115,14 @@ global_data_desc::global_data_desc() {
 global_data_desc::~global_data_desc() {
     LOG_INFO("finalizing level-zero");
 
-#ifdef CCL_ENABLE_UMF
-    if (ccl::global_data::env().umf_enable) {
-        destroy_umf_mem_pools(devices);
-    }
-#endif // CCL_ENABLE_UMF
+    // TODO: Below there is a segfault during finalization.
+    // The first assumption is that it is a double-free or use-after-free scenario.
+    // Usually this is due to finalizing resources out of order or finalizing them twice.
+    // #ifdef CCL_ENABLE_UMF
+    //     if (ccl::global_data::env().umf_enable) {
+    //         destroy_umf_mem_pools(devices);
+    //     }
+    // #endif // CCL_ENABLE_UMF
 
     if (!global_data::env().ze_fini_wa) {
         cache.reset();

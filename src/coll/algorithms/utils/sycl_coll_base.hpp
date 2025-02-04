@@ -242,7 +242,13 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
             }
         }
 
-        umf_result_t umf_result = umfOpenIPCHandle(umf_memory_pools[dev_id], ipc_handle, &ptr);
+        umf_ipc_handler_handle_t ipc_handler;
+        umf_result_t umf_result = umfPoolGetIPCHandler(umf_memory_pools[dev_id], &ipc_handler);
+        if (umf_result != UMF_RESULT_SUCCESS) {
+            CCL_THROW("Failed to create umfPoolGetIPCHandler");
+        }
+
+        umf_result = umfOpenIPCHandle(ipc_handler, ipc_handle, &ptr);
         if (umf_result != UMF_RESULT_SUCCESS) {
             CCL_THROW("Failed to open UMF IPC handle");
         }

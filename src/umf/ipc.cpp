@@ -23,6 +23,7 @@ int create_umf_ipc_handle(const void* ptr, gpu_umf_ipc_mem_handle_t* ipc_handle)
 
     std::memset(ipc_handle, 0, sizeof(gpu_umf_ipc_mem_handle_t));
     umf_result = umfGetIPCHandle(ptr, &ipc_handle->handle, &ipc_handle->size);
+
     if (umf_result != UMF_RESULT_SUCCESS) {
         CCL_THROW("Failed to get UMF IPC handle: ", umf_result);
     }
@@ -125,16 +126,34 @@ int create_level_zero_pool(sycl::queue q,
                            ze_device_handle_t device,
                            umf_memory_pool_handle_t* pool) {
     umf_memory_provider_handle_t ze_provider = nullptr;
+    umf_level_zero_memory_provider_params_handle_t level_zero_params = nullptr;
 
     umf_memory_provider_ops_t* ze_ops = umfLevelZeroMemoryProviderOps();
     sycl::context ctx = q.get_context();
     ze_context_handle_t ze_ctx = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(ctx);
 
-    level_zero_memory_provider_params_t params = { .level_zero_context_handle = ze_ctx,
-                                                   .level_zero_device_handle = device,
-                                                   .memory_type = UMF_MEMORY_TYPE_DEVICE };
+    umf_result_t umf_result = umfLevelZeroMemoryProviderParamsCreate(&level_zero_params);
+    if (umf_result != UMF_RESULT_SUCCESS) {
+        CCL_THROW("Failed umfLevelZeroMemoryProviderParamsCreate: ", umf_result);
+    }
 
-    umf_result_t umf_result = umfMemoryProviderCreate(ze_ops, &params, &ze_provider);
+    umf_result = umfLevelZeroMemoryProviderParamsSetContext(level_zero_params, ze_ctx);
+    if (umf_result != UMF_RESULT_SUCCESS) {
+        CCL_THROW("Failed: umfLevelZeroMemoryProviderParamsSetContext: ", umf_result);
+    }
+
+    umf_result = umfLevelZeroMemoryProviderParamsSetDevice(level_zero_params, device);
+    if (umf_result != UMF_RESULT_SUCCESS) {
+        CCL_THROW("Failed: umfLevelZeroMemoryProviderParamsSetDevice: ", umf_result);
+    }
+
+    umf_result =
+        umfLevelZeroMemoryProviderParamsSetMemoryType(level_zero_params, UMF_MEMORY_TYPE_DEVICE);
+    if (umf_result != UMF_RESULT_SUCCESS) {
+        CCL_THROW("Failed: umfLevelZeroMemoryProviderParamsSetMemoryType: ", umf_result);
+    }
+
+    umf_result = umfMemoryProviderCreate(ze_ops, level_zero_params, &ze_provider);
     if (umf_result != UMF_RESULT_SUCCESS) {
         CCL_THROW("Failed to create Level Zero provider: ", umf_result);
     }

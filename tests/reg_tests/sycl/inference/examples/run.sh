@@ -169,6 +169,18 @@ do
     done
 done
 
+# Test with UMF
+num_ranks="2 4"
+for num_rank in $num_ranks; do
+    cmd="CCL_UMF_ENABLE=1 mpiexec -n ${num_rank} -l ./benchmark"
+    cmd+=" --check last --backend sycl --coll allgather,allgatherv,allreduce,reduce_scatter -y 1024 --buf_count 1"
+    cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 > ${TEST_LOG} 2>&1"
+    echo "${cmd}"
+    run_cmd_no_exit "${cmd}"
+    check_log_and_print ${TEST_LOG}
+    test $? -eq 1 && cat ${TEST_LOG}
+done
+
 mt_exec_name="sycl_mt_allreduce_usm_test"
 num_threads="4"
 mt_counts="1024 33554432"
@@ -186,17 +198,6 @@ for task_name in "${tasks[@]}"; do
     done
 done
 
-# Test with UMF
-num_ranks="2 4"
-for num_rank in $num_ranks; do
-    cmd="CCL_UMF_ENABLE=1 mpiexec -n ${num_rank} -l ./benchmark"
-    cmd+=" --check last --backend sycl --coll allgather,allgatherv,allreduce,reduce_scatter -y 1024 --buf_count 1"
-    cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 > ${TEST_LOG} 2>&1"
-    echo "${cmd}"
-    run_cmd_no_exit "${cmd}"
-    check_log_and_print ${TEST_LOG}
-    test $? -eq 1 && cat ${TEST_LOG}
-done
 
 rm -rf *.log
 echo "Pass"
