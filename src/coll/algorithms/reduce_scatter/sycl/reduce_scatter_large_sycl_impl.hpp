@@ -222,7 +222,9 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     }
 
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     std::array<void *, MAX_GPUS> l_mdfi_send_ptrs, l_xelink_work_ptrs, l_send_ptrs;
     std::array<void *, MAX_GPUS> l_cp_src_ptrs, l_cp_dst_ptrs, l_cp_src_ptrs_next, l_cp_dst_ptrs_next;
     std::array<void *, MAX_NODE_RANKS> l_work_ptrs, l_work_ptrs_prev;
@@ -264,7 +266,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
         const size_t data_count_prev = chunk_size / dsize;
 
         for (int i = 0; i < even_comm_size; i++) {
-            int global_rank = even_comm->get_node_rank(i);
+            int global_rank = comm->is_multi_thread_instance() ? i * pair_comm->size() + pair_comm->rank()
+                                                               : even_comm->get_node_rank(i);
             // TODO: is there a better way to find the pair_neighbor global rank
             int global_rank_neighbor = (global_rank / pair_comm_size) * pair_comm_size;
             if (global_rank % pair_comm_size == 0) {
@@ -332,6 +335,10 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             barrier_deps.push_back(work_event);
         }
         work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier);
+
+        if (comm->is_multi_thread_instance() == true) {
+            pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+        }
 
         work_event = q_use.submit([=](sycl::handler &h) {
             const size_t kernel_threads_curr = data_count / vec_size + data_count % vec_size;
@@ -420,6 +427,10 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
         LOG_DEBUG("reduce_scatter_large calculate average on counts: ", recv_count, ", ranks: ", node_comm_size);
         work_event = sycl_average(q, recv_buf, recv_count, node_comm_size, dtype, avg_deps_evs);
+    }
+
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
     }
 
     return ccl::event::create_from_native(work_event);

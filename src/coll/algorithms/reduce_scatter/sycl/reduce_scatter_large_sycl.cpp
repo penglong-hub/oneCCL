@@ -67,7 +67,15 @@ ccl::event reduce_scatter_large(const void *send_buf,
                                 ccl_comm *comm,
                                 ccl_stream *global_stream,
                                 const ccl::vector_class<ccl::event> &deps) {
-    LOG_DEBUG("invoking reduce_scatter_large");
+    if (comm->is_multi_thread_instance() == true) {
+        LOG_DEBUG("invoking MT reduce_scatter_large");
+        ccl::global_data::env().sycl_reduce_scatter_tmp_buf = 1;
+        CCL_THROW_IF_NOT(ccl::global_data::env().sycl_reduce_scatter_tmp_buf == 1,
+                         "MT large kernel doesnt support disabled tmp buf");
+    }
+    else {
+        LOG_DEBUG("invoking reduce_scatter_large");
+    }
 
     sycl_ptrs_type sycl_ptrs;
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
@@ -123,7 +131,12 @@ ccl::event reduce_scatter_large(const void *send_buf,
         coll_init(comm, global_stream);
     }
     else {
-        coll_init(comm, global_stream);
+        if (comm->is_multi_thread_instance() == true) {
+            coll_initExt(comm, ccl::global_data::get().shared_data->hash_table, global_stream);
+        }
+        else {
+            coll_init(comm, global_stream);
+        }
         // 0 index is used for tmp work buffer and
         // 1 index is used to copy input data
         sycl_ptrs.xelink_ptrs_rd = get_remote_even_tmp_buf(1, comm);
