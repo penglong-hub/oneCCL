@@ -186,19 +186,21 @@ for num_rank in $num_ranks; do
     test $? -eq 1 && cat ${TEST_LOG}
 done
 
-mt_exec_name="sycl_mt_allreduce_usm_test"
+test_names=("sycl_mt_allreduce_usm_test" "sycl_mt_allgatherv_usm_test" "sycl_mt_reduce_scatter_usm_test")
 num_threads="4"
 mt_counts="1024 33554432"
 tasks=("single_group" "two_group")
 
-for task_name in "${tasks[@]}"; do
-    for mt_count in $mt_counts; do
-        for num_thread in $num_threads; do
-            cmd="mpiexec -n 1 ./${mt_exec_name} --buffer-count=${mt_count} --threads=${num_thread} --debug=0 --task=${task_name} > ${TEST_LOG} 2>&1"
-            echo "${cmd}"
-            run_cmd_no_exit "${cmd}"
-            check_log_and_print ${TEST_LOG}
-            test $? -eq 1 && cat "${TEST_LOG}"
+for mt_exec_name in "${test_names[@]}"; do
+    for task_name in "${tasks[@]}"; do
+        for mt_count in $mt_counts; do
+            for num_thread in $num_threads; do
+                cmd="mpiexec -n 1 ./${mt_exec_name} --buffer-count=${mt_count} --threads=${num_thread} --debug=0 --task=${task_name} > ${TEST_LOG} 2>&1"
+                echo "${cmd}"
+                run_cmd_no_exit "${cmd}"
+                check_log_and_print ${TEST_LOG}
+                test $? -eq 1 && cat "${TEST_LOG}"
+            done
         done
     done
 done
