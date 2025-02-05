@@ -5,6 +5,9 @@ ROOT_DIR="$(dirname "${SCRIPT_DIR}")/../../"
 BASENAME="$(basename $0 .sh)"
 TEST_LOG="${BASENAME}.log"
 
+# Added global counter for failures
+FAIL_COUNT=0
+
 source ${ROOT_DIR}/utils.sh
 get_bench ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 cd ${SCRIPT_DIR}
@@ -35,7 +38,8 @@ function check_log_and_print() {
     then
         echo "Error: did not find pass in log ${log_path}"
         cat ${log_path}
-        exit 1
+        FAIL_COUNT=$((FAIL_COUNT+1))
+        return 1
     fi
 
     failed_pattern="abort|^bad$|corrupt|fail|^fault$|[^-W]invalid"
@@ -55,7 +59,8 @@ function check_log_and_print() {
         echo "${failed_strings}"
         echo ""
         cat ${log_path}
-        exit 1
+        FAIL_COUNT=$((FAIL_COUNT+1))
+        return 1
     fi
 }
 
@@ -198,6 +203,12 @@ for task_name in "${tasks[@]}"; do
     done
 done
 
-
-rm -rf *.log
-echo "Pass"
+# Final pass/fail report
+if [ ${FAIL_COUNT} -gt 0 ]; then
+    echo "Some tests failed. Total failures: ${FAIL_COUNT}"
+    exit 1
+else
+    rm -rf *.log
+    echo "Pass"
+    exit 0
+fi
