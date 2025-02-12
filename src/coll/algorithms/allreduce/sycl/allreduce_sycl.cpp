@@ -403,10 +403,10 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
         evs.push_back(std::move(ev));
     }
 
-    size_t displ = 0;
+    size_t displ = 0, displ_count = 0;
     int nchunks = (count + max_iter_count - 1) / max_iter_count;
     for (int i = 0; i < nchunks; i++) {
-        size_t iter_count = i < nchunks - 1 ? max_iter_count : count - displ;
+        size_t iter_count = i < nchunks - 1 ? max_iter_count : count - displ_count;
 
         size_t counts_per_rank = iter_count / node_comm->size();
         size_t remainder_count = iter_count % node_comm->size();
@@ -545,9 +545,8 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                       " of nchunks: ",
                       nchunks,
                       " - allreduce_scaleout_sycl");
-            void* scaleout_send_ptr = scaleout_tune_attr.algo == allreduce_scaleout_algo::direct
-                                          ? MPI_IN_PLACE
-                                          : recv_rank_ptr;
+            void* scaleout_send_ptr =
+                node_comm->size() > 1 ? recv_rank_ptr : (char*)send_buf + displ;
             bool original_deps = node_comm->size() == 1 ? (evs.size() == 0) : false;
             ev = allreduce_scaleout_sycl(q,
                                          scaleout_send_ptr,
@@ -610,7 +609,8 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
         if (i < nchunks - 1) {
             evs.clear();
             evs.push_back(std::move(ev));
-            displ += iter_count;
+            displ_count += iter_count;
+            displ += iter_count * ccl_dtype.size();
         }
     } // for chunking
 
