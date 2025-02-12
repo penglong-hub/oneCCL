@@ -304,6 +304,19 @@ constexpr const char* CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD = "CCL_SYCL_REDUC
  *
  */
 constexpr const char* CCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD = "CCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD";
+
+/**
+ * @brief Specify reduce-scatter SYCL scale-out algorithm
+ *
+ * @details Set the algorithm string from a list of available algorithms to set
+ * a specific algorithm for scale-out phase.
+ * REDUCE_SCATTER algorithms
+ * - auto           Automatic selection. Default vaue.
+ * - direct         Based on MPI_Ireduce_scatter
+ * - ring           Ring algorithm
+ *
+ */
+constexpr const char* CCL_SYCL_REDUCE_SCATTER_SCALEOUT = "CCL_SYCL_REDUCE_SCATTER_SCALEOUT";
 /** @} */
 /** @} */
 
@@ -338,7 +351,6 @@ constexpr const char* CCL_SYCL_FULL_VECTOR = "CCL_SYCL_FULL_VECTOR";
 constexpr const char* CCL_SYCL_TMP_BUF_SIZE = "CCL_SYCL_TMP_BUF_SIZE";
 constexpr const char* CCL_SYCL_SCALEOUT_HOST_BUF_SIZE = "CCL_SYCL_SCALEOUT_HOST_BUF_SIZE";
 constexpr const char* CCL_SYCL_SCALEOUT_DEVICE_BUF_SIZE = "CCL_SYCL_SCALEOUT_DEVICE_BUF_SIZE";
-constexpr const char* CCL_SYCL_REDUCE_SCATTER_SCALEOUT_DIRECT_THRESHOLD = "CCL_SYCL_REDUCE_SCATTER_SCALEOUT_DIRECT_THRESHOLD";
 constexpr const char* CCL_SYCL_KERNELS_LINE_SIZE = "CCL_SYCL_KERNELS_LINE_SIZE";
 constexpr const char* CCL_SYCL_SCALEOUT_BUF_ALLOC_MODE = "CCL_SYCL_SCALEOUT_BUF_ALLOC_MODE";
 constexpr const char* CCL_SYCL_MAX_PIPELINE_CHUNK_SIZE = "CCL_SYCL_MAX_PIPELINE_CHUNK_SIZE";

@@ -433,12 +433,9 @@ inline sycl::event reduce_scatter_ring_nonblocking(sycl::queue &q,
                                                    ccl_comm *comm,
                                                    const vector_class<event> &deps,
                                                    bool original_deps,
+                                                   sycl_reduce_scatter_tune_attr &tune_attr,
                                                    bool &done) {
     size_t total_count = recv_count * comm->size();
-
-    // TODO: move tuning to upper level
-    size_t auto_pipeline_chunk_size = reduce_scatter_select_chunk_size();
-    sycl_reduce_scatter_tune_attr tune_attr = { reduce_scatter_scaleout_algo::ring, auto_pipeline_chunk_size };
 
     return reduce_scatter_ring_nonblocking_impl<T>(
         q, send_buf, recv_buf, total_count, dtype, reduction, comm, deps, original_deps, tune_attr, done);
@@ -453,11 +450,12 @@ inline sycl::event reduce_scatter_ring(sycl::queue &q,
                                        ccl_comm *comm,
                                        const vector_class<event> &deps,
                                        bool original_deps,
+                                       sycl_reduce_scatter_tune_attr &tune_attr,
                                        bool &done) {
     auto lambda = [&]<typename T>() {
         if (!ccl::global_data::env().enable_op_sync) {
             return reduce_scatter_ring_nonblocking<T>(
-                q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, original_deps, done);
+                q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, original_deps, tune_attr, done);
         }
         else {
             return reduce_scatter_ring_blocking<T>(

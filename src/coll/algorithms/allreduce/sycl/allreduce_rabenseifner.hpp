@@ -46,7 +46,10 @@ sycl::event allreduce_sycl_rabenseifner_blocking(sycl::queue &q,
         tmp_buf = comm->get_scaleout_device_buf(q);
     }
     else {
-        LOG_WARN("allreduce_recursive_halving_blocking device buffer is not big enough");
+        LOG_WARN("allreduce_recursive_halving_blocking device buffer is not big enough",
+                 total_size,
+                 " ",
+                 comm->get_scaleout_device_buf_size());
         tmp_buf = sycl::malloc_device(total_size, q);
         to_free = 1;
     }
@@ -307,7 +310,10 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
         tmp_buf = comm->get_scaleout_device_buf(q);
     }
     else {
-        LOG_WARN("allreduce_recursive_halving_blocking device buffer is not big enough");
+        LOG_WARN("allreduce_recursive_halving_blocking device buffer is not big enough:",
+                 total_size,
+                 " ",
+                 comm->get_scaleout_device_buf_size());
         tmp_buf = sycl::malloc_device(total_size, q);
         to_free = 1;
     }
