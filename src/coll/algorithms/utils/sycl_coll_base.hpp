@@ -203,6 +203,7 @@ protected:
     bool initialized;
 };
 
+#ifdef CCL_ENABLE_UMF
 template <typename T, int N>
 std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
                                 int handle_index,
@@ -256,6 +257,7 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
     }
     return remote_ptrs;
 }
+#endif // CCL_ENABLE_UMF
 
 void pipe_prep(size_t min_msg_count,
                size_t max_msg_count,
