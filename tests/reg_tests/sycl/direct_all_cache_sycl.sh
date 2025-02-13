@@ -34,7 +34,7 @@ do
                 cmd+=" CCL_BCASTEXT=direct"
                 cmd+=" CCL_REDUCE=direct"
                 cmd+=" CCL_REDUCE_SCATTER=direct"
-                cmd+=" mpiexec -l -n ${proc_count} -ppn ${proc_count} ${SCRIPT_DIR}/benchmark"
+                cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
                 cmd+=" ${bench_options} -p ${cache_mode} -b ${backend} > ${TEST_LOG} 2>&1"
                 run_cmd "${cmd}"
                 check_log ${TEST_LOG}

@@ -16,7 +16,7 @@ run_allreduce_test() {
     local scenario=$2
 
     cmd="CCL_ATL_TRANSPORT=${transport}"
-    cmd+=" mpiexec -l -n 4 -ppn 4 ${SCRIPT_DIR}/allreduce_comm_split ${scenario}"
+    cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/allreduce_comm_split ${scenario}"
     cmd+=" > ${TEST_LOG} 2>&1"
 
     run_cmd "${cmd}"

@@ -68,7 +68,7 @@ function single_test_run() {
     cmd_args+=" -i $iter_count"
     cmd_args+=" -g $group_count"
 
-    run_cmd "$env_cmd mpiexec -n $proc_count -ppn $proc_count ${SCRIPT_DIR}/${BINFILE} $cmd_args"
+    run_cmd "$env_cmd mpiexec -n $proc_count ${SCRIPT_DIR}/${BINFILE} $cmd_args"
     rc=$?
 
     if [[ $rc -ne 0 ]]

@@ -32,7 +32,7 @@ do
 
             cmd="IGC_EnableZEBinary=${ze_bin_mode}"
             cmd+=" IGC_DumpHasNonKernelArgLdSt=${detection_mode}"
-            cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
+            cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
             cmd+=" ${bench_options} > ${TEST_LOG} 2>&1"
             run_cmd "${cmd}"
             check_log ${TEST_LOG}

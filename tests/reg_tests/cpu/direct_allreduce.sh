@@ -21,7 +21,7 @@ do
     do
         cmd="CCL_ATL_TRANSPORT=${transport}"
         cmd+=" CCL_ALLREDUCE=direct"
-        cmd+=" mpiexec -l -n ${proc_count} -ppn ${proc_count}"
+        cmd+=" mpiexec -l -n ${proc_count}"
         cmd+=" ${SCRIPT_DIR}/benchmark ${bench_options} > ${TEST_LOG} 2>&1"
         run_cmd "${cmd}"
         check_log ${TEST_LOG}

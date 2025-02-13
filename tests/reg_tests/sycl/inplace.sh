@@ -31,7 +31,7 @@ do
         for coll in ${colls}
         do
             cmd=" CCL_ATL_TRANSPORT=${transport}"
-            cmd+=" mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/benchmark"
+            cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
             cmd+=" ${bench_options} -l ${coll}  > ${TEST_LOG} 2>&1"
             run_cmd "${cmd}"
             check_log ${TEST_LOG}

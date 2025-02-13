@@ -58,6 +58,7 @@ function set_default_values()
     ENABLE_FUNCTIONAL_TESTS="no"
     ENABLE_VALGRIND_TESTS="no"
     ENABLE_REG_TESTS="no"
+    ENABLE_REG_SCALEOUT_TESTS="no"
     ENABLE_INFERENCE_TESTS="no"
     ENABLE_MPICH_OFI_TESTS="no"
 
@@ -113,6 +114,9 @@ function parse_arguments() {
             ;;
         "-reg_tests" )
             ENABLE_REG_TESTS="yes"
+            ;;
+        "-reg_scaleout_tests" )
+            ENABLE_REG_SCALEOUT_TESTS="yes"
             ;;
         "-inference" )
             ENABLE_INFERENCE_TESTS="yes"
@@ -616,6 +620,38 @@ function run_reg_tests()
     fi
 }
 
+function run_reg_scaleout_tests()
+{
+    if [[ ${ENABLE_REG_SCALEOUT_TESTS} = "no" ]]
+    then
+        return
+    fi
+
+    set_reg_tests_environment
+
+    if [[ ${IS_GPU_NODE} = "yes" ]]
+    then
+        if [[ ${ENABLE_INFERENCE_TESTS} = "yes" ]]
+        then
+            ${CURRENT_WORK_DIR}/tests/reg_tests/run_scaleout.sh --mode gpu --transport ${REG_TESTS_TRANSPORT} --inference 1
+        else
+            ${CURRENT_WORK_DIR}/tests/reg_tests/run_scaleout.sh --mode gpu --transport ${REG_TESTS_TRANSPORT}
+        fi
+    else
+        ${CURRENT_WORK_DIR}/tests/reg_tests/run_scaleout.sh --mode cpu
+    fi
+
+    log_status_fail=${PIPESTATUS[0]}
+    if [ "$log_status_fail" -eq 0 ]
+    then
+        echo "regression scaleout testing ... OK"
+        exit 0
+    else
+        echo "regression scaleout testing ... NOK"
+        exit 1
+    fi
+}
+
 function run_regular_tests()
 {
     if [[ ${ENABLE_REGULAR_TESTS} = "no" ]]
@@ -1049,4 +1085,5 @@ run_modulefile_tests
 run_functional_tests
 run_valgrind_check
 run_reg_tests
+run_reg_scaleout_tests
 run_regular_tests

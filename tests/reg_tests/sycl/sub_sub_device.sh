@@ -39,7 +39,7 @@ do
             do
                 export CCL_ATL_TRANSPORT=${transport}
                 export CCL_ALLREDUCE=${algo}
-                mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/benchmark ${bench_options} -l ${coll} > ${TEST_LOG} 2>&1
+                mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark ${bench_options} -l ${coll} > ${TEST_LOG} 2>&1
                 rc=$?
                 if [ ${rc} -ne 0 ]
                 then

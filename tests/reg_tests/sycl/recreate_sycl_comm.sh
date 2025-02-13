@@ -26,7 +26,7 @@ do
                 cmd="CCL_ATL_TRANSPORT=${transport}"
                 cmd+=" FI_PROVIDER=${prov}"
                 cmd+=" CCL_ALLREDUCE=${algo}"
-                cmd+=" mpiexec -l -n ${proc_count} -ppn 2"
+                cmd+=" mpiexec -l -n ${proc_count}"
                 cmd+=" ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1"
                 run_cmd "${cmd}"
                 check_log ${TEST_LOG}
