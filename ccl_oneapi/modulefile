@@ -31,7 +31,7 @@ module-whatis "Dependencies: mpi"
 proc ModulesHelp { } {
     global modulefilename
     global modulefilever
-    module whatis "${modulefilename}/${modulefilever}"
+    puts module whatis "${modulefilename}/${modulefilever}"
 }
 
 ##############################################################################
