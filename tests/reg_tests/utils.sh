@@ -72,6 +72,7 @@ function check_log() {
     # patterns to exclude as they're printed in non-error cases
     exclude_pattern="\-\-abort\-signal|CCL_ABORT_ON_THROW"
     exclude_pattern+="|fi_strerror|MPI_Error_string|fake-path"
+    exclude_pattern+="|MPI startup\(\): Set ptracer for parent pid \(.*\) failed"
 
     failed_strings=`grep -E -i "${failed_pattern}" ${log_path} | grep -Ev "${exclude_pattern}"`
     if [ "${failed_strings}" != "" ]
