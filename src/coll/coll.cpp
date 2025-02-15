@@ -182,8 +182,8 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         attr.synchronous = 1;
     }
 
-    // pt2pt does not work with async OFI: MLSL-3438
-    if (ccl::global_data::env().atl_transport == ccl_atl_ofi && param.is_pt2pt) {
+    // TODO: remove after MLSL-3510 (asynchronous ofi failure) is fixed
+    if (ccl::global_data::env().atl_transport == ccl_atl_ofi) {
         attr.synchronous = 1;
     }
 
