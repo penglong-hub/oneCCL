@@ -611,7 +611,12 @@ atl_status_t atl_mpi_ctx::set_impi_env(const atl_attr_t& attr, const atl_mpi_lib
 
     setenv("I_MPI_THREAD_SPLIT", "1", 0);
 #ifdef CCL_ENABLE_OMP
-    setenv("I_MPI_THREAD_RUNTIME", "openmp", 0);
+    if (getenv("OMP_NUM_THREADS") != NULL) {
+        setenv("I_MPI_THREAD_RUNTIME", "openmp", 0);
+    }
+    else {
+        setenv("I_MPI_THREAD_RUNTIME", "generic", 0);
+    }
 #else
     setenv("I_MPI_THREAD_RUNTIME", "generic", 0);
 #endif // CCL_ENABLE_OMP
