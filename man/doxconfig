@@ -7,7 +7,9 @@ GENERATE_MAN = YES
 MAN_OUTPUT=../man
 
 PREDEFINED = "CCL_ENABLE_SYCL" \
-             "CCL_ENABLE_DRM"
+             "CCL_ENABLE_DRM" \
+             "CCL_ENABLE_OMP" \
+             "CCL_ENABLE_MPI"
 
 GENERATE_HTML = NO
 GENERATE_LATEX = NO
