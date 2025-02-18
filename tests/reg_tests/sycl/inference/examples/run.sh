@@ -177,6 +177,7 @@ done
 # Test with UMF
 num_ranks="2 4"
 for num_rank in $num_ranks; do
+    TEST_LOG="test_umf_${num_rank}.log"
     cmd="CCL_UMF_ENABLE=1 mpiexec -n ${num_rank} -l ./benchmark"
     cmd+=" --check last --backend sycl --coll allgather,allgatherv,allreduce,reduce_scatter -y 1024 --buf_count 1"
     cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 > ${TEST_LOG} 2>&1"
@@ -195,6 +196,7 @@ for mt_exec_name in "${test_names[@]}"; do
     for task_name in "${tasks[@]}"; do
         for mt_count in $mt_counts; do
             for num_thread in $num_threads; do
+                TEST_LOG="test_${mt_exec_name}_${task_name}_${mt_count}_${num_thread}.log"
                 cmd="mpiexec -n 1 ./${mt_exec_name} --buffer-count=${mt_count} --threads=${num_thread} --debug=0 --task=${task_name} > ${TEST_LOG} 2>&1"
                 echo "${cmd}"
                 run_cmd_no_exit "${cmd}"
