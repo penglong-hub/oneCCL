@@ -56,7 +56,9 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event kernel_event;
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     // VS : vec_size, SGS : sub_group_size, LB : use_local_barrier, GB : use_global_barrier
     auto reduce_sum_invoke = [=, &q]<int VS, int SGS, int LB, int GB>(std::vector<sycl::event> l_dep_events) {
         constexpr int use_block = 1;
@@ -156,7 +158,9 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
 
         return local_event;
     };
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     // run the three phases of collective as separate kernels.
     // when cpu barrier is enabled we cannot use single gpu kernel
     // since control has to go to cpu and perform the barrier.
@@ -220,6 +224,8 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
         LOG_DEBUG("reduce_scatter_small calculate average on counts: ", count, ", ranks: ", comm_size);
         kernel_event = sycl_average(q, recv_buf, count, comm_size, dtype, avg_deps_evs);
     }
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     return ccl::event::create_from_native(kernel_event);
 }
