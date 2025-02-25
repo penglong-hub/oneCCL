@@ -373,3 +373,5 @@ constexpr const char* CCL_UMF_ENABLE = "CCL_UMF_ENABLE";
 constexpr const char* CCL_UMF_LIBRARY_PATH = "CCL_UMF_LIBRARY_PATH";
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE && CCL_ENABLE_UMF
 #endif // CCL_ENABLE_SYCL
+
+constexpr const char* CCL_IPC_ALLGATHERV_WA = "CCL_IPC_ALLGATHERV_WA";

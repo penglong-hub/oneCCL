@@ -350,6 +350,7 @@ public:
     std::string drmfd_dev_render_dir_path;
     std::string drmfd_dev_render_suffix;
 #endif // CCL_ENABLE_SYCL
+    bool ipc_allgatherv_wa;
 
 #ifdef CCL_ENABLE_PMIX
     std::string pmix_lib_path;

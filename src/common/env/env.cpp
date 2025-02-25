@@ -317,6 +317,7 @@ env_data::env_data()
           drmfd_dev_render_suffix("-render"),
 #endif // CCL_ENABLE_DRM
 #endif // CCL_ENABLE_SYCL
+          ipc_allgatherv_wa(1),
 
 #ifdef CCL_ENABLE_PMIX
           pmix_lib_path(),
@@ -713,6 +714,7 @@ void env_data::parse() {
     p.env_2_type(CCL_DRMFD_DEV_RENDER_DIR_PATH, drmfd_dev_render_dir_path);
     p.env_2_type(CCL_DRMFD_DEV_RENDER_SUFFIX, drmfd_dev_render_suffix);
 #endif // CCL_ENABLE_SYCL
+    p.env_2_type(CCL_IPC_ALLGATHERV_WA, ipc_allgatherv_wa);
 
 #ifdef CCL_ENABLE_PMIX
     p.env_2_type(CCL_PMIX_LIBRARY_PATH, pmix_lib_path);
@@ -1120,6 +1122,7 @@ void env_data::print(int rank, bool is_mt_enabled) {
     LOG_INFO(CCL_DRMFD_DEV_RENDER_DIR_PATH, ": ", drmfd_dev_render_dir_path);
     LOG_INFO(CCL_DRMFD_DEV_RENDER_SUFFIX, ": ", drmfd_dev_render_suffix);
 #endif // CCL_ENABLE_SYCL
+    LOG_INFO(CCL_IPC_ALLGATHERV_WA, ": ", ipc_allgatherv_wa);
 
 #ifdef CCL_ENABLE_PMIX
     LOG_INFO(CCL_PMIX_LIBRARY_PATH,
