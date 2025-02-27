@@ -1044,6 +1044,7 @@ atl_status_t atl_ofi_set_env(const atl_attr_t& attr) {
     setenv("PSM3_RDMA", "2", 0);
     setenv("PSM3_MR_CACHE_MODE", "0", 0); //TODO temporary
     setenv("PSM3_MULTI_EP", "1", 0);
+    setenv("PSM3_HAL", "verbs", 0);
     if (attr.in.mnic_type == ATL_MNIC_NONE)
         setenv("PSM3_NIC", "any", 0);
 
