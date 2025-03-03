@@ -59,7 +59,7 @@ function set_pvc_mpich_ofi_env() {
     fi
     export MPICH_LIBFABRIC_PATH="/home/sys_ctlab/Software/libfabric/psm3/lib"
     # temporary solution, will be changed after closing https://jira.devtools.intel.com/browse/PREINFRA-1286
-    MPICH_OFI_INSTALL_PATH="/home/ksenyako/mpich_52"
+    MPICH_OFI_INSTALL_PATH="/home/sys_oneccl/horovod/mpich_52"
     echo "MPICH_OFI_INSTALL_PATH: ${MPICH_OFI_INSTALL_PATH}"
     export PATH="${MPICH_OFI_INSTALL_PATH}/bin:${PATH}"
     export LD_LIBRARY_PATH="${MPICH_OFI_INSTALL_PATH}/lib:${MPICH_LIBFABRIC_PATH}:${LD_LIBRARY_PATH}"
