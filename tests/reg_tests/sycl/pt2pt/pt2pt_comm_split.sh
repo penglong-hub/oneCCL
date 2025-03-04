@@ -20,3 +20,6 @@ do
     run_cmd "${cmd}"
     check_log ${TEST_LOG}
 done
+
+rm -f ${TEST_LOG}
+echo "PASSED"
