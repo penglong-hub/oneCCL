@@ -1280,15 +1280,6 @@ ccl::event ccl_allreduce(const void* send_buf,
                                                           {}, // hint_algo
                                                           false); // is_scaleout
     if (can_use_sycl_kernels(param)) {
-        if (comm->is_multi_thread_instance() == true && count < comm->size()) {
-            CCL_THROW("|CCL_SYCL| allreduce doesn't support count(",
-                      count,
-                      ") < comm size(",
-                      comm->size(),
-                      ") "
-                      "for multithreaded case yet");
-        }
-
         LOG_DEBUG(
             "|CCL_SYCL| allreduce selects sycl-kernels count: ", count, ", datatype: ", dtype);
 
@@ -1381,6 +1372,10 @@ ccl::event ccl_alltoall(const void* send_buf,
                                                           false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
+        if (comm->is_multi_thread_instance() == true) {
+            CCL_THROW("alltoall is not supported for multithreaded communicator yet");
+        }
+
         LOG_DEBUG(
             "|CCL_SYCL| alltoall selects sycl-kernels send_count: ", count, ", datatype: ", dtype);
 
