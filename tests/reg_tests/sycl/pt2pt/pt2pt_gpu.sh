@@ -171,5 +171,10 @@ do
     done
 done
 
+# case 5: group api without ccl init
+cmd="mpiexec -l -n 2 ${PATH_TO_BINFILE} --test_case 5 > ${TEST_LOG} 2>&1"
+run_cmd "${cmd}"
+check_log ${TEST_LOG}
+
 rm ${TEST_LOG}
 echo "Pass"
