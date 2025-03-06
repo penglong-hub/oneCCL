@@ -1707,7 +1707,7 @@ CCL_ZE_CACHE_OPEN_IPC_HANDLES_THRESHOLD
 Use this environment variable to change the number of IPC
 handles opened with ``zeMemOpenIpcHandle()`` that oneCCL maintains in its receiving
 cache. IPC handles refer to `Level Zero Memory IPCs
-<https://spec.oneapi.io/level-zero/latest/core/PROG.html#memory-1>`_.
+<https://oneapi-src.github.io/level-zero-spec/level-zero/latest/core/PROG.html#memory-1>`_.
 
 The IPC handles opened with ``zeMemOpenIpcHandle()`` are stored by oneCCL in
 the receiving cache. However, when the number of opened IPC handles exceeds the
