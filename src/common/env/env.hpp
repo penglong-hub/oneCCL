@@ -228,6 +228,9 @@ public:
     size_t sycl_allgatherv_scaleout_threshold;
     std::string sycl_allgatherv_scaleout_algo;
 
+    size_t sycl_broadcast_small_threshold;
+    size_t sycl_broadcast_scaleout_threshold;
+
     bool enable_sycl_kernels;
 
     bool sycl_ccl_barrier;

@@ -57,6 +57,7 @@
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.hpp"
 #include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
 #include "coll/algorithms/alltoall/sycl/alltoall_sycl.hpp"
+#include "coll/algorithms/broadcast/sycl/broadcast_sycl.hpp"
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
@@ -1550,10 +1551,46 @@ ccl::event ccl_broadcast(void* buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
-    auto collective = [buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
+    std::function<ccl::event()> collective =
+        [buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_broadcast_impl(buf, count, dtype, root, attr, comm, stream, deps);
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
     };
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_broadcast,
+                                                          count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          buf,
+                                                          ccl::reduction::custom,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
+
+    if (can_use_sycl_kernels(param)) {
+        LOG_DEBUG(
+            "|CCL_SYCL| broadcast selects sycl-kernels count: ", count, ", datatype: ", dtype);
+
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::broadcast_attr>();
+        collective = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event = ccl::broadcast_sycl(
+                q, buf, buf, count, dtype, root, comm, op_stream, dummy_unused_attr, deps, done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
+                }
+                return ccl_event;
+            }
+            return collective();
+        };
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     ccl_request* req{};
     ccl::event event = std::unique_ptr<ccl::event_impl>(
         new ccl::host_event_impl(req, group_impl::is_group_active));
@@ -1597,12 +1634,56 @@ ccl::event ccl_broadcast(void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
-    auto collective =
+    std::function<ccl::event()> collective =
         [send_buf, recv_buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
         auto req =
             ccl_broadcast_impl(send_buf, recv_buf, count, dtype, root, attr, comm, stream, deps);
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
     };
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_broadcast,
+                                                          count,
+                                                          dtype,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          send_buf,
+                                                          ccl::reduction::custom,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
+
+    if (can_use_sycl_kernels(param)) {
+        LOG_DEBUG(
+            "|CCL_SYCL| broadcast selects sycl-kernels count: ", count, ", datatype: ", dtype);
+
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::broadcast_attr>();
+        collective = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event = ccl::broadcast_sycl(q,
+                                                       send_buf,
+                                                       recv_buf,
+                                                       count,
+                                                       dtype,
+                                                       root,
+                                                       comm,
+                                                       op_stream,
+                                                       dummy_unused_attr,
+                                                       deps,
+                                                       done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
+                }
+                return ccl_event;
+            }
+            return collective();
+        };
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     ccl_request* req{};
     ccl::event event = std::unique_ptr<ccl::event_impl>(
         new ccl::host_event_impl(req, group_impl::is_group_active));

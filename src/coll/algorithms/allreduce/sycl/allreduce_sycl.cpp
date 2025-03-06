@@ -153,7 +153,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
     return e;
 }
 
-bool do_fallback_to_scheduler(size_t size) {
+static bool do_fallback_to_scheduler(size_t size) {
     bool is_above_threshold = size > ccl::global_data::env().sycl_allreduce_scaleout_threshold;
     bool exception_cases = ccl::global_data::env().sycl_esimd ||
                            (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
