@@ -30,6 +30,8 @@
 #include "topology/topo_manager.hpp"
 #include "unordered_coll/unordered_coll.hpp"
 
+
+
 // index = local_rank, value = global_rank
 using ccl_rank2rank_map = std::vector<int>;
 
@@ -94,9 +96,10 @@ private:
     int m_rank;
     int m_size;
     size_t m_count = slots - 1;
-    size_t* d_count;
+    size_t* d_count = nullptr;
     bool m_is_set = false;
     std::array<size_t*, MAX_NODE_RANKS> m_remote_ptrs{};
+    std::array<size_t*, MAX_NODE_RANKS> d_remote_ptrs{};
 
 public:
     static constexpr int slots = 3;
@@ -116,34 +119,48 @@ public:
     }
 
     size_t inc(size_t n) {
-        //m_count += n;
-        //return m_count;
-        *d_count = *d_count + n;
-        return *d_count;
+        m_count += n;
+        return m_count;
     }
 
     size_t count() const {
-        //return m_count / slots;
-        return *d_count / slots;
+        return m_count / slots;
     }
 
     int slot() const {
-        //return m_count % slots;
-        return *d_count % slots;
+        return m_count % slots;
     }
 
     std::array<size_t*, MAX_NODE_RANKS> remote_ptrs() const {
         return m_remote_ptrs;
     }
 
-    void set_count(size_t* count) {
+    size_t inc_gpu(size_t n) {
+        *d_count = *d_count + n;
+        return *d_count;
+    }
+
+    size_t count_gpu() const {
+        return *d_count / slots;
+    }
+
+    int slot_gpu() const {
+        return *d_count % slots;
+    }
+
+    std::array<size_t*, MAX_NODE_RANKS> remote_ptrs_gpu() const {
+        return d_remote_ptrs;
+    }
+
+    void set_count_gpu(size_t* count) {
         d_count = count;
     }
 
-    void set_remote_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs) {
+    void set_remote_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs, std::array<size_t*, MAX_NODE_RANKS> gpu_barrier_ptrs) {
         assert(!is_set());
         m_is_set = true;
         m_remote_ptrs = ptrs;
+        d_remote_ptrs = gpu_barrier_ptrs;
     }
 };
 
@@ -313,9 +330,9 @@ public:
         return m_barrier_data;
     };
 
-    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs, size_t* count) {
-        m_barrier_data.set_remote_ptrs(ptrs);
-        m_barrier_data.set_count(count);
+    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs0, std::array<size_t*, MAX_NODE_RANKS> ptrs1, size_t* count) {
+        m_barrier_data.set_remote_ptrs(ptrs0, ptrs1);
+        m_barrier_data.set_count_gpu(count);
     }
 
     std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs(bool is_next) {
@@ -632,11 +649,11 @@ public:
     }
 
     ccl_comm_barrier_data barrier_inc(const size_t n = 1) {
-        return comm_impl->barrier_inc(n);
+    return comm_impl->barrier_inc(n);
     }
 
-    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs, size_t* count) {
-        comm_impl->set_barrier_ptrs(ptrs, count);
+    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs0, std::array<size_t*, MAX_NODE_RANKS> ptrs1, size_t* count) {
+        comm_impl->set_barrier_ptrs(ptrs0, ptrs1, count);
     }
 
     std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs(bool is_next) {

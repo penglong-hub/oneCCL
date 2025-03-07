@@ -120,6 +120,8 @@ ccl::event allreduce_small_impl(const void *send_buf,
     const int comm_rank = node_comm->rank();
 
     size_t hw_threads = get_total_threads(q);
+    bool is_recording = q.ext_oneapi_get_state() ==
+        sycl::ext::oneapi::experimental::queue_state::recording;
 
     // create sections as data size increases and increase the vector size
     // used in each thread so as to reduce the number of threads and this
@@ -201,11 +203,14 @@ ccl::event allreduce_small_impl(const void *send_buf,
             h.memcpy(local_tmp_buf, send_buf, dsize * count);
         });
 
-        sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier);
+        sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier, is_recording);
 
         sycl::event local_event =
             reduce_sum_invoke.template operator()<VS, 32, 0, 0>({ barrier_event });
 
+        if (is_recording) {
+            local_event = invoke_barrier(node_comm, q, { local_event }, use_cpu_barrier, is_recording);
+        }
         return local_event;
     };
     if (comm->is_multi_thread_instance() == true) {
@@ -218,7 +223,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
     // also when user asks to remove the synchronization within kernel
     // run them as separate kernels since single kernel algorithm
     // will require the threads to synchronize between phases
-    if (use_cpu_barrier || !use_kernel_sync) {
+    if (use_cpu_barrier || !use_kernel_sync || is_recording) {
         // TODO: use cpu_barrier option with read_write kernel
         if (use_full_vector) {
             constexpr int vec_size = get_num_elements<T, 8>();
