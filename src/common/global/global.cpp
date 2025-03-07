@@ -40,8 +40,10 @@ global_data::global_data() {
 }
 
 global_data::~global_data() {
-    recycle_storage->recycle_events();
-    recycle_storage->recycle_requests();
+    if (recycle_storage) {
+        recycle_storage->recycle_events();
+        recycle_storage->recycle_requests();
+    }
     reset();
 }
 

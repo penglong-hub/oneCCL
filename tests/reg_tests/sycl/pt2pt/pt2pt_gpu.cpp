@@ -2,6 +2,9 @@
 #include "oneapi/ccl.hpp"
 #include "sycl_base.hpp"
 
+#include <csignal>
+#include <cstdlib>
+
 struct pt2pt_test_args {
     int argc;
     char** argv;
@@ -1292,6 +1295,31 @@ int case_envs_pt2pt_coll(const pt2pt_test_args& args) {
     return 0;
 }
 
+void signal_handler(int signal) {
+    std::cerr << "FAILED: Caught signal " << signal << " (possible segmentation fault)\n";
+    std::exit(EXIT_FAILURE);
+}
+
+int case_envs_pt2pt_without_init(const pt2pt_test_args& args) {
+    std::signal(SIGSEGV, signal_handler);
+    std::signal(SIGABRT, signal_handler);
+
+    try {
+        ccl::group_start();
+        ccl::group_end();
+        std::cout << "PASSED \n";
+    }
+    catch (const std::exception& e) {
+        std::cout << "FAILED: Caught std::exception: " << e.what() << '\n';
+        return EXIT_FAILURE;
+    }
+    catch (...) {
+        std::cout << "FAILED: Caught unknown exception\n";
+        return EXIT_FAILURE;
+    }
+    return 0;
+}
+
 int main(int argc, char* argv[]) {
     pt2pt_test_args args(argc, argv);
     parse_args(args);
@@ -1304,6 +1332,7 @@ int main(int argc, char* argv[]) {
             case_envs_8_ranks(args); // TODO: include in testing, when sclale-out is enabled
             break;
         case 4: case_envs_pt2pt_coll(args); break;
+        case 5: case_envs_pt2pt_without_init(args); break;
         default: throw std::runtime_error("unexpected test case: " + std::to_string(test_case));
     }
 
