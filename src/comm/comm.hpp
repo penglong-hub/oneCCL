@@ -94,6 +94,7 @@ private:
     int m_rank;
     int m_size;
     size_t m_count = slots - 1;
+    size_t* d_count;
     bool m_is_set = false;
     std::array<size_t*, MAX_NODE_RANKS> m_remote_ptrs{};
 
@@ -115,20 +116,28 @@ public:
     }
 
     size_t inc(size_t n) {
-        m_count += n;
-        return m_count;
+        //m_count += n;
+        //return m_count;
+        *d_count = *d_count + n;
+        return *d_count;
     }
 
     size_t count() const {
-        return m_count / slots;
+        //return m_count / slots;
+        return *d_count / slots;
     }
 
     int slot() const {
-        return m_count % slots;
+        //return m_count % slots;
+        return *d_count % slots;
     }
 
     std::array<size_t*, MAX_NODE_RANKS> remote_ptrs() const {
         return m_remote_ptrs;
+    }
+
+    void set_count(size_t* count) {
+        d_count = count;
     }
 
     void set_remote_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs) {
@@ -304,8 +313,9 @@ public:
         return m_barrier_data;
     };
 
-    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs) {
+    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs, size_t* count) {
         m_barrier_data.set_remote_ptrs(ptrs);
+        m_barrier_data.set_count(count);
     }
 
     std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs(bool is_next) {
@@ -625,8 +635,8 @@ public:
         return comm_impl->barrier_inc(n);
     }
 
-    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs) {
-        comm_impl->set_barrier_ptrs(ptrs);
+    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs, size_t* count) {
+        comm_impl->set_barrier_ptrs(ptrs, count);
     }
 
     std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs(bool is_next) {

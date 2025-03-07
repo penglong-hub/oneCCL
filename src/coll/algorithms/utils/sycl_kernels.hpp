@@ -82,12 +82,19 @@ inline void comm_barrier(ccl_comm_barrier_data barrier_data,
     if (!use_gpu)
         return;
 
+
     const size_t idx = it.get_global_linear_id();
     sycl::sub_group sg = it.get_sub_group();
     const size_t sidx = sg.get_local_id();
 
     const int comm_rank = barrier_data.rank();
     const int comm_size = barrier_data.size();
+
+    if (idx == 0)
+        barrier_data.inc(1);
+    it.barrier();
+
+
     const size_t barrier_count = barrier_data.count();
     const int buffer_idx = barrier_data.slot();
     std::array<size_t *, MAX_NODE_RANKS> sync_remote_ptrs = barrier_data.remote_ptrs();

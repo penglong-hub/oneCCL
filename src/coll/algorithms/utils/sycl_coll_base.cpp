@@ -264,10 +264,20 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             umf_ipc_exchange(comm, global_stream, ipc_ptrs);
 
             // add comm_barrier sync pointers to each communicator
+            size_t sub_comms_size = sub_comms.size();
+            size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
+            q.submit([=](sycl::handler &h) {
+                h.single_task([=]() {
+                    for(int i = 0; i < sub_comms_size; i++) {
+                        counter[i] = num_slots - 1;
+                    }
+                });
+            }).wait();
             for (size_t i = 0; i < sub_comms.size(); i++) {
                 auto remote_ptrs = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
                     sub_comms[i], i, ipc_ptrs[i], ipc_handle_map, q_worker, q.get_device(), 1);
-                sub_comms[i]->set_barrier_ptrs(remote_ptrs);
+
+                sub_comms[i]->set_barrier_ptrs(remote_ptrs, counter + i);
             }
 
             // get ipc pointers for small tmp buffers and add them to node_comm
@@ -295,10 +305,19 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ipc_ptrs);
 
             // add comm_barrier sync pointers to each communicator
+            size_t sub_comms_size = sub_comms.size();
+            size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
+            q.submit([=](sycl::handler &h) {
+                h.single_task([=]() {
+                    for(int i = 0; i < sub_comms_size; i++) {
+                        counter[i] = num_slots - 1;
+                    }
+                });
+            }).wait();
             for (size_t i = 0; i < sub_comms.size(); i++) {
                 auto remote_ptrs = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
                     sub_comms[i], i, ipc_ptrs[i], sched, q_worker, 1);
-                sub_comms[i]->set_barrier_ptrs(remote_ptrs);
+                sub_comms[i]->set_barrier_ptrs(remote_ptrs, counter + i);
             }
             // get ipc pointers for small tmp buffers and add them to node_comm
             for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
@@ -425,7 +444,7 @@ void coll_initExt(ccl_comm *comm,
             auto remote_ptrs =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
                     sub_comms[i], hash_table, i, i, ipc_ptrs[i], 0, 0, even_comm, pair_comm);
-            sub_comms[i]->set_barrier_ptrs(remote_ptrs);
+            sub_comms[i]->set_barrier_ptrs(remote_ptrs, nullptr);
         }
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -498,6 +517,10 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
     return ret;
 }
 
+void func(ccl_comm_barrier_data bd) {
+    bd.inc(1);
+}
+
 // invoke the global communication barrier kernel
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
@@ -513,7 +536,13 @@ sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
         });
     }
     else {
-        ccl_comm_barrier_data barrier_data = comm->barrier_inc();
+        ccl_comm_barrier_data barrier_data = comm->barrier_data();
+        // q.submit([=](sycl::handler &h) {
+        //     //h.parallel_for(1, [=](sycl::id<1> indx) {
+        //     h.single_task([=](){
+        //         func(barrier_data);
+        //     });
+        // });
         e = q.submit([=](sycl::handler &h) {
             h.depends_on(dep_events);
             h.parallel_for(

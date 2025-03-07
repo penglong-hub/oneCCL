@@ -434,6 +434,7 @@ template <int NE, int NP, typename L>
 ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
     ccl::event e;
     switch (dtype) {
+    /*
         case ccl::datatype::int16: e = lambda.template operator()<short, NE, NP>(); break;
         case ccl::datatype::float16:
 #ifdef CCL_SYCL_VEC_SUPPORT_FP16
@@ -452,10 +453,13 @@ ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
 #endif
             break;
         case ccl::datatype::float32: e = lambda.template operator()<float, NE, NP>(); break;
+        */
         case ccl::datatype::int32: e = lambda.template operator()<int, NE, NP>(); break;
+        /*
         case ccl::datatype::int64: e = lambda.template operator()<int64_t, NE, NP>(); break;
         case ccl::datatype::uint64: e = lambda.template operator()<uint64_t, NE, NP>(); break;
         case ccl::datatype::uint32: e = lambda.template operator()<uint32_t, NE, NP>(); break;
+        */
         default: CCL_THROW("unsupported datatype ", dtype); break;
     }
     return e;
@@ -496,6 +500,7 @@ template <typename L>
 sycl::event invoke_scaleout(L lambda, ccl::datatype dtype) {
     sycl::event e;
     switch (dtype) {
+    /*
         case ccl::datatype::int16: e = lambda.template operator()<short>(); break;
         case ccl::datatype::float16:
 #ifdef CCL_SYCL_VEC_SUPPORT_FP16
@@ -514,6 +519,7 @@ sycl::event invoke_scaleout(L lambda, ccl::datatype dtype) {
 #endif
             break;
         case ccl::datatype::float32: e = lambda.template operator()<float>(); break;
+        */
         case ccl::datatype::int32: e = lambda.template operator()<int>(); break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
     }
