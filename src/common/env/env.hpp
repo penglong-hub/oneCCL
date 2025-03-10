@@ -237,6 +237,7 @@ public:
     bool sycl_kernel_sync;
     bool sycl_single_node_algorithm;
     bool sycl_auto_use_tmp_buf;
+    bool sycl_force_use_tmp_buf_scaleout;
     bool sycl_copy_engine;
     bool sycl_kernel_copy;
     bool sycl_esimd;

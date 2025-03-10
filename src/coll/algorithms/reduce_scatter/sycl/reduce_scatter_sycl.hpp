@@ -34,7 +34,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
                                            ccl_comm* comm,
                                            ccl_stream* global_stream,
                                            const vector_class<event>& deps,
-                                           bool& done);
+                                           bool& done,
+                                           sycl_coll_scaleup_attr coll_attr = {});
 
 ccl::event reduce_scatter_sycl(sycl::queue& q,
                                const void* send_buf,
@@ -81,4 +82,5 @@ ccl::event reduce_scatter_large(const void* send_buf,
                                 ccl::reduction reduction,
                                 ccl_comm* comm,
                                 ccl_stream* global_stream,
-                                const ccl::vector_class<ccl::event>& deps);
+                                const ccl::vector_class<ccl::event>& deps,
+                                sycl_coll_scaleup_attr coll_attr = {});
