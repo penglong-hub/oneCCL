@@ -13,6 +13,8 @@ constexpr int tmp_bufs_count = 3;
 static std::array<void *, tmp_bufs_count> tmp_bufs;
 static thread_local std::array<void *, tmp_bufs_count> thread_tmp_bufs;
 
+static std::array<void *, tmp_bufs_count> tmp_bufs_gpu;
+
 static thread_local bool is_thread_initial_invocation = true;
 size_t tmp_buf_size_per_rank = 0;
 
@@ -196,6 +198,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
         std::vector<std::shared_ptr<ccl_comm>> sub_comms{ node_comm, even_comm, pair_comm };
         ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
+        ccl_large_tmp_bufs &comm_large_tmp_bufs_gpu = node_comm->get_large_tmp_bufs_gpu();
 
         sycl::queue q = global_stream->get_native_stream();
         sycl::queue q_worker(q.get_device());
@@ -241,10 +244,20 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             for (int i = 0; i < tmp_bufs_count; i++) {
                 tmp_bufs[i] = tmp_buf + i * tmp_buf_size;
             }
+            char *tmp_buf_gpu = sycl::aligned_alloc_device<char>(
+                CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count, q);
+
+            for (int i = 0; i < tmp_bufs_count; i++) {
+                tmp_bufs_gpu[i] = tmp_buf_gpu + i * tmp_buf_size;
+            }
         }
 
         for (int i = 0; i < tmp_bufs_count; i++) {
             comm_large_tmp_bufs.tmp_bufs[i] = tmp_bufs[i];
+        }
+
+        for (int i = 0; i < tmp_bufs_count; i++) {
+            comm_large_tmp_bufs_gpu.tmp_bufs[i] = tmp_bufs_gpu[i];
         }
 
         // set up temp buf to be used for small collectives
@@ -256,10 +269,21 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             node_comm->set_tmp_buf(tmp_buf_ptr, i);
             ipc_ptrs.push_back(tmp_buf_ptr);
         }
+        const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
+        char *tmp_buf_gpu = sycl::aligned_alloc_device<char>(
+            CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
+            void *tmp_buf_ptr_gpu = tmp_buf_gpu + i * ccl_tmp_bufs::buf_size;
+            node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);
+            ipc_ptrs.push_back(tmp_buf_ptr_gpu);
+        }
 
         // add tmp buf pointers of large buffers
         const int large_buf_ipc_idx = ipc_ptrs.size();
         ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs), std::end(tmp_bufs));
+
+        const int large_buf_ipc_gpu_idx = ipc_ptrs.size();
+        ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs_gpu), std::end(tmp_bufs_gpu));
 
 #ifdef CCL_ENABLE_UMF
         if (ccl::global_data::env().umf_enable) {
@@ -323,7 +347,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                     sub_comms[i], ptrs0_idx, ipc_ptrs[ptrs0_idx], sched, q_worker, 1);
                 auto remote_ptrs1 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
                     sub_comms[i], ptrs1_idx, ipc_ptrs[ptrs1_idx], sched, q_worker, 1);
-                // sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
                 sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
             }
             // get ipc pointers for small tmp buffers and add them to node_comm
@@ -332,6 +355,11 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                     node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
                 node_comm->set_remote_tmp_bufs(remote_ptrs, i);
             }
+            for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
+                auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i);
+            }
             // get ipc pointers for large tmp_buffers
             for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
                 comm_large_tmp_bufs.remote_tmp_bufs[i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
@@ -339,6 +367,14 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 comm_large_tmp_bufs.remote_even_tmp_bufs[i] =
                     get_ipc_ptrs<void, MAX_GPUS>(even_comm, j, ipc_ptrs[j], sched, q_worker, 1);
                 comm_large_tmp_bufs.remote_pair_tmp_bufs[i] =
+                    get_ipc_ptrs<void, MAX_TILES>(pair_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+            }
+            for (size_t i = 0, j = large_buf_ipc_gpu_idx; i < tmp_bufs_gpu.size(); i++, j++) {
+                comm_large_tmp_bufs_gpu.remote_tmp_bufs[i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                comm_large_tmp_bufs_gpu.remote_even_tmp_bufs[i] =
+                    get_ipc_ptrs<void, MAX_GPUS>(even_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                comm_large_tmp_bufs_gpu.remote_pair_tmp_bufs[i] =
                     get_ipc_ptrs<void, MAX_TILES>(pair_comm, j, ipc_ptrs[j], sched, q_worker, 1);
             }
 
@@ -510,6 +546,30 @@ std::array<void *, MAX_TILES> get_remote_pair_tmp_buf(int index, ccl_comm *comm)
     ccl_comm *node_comm = comm->get_node_comm().get();
     ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
     return comm_large_tmp_bufs.remote_pair_tmp_bufs[index];
+}
+
+void *get_tmp_buf_gpu(int index, ccl_comm *comm) {
+    ccl_comm *node_comm = comm->get_node_comm().get();
+    ccl_large_tmp_bufs &comm_large_tmp_bufs_gpu = node_comm->get_large_tmp_bufs_gpu();
+    return comm_large_tmp_bufs_gpu.tmp_bufs[index];
+}
+
+std::array<void *, MAX_NODE_RANKS> get_remote_node_tmp_buf_gpu(int index, ccl_comm *comm) {
+    ccl_comm *node_comm = comm->get_node_comm().get();
+    ccl_large_tmp_bufs &comm_large_tmp_bufs_gpu = node_comm->get_large_tmp_bufs_gpu();
+    return comm_large_tmp_bufs_gpu.remote_tmp_bufs[index];
+}
+
+std::array<void *, MAX_GPUS> get_remote_even_tmp_buf_gpu(int index, ccl_comm *comm) {
+    ccl_comm *node_comm = comm->get_node_comm().get();
+    ccl_large_tmp_bufs &comm_large_tmp_bufs_gpu = node_comm->get_large_tmp_bufs_gpu();
+    return comm_large_tmp_bufs_gpu.remote_even_tmp_bufs[index];
+}
+
+std::array<void *, MAX_TILES> get_remote_pair_tmp_buf_gpu(int index, ccl_comm *comm) {
+    ccl_comm *node_comm = comm->get_node_comm().get();
+    ccl_large_tmp_bufs &comm_large_tmp_bufs_gpu = node_comm->get_large_tmp_bufs_gpu();
+    return comm_large_tmp_bufs_gpu.remote_pair_tmp_bufs[index];
 }
 
 size_t get_tmp_buf_size_per_rank() {

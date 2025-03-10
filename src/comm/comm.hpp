@@ -197,8 +197,16 @@ public:
         tmp_bufs[idx] = ptr;
     }
 
+    void set_tmp_buf_gpu(void* ptr, int idx) {
+        tmp_bufs_gpu[idx] = ptr;
+    }
+
     void set_remote_tmp_bufs(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
         remote_tmp_bufs[idx] = ptrs;
+    }
+
+    void set_remote_tmp_bufs_gpu(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
+        remote_tmp_bufs_gpu[idx] = ptrs;
     }
 
     int get_next_index() {
@@ -209,18 +217,33 @@ public:
         return tmp_bufs[idx];
     }
 
+    void* get_tmp_buf_gpu(int idx) const {
+        return tmp_bufs_gpu[idx];
+    }
+
     std::array<void*, MAX_NODE_RANKS> get_remote_tmp_buf(int idx) const {
         return remote_tmp_bufs[idx];
+    }
+
+    std::array<void*, MAX_NODE_RANKS> get_remote_tmp_buf_gpu(int idx) const {
+        return remote_tmp_bufs_gpu[idx];
     }
 
     std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs(bool is_next) {
         int idx = is_next ? get_next_index() : index;
         return { get_tmp_buf(idx), get_remote_tmp_buf(idx) };
     }
+    std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs_gpu(bool is_next) {
+        // int idx = is_next ? get_next_index() : index;
+        int idx = 0;
+        return { get_tmp_buf_gpu(idx), get_remote_tmp_buf_gpu(idx) };
+    }
 
 private:
     void* tmp_bufs[buf_count];
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs[buf_count];
+    void* tmp_bufs_gpu[buf_count];
+    std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs_gpu[buf_count];
 
     int index = 0;
 };
@@ -339,16 +362,32 @@ public:
         return m_tmp_buf.get_all_tmp_bufs(is_next);
     }
 
+    std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs_gpu(bool is_next) {
+        return m_tmp_buf.get_all_tmp_bufs_gpu(is_next);
+    }
+
     void set_tmp_buf(void* ptr, int idx) {
         m_tmp_buf.set_tmp_buf(ptr, idx);
+    }
+
+    void set_tmp_buf_gpu(void* ptr, int idx) {
+        m_tmp_buf.set_tmp_buf_gpu(ptr, idx);
     }
 
     void set_remote_tmp_bufs(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
         m_tmp_buf.set_remote_tmp_bufs(ptrs, idx);
     }
 
+    void set_remote_tmp_bufs_gpu(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
+        m_tmp_buf.set_remote_tmp_bufs_gpu(ptrs, idx);
+    }
+
     ccl_large_tmp_bufs& get_large_tmp_bufs() {
         return m_large_tmp_buf;
+    }
+
+    ccl_large_tmp_bufs& get_large_tmp_bufs_gpu() {
+        return m_large_tmp_buf_gpu;
     }
 
     void* get_scaleout_host_buf() {
@@ -406,6 +445,7 @@ private:
     ccl_comm_barrier_data m_barrier_data;
     ccl_tmp_bufs m_tmp_buf;
     ccl_large_tmp_bufs m_large_tmp_buf{};
+    ccl_large_tmp_bufs m_large_tmp_buf_gpu{};
     ccl_scaleout_host_bufs m_scaleout_host_bufs;
     ccl_scaleout_device_bufs m_scaleout_device_bufs;
     // for sycl pipeline sendrecv
@@ -660,6 +700,10 @@ public:
         return comm_impl->get_all_tmp_bufs(is_next);
     }
 
+    std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs_gpu(bool is_next) {
+        return comm_impl->get_all_tmp_bufs_gpu(is_next);
+    }
+
     void set_tmp_buf(void* ptr, int idx) {
         comm_impl->set_tmp_buf(ptr, idx);
     }
@@ -668,8 +712,20 @@ public:
         comm_impl->set_remote_tmp_bufs(ptrs, idx);
     }
 
+    void set_tmp_buf_gpu(void* ptr, int idx) {
+        comm_impl->set_tmp_buf_gpu(ptr, idx);
+    }
+
+    void set_remote_tmp_bufs_gpu(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
+        comm_impl->set_remote_tmp_bufs_gpu(ptrs, idx);
+    }
+
     ccl_large_tmp_bufs& get_large_tmp_bufs() {
         return comm_impl->get_large_tmp_bufs();
+    }
+
+    ccl_large_tmp_bufs& get_large_tmp_bufs_gpu() {
+        return comm_impl->get_large_tmp_bufs_gpu();
     }
 
     void* get_scaleout_host_buf() {
