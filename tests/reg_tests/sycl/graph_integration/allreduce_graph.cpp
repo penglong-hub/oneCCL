@@ -1,0 +1,467 @@
+#include <cstdint>
+#include <iostream>
+#include <mpi.h>
+#include <netinet/ip.h>
+#include <sycl/sycl.hpp>
+// #include "buffer.hpp"
+// #include "nd_range.hpp"
+#include "oneapi/ccl.hpp"
+// #include "properties/queue_properties.hpp"
+
+static int size = 0;
+static int rank = 0;
+
+// forward function declarations -----------------------------
+
+static void run_test_scenario_unguarded(size_t count);
+
+// actual code -----------------------------------------------
+
+// 1. check checks - are they ok ? DONE
+// 2. check multiple sizes - small, medium and big DONE
+// 3. check multiple graphs
+// 4. check multithreading between multiple threads- stress tests ?
+
+static void mpi_finalize() {
+    int is_finalized = 0;
+    MPI_Finalized(&is_finalized);
+
+    if (!is_finalized) {
+        MPI_Finalize();
+    }
+}
+
+// no need to "finalize" - done automagically at exit
+static void initialize_global() {
+    ccl::init();
+
+    MPI_Init(nullptr, nullptr);
+
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+
+    atexit(mpi_finalize);
+}
+
+static std::shared_ptr<ccl::kvs> create_kvs() {
+    ccl::shared_ptr_class<ccl::kvs> kvs;
+    ccl::kvs::address_type main_addr;
+    if (rank == 0) {
+        kvs = ccl::create_main_kvs();
+        main_addr = kvs->get_address();
+        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
+    }
+    else {
+        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
+        kvs = ccl::create_kvs(main_addr);
+    }
+    return kvs;
+}
+
+// static constexpr size_t count = 10 * 1024 * 1024;
+static constexpr size_t kB = 1024;
+static constexpr size_t MB = 1024 * kB;
+static constexpr size_t GB = 1024 * MB;
+// static constexpr size_t count = 100 * MB;
+
+static std::vector<sycl::device> select_devices() {
+    // Find and initialize Level-Zero devices and queues
+    std::vector<sycl::device> devices;
+    std::vector<sycl::queue> queues;
+    auto platform_list = sycl::platform::get_platforms();
+    for (const auto& platform : platform_list) {
+        auto platform_name = platform.get_info<sycl::info::platform::name>();
+        bool is_level_zero = platform_name.find("Level-Zero") != std::string::npos;
+        if (is_level_zero) {
+            std::cout << "Platform_name is:  " << platform_name << std::endl;
+            auto device_list = platform.get_devices();
+            for (const auto& device : device_list) {
+                if (device.is_gpu()) {
+                    devices.push_back(device);
+                }
+            }
+        }
+    }
+
+    if (devices.size() < size) {
+        std::cerr << "Not enough devices for all ranks" << std::endl;
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+
+    return devices;
+    // sycl::context context(devices);
+    // for (auto device : devices) {
+    //     queues.push_back(sycl::queue(context, device, {sycl::property::queue::in_order()}));
+    // }
+    //
+    // // Assign a queue to the current rank
+    // sycl::queue& q = queues[rank % queues.size()];
+}
+
+class TestInstance {
+    // TODO
+    // sycl::buffer<int, 1> send_buf;
+    // sycl::buffer<int, 1> recv_buf;
+
+    // static constexpr size_t count = 10 * 1024 * 1024;
+
+    std::vector<sycl::device> devices;
+    sycl::context context;
+    sycl::queue q;
+    size_t count;
+    int* send_buf;
+    int* recv_buf;
+    std::shared_ptr<ccl::kvs> kvs;
+    ccl::device ccl_device;
+    ccl::context ccl_context;
+    ccl::communicator comm;
+    ccl::stream stream;
+
+public:
+    TestInstance(size_t count)
+            : devices(select_devices()),
+              context(devices),
+              q(context, devices[rank], sycl::property_list{ sycl::property::queue::in_order{} }),
+              count(count),
+              // TODO *2 is only temporary, due to issues with alignemnt
+              send_buf(sycl::aligned_alloc_device<int>(1024 * size, count, q)),
+              recv_buf(sycl::aligned_alloc_device<int>(1024 * size, count, q)),
+              kvs(create_kvs()),
+              ccl_device(ccl::create_device(devices[rank])),
+              ccl_context(ccl::create_context(context)),
+              comm(ccl::create_communicator(size, rank, ccl_device, ccl_context, kvs)),
+              stream(ccl::create_stream(q)) {
+        std::cout << "Running on " << q.get_device().get_info<sycl::info::device::name>() << "\n";
+    }
+
+    ~TestInstance() {
+        sycl::free(send_buf, q);
+        sycl::free(recv_buf, q);
+    }
+
+    sycl::queue& get_queue() {
+        return q;
+    }
+
+    void init_clear_buffers() {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+
+        q.submit([&](auto& h) {
+            h.parallel_for(count, [=](auto id) {
+                recv_buf[id] = -3;
+                send_buf[id] = -2;
+            });
+        });
+        std::cout << "clear init requested" << std::endl;
+        q.wait_and_throw();
+        std::cout << "clear init completed" << std::endl;
+    }
+
+    ccl::event run_test() {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t l_size = size;
+        const size_t l_rank = rank;
+
+        /* open buffers and modify them on the device side */
+        auto e = q.submit([&](auto& h) {
+            h.parallel_for(count, [=](auto id) {
+                // rank 0:  [1, 2, 3, 4]
+                // rank 1:  [2, 3, 4, 5]
+                // rank 2:  [3, 4, 5, 6]
+                // rank 3:  [4, 5, 6, 7]
+                // allreduced:
+                //          [10, 14, 18, 22]
+                send_buf[id] = l_rank + id + 1;
+                recv_buf[id] = -1;
+            });
+        });
+        std::vector<ccl::event> deps;
+        deps.push_back(ccl::create_event(e));
+
+        /* invoke allreduce */
+        auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
+        return ccl::allreduce(send_buf,
+                              recv_buf,
+                              count,
+                              ccl::datatype::int32,
+                              ccl::reduction::sum,
+                              comm,
+                              stream,
+                              attr,
+                              deps);
+    }
+
+    void check_test() {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t l_size = size;
+
+        int check_sum = 0;
+
+        for (int i = 1; i <= l_size; ++i) {
+            check_sum += i;
+        }
+
+        /* open recv_buf and check its correctness on the device side */
+        sycl::buffer<int> check_buf(count);
+        sycl::buffer<int> rbuf(count);
+        sycl::buffer<int> sbuf(count);
+
+        std::cout << "check_test: submitting, count: " << count << std::endl;
+        q.submit([&](auto& h) {
+            sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+            sycl::accessor rbuf_acc(rbuf, h, sycl::write_only);
+            sycl::accessor sbuf_acc(sbuf, h, sycl::write_only);
+            h.parallel_for(count, [=](auto id) {
+                rbuf_acc[id] = recv_buf[id];
+                sbuf_acc[id] = send_buf[id];
+                if (recv_buf[id] != static_cast<int>(check_sum + l_size * id)) {
+                    check_buf_acc[id] = -1;
+                }
+            });
+        });
+
+        std::cout << "check_test: waiting" << std::endl;
+        q.wait();
+        std::cout << "check_test: waited" << std::endl;
+
+        /* print out the result of the test on the host side */
+        {
+            size_t i;
+            sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
+            sycl::host_accessor rbuf_acc(rbuf, sycl::read_only);
+            sycl::host_accessor sbuf_acc(sbuf, sycl::read_only);
+            bool passed = true;
+            for (i = 0; i < count; i++) {
+                if (check_buf_acc[i] == -1) {
+                    std::cout << "FAILED\n";
+                    std::cout << "i, sbuf[i], rbuf[i], check_buf_acc[i], expected: " << i << ", "
+                              << sbuf_acc[i] << ", " << rbuf_acc[i] << ", " << check_buf_acc[i]
+                              << ", " << static_cast<int>(check_sum + l_size * i) << std::endl;
+                    passed = false;
+                    break;
+                }
+            }
+            if (passed) {
+                std::cout << "PASSED\n";
+            }
+        }
+    }
+};
+
+uint64_t get_millis() {
+    auto time_now = std::chrono::system_clock::now();
+    auto time_since_epoch = time_now.time_since_epoch();
+    auto time_since_epoch_millis =
+        std::chrono::duration_cast<std::chrono::milliseconds>(time_since_epoch).count();
+    return static_cast<uint64_t>(time_since_epoch_millis);
+}
+
+void run_test_scenario(size_t count) {
+    if (rank == 0) {
+        std::cout << "Running size for int buffer count: " << count << std::endl;
+    }
+    try {
+        run_test_scenario_unguarded(count);
+    }
+    catch (const sycl::exception& e) {
+        std::cout << "EXCEPTION OCCURRED:" << std::endl
+                  << e.what() << std::endl
+                  << std::endl
+                  << std::endl;
+        throw;
+    }
+}
+
+void run_stress_test_scenario(size_t count, size_t repetitions) {
+    if (rank == 0) {
+        std::cout << "Running stress test size for int buffer count: " << count << std::endl;
+    }
+    try {
+        for (size_t i = 0; i < repetitions; ++i) {
+            run_test_scenario_unguarded(count);
+        }
+    }
+    catch (const sycl::exception& e) {
+        std::cout << "EXCEPTION OCCURRED:" << std::endl
+                  << e.what() << std::endl
+                  << std::endl
+                  << std::endl;
+        throw;
+    }
+}
+
+static void run_test_scenario_unguarded(size_t count) {
+    TestInstance test_instance(count);
+
+    std::vector<uint64_t> timestamps;
+    timestamps.reserve(5);
+
+    const size_t iterations_in_batch = 1000;
+    // const size_t iterations_in_batch = 30;
+    // const size_t iterations_in_batch = 1;
+
+    // warmup
+    {
+        if (rank == 0)
+            std::cout << "warmup" << std::endl;
+        timestamps.push_back(get_millis());
+        for (size_t i = 0; i < iterations_in_batch; ++i)
+            test_instance.run_test().wait();
+        // test_instance.check_test();
+
+        timestamps.push_back(get_millis());
+        if (rank == 0)
+            std::cout << "warmup done" << std::endl;
+    }
+
+    if (rank == 0)
+        std::cout << "checking test" << std::endl;
+    test_instance.check_test();
+    if (rank == 0)
+        std::cout << "test checked" << std::endl;
+    test_instance.init_clear_buffers();
+    if (rank == 0)
+        std::cout << "buffers cleared" << std::endl;
+
+    // actual run
+    {
+        if (rank == 0)
+            std::cout << "run" << std::endl;
+        timestamps.push_back(get_millis());
+        for (size_t i = 0; i < iterations_in_batch; ++i)
+            test_instance.run_test().wait();
+        timestamps.push_back(get_millis());
+        if (rank == 0)
+            std::cout << "run done" << std::endl;
+    }
+    // test_instance.check_test();
+    test_instance.check_test();
+    test_instance.init_clear_buffers();
+
+    timestamps.push_back(get_millis());
+
+    // TODO only temporary
+    // return;
+    sycl::ext::oneapi::experimental::command_graph graph(test_instance.get_queue().get_context(),
+                                                         test_instance.get_queue().get_device());
+    {
+        if (rank == 0) {
+            std::cout << "record" << std::endl;
+        }
+        graph.begin_recording(test_instance.get_queue());
+        // ccl::event e = test_instance.run_test();
+        test_instance.run_test();
+        graph.end_recording();
+        if (rank == 0) {
+            std::cout << "record done" << std::endl;
+        }
+    }
+    auto executable_graph = graph.finalize();
+    if (rank == 0) {
+        std::cout << "finalized" << std::endl;
+    }
+
+    timestamps.push_back(get_millis());
+
+    // test_instance.check_test();
+    test_instance.init_clear_buffers();
+
+    {
+        if (rank == 0) {
+            std::cout << "graph first replay" << std::endl;
+        }
+        // replay the graph thing
+        timestamps.push_back(get_millis());
+        for (size_t i = 0; i < iterations_in_batch; ++i)
+            test_instance.get_queue().ext_oneapi_graph(executable_graph).wait();
+        timestamps.push_back(get_millis());
+        if (rank == 0) {
+            std::cout << "graph first replay done" << std::endl;
+        }
+    }
+
+    test_instance.check_test();
+    test_instance.init_clear_buffers();
+
+    {
+        if (rank == 0) {
+            std::cout << "graph second replay" << std::endl;
+        }
+        // replay the graph thing
+        timestamps.push_back(get_millis());
+        for (size_t i = 0; i < iterations_in_batch; ++i)
+            test_instance.get_queue().ext_oneapi_graph(executable_graph).wait();
+        timestamps.push_back(get_millis());
+        if (rank == 0) {
+            std::cout << "graph second replay done" << std::endl;
+        }
+    }
+
+    test_instance.check_test();
+    test_instance.init_clear_buffers();
+
+    uint64_t ptimestamp = timestamps[0];
+
+    std::vector<std::string> names = { "warmup",        "check & clear",   "run",
+                                       "check & clear", "create & record", "clear",
+                                       "first replay",  "check & clear",   "second replay" };
+
+    if (rank == 0) {
+        std::cout << "Timestamp diffs:" << std::endl;
+    }
+    std::vector<double> timestamp_diffs;
+    timestamp_diffs.reserve(timestamps.size());
+    for (size_t i = 1; i < timestamps.size(); ++i) {
+        timestamp_diffs.push_back(timestamps[i] - ptimestamp);
+        if (rank == 0) {
+            std::cout << names[i - 1] << ": " << timestamp_diffs.back() << std::endl;
+        }
+        ptimestamp = timestamps[i];
+    }
+
+    size_t regular_idx = 2;
+    size_t replay_idx = 8;
+
+    assert(timestamps[replay_idx] > 0);
+
+    double speedup = (static_cast<double>(timestamp_diffs[regular_idx]) -
+                      static_cast<double>(timestamp_diffs[replay_idx])) /
+                     static_cast<double>(timestamp_diffs[regular_idx]);
+
+    if (rank == 0) {
+        std::cout << "Sycl graph speedup [" << count << "]: " << speedup * 100 << " %" << std::endl;
+        std::cout << "Finished scenario" << std::endl;
+    }
+}
+
+int main(int argc, char* argv[]) {
+    initialize_global();
+
+    size_t default_small_threshold = 524288 / sizeof(int);
+    size_t default_medium_threshold = 16777216 / sizeof(int);
+
+    size_t small_size = default_small_threshold - 1024 * 2;
+    size_t medium_size = default_small_threshold + 1024 * 2;
+    size_t big_size = default_medium_threshold + 1024 * 2;
+
+    assert(small_size < default_small_threshold);
+    assert(medium_size > default_small_threshold);
+    assert(medium_size < default_medium_threshold);
+    assert(big_size > default_medium_threshold);
+
+    const size_t stress_repetitions = 10;
+
+    size_t msg_size = 1;
+    for (size_t i = 0; i < 16; ++i) {
+        run_test_scenario(msg_size);
+        msg_size *= 2;
+    }
+    msg_size = 1;
+    for (size_t i = 0; i < 16; ++i) {
+        run_stress_test_scenario(msg_size, stress_repetitions);
+        msg_size *= 2;
+    }
+}
