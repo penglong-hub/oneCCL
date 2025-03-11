@@ -1401,10 +1401,6 @@ ccl::event ccl_alltoall(const void* send_buf,
                                                           false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
-        if (comm->is_multi_thread_instance() == true) {
-            CCL_THROW("alltoall is not supported for multithreaded communicator yet");
-        }
-
         LOG_DEBUG(
             "|CCL_SYCL| alltoall selects sycl-kernels send_count: ", count, ", datatype: ", dtype);
 
