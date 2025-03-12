@@ -84,8 +84,10 @@ ccl::event broadcast_sycl_multi_node(sycl::queue& q,
 
     // copy to recv_buf or not
     const bool inplace = send_buf == recv_buf;
-    // what node from all ranks are the root
+    // what node from global ranks contains the root
     const int root_node_idx = root / node_comm->size();
+    // project global root rank to node_comm rank idx
+    const int root_rank_in_node_comm = root - root_node_idx * node_comm->size();
 
     // chunking buffer size computation
     // host buffer is used in direct algorithm
@@ -106,43 +108,19 @@ ccl::event broadcast_sycl_multi_node(sycl::queue& q,
         auto send_buf_ptr = ptr_offset(send_buf, displ);
         auto recv_buf_ptr = ptr_offset(recv_buf, displ);
 
-        if (node_comm->size() > 1 && root_node_idx == r2r_comm->rank()) {
-            int root_in_node = node_comm->get_rank_from_global(root);
-            ev = broadcast_sycl_single_node(q,
-                                            send_buf_ptr,
-                                            recv_buf_ptr,
-                                            iter_count,
-                                            dtype,
-                                            root_in_node,
-                                            node_comm,
-                                            global_stream,
-                                            deps,
-                                            done);
+        LOG_DEBUG("broadcast_sycl count: ",
+                  count,
+                  " root: ",
+                  root,
+                  " and #chunk: ",
+                  i,
+                  " of nchunks: ",
+                  nchunks,
+                  " - broadcast_scaleout_sycl");
 
-            if (!done) {
-                LOG_INFO("broadcast_sycl scale-up phase was not done -- falling back");
-                // fallback
-                return ev;
-            }
-
-            evs.clear();
-            evs.push_back(std::move(ev));
-
-            // scale-out phase will be inplace
-            send_buf_ptr = recv_buf_ptr;
-        }
-
-        // scale-out phase
-        {
-            LOG_DEBUG("broadcast_sycl scaleout count: ",
-                      count,
-                      " and #chunk: ",
-                      i,
-                      " of nchunks: ",
-                      nchunks,
-                      " - broadcast_scaleout_sycl");
-
-            bool original_deps = node_comm->size() == 1 ? (i == 0 && !evs.empty()) : false;
+        // scale-out phase only bettween projected (global rank => node rank) root ranks
+        if (node_comm->rank() == root_rank_in_node_comm) {
+            bool original_deps = (i == 0 && !evs.empty());
             ev = broadcast_scaleout_sycl(q,
                                          send_buf_ptr,
                                          recv_buf_ptr,
@@ -156,6 +134,35 @@ ccl::event broadcast_sycl_multi_node(sycl::queue& q,
 
             if (!done) {
                 LOG_INFO("broadcast_sycl scale-out phase was not done -- falling back");
+                // fallback
+                return ev;
+            }
+        }
+
+        // scale-up phase, broadcast from new root
+        if (node_comm->size() > 1) {
+            // create a dependency with scale-out phase only for the ranks
+            // that are actually participated in scale-out phase
+            if (node_comm->rank() == root_rank_in_node_comm) {
+                evs.clear();
+                evs.push_back(std::move(ev));
+            }
+            // scale-up phase will be inplace
+            send_buf_ptr = recv_buf_ptr;
+
+            ev = broadcast_sycl_single_node(q,
+                                            send_buf_ptr,
+                                            recv_buf_ptr,
+                                            iter_count,
+                                            dtype,
+                                            root_rank_in_node_comm,
+                                            node_comm,
+                                            global_stream,
+                                            evs,
+                                            done);
+
+            if (!done) {
+                LOG_INFO("broadcast_sycl scale-up phase was not done -- falling back");
                 // fallback
                 return ev;
             }
