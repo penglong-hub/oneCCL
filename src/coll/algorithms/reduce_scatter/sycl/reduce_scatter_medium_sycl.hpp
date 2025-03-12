@@ -240,13 +240,20 @@ void reduce_read_write(int *even_ranks,
     else {
         // directly write to output
         data_type *write_ptr = (data_type *)out_buffer;
-        write_ptr += (idx + threads_already_processed) * SIMD_COMPUTE * UNROLL_SIZE;
+        size_t write_offset = (idx + threads_already_processed) * SIMD_COMPUTE * UNROLL_SIZE;
+        if (write_offset + SIMD_COMPUTE * UNROLL_SIZE <= recv_size) {
+            write_ptr += write_offset;
 #pragma unroll
-        for (uint32_t i = 0; i < UNROLL_SIZE; i++) {
-            //save the all sum in the second half of the temp slot
-            block_store<data_type, SIMD_COMPUTE>(write_ptr + i * SIMD_COMPUTE,
-                                                 sum.template select<SIMD_COMPUTE, 1>(SIMD_COMPUTE * i),
-                                                 properties{ alignment<align> });
+            for (uint32_t i = 0; i < UNROLL_SIZE; i++) {
+                //save the all sum in the second half of the temp slot
+                block_store<data_type, SIMD_COMPUTE>(write_ptr + i * SIMD_COMPUTE,
+                                                     sum.template select<SIMD_COMPUTE, 1>(SIMD_COMPUTE * i),
+                                                     properties{ alignment<align> });
+            }
+        }
+        else {
+            for (uint32_t i = write_offset; i < recv_size; i++)
+                *(write_ptr + i) = sum[i - write_offset];
         }
     }
 }
