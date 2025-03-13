@@ -1652,7 +1652,13 @@ void atl_ofi_init_req(atl_req_t& req, atl_ofi_prov_ep_t* prov_ep, struct fid_ep*
 std::string get_shm_filename(std::string filename) {
     uid_t uid = getuid();
     std::stringstream ss;
-    ss << filename << "-" << getenv("PALS_APID") << "-" << std::to_string(uid);
+    const char* pals_apid = getenv("PALS_APID");
+    if (!pals_apid) {
+        LOG_WARN("PALS_APID is not set, using default value");
+        pals_apid = "default";
+    }
+
+    ss << filename << "-" << pals_apid << "-" << std::to_string(uid);
     return ss.str();
 }
 
