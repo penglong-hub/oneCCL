@@ -386,10 +386,6 @@ public:
         return m_large_tmp_buf;
     }
 
-    ccl_large_tmp_bufs& get_large_tmp_bufs_gpu() {
-        return m_large_tmp_buf_gpu;
-    }
-
     void* get_scaleout_host_buf() {
         return m_scaleout_host_bufs.get_scaleout_host_buf();
     }
@@ -445,7 +441,6 @@ private:
     ccl_comm_barrier_data m_barrier_data;
     ccl_tmp_bufs m_tmp_buf;
     ccl_large_tmp_bufs m_large_tmp_buf{};
-    ccl_large_tmp_bufs m_large_tmp_buf_gpu{};
     ccl_scaleout_host_bufs m_scaleout_host_bufs;
     ccl_scaleout_device_bufs m_scaleout_device_bufs;
     // for sycl pipeline sendrecv
@@ -722,10 +717,6 @@ public:
 
     ccl_large_tmp_bufs& get_large_tmp_bufs() {
         return comm_impl->get_large_tmp_bufs();
-    }
-
-    ccl_large_tmp_bufs& get_large_tmp_bufs_gpu() {
-        return comm_impl->get_large_tmp_bufs_gpu();
     }
 
     void* get_scaleout_host_buf() {

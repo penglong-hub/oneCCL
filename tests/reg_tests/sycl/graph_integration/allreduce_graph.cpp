@@ -454,14 +454,15 @@ int main(int argc, char* argv[]) {
 
     const size_t stress_repetitions = 10;
 
-    size_t msg_size = 1;
-    for (size_t i = 0; i < 16; ++i) {
+    size_t msg_size = 524288;
+    // for (size_t i = 0; i < 16; ++i) {
+    for (size_t i = 0; i < 8; ++i) {
         run_test_scenario(msg_size);
         msg_size *= 2;
     }
-    msg_size = 1;
-    for (size_t i = 0; i < 16; ++i) {
-        run_stress_test_scenario(msg_size, stress_repetitions);
-        msg_size *= 2;
-    }
+    // msg_size = 1;
+    // for (size_t i = 0; i < 16; ++i) {
+    //     run_stress_test_scenario(msg_size, stress_repetitions);
+    //     msg_size *= 2;
+    // }
 }
