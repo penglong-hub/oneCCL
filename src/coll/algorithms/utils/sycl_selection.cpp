@@ -213,6 +213,8 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 
 #endif // CCL_ENABLE_SYCL
     if (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) {
+        RETURN_FALSE_IF(ccl::global_data::env().sycl_pt2pt_enable == 0,
+                        "SYCL pt2pt kernels are not enabled");
         auto node_comm = param.comm->get_node_comm().get();
         bool peer_rank_in_node_comm = node_comm->try_get_rank_from_global(param.peer_rank);
         bool rank_in_node_comm = node_comm->try_get_rank_from_global(param.comm->rank());
@@ -237,7 +239,13 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                 ccl::global_data::env().send_algo_raw);
             RETURN_FALSE_IF(
                 (recv_algo == ccl_coll_recv_direct) || (send_algo == ccl_coll_send_direct),
-                " pt2pt operations algo must be the same: CCL_SEND=",
+                " pt2pt operations set by user: CCL_SEND=",
+                ccl::global_data::env().send_algo_raw,
+                ", CCL_RECV=",
+                ccl::global_data::env().recv_algo_raw);
+            RETURN_FALSE_IF(
+                (recv_algo == ccl_coll_recv_offload) || (send_algo == ccl_coll_send_offload),
+                " pt2pt operations set by user: CCL_SEND=",
                 ccl::global_data::env().send_algo_raw,
                 ", CCL_RECV=",
                 ccl::global_data::env().recv_algo_raw);

@@ -252,6 +252,7 @@ public:
     bool sycl_sub_communicator;
     ccl::utils::alloc_mode sycl_scaleout_buf_alloc_mode;
     bool sycl_pt2pt_read;
+    bool sycl_pt2pt_enable;
 #endif // CCL_ENABLE_SYCL
 
     bool allreduce_nreduce_buffering;
