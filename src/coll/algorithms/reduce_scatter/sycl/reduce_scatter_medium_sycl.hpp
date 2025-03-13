@@ -385,7 +385,10 @@ public:
     ccl::event reduce_scatter(sycl::queue &queue,
                               const void *send_buf,
                               void *out_buffer,
+                              ccl::datatype dtype,
                               size_t recv_size,
+                              ccl::reduction reduction,
+                              const ccl::vector_class<ccl::event> &deps,
                               int repetition,
                               bool print_en,
                               bool &done) {
@@ -399,20 +402,28 @@ public:
             (size_t)send_buf % 4 == 0 && (size_t)out_buffer % 4 == 0 && (recv_size * sizeof(data_type)) % 4 == 0;
 
         if (is_aligned)
-            return reduce_scatter_copy<4>(queue, send_buf, out_buffer, recv_size, repetition, print_en, done);
+            e = reduce_scatter_copy<4>(queue, send_buf, out_buffer, recv_size, repetition, print_en, done);
         else
-            return reduce_scatter_copy<2>(queue, send_buf, out_buffer, recv_size, repetition, print_en, done);
+            e = reduce_scatter_copy<2>(queue, send_buf, out_buffer, recv_size, repetition, print_en, done);
+
+        if (reduction == ccl::reduction::avg) {
+            std::vector<sycl::event> evs;
+            evs.push_back(e);
+            e = sycl_average(queue, out_buffer, recv_size, world, dtype, evs);
+        }
+
+        return ccl::event::create_from_native(e);
     }
 
 private:
     template <size_t align>
-    ccl::event reduce_scatter_copy(sycl::queue &queue,
-                                   const void *send_buf,
-                                   void *out_buffer,
-                                   size_t recv_size,
-                                   int repetition,
-                                   bool print_en,
-                                   bool &done) {
+    sycl::event reduce_scatter_copy(sycl::queue &queue,
+                                    const void *send_buf,
+                                    void *out_buffer,
+                                    size_t recv_size,
+                                    int repetition,
+                                    bool print_en,
+                                    bool &done) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
 
@@ -434,7 +445,7 @@ private:
 
         if (recv_size / (SIMD_COMPUTE * UNROLL_SIZE) < temp_world) {
             done = false;
-            return ccl::event::create_from_native(e);
+            return e;
         }
 
         int in_place = ((char *)send_buf + rank * recv_size * sizeof(data_type) == out_buffer);
@@ -617,16 +628,16 @@ private:
             buffer_index_kernel = buffer_index;
         } //for (outer_iter = 0; outer_iter < outerloop_iter_count; outer_iter++)
 
-        return ccl::event::create_from_native(e);
+        return e;
     }
 
-    ccl::event reduce_scatter_nocopy(sycl::queue &queue,
-                                     const void *send_buf,
-                                     void *out_buffer,
-                                     size_t recv_size,
-                                     int repetition,
-                                     bool print_en,
-                                     bool &done) {
+    sycl::event reduce_scatter_nocopy(sycl::queue &queue,
+                                      const void *send_buf,
+                                      void *out_buffer,
+                                      size_t recv_size,
+                                      int repetition,
+                                      bool print_en,
+                                      bool &done) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
 
@@ -648,7 +659,7 @@ private:
 
         if (recv_size / (SIMD_COMPUTE * UNROLL_SIZE) < temp_world) {
             done = false;
-            return ccl::event::create_from_native(e);
+            return e;
         }
 #if 0
 	if (recv_size > max_count_per_rank) {
@@ -1011,7 +1022,7 @@ private:
             buffer_index_kernel = buffer_index;
         } //for (outer_iter = 0; outer_iter < outerloop_iter_count; outer_iter++)
 
-        return ccl::event::create_from_native(e);
+        return e;
     }
 
     //sync all the ranks here before consuming the results.
@@ -1226,6 +1237,9 @@ private:
                                                 const void *send_buf, \
                                                 void *recv_buf, \
                                                 size_t recv_count, \
+                                                ccl::reductuin reduction, \
+                                                const ccl::vector_class<ccl::event> &deps, \
                                                 bool &done) { \
-        return rs_medium_##TYPE.reduce_scatter(queue, send_buf, recv_buf, recv_count, done); \
+        return rs_medium_##TYPE.reduce_scatter( \
+            queue, send_buf, recv_buf, dtype, recv_count, reduction, deps, done); \
     }

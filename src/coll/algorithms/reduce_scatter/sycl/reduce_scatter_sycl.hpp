@@ -9,8 +9,14 @@
                                        ccl_stream* stream, \
                                        uint32_t rank_in, \
                                        uint32_t world_in); \
-    ccl::event run_reduce_scatter_##MSGSIZE( \
-        ccl::datatype dtype, sycl::queue& q, const void* send_buf, void* rev_buf, size_t recv_count, bool& done);
+    ccl::event run_reduce_scatter_##MSGSIZE(ccl::datatype dtype, \
+                                            sycl::queue& q, \
+                                            const void* send_buf, \
+                                            void* rev_buf, \
+                                            size_t recv_count, \
+                                            ccl::reduction reduction, \
+                                            const ccl::vector_class<ccl::event>& deps, \
+                                            bool& done);
 
 SYCL_REDUCE_SCATTER_FUNCTIONS(small)
 SYCL_REDUCE_SCATTER_FUNCTIONS(medium)
