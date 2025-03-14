@@ -34,6 +34,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
     const size_t copy_count = comm_size * recv_count + rem_count;
 
     size_t hw_threads = get_total_threads(q);
+    bool is_recording = use_recording_path(q);
 
     // create sections as data size increases and increase the vector size
     // used in each thread so as to reduce the number of threads and this
@@ -152,10 +153,13 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
             h.memcpy(local_tmp_buf, send_buf, dsize * copy_count);
         });
 
-        sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier);
+        sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier, is_recording);
 
         sycl::event local_event = reduce_sum_invoke.template operator()<VS, 32, 0, 0>({ barrier_event });
 
+        if (is_recording) {
+            local_event = invoke_barrier(node_comm, q, { local_event }, use_cpu_barrier, is_recording);
+        }
         return local_event;
     };
     if (comm->is_multi_thread_instance() == true) {
@@ -167,7 +171,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
     // also when user asks to remove the synchronization within kernel
     // run them as separate kernels since single kernel algorithm
     // will require the threads to synchronize between phases
-    if (use_cpu_barrier || !use_kernel_sync) {
+    if (use_cpu_barrier || !use_kernel_sync || is_recording) {
         if (use_full_vector) {
             constexpr int vec_size = get_num_elements<T, 8>();
             kernel_event = memcpy_reduce_sum.template operator()<vec_size>();
