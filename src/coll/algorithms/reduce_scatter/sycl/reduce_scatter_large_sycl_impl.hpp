@@ -222,6 +222,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     }
 
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    const bool is_recording = use_recording_path(q);
     if (comm->is_multi_thread_instance() == true) {
         pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
     }
@@ -334,7 +335,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
         else {
             barrier_deps.push_back(work_event);
         }
-        work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier);
+        work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier, is_recording);
 
         if (comm->is_multi_thread_instance() == true) {
             pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -390,7 +391,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
         // pipeline epilogue
         // this reduction can also be done from the main kernel as last step with a guard of nc == num_chunks - 1
         if (nc == num_chunks - 1 && is_multi_gpu) {
-            work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
+            work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
 
             const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
             const size_t kernel_size =
