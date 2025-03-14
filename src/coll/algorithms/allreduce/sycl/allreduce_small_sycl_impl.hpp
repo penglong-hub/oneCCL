@@ -120,8 +120,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
     const int comm_rank = node_comm->rank();
 
     size_t hw_threads = get_total_threads(q);
-    bool is_recording = q.ext_oneapi_get_state() ==
-        sycl::ext::oneapi::experimental::queue_state::recording;
+    bool is_recording = use_recording_path(q);
 
     // create sections as data size increases and increase the vector size
     // used in each thread so as to reduce the number of threads and this

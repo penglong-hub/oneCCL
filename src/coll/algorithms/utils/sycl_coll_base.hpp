@@ -581,6 +581,11 @@ inline bool can_use_full_vector(const void *send_buf,
            ccl::global_data::env().sycl_full_vector;
 }
 
+inline bool use_recording_path(const sycl::queue &q) {
+    return ccl::global_data::env().sycl_force_recording_path || q.ext_oneapi_get_state() ==
+        sycl::ext::oneapi::experimental::queue_state::recording;
+}
+
 inline sycl::event get_last_event(const sycl::queue &q) {
 #if __INTEL_LLVM_COMPILER >= 20250200
     // For Intel LLVM compiler version 2025.2.0 or later

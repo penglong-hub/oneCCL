@@ -1,4 +1,5 @@
 #pragma once
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "oneapi/ccl.hpp"
 #include "common/global/global.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
@@ -265,8 +266,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
     sycl::queue q_use = q;
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
-    const bool is_recording = q.ext_oneapi_get_state() ==
-        sycl::_V1::ext::oneapi::experimental::queue_state::recording;
+    const bool is_recording = use_recording_path(q);
 
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
