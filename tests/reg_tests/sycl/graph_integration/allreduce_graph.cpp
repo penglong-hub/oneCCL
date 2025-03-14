@@ -105,22 +105,32 @@ protected:
     ccl::stream stream;
     std::string name;
 
+    void reinit(size_t send_buf_size, size_t recv_buf_size, size_t new_count) {
+        sycl::free(send_buf, q);
+        sycl::free(recv_buf, q);
+
+        send_buf = sycl::aligned_alloc_device<int>(4 * 1024, send_buf_size, q);
+        recv_buf = sycl::aligned_alloc_device<int>(4 * 1024, recv_buf_size, q);
+
+        count = new_count;
+    }
+
 public:
-    TestInstance(std::string name, size_t count)
+    TestInstance(std::string name, size_t count, size_t send_buf_size, size_t recv_buf_size)
             : devices(select_devices()),
               context(devices),
               q(context, devices[rank], sycl::property_list{ sycl::property::queue::in_order{} }),
               count(count),
-              // TODO *2 is only temporary, due to issues with alignemnt
-              send_buf(sycl::aligned_alloc_device<int>(1024 * size, count, q)),
-              recv_buf(sycl::aligned_alloc_device<int>(1024 * size, count, q)),
+              send_buf(sycl::aligned_alloc_device<int>(4 * 1024, send_buf_size, q)),
+              recv_buf(sycl::aligned_alloc_device<int>(4 * 1024, recv_buf_size, q)),
               kvs(create_kvs()),
               ccl_device(ccl::create_device(devices[rank])),
               ccl_context(ccl::create_context(context)),
               comm(ccl::create_communicator(size, rank, ccl_device, ccl_context, kvs)),
               stream(ccl::create_stream(q)),
               name(name) {
-        std::cout << "Running on " << q.get_device().get_info<sycl::info::device::name>() << "\n";
+        std::cout << "Running [" << name << "] on "
+                  << q.get_device().get_info<sycl::info::device::name>() << "\n";
     }
 
     ~TestInstance() {
@@ -143,11 +153,13 @@ public:
     virtual void init_clear_buffers() = 0;
     virtual ccl::event run_test() = 0;
     virtual void check_test() = 0;
+    virtual void reinit(size_t new_count) = 0;
 };
 
 class TestInstanceAllreduce : public TestInstance {
 public:
-    TestInstanceAllreduce(size_t count) : TestInstance(std::string("allreduce"), count) {}
+    TestInstanceAllreduce(size_t count)
+            : TestInstance(std::string("allreduce"), count, count, count) {}
 
     void init_clear_buffers() {
         int* send_buf = this->send_buf;
@@ -226,6 +238,262 @@ public:
                 if (recv_buf[id] != static_cast<int>(check_sum + l_size * id)) {
                     check_buf_acc[id] = -1;
                 }
+                else {
+                    check_buf_acc[id] = 0;
+                }
+            });
+        });
+
+        std::cout << "check_test: waiting" << std::endl;
+        q.wait();
+        std::cout << "check_test: waited" << std::endl;
+
+        /* print out the result of the test on the host side */
+        {
+            size_t i;
+            sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
+            sycl::host_accessor rbuf_acc(rbuf, sycl::read_only);
+            sycl::host_accessor sbuf_acc(sbuf, sycl::read_only);
+            bool passed = true;
+            for (i = 0; i < count; i++) {
+                if (check_buf_acc[i] != 0) {
+                    std::cout << "FAILED\n";
+                    std::cout << "i, sbuf[i], rbuf[i], check_buf_acc[i], expected: " << i << ", "
+                              << sbuf_acc[i] << ", " << rbuf_acc[i] << ", " << check_buf_acc[i]
+                              << ", " << static_cast<int>(check_sum + l_size * i) << std::endl;
+                    passed = false;
+                    break;
+                }
+            }
+            if (passed) {
+                std::cout << "PASSED\n";
+            }
+        }
+    }
+
+    void reinit(size_t new_count) {
+        TestInstance::reinit(new_count, new_count, new_count);
+    }
+};
+
+class TestInstanceReduceScatter : public TestInstance {
+public:
+    TestInstanceReduceScatter(size_t count)
+            : TestInstance(std::string("reduce_scatter"), count, count * size, count) {}
+
+    void init_clear_buffers() {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+
+        q.submit([&](auto& h) {
+            h.parallel_for(count * size, [=](auto id) {
+                send_buf[id] = -2;
+            });
+        });
+        q.submit([&](auto& h) {
+            h.parallel_for(count, [=](auto id) {
+                recv_buf[id] = -3;
+            });
+        });
+        std::cout << "clear init requested" << std::endl;
+        q.wait_and_throw();
+        std::cout << "clear init completed" << std::endl;
+    }
+
+    ccl::event run_test() {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t l_size = size;
+        const size_t l_rank = rank;
+        const size_t captured_count = this->count;
+
+        /* open buffers and modify them on the device side */
+        auto e = q.submit([&](auto& h) {
+            h.parallel_for(count * size, [=](auto id) {
+                // rank 0:  [1, 2, 3, 4]
+                // rank 1:  [2, 3, 4, 5]
+                // rank 2:  [3, 4, 5, 6]
+                // rank 3:  [4, 5, 6, 7]
+                // allreduced:
+                //          [10, 14, 18, 22]
+                send_buf[id] = l_rank + id + 1;
+                if (id < captured_count)
+                    recv_buf[id] = -1;
+            });
+        });
+        std::vector<ccl::event> deps;
+        deps.push_back(ccl::create_event(e));
+
+        /* invoke allreduce */
+        auto attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
+        return ccl::reduce_scatter(send_buf,
+                                   recv_buf,
+                                   count,
+                                   ccl::datatype::int32,
+                                   ccl::reduction::sum,
+                                   comm,
+                                   stream,
+                                   attr,
+                                   deps);
+    }
+
+    void check_test() {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t l_size = size;
+        const size_t captured_count = this->count;
+
+        int check_sum = 0;
+
+        for (size_t i = 1; i <= l_size; ++i) {
+            check_sum += i;
+        }
+
+        /* open recv_buf and check its correctness on the device side */
+        sycl::buffer<int> check_buf(count);
+        sycl::buffer<int> rbuf(count);
+        sycl::buffer<int> sbuf(count * size);
+
+        std::cout << "check_test: submitting, count: " << count << std::endl;
+        int c_rank = rank;
+        q.submit([&](auto& h) {
+            sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+            sycl::accessor rbuf_acc(rbuf, h, sycl::write_only);
+            sycl::accessor sbuf_acc(sbuf, h, sycl::write_only);
+            h.parallel_for(count * size, [=](auto id) {
+                sbuf_acc[id] = send_buf[id];
+                if (id < captured_count) {
+                    rbuf_acc[id] = recv_buf[id];
+                    size_t recv_buf_id_start_id = id + c_rank * captured_count;
+                    int expected = static_cast<int>(check_sum + l_size * recv_buf_id_start_id);
+                    if (recv_buf[id] != expected) {
+                        // check_buf_acc[id] = -1;
+                        check_buf_acc[id] = -1;
+                    }
+                    else {
+                        check_buf_acc[id] = 0;
+                    }
+                }
+            });
+        });
+
+        std::cout << "check_test: waiting" << std::endl;
+        q.wait();
+        std::cout << "check_test: waited" << std::endl;
+
+        /* print out the result of the test on the host side */
+        {
+            size_t i;
+            sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
+            sycl::host_accessor rbuf_acc(rbuf, sycl::read_only);
+            sycl::host_accessor sbuf_acc(sbuf, sycl::read_only);
+            bool passed = true;
+            for (i = 0; i < count; i++) {
+                if (check_buf_acc[i] != 0) {
+                    size_t recv_buf_id_start_id = i + rank * captured_count;
+                    std::cout << "FAILED\n";
+                    std::cout << "i, sbuf[i], rbuf[i], check_buf_acc[i], expected: " << i << ", "
+                              << sbuf_acc[i] << ", " << rbuf_acc[i] << ", " << check_buf_acc[i]
+                              << ", " << static_cast<int>(check_sum + l_size * recv_buf_id_start_id)
+                              << std::endl;
+                    passed = false;
+                    break;
+                }
+            }
+            if (passed) {
+                std::cout << "PASSED\n";
+            }
+        }
+    }
+    void reinit(size_t new_count) {
+        TestInstance::reinit(new_count*size, new_count, new_count);
+    }
+};
+
+class TestInstanceAllgather : public TestInstance {
+public:
+    TestInstanceAllgather(size_t count)
+            : TestInstance(std::string("allgather"), count, count, count * size) {}
+
+    void init_clear_buffers() {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t captured_count = this->count;
+
+        q.submit([&](auto& h) {
+            h.parallel_for(count * size, [=](auto id) {
+                recv_buf[id] = -3;
+                if (id < captured_count) {
+                    send_buf[id] = -2;
+                }
+            });
+        });
+        std::cout << "clear init requested" << std::endl;
+        q.wait_and_throw();
+        std::cout << "clear init completed" << std::endl;
+    }
+
+    ccl::event run_test() {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t l_size = size;
+        const size_t l_rank = rank;
+        const size_t captured_count = this->count;
+
+        /* open buffers and modify them on the device side */
+        auto e = q.submit([&](auto& h) {
+            h.parallel_for(count * size, [=](auto id) {
+                // rank 0:  [1, 2, 3, 4]
+                // rank 1:  [2, 3, 4, 5]
+                // rank 2:  [3, 4, 5, 6]
+                // rank 3:  [4, 5, 6, 7]
+                // allreduced:
+                //          [10, 14, 18, 22]
+                if (id < captured_count) {
+                    send_buf[id] = l_rank + id + 1;
+                }
+                recv_buf[id] = -1;
+            });
+        });
+        std::vector<ccl::event> deps;
+        deps.push_back(ccl::create_event(e));
+
+        /* invoke allreduce */
+        auto attr = ccl::create_operation_attr<ccl::allgather_attr>();
+        return ccl::allgather(
+            send_buf, recv_buf, count, ccl::datatype::int32, comm, stream, attr, deps);
+    }
+
+    void check_test() {
+        const size_t captured_count = this->count;
+
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t l_size = size;
+
+        /* open recv_buf and check its correctness on the device side */
+        sycl::buffer<int> check_buf(count);
+        sycl::buffer<int> rbuf(count);
+        sycl::buffer<int> sbuf(count);
+
+        int c_rank = rank;
+        std::cout << "check_test: submitting, count: " << count << std::endl;
+        q.submit([&](auto& h) {
+            sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+            sycl::accessor rbuf_acc(rbuf, h, sycl::write_only);
+            sycl::accessor sbuf_acc(sbuf, h, sycl::write_only);
+            h.parallel_for(count, [=](auto id) {
+                rbuf_acc[id] = recv_buf[id];
+                sbuf_acc[id] = send_buf[id];
+                int src_rank = id / captured_count;
+                int src_idx = id % captured_count;
+                int expected = static_cast<int>(src_rank + src_idx + 1);
+                if (recv_buf[id] != expected) {
+                    check_buf_acc[id] = -1;
+                }
+                else {
+                    check_buf_acc[id] = 0;
+                }
             });
         });
 
@@ -242,10 +510,13 @@ public:
             bool passed = true;
             for (i = 0; i < count; i++) {
                 if (check_buf_acc[i] == -1) {
+                    int src_rank = i / count;
+                    int src_idx = i % count;
+                    int expected = static_cast<int>(src_rank + src_idx + 1);
                     std::cout << "FAILED\n";
                     std::cout << "i, sbuf[i], rbuf[i], check_buf_acc[i], expected: " << i << ", "
                               << sbuf_acc[i] << ", " << rbuf_acc[i] << ", " << check_buf_acc[i]
-                              << ", " << static_cast<int>(check_sum + l_size * i) << std::endl;
+                              << ", " << expected << std::endl;
                     passed = false;
                     break;
                 }
@@ -254,6 +525,9 @@ public:
                 std::cout << "PASSED\n";
             }
         }
+    }
+    void reinit(size_t new_count) {
+        TestInstance::reinit(new_count, new_count*size, new_count);
     }
 };
 
@@ -453,12 +727,27 @@ int main(int argc, char* argv[]) {
     assert(medium_size < default_medium_threshold);
     assert(big_size > default_medium_threshold);
 
-    const size_t stress_repetitions = 10;
+    const size_t stress_repetitions = 5;
 
     size_t msg_size = 1;
+
+    TestInstanceAllreduce test_allreduce(msg_size);
+    TestInstanceReduceScatter test_reduce_scatter(msg_size);
+    TestInstanceAllgather test_allgather(msg_size);
+
     for (size_t i = 0; i < 26; ++i) {
-        TestInstanceAllreduce test_allreduce(msg_size);
+        test_allreduce.reinit(msg_size);
         run_test_scenario(test_allreduce);
+        run_stress_test_scenario(test_allreduce, stress_repetitions);
+
+        test_reduce_scatter.reinit(msg_size);
+        run_test_scenario(test_reduce_scatter);
+        run_stress_test_scenario(test_reduce_scatter, stress_repetitions);
+
+        // test_allgather.reinit(msg_size);
+        // run_test_scenario(test_allgather);
+        // run_stress_test_scenario(test_allgather, stress_repetitions);
+
         msg_size *= 2;
     }
 }
