@@ -30,8 +30,7 @@ void init_reduce_scatter_medium(ccl::datatype dtype,
 
 #define SWITCH_RUN_TYPE(TYPE, ccl_type) \
     case ccl_type: \
-        e = rs_medium_##TYPE.reduce_scatter( \
-            queue, send_buf, recv_buf, dtype, recv_count, reduction, deps, 1, false, done); \
+        e = rs_medium_##TYPE.reduce_scatter(queue, send_buf, recv_buf, dtype, recv_count, reduction, deps, done); \
         break;
 
 ccl::event run_reduce_scatter_medium(ccl::datatype dtype,
