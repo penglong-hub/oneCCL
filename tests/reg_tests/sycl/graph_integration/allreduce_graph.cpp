@@ -3,17 +3,16 @@
 #include <mpi.h>
 #include <netinet/ip.h>
 #include <sycl/sycl.hpp>
-// #include "buffer.hpp"
-// #include "nd_range.hpp"
 #include "oneapi/ccl.hpp"
-// #include "properties/queue_properties.hpp"
 
 static int size = 0;
 static int rank = 0;
 
+class TestInstance;
+
 // forward function declarations -----------------------------
 
-static void run_test_scenario_unguarded(size_t count);
+static void run_test_scenario_unguarded(TestInstance& test_instance);
 
 // actual code -----------------------------------------------
 
@@ -89,22 +88,10 @@ static std::vector<sycl::device> select_devices() {
     }
 
     return devices;
-    // sycl::context context(devices);
-    // for (auto device : devices) {
-    //     queues.push_back(sycl::queue(context, device, {sycl::property::queue::in_order()}));
-    // }
-    //
-    // // Assign a queue to the current rank
-    // sycl::queue& q = queues[rank % queues.size()];
 }
 
 class TestInstance {
-    // TODO
-    // sycl::buffer<int, 1> send_buf;
-    // sycl::buffer<int, 1> recv_buf;
-
-    // static constexpr size_t count = 10 * 1024 * 1024;
-
+protected:
     std::vector<sycl::device> devices;
     sycl::context context;
     sycl::queue q;
@@ -116,9 +103,10 @@ class TestInstance {
     ccl::context ccl_context;
     ccl::communicator comm;
     ccl::stream stream;
+    std::string name;
 
 public:
-    TestInstance(size_t count)
+    TestInstance(std::string name, size_t count)
             : devices(select_devices()),
               context(devices),
               q(context, devices[rank], sycl::property_list{ sycl::property::queue::in_order{} }),
@@ -130,7 +118,8 @@ public:
               ccl_device(ccl::create_device(devices[rank])),
               ccl_context(ccl::create_context(context)),
               comm(ccl::create_communicator(size, rank, ccl_device, ccl_context, kvs)),
-              stream(ccl::create_stream(q)) {
+              stream(ccl::create_stream(q)),
+              name(name) {
         std::cout << "Running on " << q.get_device().get_info<sycl::info::device::name>() << "\n";
     }
 
@@ -142,6 +131,23 @@ public:
     sycl::queue& get_queue() {
         return q;
     }
+
+    std::string get_name() {
+        return name;
+    }
+
+    size_t get_count() {
+        return count;
+    }
+
+    virtual void init_clear_buffers() = 0;
+    virtual ccl::event run_test() = 0;
+    virtual void check_test() = 0;
+};
+
+class TestInstanceAllreduce : public TestInstance {
+public:
+    TestInstanceAllreduce(size_t count) : TestInstance(std::string("allreduce"), count) {}
 
     void init_clear_buffers() {
         int* send_buf = this->send_buf;
@@ -200,7 +206,7 @@ public:
 
         int check_sum = 0;
 
-        for (int i = 1; i <= l_size; ++i) {
+        for (size_t i = 1; i <= l_size; ++i) {
             check_sum += i;
         }
 
@@ -259,12 +265,13 @@ uint64_t get_millis() {
     return static_cast<uint64_t>(time_since_epoch_millis);
 }
 
-void run_test_scenario(size_t count) {
+void run_test_scenario(TestInstance& test_instance) {
     if (rank == 0) {
-        std::cout << "Running size for int buffer count: " << count << std::endl;
+        std::cout << "Running size for int buffer count: " << test_instance.get_count()
+                  << std::endl;
     }
     try {
-        run_test_scenario_unguarded(count);
+        run_test_scenario_unguarded(test_instance);
     }
     catch (const sycl::exception& e) {
         std::cout << "EXCEPTION OCCURRED:" << std::endl
@@ -275,13 +282,14 @@ void run_test_scenario(size_t count) {
     }
 }
 
-void run_stress_test_scenario(size_t count, size_t repetitions) {
+void run_stress_test_scenario(TestInstance& test_instance, size_t repetitions) {
     if (rank == 0) {
-        std::cout << "Running stress test size for int buffer count: " << count << std::endl;
+        std::cout << "Running stress test size for int buffer count: " << test_instance.get_count()
+                  << std::endl;
     }
     try {
         for (size_t i = 0; i < repetitions; ++i) {
-            run_test_scenario_unguarded(count);
+            run_test_scenario_unguarded(test_instance);
         }
     }
     catch (const sycl::exception& e) {
@@ -293,15 +301,11 @@ void run_stress_test_scenario(size_t count, size_t repetitions) {
     }
 }
 
-static void run_test_scenario_unguarded(size_t count) {
-    TestInstance test_instance(count);
-
+static void run_test_scenario_unguarded(TestInstance& test_instance) {
     std::vector<uint64_t> timestamps;
     timestamps.reserve(5);
 
-    const size_t iterations_in_batch = 1000;
-    // const size_t iterations_in_batch = 30;
-    // const size_t iterations_in_batch = 1;
+    const size_t iterations_in_batch = 100;
 
     // warmup
     {
@@ -337,14 +341,11 @@ static void run_test_scenario_unguarded(size_t count) {
         if (rank == 0)
             std::cout << "run done" << std::endl;
     }
-    // test_instance.check_test();
     test_instance.check_test();
     test_instance.init_clear_buffers();
 
     timestamps.push_back(get_millis());
 
-    // TODO only temporary
-    // return;
     sycl::ext::oneapi::experimental::command_graph graph(test_instance.get_queue().get_context(),
                                                          test_instance.get_queue().get_device());
     {
@@ -366,7 +367,6 @@ static void run_test_scenario_unguarded(size_t count) {
 
     timestamps.push_back(get_millis());
 
-    // test_instance.check_test();
     test_instance.init_clear_buffers();
 
     {
@@ -432,7 +432,8 @@ static void run_test_scenario_unguarded(size_t count) {
                      static_cast<double>(timestamp_diffs[regular_idx]);
 
     if (rank == 0) {
-        std::cout << "Sycl graph speedup [" << count << "]: " << speedup * 100 << " %" << std::endl;
+        std::cout << "Sycl graph speedup [" << test_instance.get_name() << ": "
+                  << test_instance.get_count() << "]: " << speedup * 100 << " %" << std::endl;
         std::cout << "Finished scenario" << std::endl;
     }
 }
@@ -454,15 +455,10 @@ int main(int argc, char* argv[]) {
 
     const size_t stress_repetitions = 10;
 
-    size_t msg_size = 524288;
-    // for (size_t i = 0; i < 16; ++i) {
-    for (size_t i = 0; i < 8; ++i) {
-        run_test_scenario(msg_size);
+    size_t msg_size = 1;
+    for (size_t i = 0; i < 26; ++i) {
+        TestInstanceAllreduce test_allreduce(msg_size);
+        run_test_scenario(test_allreduce);
         msg_size *= 2;
     }
-    // msg_size = 1;
-    // for (size_t i = 0; i < 16; ++i) {
-    //     run_stress_test_scenario(msg_size, stress_repetitions);
-    //     msg_size *= 2;
-    // }
 }
