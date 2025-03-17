@@ -93,7 +93,7 @@ env_data::env_data()
           enable_atl_cache(1),
           enable_sync_coll(0),
           enable_extra_ep(0),
-          enable_auto_cache(1),
+          enable_auto_cache(0),
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
           enable_omp_allreduce(1),
           omp_allreduce_num_threads("1:1-511;2:512-1023;4:1024-4095;8:4096-8191;16:8192-32767;32:32768-max"),
