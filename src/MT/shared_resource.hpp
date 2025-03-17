@@ -86,7 +86,10 @@ public:
         ccl_stream *stream,
         std::vector<void *> ptrs,
         int exchange_id = 0) {
+        std::mutex &mutex = resource_mutexes[comm->global_current_id];
+        mutex.lock();
         hash_table[exchange_id][comm->rank()] = ptrs;
+        mutex.unlock();
         pthread_barrier_wait(&barrier_waits[comm->global_current_id]);
     }
 
@@ -124,6 +127,7 @@ public:
                 const auto &ptr = hash_table[exchange_id][peer_rank_node][handle_index];
                 remote_ptrs[peer_rank] = (T *)ptr;
             }
+            CCL_ASSERT(remote_ptrs[peer_rank] != NULL);
         }
         return remote_ptrs;
     }
