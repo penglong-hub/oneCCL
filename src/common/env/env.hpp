@@ -226,6 +226,7 @@ public:
     size_t sycl_allgatherv_small_threshold;
     size_t sycl_allgatherv_medium_threshold;
     size_t sycl_allgatherv_scaleout_threshold;
+    std::string sycl_allgatherv_scaleout_algo;
 
     bool enable_sycl_kernels;
 
