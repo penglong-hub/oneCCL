@@ -92,8 +92,12 @@ inline void comm_barrier(ccl_comm_barrier_data barrier_data,
     const int comm_size = barrier_data.size();
 
     if (gpu_counter_increase) {
-        if (idx == 0)
+        if (idx == 0) {
             barrier_data.inc_gpu(1);
+        }
+        // this works because there is only a single workgroup
+        // the barrier does not work between workgroups
+        // and multiple workgroups yield incorrect results
         it.barrier();
     }
 
