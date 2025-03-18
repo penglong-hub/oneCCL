@@ -744,9 +744,9 @@ int main(int argc, char* argv[]) {
         run_test_scenario(test_reduce_scatter);
         run_stress_test_scenario(test_reduce_scatter, stress_repetitions);
 
-        // test_allgather.reinit(msg_size);
-        // run_test_scenario(test_allgather);
-        // run_stress_test_scenario(test_allgather, stress_repetitions);
+        test_allgather.reinit(msg_size);
+        run_test_scenario(test_allgather);
+        run_stress_test_scenario(test_allgather, stress_repetitions);
 
         msg_size *= 2;
     }

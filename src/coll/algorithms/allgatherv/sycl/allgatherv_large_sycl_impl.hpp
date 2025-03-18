@@ -62,6 +62,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
+    bool is_recording = use_recording_path(q);
 
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
@@ -100,7 +101,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
     if (is_xelink_read) {
         LOG_DEBUG("allgatherv large copy engine read");
         // TODO: can we change it to even_comm
-        sycl::event barrier_event1 = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+        sycl::event barrier_event1 = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
 
         std::vector<sycl::event> cp_events(even_comm->size());
         for (int i = 0; i < even_comm->size(); i++) {
@@ -130,7 +131,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
         }
 
         // TODO: we can remove this barrier when single tile is used
-        barrier_event2 = invoke_barrier(pair_comm, q, cp_events, is_cpu_barrier);
+        barrier_event2 = invoke_barrier(pair_comm, q, cp_events, is_cpu_barrier, is_recording);
     }
     else {
         LOG_DEBUG("allgatherv large copy engine write");
@@ -150,7 +151,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
                 h.memcpy(xelink_tgt, send_buf, dsize * send_count);
             });
         }
-        sycl::event barrier_event1 = invoke_barrier(even_comm, q, cp_events1, is_cpu_barrier);
+        sycl::event barrier_event1 = invoke_barrier(even_comm, q, cp_events1, is_cpu_barrier, is_recording);
 
         if (is_multi_tile) {
             std::vector<sycl::event> cp_events2(even_comm->size());
@@ -167,7 +168,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
                     h.memcpy(dst, src, dsize * send_count);
                 });
             }
-            barrier_event2 = invoke_barrier(pair_comm, q, cp_events2, is_cpu_barrier);
+            barrier_event2 = invoke_barrier(pair_comm, q, cp_events2, is_cpu_barrier, is_recording);
         }
         else {
             barrier_event2 = barrier_event1;
@@ -198,6 +199,7 @@ ccl::event allgatherv_large_impl_ipc(const void* send_buf,
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
+    bool is_recording = use_recording_path(q);
 
     std::array<void*, MAX_GPUS> local_peer_even_ptrs, local_local_ptrs, local_peer_pair_ptrs;
     for (int i = 0; i < even_comm->size(); i++) {
@@ -209,7 +211,7 @@ ccl::event allgatherv_large_impl_ipc(const void* send_buf,
         local_peer_pair_ptrs[i] = (char*)sycl_ptrs.mdfi_ptr_wr + offset_bytes;
     }
 
-    sycl::event barrier_event1 = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+    sycl::event barrier_event1 = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
 
     constexpr int work_group_size = 16;
 
@@ -228,7 +230,7 @@ ccl::event allgatherv_large_impl_ipc(const void* send_buf,
             });
     });
 
-    sycl::event barrier_event2 = invoke_barrier(node_comm, q, { kernel_event }, is_cpu_barrier);
+    sycl::event barrier_event2 = invoke_barrier(node_comm, q, { kernel_event }, is_cpu_barrier, is_recording);
     return ccl::event::create_from_native(barrier_event2);
 }
 
@@ -245,6 +247,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
                                      const ccl::vector_class<ccl::event>& deps) {
     LOG_DEBUG("allgatherv large kernel with tmp buffer");
     sycl::queue q = global_stream->get_native_stream();
+    bool is_recording = use_recording_path(q);
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const size_t dsize = ccl_dtype.size();
@@ -360,7 +363,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
             work_events.push_back(e);
         }
 
-        sycl::event barrier_event1 = invoke_barrier(node_comm, q, work_events, is_cpu_barrier);
+        sycl::event barrier_event1 = invoke_barrier(node_comm, q, work_events, is_cpu_barrier, is_recording);
         work_events.clear();
 
         constexpr int work_group_size = 16;
@@ -443,7 +446,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
         // pipeline epilogue - copy the final output chunk from tmp_buffer to recv_buffer
         if (nc == num_chunks - 1 && is_multi_tile) {
             sycl::event barrier_event2;
-            barrier_event2 = invoke_barrier(node_comm, q, work_events, is_cpu_barrier);
+            barrier_event2 = invoke_barrier(node_comm, q, work_events, is_cpu_barrier, is_recording);
             work_events.clear();
 
             // TODO: find when to use single kernel copy vs memcpys
