@@ -43,6 +43,10 @@ public:
     }
 
     ccl_comm_attr_impl(const typename version_traits_t::return_type& version) : version(version) {}
+    ccl_comm_attr_impl(const ccl::comm_attr& attr) {
+        version = attr.get<ccl::comm_attr_id::version>();
+        blocking = attr.get<ccl::comm_attr_id::blocking>();
+    }
 
     template <comm_attr_id attr_id>
     bool is_valid() const noexcept {
