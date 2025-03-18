@@ -8,7 +8,7 @@
 namespace ccl {
 namespace v1 {
 
-static ccl::event recv_sycl_single_node(sycl::queue& q,
+static ccl::event send_sycl_single_node(sycl::queue& q,
                                         const void* send_buf,
                                         size_t send_count,
                                         ccl::datatype dtype,
@@ -22,7 +22,7 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
     auto node_peer_rank = node_comm->get_rank_from_global(peer_rank);
     auto node_curr_rank = node_comm->rank();
 
-    LOG_DEBUG("recv_sycl_single_node: send_buf=",
+    LOG_DEBUG("send_sycl_single_node: send_buf=",
               send_buf,
               ", count=",
               send_count,
@@ -54,10 +54,11 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
     ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
 
     ccl::event ret_evt;
+    auto sycl_deps = get_sycl_events(deps);
 
     // Write mode => we do a device memcpy (local->remote) then ack-report
     if (!ccl::global_data::env().sycl_pt2pt_read) {
-        LOG_DEBUG("recv_sycl_single_node: write mode enabled");
+        LOG_DEBUG("send_sycl_single_node: write mode enabled");
 
         ccl_buffer out_buf;
         sched->get_memory().handle_manager.get(0, 0, out_buf, node_comm, /*pt2pt_op=*/true);
@@ -65,11 +66,10 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
         CCL_THROW_IF_NOT(out_buf.get_ptr(), "no pointer from peer in write mode");
 
         int bytes = ccl::get_datatype_size(dtype) * send_count;
-        auto sycl_deps = get_sycl_events(deps);
         sycl::event copy_event = q.memcpy(out_buf.get_ptr(), send_buf, bytes, sycl_deps);
 
         sycl::event ack_event = post_host_task_ack(q,
-                                                   copy_event,
+                                                   std::vector<sycl::event>{ copy_event },
                                                    comm,
                                                    /*do_send=*/true,
                                                    node_peer_rank,
@@ -77,16 +77,13 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
 
         ret_evt = ccl::event::create_from_native(ack_event);
 
-        LOG_DEBUG("recv_sycl_single_node: ack_report done, ack_tag=", pt2pt_ack_tag);
+        LOG_DEBUG("send_sycl_single_node: ack_report done, ack_tag=", pt2pt_ack_tag);
     }
     // Read mode => remote side will do the copy, we only do ack-accept
     else {
-        LOG_DEBUG("recv_sycl_single_node: read mode enabled");
-        auto sycl_deps = get_sycl_events(deps);
-        auto e = submit_wait_on_events(q, sycl_deps);
-
+        LOG_DEBUG("send_sycl_single_node: read mode enabled");
         sycl::event ack_event = post_host_task_ack(q,
-                                                   e,
+                                                   sycl_deps,
                                                    comm,
                                                    /*do_send=*/false,
                                                    node_peer_rank,
@@ -94,7 +91,7 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
 
         ret_evt = ccl::event::create_from_native(ack_event);
 
-        LOG_DEBUG("recv_sycl_single_node: ack_accept done, ack_tag=", pt2pt_ack_tag);
+        LOG_DEBUG("send_sycl_single_node: ack_accept done, ack_tag=", pt2pt_ack_tag);
     }
 
     done = true;
@@ -124,7 +121,7 @@ ccl::event send_sycl(sycl::queue& q,
     }
 
     if (is_single_node) {
-        return recv_sycl_single_node(
+        return send_sycl_single_node(
             q, send_buf, send_count, dtype, peer_rank, comm, global_stream, attr, deps, done);
     }
     else {

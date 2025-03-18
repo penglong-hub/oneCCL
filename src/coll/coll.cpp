@@ -1898,13 +1898,15 @@ ccl::event ccl_recv(void* recv_buf,
                                                           {}, // hint_algo
                                                           false); // is_scaleout
     if (can_use_sycl_kernels(param)) {
+        if (comm->is_multi_thread_instance() == true) {
+            CCL_THROW("|CCL_SYCL| RECV operation doesn't support multithreaded case yet");
+        }
         if (!group_impl::is_group_active) {
             LOG_DEBUG(
                 "|CCL_SYCL| recv selects sycl-kernels recv_count: ", count, ", datatype: ", dtype);
             ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
             auto q = op_stream->get_native_stream();
             auto dummy_unused_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
-
             recv_operation = [=, &q, &deps]() -> ccl::event {
                 bool done = false;
                 ccl::event ccl_event = recv_sycl(q,
@@ -1991,6 +1993,9 @@ ccl::event ccl_send(const void* send_buf,
                                                           {}, // hint_algo
                                                           false); // is_scaleout
     if (can_use_sycl_kernels(param)) {
+        if (comm->is_multi_thread_instance() == true) {
+            CCL_THROW("|CCL_SYCL| SEND operation doesn't support multithreaded case yet");
+        }
         if (!group_impl::is_group_active) {
             LOG_DEBUG("|CCL_SYCL| send selects sycl-kernels send_count: ",
                       send_count,
@@ -1999,7 +2004,6 @@ ccl::event ccl_send(const void* send_buf,
 
             ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
             auto q = op_stream->get_native_stream();
-
             auto dummy_unused_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
             send_operation = [=, &q, &deps]() -> ccl::event {
                 bool done = false;

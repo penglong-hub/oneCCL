@@ -47,7 +47,6 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
         new ze_handle_exchange_entry(sched, node_comm, buffer, ccl_comm::invalid_rank, info);
 
     exchange_entry->start();
-    entry_factory::create<ze_pt2pt_barrier_entry>(sched, node_comm, info.peer_rank);
     while (!exchange_entry->is_completed()) {
         exchange_entry->update();
     }
@@ -55,6 +54,7 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
     ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
 
     ccl::event ret_evt;
+    auto sycl_deps = get_sycl_events(deps);
 
     // Read mode => remote pointer -> local buffer
     if (ccl::global_data::env().sycl_pt2pt_read) {
@@ -66,11 +66,10 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
         CCL_THROW_IF_NOT(out_buf.get_ptr(), "no pointer from peer in read mode");
 
         int bytes = ccl::get_datatype_size(dtype) * count;
-        auto sycl_deps = get_sycl_events(deps);
         sycl::event copy_event = q.memcpy(recv_buf, out_buf.get_ptr(), bytes, sycl_deps);
 
         sycl::event ack_event = post_host_task_ack(q,
-                                                   copy_event,
+                                                   std::vector<sycl::event>{ copy_event },
                                                    comm,
                                                    /*do_send=*/true,
                                                    node_peer_rank,
@@ -82,11 +81,9 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
     // Write mode => we just do ack-accept from the sender
     else {
         LOG_DEBUG("recv_sycl_single_node: write mode enabled");
-        auto sycl_deps = get_sycl_events(deps);
-        auto e = submit_wait_on_events(q, sycl_deps);
 
         sycl::event ack_event = post_host_task_ack(q,
-                                                   e,
+                                                   sycl_deps,
                                                    comm,
                                                    /*do_send=*/false,
                                                    node_peer_rank,
