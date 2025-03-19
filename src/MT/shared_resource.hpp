@@ -17,7 +17,6 @@ class shared_resources {
 private:
     std::unordered_map<int, std::mutex> resource_mutexes;
     std::unordered_map<int, int> barrier_initialized_flags;
-    std::unordered_map<int, pthread_mutex_t> barrier_mutexes;
 
 public:
     std::unordered_map<int, rank_info_vec_t> rank_info_vec_globs;
@@ -35,34 +34,39 @@ public:
         hash_table.clear();
         barrier_waits.clear();
         rank_info_vec_globs.clear();
-        barrier_mutexes.clear();
         barrier_initialized_flags.clear();
         resource_mutexes.clear();
         all_hostnames_raw_globs.clear();
     }
 
     void resize_rank_info_vec_glob(size_t new_size, int global_id) {
-        std::lock_guard<std::mutex> lock(resource_mutexes[global_id]);
+        std::lock_guard<std::mutex> lock(get_resource_mutex(global_id));
         rank_info_vec_globs[global_id].resize(new_size);
     }
 
     void resize_all_hostnames_raw(size_t new_size, int global_id) {
-        std::lock_guard<std::mutex> lock(resource_mutexes[global_id]);
+        std::lock_guard<std::mutex> lock(get_resource_mutex(global_id));
         all_hostnames_raw_globs[global_id].resize(new_size);
     }
 
+    std::mutex &get_resource_mutex(int global_id) {
+        static std::mutex mu;
+        std::lock_guard<std::mutex> guard(mu);
+        return resource_mutexes[global_id];
+    }
+
     std::vector<char> &get_all_hostnames_raw_glob(int global_id) {
-        std::lock_guard<std::mutex> lock(resource_mutexes[global_id]);
+        std::lock_guard<std::mutex> lock(get_resource_mutex(global_id));
         return all_hostnames_raw_globs[global_id];
     }
 
     rank_info_vec_t &get_rank_info_vec_glob(int global_id) {
-        std::lock_guard<std::mutex> lock(resource_mutexes[global_id]);
+        std::lock_guard<std::mutex> lock(get_resource_mutex(global_id));
         return rank_info_vec_globs[global_id];
     }
 
     void init_barrier_wait(int threads_num, int global_id) {
-        std::mutex &mutex = resource_mutexes[global_id];
+        std::mutex &mutex = get_resource_mutex(global_id);
 
         mutex.lock();
 
@@ -86,10 +90,12 @@ public:
         ccl_stream *stream,
         std::vector<void *> ptrs,
         int exchange_id = 0) {
-        std::mutex &mutex = resource_mutexes[comm->global_current_id];
-        mutex.lock();
-        hash_table[exchange_id][comm->rank()] = ptrs;
-        mutex.unlock();
+        {
+            static std::mutex hash_table_mutex;
+            std::lock_guard<std::mutex> guard(hash_table_mutex);
+            hash_table[exchange_id][comm->rank()] = ptrs;
+        }
+
         pthread_barrier_wait(&barrier_waits[comm->global_current_id]);
     }
 
@@ -109,7 +115,7 @@ public:
         bool dummy_copy = 0,
         std::shared_ptr<ccl_comm> even_comm = nullptr,
         std::shared_ptr<ccl_comm> pair_comm = nullptr) {
-        std::array<T *, N> remote_ptrs;
+        std::array<T *, N> remote_ptrs = {};
         const int rank = comm->rank();
         const int size = comm->size();
 

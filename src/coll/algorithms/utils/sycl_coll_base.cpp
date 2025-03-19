@@ -337,7 +337,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 void coll_initExt(ccl_comm *comm,
                   std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> &hash_table,
                   ccl_stream *global_stream) {
-    static bool is_next_invocation[MAX_NODE_RANKS] = { false };
     // TODO: check all pthread_barrier_wait invokes
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
 
