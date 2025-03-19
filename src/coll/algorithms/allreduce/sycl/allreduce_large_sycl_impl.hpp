@@ -21,6 +21,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    const bool is_recording = use_recording_path(q);
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int node_comm_size = node_comm->size();
@@ -62,7 +63,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
         }
     }
 
-    barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+    barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
     work_event = q.submit([=](sycl::handler &h) {
         h.depends_on(barrier_event);
 
@@ -89,7 +90,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                                        it);
             });
     });
-    barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
+    barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier, is_recording);
 
     // do the average reduction separately after sum
     if (reduction == ccl::reduction::avg) {
@@ -122,6 +123,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    const bool is_recording = use_recording_path(q);
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int node_comm_size = node_comm->size();
@@ -190,7 +192,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
         });
         memcpy_events.push_back(memcpy_event);
 
-        barrier_event = invoke_barrier(node_comm, q, memcpy_events, is_cpu_barrier);
+        barrier_event = invoke_barrier(node_comm, q, memcpy_events, is_cpu_barrier, is_recording);
         memcpy_events.clear();
 
         work_event = q.submit([=](sycl::handler &h) {
@@ -219,7 +221,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                                            it);
                 });
         });
-        barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
+        barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier, is_recording);
 
         // copy reduction result from temp buffer to recv_buffer
         memcpy_event = q.submit([=](sycl::handler &h) {

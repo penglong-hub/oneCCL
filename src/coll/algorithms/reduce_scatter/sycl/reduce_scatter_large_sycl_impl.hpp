@@ -108,6 +108,7 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    const bool is_recording = use_recording_path(q);
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int node_comm_size = node_comm->size();
     CCL_THROW_IF_NOT(node_comm->size() == N,
@@ -136,7 +137,7 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
         offset_count = offset_byte / dsize;
     }
 
-    barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+    barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
 
     // perform kernel on the peeled first unaligned small chunk
     if (offset_byte != 0) {
