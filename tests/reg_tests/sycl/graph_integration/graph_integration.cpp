@@ -406,7 +406,7 @@ public:
         }
     }
     void reinit(size_t new_count) {
-        TestInstance::reinit(new_count*size, new_count, new_count);
+        TestInstance::reinit(new_count * size, new_count, new_count);
     }
 };
 
@@ -527,7 +527,7 @@ public:
         }
     }
     void reinit(size_t new_count) {
-        TestInstance::reinit(new_count, new_count*size, new_count);
+        TestInstance::reinit(new_count, new_count * size, new_count);
     }
 };
 

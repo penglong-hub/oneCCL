@@ -30,8 +30,6 @@
 #include "topology/topo_manager.hpp"
 #include "unordered_coll/unordered_coll.hpp"
 
-
-
 // index = local_rank, value = global_rank
 using ccl_rank2rank_map = std::vector<int>;
 
@@ -156,7 +154,8 @@ public:
         d_count = count;
     }
 
-    void set_remote_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs, std::array<size_t*, MAX_NODE_RANKS> gpu_barrier_ptrs) {
+    void set_remote_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs,
+                         std::array<size_t*, MAX_NODE_RANKS> gpu_barrier_ptrs) {
         assert(!is_set());
         m_is_set = true;
         m_remote_ptrs = ptrs;
@@ -353,7 +352,9 @@ public:
         return m_barrier_data;
     };
 
-    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs0, std::array<size_t*, MAX_NODE_RANKS> ptrs1, size_t* count) {
+    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs0,
+                          std::array<size_t*, MAX_NODE_RANKS> ptrs1,
+                          size_t* count) {
         m_barrier_data.set_remote_ptrs(ptrs0, ptrs1);
         m_barrier_data.set_count_gpu(count);
     }
@@ -684,10 +685,12 @@ public:
     }
 
     ccl_comm_barrier_data barrier_inc(const size_t n = 1) {
-    return comm_impl->barrier_inc(n);
+        return comm_impl->barrier_inc(n);
     }
 
-    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs0, std::array<size_t*, MAX_NODE_RANKS> ptrs1, size_t* count) {
+    void set_barrier_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs0,
+                          std::array<size_t*, MAX_NODE_RANKS> ptrs1,
+                          size_t* count) {
         comm_impl->set_barrier_ptrs(ptrs0, ptrs1, count);
     }
 

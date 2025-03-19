@@ -79,10 +79,9 @@ inline void kernel_barrier(size_t *sync_ptr, const sycl::nd_item<1> it) {
 inline void comm_barrier(ccl_comm_barrier_data barrier_data,
                          const sycl::nd_item<1> it,
                          const bool use_gpu = true,
-                         const bool gpu_counter_increase=false) {
+                         const bool gpu_counter_increase = false) {
     if (!use_gpu)
         return;
-
 
     const size_t idx = it.get_global_linear_id();
     sycl::sub_group sg = it.get_sub_group();
@@ -101,10 +100,11 @@ inline void comm_barrier(ccl_comm_barrier_data barrier_data,
         it.barrier();
     }
 
-
-    const size_t barrier_count = gpu_counter_increase ? barrier_data.count_gpu() : barrier_data.count();
+    const size_t barrier_count =
+        gpu_counter_increase ? barrier_data.count_gpu() : barrier_data.count();
     const int buffer_idx = gpu_counter_increase ? barrier_data.slot_gpu() : barrier_data.slot();
-    std::array<size_t *, MAX_NODE_RANKS> sync_remote_ptrs = gpu_counter_increase ? barrier_data.remote_ptrs_gpu() : barrier_data.remote_ptrs();
+    std::array<size_t *, MAX_NODE_RANKS> sync_remote_ptrs =
+        gpu_counter_increase ? barrier_data.remote_ptrs_gpu() : barrier_data.remote_ptrs();
 
     // increment count in all remote ranks
     if (idx < (size_t)comm_size) {

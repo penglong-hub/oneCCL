@@ -212,7 +212,12 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         size_t *ptrs1 = sycl::malloc_device<size_t>(ptr_count, q);
         q.memset(ptrs1, 0, ptr_count * sizeof(size_t)).wait();
 
-        std::vector<void *> ipc_ptrs{ ptrs0, ptrs1, ptrs0 + num_slots, ptrs1 + num_slots, ptrs0 + 2 * num_slots, ptrs1 + 2 * num_slots };
+        std::vector<void *> ipc_ptrs{ ptrs0,
+                                      ptrs1,
+                                      ptrs0 + num_slots,
+                                      ptrs1 + num_slots,
+                                      ptrs0 + 2 * num_slots,
+                                      ptrs1 + 2 * num_slots };
 
         // do one time initializations
         if (is_initial_invocation) {
@@ -287,12 +292,12 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             size_t sub_comms_size = sub_comms.size();
             size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
             q.submit([=](sycl::handler &h) {
-                h.single_task([=]() {
-                    for(int i = 0; i < sub_comms_size; i++) {
-                        counter[i] = num_slots - 1;
-                    }
-                });
-            }).wait();
+                 h.single_task([=]() {
+                     for (int i = 0; i < sub_comms_size; i++) {
+                         counter[i] = num_slots - 1;
+                     }
+                 });
+             }).wait();
             for (size_t i = 0; i < sub_comms.size(); i++) {
                 auto remote_ptrs = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
                     sub_comms[i], i, ipc_ptrs[i], ipc_handle_map, q_worker, q.get_device(), 1);
@@ -327,15 +332,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             size_t sub_comms_size = sub_comms.size();
             size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
             q.submit([=](sycl::handler &h) {
-                h.single_task([=]() {
-                    for(int i = 0; i < sub_comms_size; i++) {
-                        counter[i] = num_slots - 1;
-                    }
-                });
-            }).wait();
+                 h.single_task([=]() {
+                     for (int i = 0; i < sub_comms_size; i++) {
+                         counter[i] = num_slots - 1;
+                     }
+                 });
+             }).wait();
             for (size_t i = 0; i < sub_comms.size(); i++) {
-                size_t ptrs0_idx = 2*i;
-                size_t ptrs1_idx = 2*i+1;
+                size_t ptrs0_idx = 2 * i;
+                size_t ptrs1_idx = 2 * i + 1;
                 auto remote_ptrs0 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
                     sub_comms[i], ptrs0_idx, ipc_ptrs[ptrs0_idx], sched, q_worker, 1);
                 auto remote_ptrs1 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
@@ -561,15 +566,15 @@ sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
         });
     }
     else {
-
         ccl_comm_barrier_data barrier_data =
             gpu_increment ? comm->barrier_data() : comm->barrier_inc();
         e = q.submit([=](sycl::handler &h) {
             h.depends_on(dep_events);
             h.parallel_for(
                 sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),
-                [=](sycl::nd_item<1> it)
-                    [[sycl::reqd_sub_group_size(16)]] { comm_barrier(barrier_data, it, true, gpu_increment); });
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
+                    comm_barrier(barrier_data, it, true, gpu_increment);
+                });
         });
     }
     return e;

@@ -585,7 +585,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
 
-            work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
+            work_event =
+                invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
 
             work_event = q_use.submit([=](sycl::handler &h) {
                 h.depends_on(work_event);
@@ -626,7 +627,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
         // pipeline epilogue
         // this reduction can also be done from the main kernel as last step with a guard of nc == num_chunks - 1
         if (nc == num_chunks - 1) {
-            work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
+            work_event =
+                invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
 
             const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
             const size_t kernel_size =
@@ -662,7 +664,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
             });
             // when tmp_buf used, perform chunked allgatherv
             if (is_use_tmp) {
-                work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
+                work_event =
+                    invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
 
                 work_event = q_use.submit([=](sycl::handler &h) {
                     h.depends_on(work_event);
@@ -686,7 +689,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 });
 
                 if (is_multi_tile) {
-                    work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
+                    work_event = invoke_barrier(
+                        node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
                     work_event = q_use.submit([=](sycl::handler &h) {
                         h.depends_on(work_event);
 

@@ -375,7 +375,7 @@ sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
                            const std::vector<sycl::event> &dep_events,
                            bool use_cpu,
-                           bool gpu_increment=false);
+                           bool gpu_increment = false);
 
 int get_num_lce();
 
@@ -576,8 +576,8 @@ inline bool can_use_full_vector(const void *send_buf,
 }
 
 inline bool use_recording_path(const sycl::queue &q) {
-    return ccl::global_data::env().sycl_force_recording_path || q.ext_oneapi_get_state() ==
-        sycl::ext::oneapi::experimental::queue_state::recording;
+    return ccl::global_data::env().sycl_force_recording_path ||
+           q.ext_oneapi_get_state() == sycl::ext::oneapi::experimental::queue_state::recording;
 }
 
 inline sycl::event get_last_event(const sycl::queue &q) {
