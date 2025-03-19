@@ -276,8 +276,9 @@ int main(int argc, char* argv[]) {
         // e.g. one group with threads [0,1,2,3]
         std::vector<std::vector<int>> thread_groups;
         std::vector<int> single_group;
-        for (int i = 0; i < threads_num; i++)
+        for (int i = 0; i < threads_num; i++) {
             single_group.push_back(i);
+        }
         thread_groups.push_back(single_group);
         std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss{ ccl::create_main_kvs() };
 
