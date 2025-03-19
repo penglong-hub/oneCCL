@@ -515,14 +515,34 @@ ccl::event alltoall_large_impl(const void *send_buf,
     std::array<T *, N_RANKS> recv_pointers;
 
     if (comm->is_multi_thread_instance() == true) {
-        ccl::global_data::get().shared_data->do_ipc_exchangeExt(comm, ccl::global_data::get().shared_data->hash_table, global_stream, ptrs, 0);
-        send_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, N_RANKS>(node_comm, ccl::global_data::get().shared_data->hash_table, 0, 0, (void *)send_buf, 0, 0, comm->get_even_comm(), comm->get_pair_comm());
-        recv_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, N_RANKS>(node_comm, ccl::global_data::get().shared_data->hash_table, 0, 1, (void *)recv_buf, 0, 0, comm->get_even_comm(), comm->get_pair_comm());
+        ccl::global_data::get().shared_data->do_ipc_exchangeExt(
+            comm, ccl::global_data::get().shared_data->hash_table, global_stream, ptrs, 0);
+        send_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, N_RANKS>(
+            node_comm,
+            ccl::global_data::get().shared_data->hash_table,
+            0,
+            0,
+            (void *)send_buf,
+            0,
+            0,
+            comm->get_even_comm(),
+            comm->get_pair_comm());
+        recv_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, N_RANKS>(
+            node_comm,
+            ccl::global_data::get().shared_data->hash_table,
+            0,
+            1,
+            (void *)recv_buf,
+            0,
+            0,
+            comm->get_even_comm(),
+            comm->get_pair_comm());
         if (comm->is_multi_thread_instance()) {
             pthread_barrier_wait(
                 &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
         }
-    } else {
+    }
+    else {
         auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
         send_pointers = get_ipc_ptrs<T, N_RANKS>(node_comm, 0, (void *)send_buf, sched);
         recv_pointers = get_ipc_ptrs<T, N_RANKS>(node_comm, 1, (void *)recv_buf, sched);

@@ -30,11 +30,11 @@ struct thread_params {
 
 void thread_func_alltoall(thread_params params) {
     int global_thread_id = params.global_thread_id;
-    int count            = params.count;
-    int debug            = params.debug;
+    int count = params.count;
+    int debug = params.debug;
 
     int rank_in_group = -1;
-    int group_size    = -1;
+    int group_size = -1;
     ccl::shared_ptr_class<ccl::kvs> kvs;
     size_t group_index = 0;
 
@@ -44,9 +44,9 @@ void thread_func_alltoall(thread_params params) {
         auto it = std::find(group.begin(), group.end(), global_thread_id);
         if (it != group.end()) {
             rank_in_group = static_cast<int>(std::distance(group.begin(), it));
-            group_size    = static_cast<int>(group.size());
-            kvs           = (*params.kvss)[i];
-            group_index   = i;
+            group_size = static_cast<int>(group.size());
+            kvs = (*params.kvss)[i];
+            group_index = i;
             break;
         }
     }
@@ -57,10 +57,10 @@ void thread_func_alltoall(thread_params params) {
     }
 
     // Create SYCL objects for this thread
-    auto q       = queues[global_thread_id];
-    auto dev     = ccl::create_device(q.get_device());
-    auto ctx     = ccl::create_context(q.get_context());
-    auto stream  = ccl::create_stream(q);
+    auto q = queues[global_thread_id];
+    auto dev = ccl::create_device(q.get_device());
+    auto ctx = ccl::create_context(q.get_context());
+    auto stream = ccl::create_stream(q);
 
     // Create communicator using rank_in_group, group_size, and kvs
     auto comm = ccl::create_communicatorExt(group_size, rank_in_group, dev, ctx, kvs);
@@ -68,8 +68,7 @@ void thread_func_alltoall(thread_params params) {
     if (debug) {
         std::lock_guard<std::mutex> lock(mu);
         std::cout << "[DEBUG] Created comm for global_thread_id " << global_thread_id
-                  << " in group_index " << group_index
-                  << " with rank_in_group " << rank_in_group
+                  << " in group_index " << group_index << " with rank_in_group " << rank_in_group
                   << "/" << group_size << std::endl;
     }
 
@@ -87,8 +86,8 @@ void thread_func_alltoall(thread_params params) {
     // Then we will need to check results after alltoall
     auto e = q.submit([&](auto& h) {
         h.parallel_for(count * group_size, [=](auto id) {
-            send_buf[id] = (id / count) + 1;  // each block of "count" elements is rank+1
-            recv_buf[id] = -1;               // marker for "unset"
+            send_buf[id] = (id / count) + 1; // each block of "count" elements is rank+1
+            recv_buf[id] = -1; // marker for "unset"
         });
     });
     std::vector<ccl::event> deps;
@@ -104,7 +103,7 @@ void thread_func_alltoall(thread_params params) {
             });
         });
         e.wait(); // Wait to ensure data is available
-    
+
         // Print out contents of send_buf
         host_accessor check_buf_acc_send(check_buf_send, read_only);
         {
@@ -124,7 +123,6 @@ void thread_func_alltoall(thread_params params) {
 
     ccl::alltoall(send_buf, recv_buf, count, comm, stream, attr, deps).wait();
 
-
     if (debug) {
         buffer<int> debug_recv(count * group_size);
         q.submit([&](auto& h) {
@@ -137,11 +135,11 @@ void thread_func_alltoall(thread_params params) {
         host_accessor dbg(debug_recv, read_only);
         {
             std::lock_guard<std::mutex> lock(mu);
-            std::cout << "[DEBUG] Thread " << global_thread_id
-                      << " alltoall recv_buf = [";
+            std::cout << "[DEBUG] Thread " << global_thread_id << " alltoall recv_buf = [";
             for (int i = 0; i < count * group_size; i++) {
                 std::cout << dbg[i];
-                if (i < (count * group_size - 1)) std::cout << ", ";
+                if (i < (count * group_size - 1))
+                    std::cout << ", ";
             }
             std::cout << "]" << std::endl;
         }
@@ -152,17 +150,17 @@ void thread_func_alltoall(thread_params params) {
     // We'll do this check *on device* to match your reference snippet.
     buffer<int> check_buf(count * group_size);
     q.submit([&](auto& h) {
-        accessor check_buf_acc(check_buf, h, write_only);
-        h.parallel_for(count * group_size, [=](auto id) {
-            // if recv_buf[id] != (rank + 1), mark as -1, else 0
-            if (recv_buf[id] != (rank_in_group + 1)) {
-                check_buf_acc[id] = -1;
-            }
-            else {
-                check_buf_acc[id] = 0;
-            }
-        });
-    }).wait();
+         accessor check_buf_acc(check_buf, h, write_only);
+         h.parallel_for(count * group_size, [=](auto id) {
+             // if recv_buf[id] != (rank + 1), mark as -1, else 0
+             if (recv_buf[id] != (rank_in_group + 1)) {
+                 check_buf_acc[id] = -1;
+             }
+             else {
+                 check_buf_acc[id] = 0;
+             }
+         });
+     }).wait();
 
     // Finally, gather check results on the host side
     {
@@ -189,13 +187,11 @@ int main(int argc, char* argv[]) {
     std::string task_name;
 
     // Define long options
-    struct option long_options[] = {
-        { "buffer-count", required_argument, 0, 'b' },
-        { "threads",      required_argument, 0, 't' },
-        { "debug",        required_argument, 0, 'd' },
-        { "task",         required_argument, 0, 'k' },
-        { 0, 0, 0, 0 }
-    };
+    struct option long_options[] = { { "buffer-count", required_argument, 0, 'b' },
+                                     { "threads", required_argument, 0, 't' },
+                                     { "debug", required_argument, 0, 'd' },
+                                     { "task", required_argument, 0, 'k' },
+                                     { 0, 0, 0, 0 } };
 
     // Parse options using getopt
     int option_index = 0;
@@ -237,8 +233,7 @@ int main(int argc, char* argv[]) {
                 break;
             }
             default: {
-                std::cerr << "Usage: " << argv[0]
-                          << " --buffer-count <BUFFER_COUNT>"
+                std::cerr << "Usage: " << argv[0] << " --buffer-count <BUFFER_COUNT>"
                           << " --threads <THREADS_PER_PROCESS>"
                           << " --debug <DEBUG>"
                           << " --task <TASK_NAME>" << std::endl;
@@ -311,16 +306,15 @@ int main(int argc, char* argv[]) {
     }
     else if (task_name == "two_group") {
         // Example: group1 = [0,2], group2 = [1,3] if threads_num=4
-        std::vector<std::vector<int>> thread_groups{ {0, 2}, {1, 3} };
-        std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss{
-            ccl::create_main_kvs(),
-            ccl::create_main_kvs()
-        };
+        std::vector<std::vector<int>> thread_groups{ { 0, 2 }, { 1, 3 } };
+        std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss{ ccl::create_main_kvs(),
+                                                           ccl::create_main_kvs() };
         execute_task(thread_groups, kvss);
     }
     else if (task_name == "multi_group") {
         // Example: multiple pairs: [0,1], [2,3], [4,5], ...
-        std::vector<std::vector<int>> thread_groups{ { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 }, {8, 9}, {10, 11} };
+        std::vector<std::vector<int>> thread_groups{ { 0, 1 }, { 2, 3 }, { 4, 5 },
+                                                     { 6, 7 }, { 8, 9 }, { 10, 11 } };
         // Each group needs a separate KVS
         std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss;
         for (size_t i = 0; i < thread_groups.size(); i++) {
