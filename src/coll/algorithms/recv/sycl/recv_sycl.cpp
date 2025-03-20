@@ -124,6 +124,32 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
     return ret_evt;
 }
 
+static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
+                                           void* recv_buf,
+                                           size_t recv_count,
+                                           ccl::datatype dtype,
+                                           int peer_rank,
+                                           ccl_comm* comm,
+                                           ccl_stream* global_stream,
+                                           const pt2pt_attr& /*attr*/,
+                                           const std::vector<ccl::event>& deps,
+                                           bool& done) {
+    auto node_comm = comm->get_node_comm();
+    auto& g_shared_res = *ccl::global_data::get().shared_data;
+
+    g_shared_res.do_ipc_exchangeExt(
+        comm, g_shared_res.hash_table, global_stream, { recv_buf }, 0 /*exchange_id*/);
+
+    auto sycl_deps = get_sycl_events(deps);
+    auto ret_sycl_event = submit_wait_on_events(q, sycl_deps);
+
+    //we do no local copy, just ack accept
+    pthread_barrier_wait(&g_shared_res.barrier_waits[comm->global_current_id]);
+
+    done = true;
+    return ccl::event::create_from_native(ret_sycl_event);
+}
+
 ccl::event recv_sycl(sycl::queue& q,
                      void* recv_buf,
                      size_t count,
@@ -148,8 +174,14 @@ ccl::event recv_sycl(sycl::queue& q,
     }
 
     if (is_single_node) {
-        return recv_sycl_single_node(
-            q, recv_buf, count, dtype, peer_rank, comm, global_stream, attr, deps, done);
+        if (comm->is_multi_thread_instance() == true) {
+            return recv_mt_sycl_single_node(
+                q, recv_buf, count, dtype, peer_rank, comm, global_stream, attr, deps, done);
+        }
+        else {
+            return recv_sycl_single_node(
+                q, recv_buf, count, dtype, peer_rank, comm, global_stream, attr, deps, done);
+        }
     }
     else {
         done = false;

@@ -124,6 +124,52 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
     return ret_evt;
 }
 
+static ccl::event send_mt_sycl_single_node(sycl::queue& q,
+                                           const void* send_buf,
+                                           size_t send_count,
+                                           ccl::datatype dtype,
+                                           int peer_rank,
+                                           ccl_comm* comm,
+                                           ccl_stream* global_stream,
+                                           const pt2pt_attr& /*attr*/,
+                                           const std::vector<ccl::event>& deps,
+                                           bool& done) {
+    done = false;
+
+    auto& g_shared_res = *ccl::global_data::get().shared_data;
+    auto node_comm = comm->get_node_comm();
+
+    g_shared_res.do_ipc_exchangeExt(comm,
+                                    g_shared_res.hash_table,
+                                    global_stream,
+                                    { const_cast<void*>(send_buf) },
+                                    0 /*exchange_id*/);
+
+    using arr_t = std::array<char*, 1>;
+    arr_t remote_ptrs =
+        g_shared_res.get_ipc_ptrsExt<char, 1>(node_comm,
+                                              g_shared_res.hash_table,
+                                              /*comm_index=*/0,
+                                              /*handle_index=*/0,
+                                              const_cast<void*>(send_buf), // local_ptr
+                                              /*exchange_id=*/0);
+
+    // the peer's pointer is remote_ptrs[peer_rank]
+    char* peer_recv_ptr = remote_ptrs[peer_rank];
+
+    // do q.memcpy(...) from send_buf => peer_recv_ptr
+    auto sycl_deps = get_sycl_events(deps);
+    size_t bytes = ccl::get_datatype_size(dtype) * send_count;
+    sycl::event copy_event = q.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
+
+    copy_event.wait();
+
+    pthread_barrier_wait(&g_shared_res.barrier_waits[comm->global_current_id]);
+
+    done = true;
+    return ccl::event::create_from_native(copy_event);
+}
+
 ccl::event send_sycl(sycl::queue& q,
                      const void* send_buf,
                      size_t send_count,
@@ -148,8 +194,14 @@ ccl::event send_sycl(sycl::queue& q,
     }
 
     if (is_single_node) {
-        return send_sycl_single_node(
-            q, send_buf, send_count, dtype, peer_rank, comm, global_stream, attr, deps, done);
+        if (comm->is_multi_thread_instance() == true) {
+            return send_mt_sycl_single_node(
+                q, send_buf, send_count, dtype, peer_rank, comm, global_stream, attr, deps, done);
+        }
+        else {
+            return send_sycl_single_node(
+                q, send_buf, send_count, dtype, peer_rank, comm, global_stream, attr, deps, done);
+        }
     }
     else {
         done = false;
