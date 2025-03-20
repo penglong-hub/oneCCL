@@ -97,8 +97,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         ccl::global_data::env().allreduce_algo_raw,
                         " not supported");
         RETURN_FALSE_IF(
-            param.reduction != ccl::reduction::sum &&
-                (param.reduction != ccl::reduction::avg || ccl::global_data::env().sycl_esimd),
+            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg,
             "Allreduce only supports sum/avg reductions");
     }
 
@@ -169,8 +168,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         ccl::global_data::env().reduce_scatter_algo_raw,
                         " not supported");
         RETURN_FALSE_IF(
-            param.reduction != ccl::reduction::sum &&
-                (param.reduction != ccl::reduction::avg || ccl::global_data::env().sycl_esimd),
+            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg,
             "Reduce_scatter only supports sum/avg reductions");
     }
 

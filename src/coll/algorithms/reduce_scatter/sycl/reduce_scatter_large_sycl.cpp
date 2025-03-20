@@ -12,6 +12,8 @@
                                                const void *send_buf, \
                                                void *recv_buf, \
                                                size_t recv_count, \
+                                               ccl::reduction reduction, \
+                                               const ccl::vector_class<ccl::event> &deps, \
                                                bool &done);
 
 REDUCE_SCATTER_LARGE_API_DECL(fp16);
@@ -38,13 +40,17 @@ void init_reduce_scatter_large(ccl::datatype dtype,
 }
 
 #define SWITCH_RUN_TYPE(TYPE, ccl_type) \
-    case ccl_type: e = run_reduce_scatter_large_##TYPE(dtype, queue, send_buf, recv_buf, recv_count, done); break;
+    case ccl_type: \
+        e = run_reduce_scatter_large_##TYPE(dtype, queue, send_buf, recv_buf, recv_count, reduction, deps, done); \
+        break;
 
 ccl::event run_reduce_scatter_large(ccl::datatype dtype,
                                     sycl::queue &queue,
                                     const void *send_buf,
                                     void *recv_buf,
                                     size_t recv_count,
+                                    ccl::reduction reduction,
+                                    const ccl::vector_class<ccl::event> &deps,
                                     bool &done) {
     ccl::event e;
     switch (dtype) {

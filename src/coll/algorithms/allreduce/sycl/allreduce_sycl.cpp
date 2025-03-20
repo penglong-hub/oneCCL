@@ -96,7 +96,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         ccl::profile::itt::task_begin("allreduce_small", "send_size", count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| allreduce selects small kernel, count:", count, " datatype: ", dtype);
-        e = run_allreduce_small(dtype, q, send_buf, recv_buf, count, deps, done);
+        e = run_allreduce_small(dtype, q, send_buf, recv_buf, count, reduction, deps, done);
         LOG_DEBUG("|CCL_SYCL| allreduce selects small kernel, count:",
                   count,
                   " datatype: ",
@@ -119,7 +119,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG(
             "|CCL_SYCL| allreduce selects medium kernel, count:", count, " datatype: ", dtype);
-        e = run_allreduce_medium(dtype, q, send_buf, recv_buf, count, deps, done);
+        e = run_allreduce_medium(dtype, q, send_buf, recv_buf, count, reduction, deps, done);
         LOG_DEBUG("|CCL_SYCL| allreduce selects medium kernel, count:",
                   count,
                   " datatype: ",
@@ -136,7 +136,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         ccl::profile::itt::task_begin("allreduce_large", "send_size", count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| allreduce selects large kernel, count:", count, " datatype: ", dtype);
-        e = run_allreduce_large(dtype, q, send_buf, recv_buf, count, deps, done);
+        e = run_allreduce_large(dtype, q, send_buf, recv_buf, count, reduction, deps, done);
         LOG_DEBUG("|CCL_SYCL| allreduce selects large kernel, count:",
                   count,
                   " datatype: ",

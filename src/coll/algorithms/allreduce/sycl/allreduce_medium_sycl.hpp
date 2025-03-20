@@ -701,9 +701,12 @@ public:
     ccl::event allreduce(sycl::queue &queue,
                          const void *in_buffer,
                          void *out_buffer,
+                         ccl::datatype dtype,
                          size_t size,
+                         ccl::reduction reduction,
                          const ccl::vector_class<ccl::event> &deps,
                          bool &done) {
+        sycl::event e;
         done = true;
 
         // check local alignment
@@ -711,26 +714,34 @@ public:
 
         if (ccl::global_data::env().sycl_allreduce_tmp_buf) {
             if (is_aligned)
-                return allreduce_copy<4>(queue, in_buffer, out_buffer, size);
+                e = allreduce_copy<4>(queue, in_buffer, out_buffer, size);
             else
-                return allreduce_copy<2>(queue, in_buffer, out_buffer, size);
+                e = allreduce_copy<2>(queue, in_buffer, out_buffer, size);
         }
         else {
             if (world == 2) {
-                return allreduce_nocopy_2rank(queue, in_buffer, out_buffer, size);
+                e = allreduce_nocopy_2rank(queue, in_buffer, out_buffer, size);
             }
             else {
-                return allreduce_nocopy(queue, in_buffer, out_buffer, size);
+                e = allreduce_nocopy(queue, in_buffer, out_buffer, size);
             }
         }
+
+        if (reduction == ccl::reduction::avg) {
+            std::vector<sycl::event> evs;
+            evs.push_back(e);
+            e = sycl_average(queue, out_buffer, size, world, dtype, evs);
+        }
+
+        return ccl::event::create_from_native(e);
     }
 
 private:
     template <size_t align>
-    ccl::event allreduce_copy(sycl::queue &queue,
-                              const void *in_buffer,
-                              void *out_buffer,
-                              size_t size) {
+    sycl::event allreduce_copy(sycl::queue &queue,
+                               const void *in_buffer,
+                               void *out_buffer,
+                               size_t size) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
 
@@ -1002,14 +1013,14 @@ private:
         allreduce_medium_buffer_index += outerloop_iter_count;
         allreduce_medium_buffer_index &= 1;
 
-        return ccl::event::create_from_native(e);
+        return e;
     }
 
     // perform IPC exchange every time
-    ccl::event allreduce_nocopy(sycl::queue &queue,
-                                const void *in_buffer,
-                                void *out_buffer,
-                                size_t size) {
+    sycl::event allreduce_nocopy(sycl::queue &queue,
+                                 const void *in_buffer,
+                                 void *out_buffer,
+                                 size_t size) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
 
@@ -1241,14 +1252,14 @@ private:
         allreduce_medium_buffer_index += outerloop_iter_count;
         allreduce_medium_buffer_index &= 1;
 
-        return ccl::event::create_from_native(e);
+        return e;
     }
 
     // perform IPC exchange every time (2 rank version)
-    ccl::event allreduce_nocopy_2rank(sycl::queue &queue,
-                                      const void *in_buffer,
-                                      void *out_buffer,
-                                      uint32_t size) {
+    sycl::event allreduce_nocopy_2rank(sycl::queue &queue,
+                                       const void *in_buffer,
+                                       void *out_buffer,
+                                       uint32_t size) {
         using namespace __ESIMD_NS;
         using namespace __ESIMD_ENS;
 
@@ -1336,7 +1347,7 @@ private:
         allreduce_medium_buffer_index++; // acount for the local sync
         allreduce_medium_buffer_index &= 1;
 
-        return ccl::event::create_from_native(e);
+        return e;
     }
 
     void release(sycl::queue &queue) {
@@ -1546,7 +1557,9 @@ private:
                                            const void *in_buf, \
                                            void *out_buf, \
                                            size_t count, \
+                                           ccl::reduction reduction, \
                                            const ccl::vector_class<ccl::event> &deps, \
                                            bool &done) { \
-        return ar_medium_##TYPE.allreduce(queue, in_buf, out_buf, count, deps, done); \
+        return ar_medium_##TYPE.allreduce( \
+            queue, in_buf, out_buf, dtype, count, reduction, deps, done); \
     }

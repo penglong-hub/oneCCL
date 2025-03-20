@@ -337,7 +337,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 void coll_initExt(ccl_comm *comm,
                   std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> &hash_table,
                   ccl_stream *global_stream) {
-    static bool is_next_invocation[MAX_NODE_RANKS] = { false };
     // TODO: check all pthread_barrier_wait invokes
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
 
@@ -415,10 +414,12 @@ void coll_initExt(ccl_comm *comm,
         ipc_ptrs.insert(std::end(ipc_ptrs),
                         std::begin(comm_large_tmp_bufs.tmp_bufs),
                         std::end(comm_large_tmp_bufs.tmp_bufs));
-        ccl::global_data::get().shared_data->do_ipc_exchangeExt(
-            comm, hash_table, global_stream, ipc_ptrs);
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+
+        ccl::global_data::get().shared_data->do_ipc_exchangeExt(
+            comm, hash_table, global_stream, ipc_ptrs);
+
         // add comm_barrier sync pointers to each communicator
         for (size_t i = 0; i < sub_comms.size(); i++) {
             auto remote_ptrs =
