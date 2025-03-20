@@ -1,69 +1,26 @@
-#include <cstdint>
-#include <iostream>
-#include <mpi.h>
-#include <netinet/ip.h>
-#include <sycl/sycl.hpp>
-#include "oneapi/ccl.hpp"
 
-static int size = 0;
-static int rank = 0;
+#include <oneapi/ccl.hpp>
+#include <sycl/sycl.hpp>
+
+#include <iostream>
 
 class TestInstance;
+
+typedef ccl::communicator (*create_comm_function)(int size,
+                                                  int rank,
+                                                  ccl::device&,
+                                                  const ccl::context&,
+                                                  ccl::shared_ptr_class<ccl::kvs_interface>,
+                                                  const ccl::comm_attr&);
+typedef std::shared_ptr<ccl::kvs> (*create_kvs_function)(size_t size, size_t rank);
 
 // forward function declarations -----------------------------
 
 static void run_test_scenario_unguarded(TestInstance& test_instance);
 
-// actual code -----------------------------------------------
+// helper functions ------------------------------------------
 
-// 1. check checks - are they ok ? DONE
-// 2. check multiple sizes - small, medium and big DONE
-// 3. check multiple graphs
-// 4. check multithreading between multiple threads- stress tests ?
-
-static void mpi_finalize() {
-    int is_finalized = 0;
-    MPI_Finalized(&is_finalized);
-
-    if (!is_finalized) {
-        MPI_Finalize();
-    }
-}
-
-// no need to "finalize" - done automagically at exit
-static void initialize_global() {
-    ccl::init();
-
-    MPI_Init(nullptr, nullptr);
-
-    MPI_Comm_size(MPI_COMM_WORLD, &size);
-    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
-
-    atexit(mpi_finalize);
-}
-
-static std::shared_ptr<ccl::kvs> create_kvs() {
-    ccl::shared_ptr_class<ccl::kvs> kvs;
-    ccl::kvs::address_type main_addr;
-    if (rank == 0) {
-        kvs = ccl::create_main_kvs();
-        main_addr = kvs->get_address();
-        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
-    }
-    else {
-        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
-        kvs = ccl::create_kvs(main_addr);
-    }
-    return kvs;
-}
-
-// static constexpr size_t count = 10 * 1024 * 1024;
-static constexpr size_t kB = 1024;
-static constexpr size_t MB = 1024 * kB;
-static constexpr size_t GB = 1024 * MB;
-// static constexpr size_t count = 100 * MB;
-
-static std::vector<sycl::device> select_devices() {
+static std::vector<sycl::device> select_devices(size_t required_size) {
     // Find and initialize Level-Zero devices and queues
     std::vector<sycl::device> devices;
     std::vector<sycl::queue> queues;
@@ -82,13 +39,23 @@ static std::vector<sycl::device> select_devices() {
         }
     }
 
-    if (devices.size() < size) {
+    if (devices.size() < required_size) {
         std::cerr << "Not enough devices for all ranks" << std::endl;
-        MPI_Abort(MPI_COMM_WORLD, 1);
+        throw "Not enough devices for all ranks";
     }
 
     return devices;
 }
+
+static uint64_t get_millis() {
+    auto time_now = std::chrono::system_clock::now();
+    auto time_since_epoch = time_now.time_since_epoch();
+    auto time_since_epoch_millis =
+        std::chrono::duration_cast<std::chrono::milliseconds>(time_since_epoch).count();
+    return static_cast<uint64_t>(time_since_epoch_millis);
+}
+
+// test instance code ----------------------------------------
 
 class TestInstance {
 protected:
@@ -102,6 +69,8 @@ protected:
     ccl::device ccl_device;
     ccl::context ccl_context;
     ccl::communicator comm;
+    size_t comm_size;
+    size_t comm_rank;
     ccl::stream stream;
     std::string name;
 
@@ -116,17 +85,33 @@ protected:
     }
 
 public:
-    TestInstance(std::string name, size_t count, size_t send_buf_size, size_t recv_buf_size)
-            : devices(select_devices()),
+    TestInstance(std::string name,
+                 size_t count,
+                 size_t send_buf_size,
+                 size_t recv_buf_size,
+                 size_t comm_size,
+                 size_t comm_rank,
+                 create_kvs_function create_kvs,
+                 create_comm_function create_comm)
+            : devices(select_devices(comm_size)),
               context(devices),
-              q(context, devices[rank], sycl::property_list{ sycl::property::queue::in_order{} }),
+              q(context,
+                devices[comm_rank],
+                sycl::property_list{ sycl::property::queue::in_order{} }),
               count(count),
               send_buf(sycl::aligned_alloc_device<int>(4 * 1024, send_buf_size, q)),
               recv_buf(sycl::aligned_alloc_device<int>(4 * 1024, recv_buf_size, q)),
-              kvs(create_kvs()),
-              ccl_device(ccl::create_device(devices[rank])),
+              kvs(create_kvs(comm_size, comm_rank)),
+              ccl_device(ccl::create_device(devices[comm_rank])),
               ccl_context(ccl::create_context(context)),
-              comm(ccl::create_communicator(size, rank, ccl_device, ccl_context, kvs)),
+              comm(create_comm(comm_size,
+                               comm_rank,
+                               ccl_device,
+                               ccl_context,
+                               kvs,
+                               ccl::default_comm_attr)),
+              comm_size(comm_size),
+              comm_rank(comm_rank),
               stream(ccl::create_stream(q)),
               name(name) {
         std::cout << "Running [" << name << "] on "
@@ -154,12 +139,30 @@ public:
     virtual ccl::event run_test() = 0;
     virtual void check_test() = 0;
     virtual void reinit(size_t new_count) = 0;
+
+    size_t get_comm_size() {
+        return this->comm_size;
+    }
+    size_t get_comm_rank() {
+        return this->comm_rank;
+    }
 };
 
 class TestInstanceAllreduce : public TestInstance {
 public:
-    TestInstanceAllreduce(size_t count)
-            : TestInstance(std::string("allreduce"), count, count, count) {}
+    TestInstanceAllreduce(size_t count,
+                          size_t comm_size,
+                          size_t comm_rank,
+                          create_kvs_function create_kvs,
+                          create_comm_function create_comm = ccl::create_communicator)
+            : TestInstance(std::string("allreduce"),
+                           count,
+                           count,
+                           count,
+                           comm_size,
+                           comm_rank,
+                           create_kvs,
+                           create_comm) {}
 
     void init_clear_buffers() {
         int* send_buf = this->send_buf;
@@ -179,8 +182,8 @@ public:
     ccl::event run_test() {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
-        const size_t l_size = size;
-        const size_t l_rank = rank;
+        const size_t l_size = comm_size;
+        const size_t l_rank = comm_rank;
 
         /* open buffers and modify them on the device side */
         auto e = q.submit([&](auto& h) {
@@ -214,7 +217,7 @@ public:
     void check_test() {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
-        const size_t l_size = size;
+        const size_t l_size = comm_size;
 
         int check_sum = 0;
 
@@ -278,15 +281,26 @@ public:
 
 class TestInstanceReduceScatter : public TestInstance {
 public:
-    TestInstanceReduceScatter(size_t count)
-            : TestInstance(std::string("reduce_scatter"), count, count * size, count) {}
+    TestInstanceReduceScatter(size_t count,
+                              size_t comm_size,
+                              size_t comm_rank,
+                              create_kvs_function create_kvs,
+                              create_comm_function create_comm = ccl::create_communicator)
+            : TestInstance(std::string("reduce_scatter"),
+                           count,
+                           count * comm_size,
+                           count,
+                           comm_size,
+                           comm_rank,
+                           create_kvs,
+                           create_comm) {}
 
     void init_clear_buffers() {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
 
         q.submit([&](auto& h) {
-            h.parallel_for(count * size, [=](auto id) {
+            h.parallel_for(count * comm_size, [=](auto id) {
                 send_buf[id] = -2;
             });
         });
@@ -303,13 +317,13 @@ public:
     ccl::event run_test() {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
-        const size_t l_size = size;
-        const size_t l_rank = rank;
+        const size_t l_size = comm_size;
+        const size_t l_rank = comm_rank;
         const size_t captured_count = this->count;
 
         /* open buffers and modify them on the device side */
         auto e = q.submit([&](auto& h) {
-            h.parallel_for(count * size, [=](auto id) {
+            h.parallel_for(count * comm_size, [=](auto id) {
                 // rank 0:  [1, 2, 3, 4]
                 // rank 1:  [2, 3, 4, 5]
                 // rank 2:  [3, 4, 5, 6]
@@ -340,7 +354,7 @@ public:
     void check_test() {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
-        const size_t l_size = size;
+        const size_t l_size = comm_size;
         const size_t captured_count = this->count;
 
         int check_sum = 0;
@@ -352,15 +366,15 @@ public:
         /* open recv_buf and check its correctness on the device side */
         sycl::buffer<int> check_buf(count);
         sycl::buffer<int> rbuf(count);
-        sycl::buffer<int> sbuf(count * size);
+        sycl::buffer<int> sbuf(count * comm_size);
 
         std::cout << "check_test: submitting, count: " << count << std::endl;
-        int c_rank = rank;
+        int c_rank = comm_rank;
         q.submit([&](auto& h) {
             sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
             sycl::accessor rbuf_acc(rbuf, h, sycl::write_only);
             sycl::accessor sbuf_acc(sbuf, h, sycl::write_only);
-            h.parallel_for(count * size, [=](auto id) {
+            h.parallel_for(count * comm_size, [=](auto id) {
                 sbuf_acc[id] = send_buf[id];
                 if (id < captured_count) {
                     rbuf_acc[id] = recv_buf[id];
@@ -390,7 +404,7 @@ public:
             bool passed = true;
             for (i = 0; i < count; i++) {
                 if (check_buf_acc[i] != 0) {
-                    size_t recv_buf_id_start_id = i + rank * captured_count;
+                    size_t recv_buf_id_start_id = i + comm_rank * captured_count;
                     std::cout << "FAILED\n";
                     std::cout << "i, sbuf[i], rbuf[i], check_buf_acc[i], expected: " << i << ", "
                               << sbuf_acc[i] << ", " << rbuf_acc[i] << ", " << check_buf_acc[i]
@@ -406,14 +420,25 @@ public:
         }
     }
     void reinit(size_t new_count) {
-        TestInstance::reinit(new_count * size, new_count, new_count);
+        TestInstance::reinit(new_count * comm_size, new_count, new_count);
     }
 };
 
 class TestInstanceAllgather : public TestInstance {
 public:
-    TestInstanceAllgather(size_t count)
-            : TestInstance(std::string("allgather"), count, count, count * size) {}
+    TestInstanceAllgather(size_t count,
+                          size_t comm_size,
+                          size_t comm_rank,
+                          create_kvs_function create_kvs,
+                          create_comm_function create_comm = ccl::create_communicator)
+            : TestInstance(std::string("allgather"),
+                           count,
+                           count,
+                           count * comm_size,
+                           comm_size,
+                           comm_rank,
+                           create_kvs,
+                           create_comm) {}
 
     void init_clear_buffers() {
         int* send_buf = this->send_buf;
@@ -421,7 +446,7 @@ public:
         const size_t captured_count = this->count;
 
         q.submit([&](auto& h) {
-            h.parallel_for(count * size, [=](auto id) {
+            h.parallel_for(count * comm_size, [=](auto id) {
                 recv_buf[id] = -3;
                 if (id < captured_count) {
                     send_buf[id] = -2;
@@ -436,13 +461,13 @@ public:
     ccl::event run_test() {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
-        const size_t l_size = size;
-        const size_t l_rank = rank;
+        const size_t l_size = comm_size;
+        const size_t l_rank = comm_rank;
         const size_t captured_count = this->count;
 
         /* open buffers and modify them on the device side */
         auto e = q.submit([&](auto& h) {
-            h.parallel_for(count * size, [=](auto id) {
+            h.parallel_for(count * comm_size, [=](auto id) {
                 // rank 0:  [1, 2, 3, 4]
                 // rank 1:  [2, 3, 4, 5]
                 // rank 2:  [3, 4, 5, 6]
@@ -469,14 +494,14 @@ public:
 
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
-        const size_t l_size = size;
+        const size_t l_size = comm_size;
 
         /* open recv_buf and check its correctness on the device side */
         sycl::buffer<int> check_buf(count);
         sycl::buffer<int> rbuf(count);
         sycl::buffer<int> sbuf(count);
 
-        int c_rank = rank;
+        int c_rank = comm_rank;
         std::cout << "check_test: submitting, count: " << count << std::endl;
         q.submit([&](auto& h) {
             sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
@@ -527,20 +552,14 @@ public:
         }
     }
     void reinit(size_t new_count) {
-        TestInstance::reinit(new_count, new_count * size, new_count);
+        TestInstance::reinit(new_count, new_count * comm_size, new_count);
     }
 };
 
-uint64_t get_millis() {
-    auto time_now = std::chrono::system_clock::now();
-    auto time_since_epoch = time_now.time_since_epoch();
-    auto time_since_epoch_millis =
-        std::chrono::duration_cast<std::chrono::milliseconds>(time_since_epoch).count();
-    return static_cast<uint64_t>(time_since_epoch_millis);
-}
+// test runner code ------------------------------------------
 
-void run_test_scenario(TestInstance& test_instance) {
-    if (rank == 0) {
+static void run_test_scenario(TestInstance& test_instance) {
+    if (test_instance.get_comm_rank() == 0) {
         std::cout << "Running size for int buffer count: " << test_instance.get_count()
                   << std::endl;
     }
@@ -556,8 +575,8 @@ void run_test_scenario(TestInstance& test_instance) {
     }
 }
 
-void run_stress_test_scenario(TestInstance& test_instance, size_t repetitions) {
-    if (rank == 0) {
+static void run_stress_test_scenario(TestInstance& test_instance, size_t repetitions) {
+    if (test_instance.get_comm_rank() == 0) {
         std::cout << "Running stress test size for int buffer count: " << test_instance.get_count()
                   << std::endl;
     }
@@ -580,6 +599,8 @@ static void run_test_scenario_unguarded(TestInstance& test_instance) {
     timestamps.reserve(5);
 
     const size_t iterations_in_batch = 100;
+
+    size_t rank = test_instance.get_comm_rank();
 
     // warmup
     {
@@ -709,45 +730,5 @@ static void run_test_scenario_unguarded(TestInstance& test_instance) {
         std::cout << "Sycl graph speedup [" << test_instance.get_name() << ": "
                   << test_instance.get_count() << "]: " << speedup * 100 << " %" << std::endl;
         std::cout << "Finished scenario" << std::endl;
-    }
-}
-
-int main(int argc, char* argv[]) {
-    initialize_global();
-
-    size_t default_small_threshold = 524288 / sizeof(int);
-    size_t default_medium_threshold = 16777216 / sizeof(int);
-
-    size_t small_size = default_small_threshold - 1024 * 2;
-    size_t medium_size = default_small_threshold + 1024 * 2;
-    size_t big_size = default_medium_threshold + 1024 * 2;
-
-    assert(small_size < default_small_threshold);
-    assert(medium_size > default_small_threshold);
-    assert(medium_size < default_medium_threshold);
-    assert(big_size > default_medium_threshold);
-
-    const size_t stress_repetitions = 5;
-
-    size_t msg_size = 1;
-
-    TestInstanceAllreduce test_allreduce(msg_size);
-    TestInstanceReduceScatter test_reduce_scatter(msg_size);
-    TestInstanceAllgather test_allgather(msg_size);
-
-    for (size_t i = 0; i < 26; ++i) {
-        test_allreduce.reinit(msg_size);
-        run_test_scenario(test_allreduce);
-        run_stress_test_scenario(test_allreduce, stress_repetitions);
-
-        test_reduce_scatter.reinit(msg_size);
-        run_test_scenario(test_reduce_scatter);
-        run_stress_test_scenario(test_reduce_scatter, stress_repetitions);
-
-        test_allgather.reinit(msg_size);
-        run_test_scenario(test_allgather);
-        run_stress_test_scenario(test_allgather, stress_repetitions);
-
-        msg_size *= 2;
     }
 }
