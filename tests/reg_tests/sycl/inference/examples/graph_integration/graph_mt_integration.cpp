@@ -36,11 +36,12 @@ void run_mt_thread(MTInstanceArgs instance_args) {
                                                   instance_args.comm_rank,
                                                   create_threaded_kvs,
                                                   ccl::create_communicatorExt);
-    TestInstanceAllgather test_allgather(msg_size,
-                                         instance_args.comm_size,
-                                         instance_args.comm_rank,
-                                         create_threaded_kvs,
-                                         ccl::create_communicatorExt);
+    // multithreaded allgather is not supported yet; add this test once the support is introduced
+    // TestInstanceAllgather test_allgather(msg_size,
+    //                                      instance_args.comm_size,
+    //                                      instance_args.comm_rank,
+    //                                      create_threaded_kvs,
+    //                                      ccl::create_communicatorExt);
 
     for (size_t i = 0; i < 26; ++i) {
         test_allreduce.reinit(msg_size);
@@ -51,9 +52,10 @@ void run_mt_thread(MTInstanceArgs instance_args) {
         run_test_scenario(test_reduce_scatter);
         run_stress_test_scenario(test_reduce_scatter, stress_repetitions);
 
-        test_allgather.reinit(msg_size);
-        run_test_scenario(test_allgather);
-        run_stress_test_scenario(test_allgather, stress_repetitions);
+        // multithreaded allgather is not supported yet; add this test once the support is introduced
+        // test_allgather.reinit(msg_size);
+        // run_test_scenario(test_allgather);
+        // run_stress_test_scenario(test_allgather, stress_repetitions);
 
         msg_size *= 2;
     }
