@@ -90,6 +90,11 @@ int main(int argc, char* argv[]) {
     try {
         run_regular_tests();
     }
+    catch (const std::exception& e) {
+        std::cout << "Exception occurred, aborting" << std::endl << e.what() << std::endl;
+        MPI_Abort(MPI_COMM_WORLD, 1);
+        throw;
+    }
     catch (...) {
         std::cout << "Exception occurred, aborting" << std::endl;
         MPI_Abort(MPI_COMM_WORLD, 1);
