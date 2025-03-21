@@ -330,6 +330,24 @@ constexpr const char* CCL_SYCL_REDUCE_SCATTER_SCALEOUT = "CCL_SYCL_REDUCE_SCATTE
  *
  */
 constexpr const char* CCL_SYCL_ALLGATHERV_SCALEOUT = "CCL_SYCL_ALLGATHERV_SCALEOUT";
+
+/**
+ * @brief Specify the threshold for the small size algorithm in broadcast
+ *
+ * @details Set the threshold in bytes to specify the small size algorithm in the broadcast
+ * collective. Default value is 2097152."<value>"" : ">=0"
+ *
+ */
+constexpr const char* CCL_SYCL_BROADCAST_SMALL_THRESHOLD = "CCL_SYCL_BROADCAST_SMALL_THRESHOLD";
+
+/**
+ * @brief Specify the threshold for the Sycl scaleout algorithm in broadcast
+ *
+ * @details Set the threshold in bytes to specify the Sycl scaleout algorithm in the broadcast
+ * collective. Default value is 2097152. "<value>"" : ">=0"
+ *
+ */
+constexpr const char* CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD = "CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD";
 /** @} */
 /** @} */
 

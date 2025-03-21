@@ -93,7 +93,7 @@ ccl::event broadcast_small_impl(const void* send_buf,
             sycl_deps.push_back(std::move(local_event));
         }
         sycl::event barrier_event = invoke_barrier(node_comm, q, sycl_deps, use_cpu_barrier);
-        if (comm_rank != root || comm_rank == root && !inplace) {
+        if (comm_rank != root || !inplace) {
             sycl::event copy_event = q.submit([=](sycl::handler& h) {
                 h.depends_on(dep_events);
                 h.memcpy(recv_buf, local_tmp_buf, dsize * count);
