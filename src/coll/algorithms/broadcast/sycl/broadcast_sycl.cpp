@@ -35,7 +35,20 @@ ccl::event broadcast_sycl_single_node(sycl::queue& q,
 #endif // CCL_ENABLE_ITT
     }
     else {
-        done = false;
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_begin("broadcast_large", "send_size", count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
+        LOG_DEBUG(
+            "|CCL_SYCL| broadcast selects large kernel, count: ", count, " datatype: ", dtype);
+        e = broadcast_large(send_buf, recv_buf, count, dtype, root, comm, global_stream, deps);
+        LOG_DEBUG("|CCL_SYCL| broadcast selects large kernel, count: ",
+                  count,
+                  " datatype: ",
+                  dtype,
+                  " done");
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
     }
     return e;
 }

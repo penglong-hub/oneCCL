@@ -38,6 +38,15 @@ ccl::event broadcast_small(const void* send_buf,
                            ccl_stream* global_stream,
                            const ccl::vector_class<ccl::event>& deps);
 
+ccl::event broadcast_large(const void* send_buf,
+                           void* recv_buf,
+                           size_t count,
+                           ccl::datatype dtype,
+                           int root,
+                           ccl_comm* comm,
+                           ccl_stream* global_stream,
+                           const ccl::vector_class<ccl::event>& deps);
+
 ccl::event broadcast_scaleout_sycl(sycl::queue& q,
                                    const void* send_buf,
                                    void* recv_buf,
