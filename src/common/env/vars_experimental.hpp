@@ -32,7 +32,7 @@
  * @details This enviroment variable has the advantage of forming a seamless
  * pipeline that conceals the data transfer time across MDFI. This way,
  * a process reads the data from its peer tile on the same GPU, performs
- * the reduction, and writes to a temporary buffer located on a different
+ * the reduction, and writes to a intermediate buffer located on a different
  * GPU. This modification will cover the time for transferring
  * the data through XeLinks during the reduce-scatter phase in allreduce
  * and reduce collectives.
@@ -168,12 +168,12 @@ constexpr const char* CCL_BARRIER_SYNC = "CCL_BARRIER_SYNC";
 constexpr const char* CCL_ENABLE_SYCL_KERNELS = "CCL_ENABLE_SYCL_KERNELS";
 
 /**
- * @brief Enable the use of persistent temporary buffer in allgatherv
+ * @brief Enable the use of persistent intermediate buffer in allgatherv
  *
- * @details Setting this environment variable to 1 enables the use of a persistent temporary
+ * @details Setting this environment variable to 1 enables the use of a persistent intermediate
  * buffer to perform the allgatherv operation. This implementation makes the collective fully
  * asynchronous but adds some additional overhead due to the extra copy of the user buffer
- * to a (persistent) temporary buffer.
+ * to a persistent intermediate buffer.
  *
  * "<value>" : "0", "1"
  *
@@ -209,12 +209,12 @@ constexpr const char* CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD = "CCL_SYCL_ALLGATHER
 constexpr const char* CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD = "CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD";
 
 /**
- * @brief Enable the use of persistent temporary buffer in allreduce
+ * @brief Enable the use of persistent intermediate buffer in allreduce
  *
- * @details Setting this environment variable to 1 enables the use of a persistent temporary
+ * @details Setting this environment variable to 1 enables the use of a persistent intermediate
  * buffer to perform the allreduce operation. This implementation makes the collective fully
  * asynchronous but adds some additional overhead due to the extra copy of the user buffer
- * to a (persistent) temporary buffer.
+ * to a persistent intermediate buffer.
  *
  * "<value>" : "0", "1"
  *
@@ -265,12 +265,12 @@ constexpr const char* CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD = "CCL_SYCL_ALLREDUC
 constexpr const char* CCL_SYCL_ALLREDUCE_SCALEOUT = "CCL_SYCL_ALLREDUCE_SCALEOUT";
 
 /**
- * @brief Enable the use of persistent temporary buffer in reduce_scatter
+ * @brief Enable the use of persistent intermediate buffer in reduce_scatter
  *
- * @details Setting this environment variable to 1 enables the use of a persistent temporary
+ * @details Setting this environment variable to 1 enables the use of a persistent intermediate
  * buffer to perform the reduce_scatter operation. This implementation makes the collective
  * fully asynchronous but adds some additional overhead due to the extra copy of the user
- * buffer to a (persistent) temporary buffer.
+ * buffer to a persistent intermediate buffer.
  *
  * "<value>" : "0", "1"
  *
@@ -337,7 +337,7 @@ constexpr const char* CCL_SYCL_ALLGATHERV_SCALEOUT = "CCL_SYCL_ALLGATHERV_SCALEO
  * @details Setting this environment variable to 1 enables the use of a persistent temporary
  * buffer to perform the broadcast operation. This implementation makes the collective
  * fully asynchronous but adds some additional overhead due to the extra copy of the user
- * buffer to a (persistent) temporary buffer.
+ * buffer to a persistent temporary buffer.
  *
  * "<value>" : "0", "1"
  *
