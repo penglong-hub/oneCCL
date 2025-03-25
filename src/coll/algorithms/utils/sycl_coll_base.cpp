@@ -280,7 +280,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             // add comm_barrier sync pointers to each communicator
             size_t sub_comms_size = sub_comms.size();
             size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
-            q.fill((void*)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
+            q.fill((void *)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
             for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
                 size_t ptrs0_idx = i;
                 size_t ptrs1_idx = j;
@@ -333,7 +333,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             // add comm_barrier sync pointers to each communicator
             size_t sub_comms_size = sub_comms.size();
             size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
-            q.fill((void*)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
+            q.fill((void *)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
             for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
                 size_t ptrs0_idx = i;
                 size_t ptrs1_idx = j;
@@ -416,12 +416,8 @@ void coll_initExt(ccl_comm *comm,
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
 
-        std::vector<void *> ipc_ptrs{ ptrs0,
-                                      ptrs0 + num_slots,
-                                      ptrs0 + 2 * num_slots,
-                                      ptrs1,
-                                      ptrs1 + num_slots,
-                                      ptrs1 + 2 * num_slots
+        std::vector<void *> ipc_ptrs{ ptrs0, ptrs0 + num_slots, ptrs0 + 2 * num_slots,
+                                      ptrs1, ptrs1 + num_slots, ptrs1 + 2 * num_slots
 
         };
         // do one-time initializations
@@ -502,7 +498,7 @@ void coll_initExt(ccl_comm *comm,
                  }
              });
          }).wait();
-        for (size_t i = 0, j=sub_comms_size; i < sub_comms.size(); i++,j++) {
+        for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
             size_t ptrs0_idx = i;
             size_t ptrs1_idx = j;
             auto remote_ptrs0 =
