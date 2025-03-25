@@ -53,7 +53,8 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
     const bool use_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
     const bool use_kernel_sync = ccl::global_data::env().sycl_kernel_sync;
 
-    auto [local_tmp_buf, remote_ptrs] = node_comm->get_all_tmp_bufs(true);
+    auto [local_tmp_buf, remote_ptrs] =
+        is_recording ? node_comm->get_all_tmp_bufs_gpu(true) : node_comm->get_all_tmp_bufs(true);
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event kernel_event;
