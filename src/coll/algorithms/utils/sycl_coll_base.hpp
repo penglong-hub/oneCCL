@@ -455,6 +455,7 @@ ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
         case ccl::datatype::int32: e = lambda.template operator()<int, NE, NP>(); break;
         case ccl::datatype::int64: e = lambda.template operator()<int64_t, NE, NP>(); break;
         case ccl::datatype::uint64: e = lambda.template operator()<uint64_t, NE, NP>(); break;
+        case ccl::datatype::uint32: e = lambda.template operator()<uint32_t, NE, NP>(); break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
     }
     return e;
