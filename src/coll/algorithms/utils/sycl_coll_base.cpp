@@ -280,13 +280,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             // add comm_barrier sync pointers to each communicator
             size_t sub_comms_size = sub_comms.size();
             size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
-            q.submit([=](sycl::handler &h) {
-                 h.single_task([=]() {
-                     for (int i = 0; i < sub_comms_size; i++) {
-                         counter[i] = num_slots - 1;
-                     }
-                 });
-             }).wait();
+            q.fill((void*)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
             for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
                 size_t ptrs0_idx = i;
                 size_t ptrs1_idx = j;
@@ -339,13 +333,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             // add comm_barrier sync pointers to each communicator
             size_t sub_comms_size = sub_comms.size();
             size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
-            q.submit([=](sycl::handler &h) {
-                 h.single_task([=]() {
-                     for (int i = 0; i < sub_comms_size; i++) {
-                         counter[i] = num_slots - 1;
-                     }
-                 });
-             }).wait();
+            q.fill((void*)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
             for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
                 size_t ptrs0_idx = i;
                 size_t ptrs1_idx = j;
