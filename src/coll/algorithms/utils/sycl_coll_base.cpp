@@ -210,12 +210,8 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         size_t *ptrs1 = sycl::malloc_device<size_t>(ptr_count, q);
         q.memset(ptrs1, 0, ptr_count * sizeof(size_t)).wait();
 
-        std::vector<void *> ipc_ptrs{ ptrs0,
-                                      ptrs1,
-                                      ptrs0 + num_slots,
-                                      ptrs1 + num_slots,
-                                      ptrs0 + 2 * num_slots,
-                                      ptrs1 + 2 * num_slots };
+        std::vector<void *> ipc_ptrs{ ptrs0, ptrs0 + num_slots, ptrs0 + 2 * num_slots,
+                                      ptrs1, ptrs1 + num_slots, ptrs1 + 2 * num_slots };
 
         // do one time initializations
         if (is_initial_invocation) {
@@ -262,6 +258,11 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             node_comm->set_tmp_buf(tmp_buf_ptr, i);
             ipc_ptrs.push_back(tmp_buf_ptr);
         }
+
+        // add tmp buf pointers of large buffers
+        const int large_buf_ipc_idx = ipc_ptrs.size();
+        ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs), std::end(tmp_bufs));
+
         const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
         char *tmp_buf_gpu = sycl::aligned_alloc_device<char>(
             CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
@@ -270,10 +271,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);
             ipc_ptrs.push_back(tmp_buf_ptr_gpu);
         }
-
-        // add tmp buf pointers of large buffers
-        const int large_buf_ipc_idx = ipc_ptrs.size();
-        ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs), std::end(tmp_bufs));
 
 #ifdef CCL_ENABLE_UMF
         if (ccl::global_data::env().umf_enable) {
@@ -290,10 +287,24 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                      }
                  });
              }).wait();
-            for (size_t i = 0; i < sub_comms.size(); i++) {
-                auto remote_ptrs = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
-                    sub_comms[i], i, ipc_ptrs[i], ipc_handle_map, q_worker, q.get_device(), 1);
-                sub_comms[i]->set_barrier_ptrs(remote_ptrs, remote_ptrs, counter + i);
+            for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
+                size_t ptrs0_idx = i;
+                size_t ptrs1_idx = j;
+                auto remote_ptrs0 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
+                                                                         ptrs0_idx,
+                                                                         ipc_ptrs[ptrs0_idx],
+                                                                         ipc_handle_map,
+                                                                         q_worker,
+                                                                         q.get_device(),
+                                                                         1);
+                auto remote_ptrs1 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
+                                                                         ptrs1_idx,
+                                                                         ipc_ptrs[ptrs1_idx],
+                                                                         ipc_handle_map,
+                                                                         q_worker,
+                                                                         q.get_device(),
+                                                                         1);
+                sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
             }
 
             // get ipc pointers for small tmp buffers and add them to node_comm
@@ -301,6 +312,11 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
                     node_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
                 node_comm->set_remote_tmp_bufs(remote_ptrs, i);
+            }
+            for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
+                auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    node_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
+                node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i);
             }
 
             for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
@@ -330,9 +346,9 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                      }
                  });
              }).wait();
-            for (size_t i = 0; i < sub_comms.size(); i++) {
-                size_t ptrs0_idx = 2 * i;
-                size_t ptrs1_idx = 2 * i + 1;
+            for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
+                size_t ptrs0_idx = i;
+                size_t ptrs1_idx = j;
                 auto remote_ptrs0 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
                     sub_comms[i], ptrs0_idx, ipc_ptrs[ptrs0_idx], sched, q_worker, 1);
                 auto remote_ptrs1 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
@@ -345,6 +361,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                     node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
                 node_comm->set_remote_tmp_bufs(remote_ptrs, i);
             }
+            // get ipc pointers for small tmp gpu buffers and add them to node_comm
             for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
                 auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
                     node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
@@ -412,10 +429,10 @@ void coll_initExt(ccl_comm *comm,
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
 
         std::vector<void *> ipc_ptrs{ ptrs0,
-                                      ptrs1,
                                       ptrs0 + num_slots,
-                                      ptrs1 + num_slots,
                                       ptrs0 + 2 * num_slots,
+                                      ptrs1,
+                                      ptrs1 + num_slots,
                                       ptrs1 + 2 * num_slots
 
         };
@@ -463,14 +480,6 @@ void coll_initExt(ccl_comm *comm,
             node_comm->set_tmp_buf(tmp_buf_ptr, i);
             ipc_ptrs.push_back(tmp_buf_ptr);
         }
-        const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
-        char *tmp_buf_gpu = sycl::aligned_alloc_device<char>(
-            CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
-        for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
-            void *tmp_buf_ptr_gpu = tmp_buf_gpu + i * ccl_tmp_bufs::buf_size;
-            node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);
-            ipc_ptrs.push_back(tmp_buf_ptr_gpu);
-        }
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
         // add tmp buf pointers of large buffers
@@ -479,6 +488,16 @@ void coll_initExt(ccl_comm *comm,
         ipc_ptrs.insert(std::end(ipc_ptrs),
                         std::begin(comm_large_tmp_bufs.tmp_bufs),
                         std::end(comm_large_tmp_bufs.tmp_bufs));
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+        const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
+        char *tmp_buf_gpu = sycl::aligned_alloc_device<char>(
+            CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
+            void *tmp_buf_ptr_gpu = tmp_buf_gpu + i * ccl_tmp_bufs::buf_size;
+            node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);
+            ipc_ptrs.push_back(tmp_buf_ptr_gpu);
+        }
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
 
@@ -495,9 +514,9 @@ void coll_initExt(ccl_comm *comm,
                  }
              });
          }).wait();
-        for (size_t i = 0; i < sub_comms.size(); i++) {
-            size_t ptrs0_idx = 2 * i;
-            size_t ptrs1_idx = 2 * i + 1;
+        for (size_t i = 0, j=sub_comms_size; i < sub_comms.size(); i++,j++) {
+            size_t ptrs0_idx = i;
+            size_t ptrs1_idx = j;
             auto remote_ptrs0 =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
                     sub_comms[i],
@@ -531,6 +550,9 @@ void coll_initExt(ccl_comm *comm,
                     node_comm, hash_table, 0 /*node*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
             node_comm->set_remote_tmp_bufs(remote_ptrs, i);
         }
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+        // get ipc pointers for small tmp gpu buffers and add them to node_comm
         for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
             auto remote_ptrs =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
