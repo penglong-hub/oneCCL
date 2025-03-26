@@ -243,7 +243,22 @@ for mt_exec_name in "${test_names[@]}"; do
     done
 done
 
+test_names=("sycl_mt_pt2pt_usm_test")
+num_threads="2"
+mt_counts="1024 33554432"
 
+for mt_exec_name in "${test_names[@]}"; do
+    for mt_count in $mt_counts; do
+        for num_thread in $num_threads; do
+            TEST_LOG="test_${mt_exec_name}_${mt_count}_${num_thread}.log"
+            cmd="mpiexec -n 1 ./${mt_exec_name} --buffer-count=${mt_count} --threads=${num_thread} --iters=20 > ${TEST_LOG} 2>&1"
+            echo "${cmd}"
+            run_cmd_no_exit "${cmd}"
+            check_log_and_print ${TEST_LOG}
+            test $? -eq 1 && cat "${TEST_LOG}"
+        done
+    done
+done
 
 test_names=("graph_integration") # TODO add graph_integration/graph_mt_integration
 
