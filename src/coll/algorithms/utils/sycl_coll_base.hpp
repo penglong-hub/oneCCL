@@ -692,3 +692,10 @@ sycl::event sycl_average(sycl::queue &q,
                          const size_t total_ranks,
                          ccl::datatype dtype,
                          std::vector<sycl::event> &dep_events);
+
+sycl::event post_host_task_ack(sycl::queue &q,
+                               const std::vector<sycl::event> &deps,
+                               ccl_comm *comm,
+                               bool do_send,
+                               int peer_rank,
+                               uint64_t ack_tag);

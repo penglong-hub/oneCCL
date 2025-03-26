@@ -586,3 +586,48 @@ sycl::event sycl_average(sycl::queue &q,
     };
     return invoke_scaleout(lambda, dtype);
 }
+
+sycl::event post_host_task_ack(sycl::queue &q,
+                               const std::vector<sycl::event> &deps,
+                               ccl_comm *comm,
+                               bool do_send,
+                               int peer_rank,
+                               uint64_t ack_tag) {
+    return q.submit([=](sycl::handler &h) {
+        if (!deps.empty()) {
+            h.depends_on(deps);
+        }
+        else {
+            LOG_WARN("post_host_task_ack received empty dependency list!");
+        }
+        h.host_task([=]() {
+            int ep_idx = 0;
+            atl_req_t ack_req{};
+
+            char ack_data[1] = { 1 };
+            size_t ack_count = sizeof(ack_data);
+
+            auto atl_comm = comm->get_atl_comm();
+            if (do_send) {
+                ATL_CALL_THROW_IF_ERROR(
+                    atl_comm->send(ep_idx, ack_data, ack_count, peer_rank, ack_tag, ack_req));
+            }
+            else {
+                ATL_CALL_THROW_IF_ERROR(
+                    atl_comm->recv(ep_idx, ack_data, ack_count, peer_rank, ack_tag, ack_req));
+            }
+
+            ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, ack_req));
+            if (!ack_req.is_completed) {
+                ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, ack_req));
+            }
+            else {
+                // The operation was probably blocking, since it finished really quickly
+            }
+            LOG_DEBUG("post_host_task_ack: ack ",
+                      (do_send ? "send" : "recv"),
+                      " done, ack_tag=",
+                      ack_tag);
+        });
+    });
+}

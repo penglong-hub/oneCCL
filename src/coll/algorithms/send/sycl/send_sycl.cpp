@@ -1,0 +1,135 @@
+#include "coll/algorithms/utils/sycl_selection.hpp"
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "common/request/request.hpp"
+#include "common/event/impls/host_event.hpp"
+#include "coll/algorithms/send/sycl/send_sycl.hpp"
+#include "sched/entry/ze/ze_pt2pt_barrier_entry.hpp"
+
+namespace ccl {
+namespace v1 {
+
+static ccl::event send_sycl_single_node(sycl::queue& q,
+                                        const void* send_buf,
+                                        size_t send_count,
+                                        ccl::datatype dtype,
+                                        int peer_rank,
+                                        ccl_comm* comm,
+                                        ccl_stream* global_stream,
+                                        const pt2pt_attr& attr,
+                                        const std::vector<ccl::event>& deps,
+                                        bool& done) {
+    ccl_comm* node_comm = comm->get_node_comm().get();
+    auto node_peer_rank = node_comm->get_rank_from_global(peer_rank);
+    auto node_curr_rank = node_comm->rank();
+
+    LOG_DEBUG("send_sycl_single_node: send_buf=",
+              send_buf,
+              ", count=",
+              send_count,
+              ", peer_rank=",
+              node_peer_rank);
+
+    std::vector<ze_handle_exchange_entry::mem_desc_t> buffer{ { const_cast<void*>(send_buf),
+                                                                ccl::ze::ipc_mem_type::memory } };
+
+    ccl::utils::pt2pt_handle_exchange_info info{ node_peer_rank,
+                                                 ccl::utils::pt2pt_handle_exchange_role::sender };
+    if (!ccl::global_data::env().sycl_pt2pt_read) {
+        info.role = ccl::utils::pt2pt_handle_exchange_role::receiver;
+    }
+
+    ccl_coll_param param = ccl_coll_param::create_send_param(
+        send_buf, send_count, dtype, peer_rank, attr, comm, global_stream, deps);
+    ccl_coll_attr coll_attr{};
+    ccl_sched* sched = ccl_sched::create(param, coll_attr);
+
+    auto* exchange_entry =
+        new ze_handle_exchange_entry(sched, node_comm, buffer, ccl_comm::invalid_rank, info);
+    exchange_entry->start();
+
+    while (!exchange_entry->is_completed()) {
+        exchange_entry->update();
+    }
+
+    ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
+
+    ccl::event ret_evt;
+    auto sycl_deps = get_sycl_events(deps);
+
+    // Write mode => we do a device memcpy (local->remote) then ack-report
+    if (!ccl::global_data::env().sycl_pt2pt_read) {
+        LOG_DEBUG("send_sycl_single_node: write mode enabled");
+
+        ccl_buffer out_buf;
+        sched->get_memory().handle_manager.get(0, 0, out_buf, node_comm, /*pt2pt_op=*/true);
+
+        CCL_THROW_IF_NOT(out_buf.get_ptr(), "no pointer from peer in write mode");
+
+        int bytes = ccl::get_datatype_size(dtype) * send_count;
+        sycl::event copy_event = q.memcpy(out_buf.get_ptr(), send_buf, bytes, sycl_deps);
+
+        sycl::event ack_event = post_host_task_ack(q,
+                                                   std::vector<sycl::event>{ copy_event },
+                                                   comm,
+                                                   /*do_send=*/true,
+                                                   node_peer_rank,
+                                                   pt2pt_ack_tag);
+
+        ret_evt = ccl::event::create_from_native(ack_event);
+
+        LOG_DEBUG("send_sycl_single_node: ack_report done, ack_tag=", pt2pt_ack_tag);
+    }
+    // Read mode => remote side will do the copy, we only do ack-accept
+    else {
+        LOG_DEBUG("send_sycl_single_node: read mode enabled");
+        sycl::event ack_event = post_host_task_ack(q,
+                                                   sycl_deps,
+                                                   comm,
+                                                   /*do_send=*/false,
+                                                   node_peer_rank,
+                                                   pt2pt_ack_tag);
+
+        ret_evt = ccl::event::create_from_native(ack_event);
+
+        LOG_DEBUG("send_sycl_single_node: ack_accept done, ack_tag=", pt2pt_ack_tag);
+    }
+
+    done = true;
+    return ret_evt;
+}
+
+ccl::event send_sycl(sycl::queue& q,
+                     const void* send_buf,
+                     size_t send_count,
+                     ccl::datatype dtype,
+                     int peer_rank,
+                     ccl_comm* comm,
+                     ccl_stream* global_stream,
+                     const pt2pt_attr& attr,
+                     const vector_class<event>& deps,
+                     bool& done) {
+    if (send_count == 0) {
+        auto sycl_deps = get_sycl_events(deps);
+        auto e = submit_wait_on_events(q, sycl_deps);
+        return ccl::event::create_from_native(e);
+    }
+
+    bool is_single_node = false;
+    if (ccl::global_data::env().backend == backend_mode::native) {
+        const ccl::topo_manager& topo_manager = comm->get_topo_manager();
+        is_single_node = topo_manager.is_single_node;
+    }
+
+    if (is_single_node) {
+        return send_sycl_single_node(
+            q, send_buf, send_count, dtype, peer_rank, comm, global_stream, attr, deps, done);
+    }
+    else {
+        done = false;
+        CCL_THROW("send_sycl: multi-node case is not supported yet");
+        return ccl::event();
+    }
+}
+
+} // namespace v1
+} // namespace ccl

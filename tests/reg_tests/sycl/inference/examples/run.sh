@@ -8,6 +8,32 @@ TEST_LOG="${BASENAME}.log"
 # Added global counter for failures
 FAIL_COUNT=0
 
+function run_script_no_exit() {
+    local script_path="$1"
+    echo "Running ${script_path}"
+
+    # Capture the script’s output (stdout+stderr)
+    output=$("${script_path}" 2>&1)
+    rc=$?
+
+    # Print the output so it appears in Jenkins logs
+    echo "${output}"
+
+    # 2) If the pt2pt script exits with non-zero, also count as failure
+    # (In case the script *does* return a proper error code.)
+
+    if [ $rc -ne 0 ]; then
+        echo "Script ${script_path} exited with code ${rc}"
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+    fi
+}
+
+echo $SCRIPT_DIR
+run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/benchmarks.sh"
+run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/pt2pt_comm_split.sh"
+run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/pt2pt_gpu.sh"
+run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/pt2pt_group.sh"
+
 source ${ROOT_DIR}/utils.sh
 get_bench ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 cd ${SCRIPT_DIR}

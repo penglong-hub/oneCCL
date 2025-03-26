@@ -30,3 +30,6 @@ do
         done
     done
 done
+
+rm -f ${TEST_LOG}
+echo "PASSED"
