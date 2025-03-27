@@ -63,14 +63,14 @@
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 #if defined(CCL_ENABLE_SYCL)
-#define CHECK_THROW_RECORDING(stream, ...) \
+#define CCL_THROW_RECORDING(stream, ...) \
     do { \
         if (use_recording_path((stream))) { \
             CCL_THROW(__VA_ARGS__); \
         } \
     } while (0)
 #else
-#define CHECK_THROW_RECORDING(stream, ...) \
+#define CCL_THROW_RECORDING(stream, ...) \
     do { \
     } while (0)
 #endif
@@ -1161,9 +1161,9 @@ ccl_request* ccl_allgather_impl(const void* send_buf,
                                 ccl_comm* comm,
                                 const ccl_stream* stream,
                                 const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_allgather_param(
         send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
 
@@ -1262,9 +1262,9 @@ ccl_request* ccl_allgatherv_impl(const void* send_buf,
                                  ccl_comm* comm,
                                  const ccl_stream* stream,
                                  const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_allgatherv_param(
         send_buf, send_count, recv_buf, recv_counts, dtype, attr, comm, stream, deps);
 
@@ -1358,9 +1358,9 @@ ccl_request* ccl_allreduce_impl(const void* send_buf,
                                 ccl_comm* comm,
                                 const ccl_stream* stream,
                                 const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_allreduce_param(
         send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, deps);
 
@@ -1382,7 +1382,7 @@ ccl::event ccl_alltoall(const void* send_buf,
         auto req = ccl_alltoall_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
     };
-    CHECK_THROW_RECORDING(stream, "|CCL_SYCL| alltoall does not support sycl_graph recording");
+    CCL_THROW_RECORDING(stream, "|CCL_SYCL| alltoall does not support sycl_graph recording");
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     ccl_selector_param param = ccl_selector_param::create(ccl_coll_alltoall,
                                                           count,
@@ -1456,9 +1456,9 @@ ccl_request* ccl_alltoall_impl(const void* send_buf,
                                ccl_comm* comm,
                                const ccl_stream* stream,
                                const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_alltoall_param(
         send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
 
@@ -1510,9 +1510,9 @@ ccl_request* ccl_alltoallv_impl(const void* send_buf,
                                 ccl_comm* comm,
                                 const ccl_stream* stream,
                                 const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_alltoallv_param(
         send_buf, send_counts, recv_buf, recv_counts, dtype, attr, comm, stream, deps);
 
@@ -1549,9 +1549,9 @@ ccl::event ccl_barrier(ccl_comm* comm,
 ccl_request* ccl_barrier_impl(ccl_comm* comm,
                               const ccl_stream* stream,
                               const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_barrier_param(comm, stream, deps);
 
     ccl_coll_attr attr{};
@@ -1585,7 +1585,7 @@ ccl::event ccl_broadcast(void* buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream, "|CCL_SYCL| ccl_broadcast does not support sycl_graph recording");
+    CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_broadcast does not support sycl_graph recording");
     std::function<ccl::event()> collective =
         [buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_broadcast_impl(buf, count, dtype, root, attr, comm, stream, deps);
@@ -1652,9 +1652,9 @@ ccl_request* ccl_broadcast_impl(void* buf,
                                 ccl_comm* comm,
                                 const ccl_stream* stream,
                                 const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param =
         ccl_coll_param::create_broadcast_param(buf, count, dtype, root, attr, comm, stream, deps);
 
@@ -1672,7 +1672,7 @@ ccl::event ccl_broadcast(void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream, "|CCL_SYCL| ccl_broadcast does not support sycl_graph recording");
+    CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_broadcast does not support sycl_graph recording");
     std::function<ccl::event()> collective =
         [send_buf, recv_buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
         auto req =
@@ -1750,9 +1750,9 @@ ccl_request* ccl_broadcast_impl(void* send_buf,
                                 ccl_comm* comm,
                                 const ccl_stream* stream,
                                 const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_broadcast_param(
         send_buf, recv_buf, count, dtype, root, attr, comm, stream, deps);
 
@@ -1771,7 +1771,7 @@ ccl::event ccl_reduce(const void* send_buf,
                       ccl_comm* comm,
                       const ccl_stream* stream,
                       const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream, "|CCL_SYCL| ccl_reduce does not support sycl_graph recording");
+    CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_reduce does not support sycl_graph recording");
     auto collective =
         [send_buf, recv_buf, count, dtype, reduction, root, attr, comm, stream, &deps]()
         -> ccl::event {
@@ -1807,9 +1807,9 @@ ccl_request* ccl_reduce_impl(const void* send_buf,
                              ccl_comm* comm,
                              const ccl_stream* stream,
                              const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_reduce_param(
         send_buf, recv_buf, count, dtype, reduction, root, attr, comm, stream, deps);
 
@@ -1905,9 +1905,9 @@ ccl_request* ccl_reduce_scatter_impl(const void* send_buf,
                                      ccl_comm* comm,
                                      const ccl_stream* stream,
                                      const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_reduce_scatter_param(
         send_buf, recv_buf, recv_count, dtype, reduction, attr, comm, stream, deps);
 
@@ -1925,7 +1925,7 @@ ccl::event ccl_recv(void* recv_buf,
                     ccl_comm* comm,
                     const ccl_stream* stream,
                     const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream, "|CCL_SYCL| ccl_recv does not support sycl_graph recording");
+    CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_recv does not support sycl_graph recording");
     std::function<ccl::event()> recv_operation =
         [recv_buf, count, dtype, peer, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_recv_impl(recv_buf, count, dtype, peer, attr, comm, stream, deps);
@@ -2004,9 +2004,9 @@ ccl_request* ccl_recv_impl(void* recv_buf,
                            ccl_comm* comm,
                            const ccl_stream* stream,
                            const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_recv_param(
         recv_buf, recv_count, dtype, peer_rank, attr, comm, stream, deps);
 
@@ -2025,7 +2025,7 @@ ccl::event ccl_send(const void* send_buf,
                     ccl_comm* comm,
                     const ccl_stream* stream,
                     const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream, "|CCL_SYCL| ccl_send does not support sycl_graph recording");
+    CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_send does not support sycl_graph recording");
     std::function<ccl::event()> send_operation =
         [send_buf, send_count, dtype, peer_rank, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_send_impl(send_buf, send_count, dtype, peer_rank, attr, comm, stream, deps);
@@ -2106,9 +2106,9 @@ ccl_request* ccl_send_impl(const void* send_buf,
                            ccl_comm* comm,
                            const ccl_stream* stream,
                            const std::vector<ccl::event>& deps) {
-    CHECK_THROW_RECORDING(stream,
-                          "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
-                          "please use sycl_algorithms");
+    CCL_THROW_RECORDING(stream,
+                        "|CCL_SYCL| sched algorithms do not support sycl_graph recording, "
+                        "please use sycl_algorithms");
     ccl_coll_param param = ccl_coll_param::create_send_param(
         send_buf, send_count, dtype, peer_rank, attr, comm, stream, deps);
 
