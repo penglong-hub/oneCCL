@@ -168,8 +168,10 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         ccl::global_data::env().broadcast_algo_raw,
                         " not supported");
 
-        RETURN_FALSE_IF(ccl::global_data::env().sycl_esimd,
-                        "SYCL ESIMD kernels are not implemented for broadcast");
+        if (ccl::global_data::env().sycl_esimd) {
+            LOG_DEBUG(
+                "ESIMD kernels are not implemented for broadcast, so SYCL kernels path is selected");
+        }
     }
 
     // Conditions specific to reduce_scatter

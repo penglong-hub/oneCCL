@@ -332,6 +332,20 @@ constexpr const char* CCL_SYCL_REDUCE_SCATTER_SCALEOUT = "CCL_SYCL_REDUCE_SCATTE
 constexpr const char* CCL_SYCL_ALLGATHERV_SCALEOUT = "CCL_SYCL_ALLGATHERV_SCALEOUT";
 
 /**
+ * @brief Enable the use of persistent temporary buffer in broadcast
+ *
+ * @details Setting this environment variable to 1 enables the use of a persistent temporary
+ * buffer to perform the broadcast operation. This implementation makes the collective
+ * fully asynchronous but adds some additional overhead due to the extra copy of the user
+ * buffer to a (persistent) temporary buffer.
+ *
+ * "<value>" : "0", "1"
+ *
+ * By-default: "0 (disabled)"
+ */
+constexpr const char* CCL_SYCL_BROADCAST_TMP_BUF = "CCL_SYCL_BROADCAST_TMP_BUF";
+
+/**
  * @brief Specify the threshold for the small size algorithm in broadcast
  *
  * @details Set the threshold in bytes to specify the small size algorithm in the broadcast
