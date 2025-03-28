@@ -181,7 +181,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                      ccl_comm *comm,
                                      ccl_stream *global_stream,
                                      sycl_ptrs_type &sycl_ptrs,
-                                     const ccl::vector_class<ccl::event> &deps) {
+                                     const ccl::vector_class<ccl::event> &deps,
+                                     bool use_tmp) {
     constexpr int N = NE;
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const size_t dsize = ccl_dtype.size();
@@ -202,18 +203,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     const bool is_multi_gpu = even_comm_size > 1;
     const bool is_single_gpu = even_comm_size == 1;
 
-    // TODO : generalize constraints for different hardware.
-    // kernels with remote access is best performant at 64 bytes alignment (sycl_kernels_line_size/2) on PVC
-    const size_t align_size = ccl::global_data::env().sycl_kernels_line_size / 2;
-    const bool is_aligned = (recv_count * dsize) % align_size == 0;
-    // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
-    // use tmp buf when data count bytes is not 64 byte aligned
-    // since tmp buf version performs better in that case
-    bool is_tmp_used = ccl::global_data::env().sycl_reduce_scatter_tmp_buf ||
-                       ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
-    if (is_single_gpu) {
-        is_tmp_used = ccl::global_data::env().sycl_reduce_scatter_tmp_buf;
-    }
+    const bool is_tmp_used = use_tmp;
 
     if (is_single_gpu && !is_tmp_used) {
         constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();

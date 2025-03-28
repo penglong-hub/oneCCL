@@ -1,4 +1,5 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/algorithms/utils/sycl_selection.hpp"
 
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 #include "coll/algorithms/allreduce/sycl/allreduce_sycl.hpp"
@@ -216,6 +217,8 @@ ccl::event allreduce_sycl_multi_node_rs_phase(sycl::queue& q,
 #endif // CCL_ENABLE_ITT
     }
     else {
+        sycl_coll_scaleup_attr coll_attr;
+        coll_attr.force_use_tmp = true;
         ev = reduce_scatter_sycl_single_node(q,
                                              send_buf,
                                              recv_buf,
@@ -225,7 +228,8 @@ ccl::event allreduce_sycl_multi_node_rs_phase(sycl::queue& q,
                                              node_comm,
                                              global_stream,
                                              deps,
-                                             done);
+                                             done,
+                                             coll_attr);
         if (!done) {
             LOG_INFO("allreduce_sycl reduce_scatter was not done -- falling back");
             // fallback
@@ -302,6 +306,9 @@ ccl::event allreduce_sycl_multi_node_ag_phase(sycl::queue& q,
     else {
         std::vector<size_t> recv_counts(node_comm->size(), send_count);
 
+        sycl_coll_scaleup_attr coll_attr;
+        coll_attr.wait_on_deps = true;
+        coll_attr.force_use_tmp = true;
         ev = allgather_sycl_single_node(q,
                                         send_buf,
                                         send_count,
@@ -313,7 +320,7 @@ ccl::event allreduce_sycl_multi_node_ag_phase(sycl::queue& q,
                                         global_stream,
                                         deps,
                                         done,
-                                        true /* wait_on_deps */);
+                                        coll_attr);
         if (!done) {
             // fallback
             LOG_INFO("allreduce_sycl allgatherv was not done -- falling back");

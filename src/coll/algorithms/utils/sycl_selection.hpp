@@ -14,7 +14,13 @@
 // dispatching between SYCL path and Scheduler path
 bool can_use_sycl_kernels(const ccl_selector_param& param);
 
-// collective tuning parameters
+// scale-up attributes used for various purposes
+struct sycl_coll_scaleup_attr {
+    bool wait_on_deps{ false };
+    bool force_use_tmp{ false };
+};
+
+// scale-out collective tuning parameters
 enum class allreduce_scaleout_algo { direct, rabenseifner, ring };
 enum class reduce_scatter_scaleout_algo { direct, ring };
 enum class allgatherv_scaleout_algo { direct, ring };

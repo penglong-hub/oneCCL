@@ -17,7 +17,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
                                            ccl_comm* comm,
                                            ccl_stream* global_stream,
                                            const vector_class<event>& deps,
-                                           bool& done) {
+                                           bool& done,
+                                           sycl_coll_scaleup_attr coll_attr) {
     ccl::event e;
     done = true;
 
@@ -66,7 +67,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
                 "reduce_scatter_large", "send_size", recv_count * world * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
             LOG_DEBUG("invoking large reduce_scatter: recv_count:", recv_count, " datatype: ", dtype);
-            e = reduce_scatter_large(send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, deps);
+            e = reduce_scatter_large(
+                send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, deps, coll_attr);
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
@@ -436,6 +438,8 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         evs.push_back(std::move(ev));
         size_t scaleup_recv_count = pack_count * r2r_comm->size();
         void* scaleup_buf = (char*)staging_buf + scaleup_recv_count * node_comm->rank() * ccl_dtype.size();
+        sycl_coll_scaleup_attr coll_attr;
+        coll_attr.force_use_tmp = true;
         ev = reduce_scatter_sycl_single_node(q,
                                              staging_buf,
                                              scaleup_buf,
@@ -445,7 +449,8 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                              node_comm.get(),
                                              global_stream,
                                              evs,
-                                             done);
+                                             done,
+                                             coll_attr);
         if (!done) {
             // fallback
             LOG_INFO("allreduce_sycl allgatherv was not done -- falling back");
