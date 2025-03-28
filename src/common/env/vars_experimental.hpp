@@ -380,6 +380,20 @@ constexpr const char* CCL_SYCL_ESIMD = "CCL_SYCL_ESIMD";
  * By-default: "1 (enabled)"
  */
 constexpr const char* CCL_SYCL_FULL_VECTOR = "CCL_SYCL_FULL_VECTOR";
+
+/*
+ * @brief Specify whether to force the usage of the path used for sycl_graph recording
+ *
+ * @details When client software records oneCCL collective on sycl graph, the recording
+ * is detected and a specific path inside oneCCL is taken. This environment forces the usage
+ * of this path without recording a collective. This can be used for debugging
+ * or performance tuning.
+ *
+ * "<value>" : "0", "1"
+ *
+ * By-default: "0 (disabled)"
+ */
+constexpr const char* CCL_SYCL_FORCE_RECORDING_PATH = "CCL_SYCL_FORCE_RECORDING_PATH";
 constexpr const char* CCL_SYCL_TMP_BUF_SIZE = "CCL_SYCL_TMP_BUF_SIZE";
 constexpr const char* CCL_SYCL_SCALEOUT_HOST_BUF_SIZE = "CCL_SYCL_SCALEOUT_HOST_BUF_SIZE";
 constexpr const char* CCL_SYCL_SCALEOUT_DEVICE_BUF_SIZE = "CCL_SYCL_SCALEOUT_DEVICE_BUF_SIZE";

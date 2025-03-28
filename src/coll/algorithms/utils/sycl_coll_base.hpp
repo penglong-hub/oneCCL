@@ -8,6 +8,7 @@
 
 #include <sycl/sycl.hpp>
 #include <sycl/ext/intel/esimd.hpp>
+#include "common/log/log.hpp"
 
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 #include "comm/comm_interface.hpp"
@@ -374,7 +375,8 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
                            const std::vector<sycl::event> &dep_events,
-                           bool use_cpu);
+                           bool use_cpu,
+                           bool gpu_increment = false);
 
 int get_num_lce();
 
@@ -572,6 +574,21 @@ inline bool can_use_full_vector(const void *send_buf,
                                 const int alignment = 4) {
     return is_aligned(send_buf, recv_buf, size, alignment) &&
            ccl::global_data::env().sycl_full_vector;
+}
+
+inline bool use_recording_path(const sycl::queue &q) {
+    return ccl::global_data::env().sycl_force_recording_path ||
+           q.ext_oneapi_get_state() == sycl::ext::oneapi::experimental::queue_state::recording;
+}
+
+inline bool use_recording_path(const ccl_stream *stream) {
+    if (stream) {
+        return use_recording_path(stream->get_native_stream());
+    }
+    if (ccl::global_data::env().sycl_force_recording_path) {
+        LOG_WARN("trying to force recording on null stream; falling back to non-recording");
+    }
+    return false;
 }
 
 inline sycl::event get_last_event(const sycl::queue &q) {

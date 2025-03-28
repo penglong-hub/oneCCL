@@ -1,4 +1,5 @@
 #pragma once
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "oneapi/ccl.hpp"
 #include "common/global/global.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
@@ -20,6 +21,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    const bool is_recording = use_recording_path(q);
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int node_comm_size = node_comm->size();
@@ -61,7 +63,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
         }
     }
 
-    barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+    barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
     work_event = q.submit([=](sycl::handler &h) {
         h.depends_on(barrier_event);
 
@@ -88,7 +90,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                                        it);
             });
     });
-    barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
+    barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier, is_recording);
 
     // do the average reduction separately after sum
     if (reduction == ccl::reduction::avg) {
@@ -121,6 +123,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    const bool is_recording = use_recording_path(q);
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int node_comm_size = node_comm->size();
@@ -189,7 +192,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
         });
         memcpy_events.push_back(memcpy_event);
 
-        barrier_event = invoke_barrier(node_comm, q, memcpy_events, is_cpu_barrier);
+        barrier_event = invoke_barrier(node_comm, q, memcpy_events, is_cpu_barrier, is_recording);
         memcpy_events.clear();
 
         work_event = q.submit([=](sycl::handler &h) {
@@ -218,7 +221,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                                            it);
                 });
         });
-        barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
+        barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier, is_recording);
 
         // copy reduction result from temp buffer to recv_buffer
         memcpy_event = q.submit([=](sycl::handler &h) {
@@ -265,6 +268,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
     sycl::queue q_use = q;
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    const bool is_recording = use_recording_path(q);
 
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
@@ -500,7 +504,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
         else {
             barrier_deps.push_back(work_event);
         }
-        work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier);
+        work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier, is_recording);
         if (comm->is_multi_thread_instance() == true) {
             pthread_barrier_wait(
                 &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -583,7 +587,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
 
-            work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
+            work_event =
+                invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
 
             work_event = q_use.submit([=](sycl::handler &h) {
                 h.depends_on(work_event);
@@ -624,7 +629,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
         // pipeline epilogue
         // this reduction can also be done from the main kernel as last step with a guard of nc == num_chunks - 1
         if (nc == num_chunks - 1) {
-            work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
+            work_event =
+                invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
 
             const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
             const size_t kernel_size =
@@ -660,7 +666,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
             });
             // when tmp_buf used, perform chunked allgatherv
             if (is_use_tmp) {
-                work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
+                work_event =
+                    invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
 
                 work_event = q_use.submit([=](sycl::handler &h) {
                     h.depends_on(work_event);
@@ -684,7 +691,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 });
 
                 if (is_multi_tile) {
-                    work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
+                    work_event = invoke_barrier(
+                        node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
                     work_event = q_use.submit([=](sycl::handler &h) {
                         h.depends_on(work_event);
 
@@ -712,7 +720,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
             l_peer_pair_ptrs[i] = (char *)sycl_ptrs.mdfi_ptr_wr + offset_bytes;
         }
 
-        work_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
+        work_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier, is_recording);
         const size_t kernel_threads = recv_count / vec_size + recv_count % vec_size;
         const size_t kernel_size =
             ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;

@@ -234,6 +234,21 @@ for mt_exec_name in "${test_names[@]}"; do
     done
 done
 
+
+
+test_names=("graph_integration") # TODO add graph_integration/graph_mt_integration
+
+pushd graph_integration
+for exec_name in "${test_names[@]}"; do
+    TEST_LOG="test_${exec_name}.log"
+    cmd="mpiexec -n 4 ./${exec_name} > ${TEST_LOG} 2>&1"
+    echo "${cmd}"
+    run_cmd_no_exit "${cmd}"
+    check_log_and_print ${TEST_LOG}
+    test $? -eq 1 && cat "${TEST_LOG}"
+done
+popd
+
 # Final pass/fail report
 if [ ${FAIL_COUNT} -gt 0 ]; then
     echo "Some tests failed. Total failures: ${FAIL_COUNT}"

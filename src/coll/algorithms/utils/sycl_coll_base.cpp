@@ -11,6 +11,7 @@ static thread_local ccl_kernel_barrier_data thread_kernel_barrier_data;
 constexpr int tmp_bufs_count = 3;
 // tmp_bufs are used as work buf and to copy input/output
 static std::array<void *, tmp_bufs_count> tmp_bufs;
+
 static thread_local std::array<void *, tmp_bufs_count> thread_tmp_bufs;
 
 static thread_local bool is_thread_initial_invocation = true;
@@ -203,10 +204,14 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         // alloc sync pointers to be used for global comm_barrier across ranks
         constexpr int num_slots = ccl_comm_barrier_data::slots;
         const size_t ptr_count = num_slots * sub_comms.size();
-        size_t *ptrs = sycl::malloc_device<size_t>(ptr_count, q);
-        q.memset(ptrs, 0, ptr_count * sizeof(size_t)).wait();
+        size_t *ptrs0 = sycl::malloc_device<size_t>(ptr_count, q);
+        q.memset(ptrs0, 0, ptr_count * sizeof(size_t)).wait();
 
-        std::vector<void *> ipc_ptrs{ ptrs, ptrs + num_slots, ptrs + 2 * num_slots };
+        size_t *ptrs1 = sycl::malloc_device<size_t>(ptr_count, q);
+        q.memset(ptrs1, 0, ptr_count * sizeof(size_t)).wait();
+
+        std::vector<void *> ipc_ptrs{ ptrs0, ptrs0 + num_slots, ptrs0 + 2 * num_slots,
+                                      ptrs1, ptrs1 + num_slots, ptrs1 + 2 * num_slots };
 
         // do one time initializations
         if (is_initial_invocation) {
@@ -258,16 +263,42 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         const int large_buf_ipc_idx = ipc_ptrs.size();
         ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs), std::end(tmp_bufs));
 
+        const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
+        char *tmp_buf_gpu = sycl::aligned_alloc_device<char>(
+            CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
+            void *tmp_buf_ptr_gpu = tmp_buf_gpu + i * ccl_tmp_bufs::buf_size;
+            node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);
+            ipc_ptrs.push_back(tmp_buf_ptr_gpu);
+        }
+
 #ifdef CCL_ENABLE_UMF
         if (ccl::global_data::env().umf_enable) {
             LOG_DEBUG("|UMF|: umf_ipc_exchange");
             umf_ipc_exchange(comm, global_stream, ipc_ptrs);
 
             // add comm_barrier sync pointers to each communicator
-            for (size_t i = 0; i < sub_comms.size(); i++) {
-                auto remote_ptrs = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
-                    sub_comms[i], i, ipc_ptrs[i], ipc_handle_map, q_worker, q.get_device(), 1);
-                sub_comms[i]->set_barrier_ptrs(remote_ptrs);
+            size_t sub_comms_size = sub_comms.size();
+            size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
+            q.fill((void *)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
+            for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
+                size_t ptrs0_idx = i;
+                size_t ptrs1_idx = j;
+                auto remote_ptrs0 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
+                                                                         ptrs0_idx,
+                                                                         ipc_ptrs[ptrs0_idx],
+                                                                         ipc_handle_map,
+                                                                         q_worker,
+                                                                         q.get_device(),
+                                                                         1);
+                auto remote_ptrs1 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
+                                                                         ptrs1_idx,
+                                                                         ipc_ptrs[ptrs1_idx],
+                                                                         ipc_handle_map,
+                                                                         q_worker,
+                                                                         q.get_device(),
+                                                                         1);
+                sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
             }
 
             // get ipc pointers for small tmp buffers and add them to node_comm
@@ -275,6 +306,11 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
                     node_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
                 node_comm->set_remote_tmp_bufs(remote_ptrs, i);
+            }
+            for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
+                auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    node_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
+                node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i);
             }
 
             for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
@@ -295,16 +331,29 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ipc_ptrs);
 
             // add comm_barrier sync pointers to each communicator
-            for (size_t i = 0; i < sub_comms.size(); i++) {
-                auto remote_ptrs = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
-                    sub_comms[i], i, ipc_ptrs[i], sched, q_worker, 1);
-                sub_comms[i]->set_barrier_ptrs(remote_ptrs);
+            size_t sub_comms_size = sub_comms.size();
+            size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
+            q.fill((void *)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
+            for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
+                size_t ptrs0_idx = i;
+                size_t ptrs1_idx = j;
+                auto remote_ptrs0 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
+                    sub_comms[i], ptrs0_idx, ipc_ptrs[ptrs0_idx], sched, q_worker, 1);
+                auto remote_ptrs1 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
+                    sub_comms[i], ptrs1_idx, ipc_ptrs[ptrs1_idx], sched, q_worker, 1);
+                sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
             }
             // get ipc pointers for small tmp buffers and add them to node_comm
             for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
                 auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
                     node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
                 node_comm->set_remote_tmp_bufs(remote_ptrs, i);
+            }
+            // get ipc pointers for small tmp gpu buffers and add them to node_comm
+            for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
+                auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i);
             }
             // get ipc pointers for large tmp_buffers
             for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
@@ -358,12 +407,19 @@ void coll_initExt(ccl_comm *comm,
         // alloc sync pointers to be used for global comm_barrier across ranks
         constexpr int num_slots = ccl_comm_barrier_data::slots;
         const size_t ptr_count = num_slots * sub_comms.size();
-        size_t *ptrs = sycl::malloc_device<size_t>(ptr_count, q);
-        q.memset(ptrs, 0, ptr_count * sizeof(size_t)).wait();
+        size_t *ptrs0 = sycl::malloc_device<size_t>(ptr_count, q);
+        q.memset(ptrs0, 0, ptr_count * sizeof(size_t)).wait();
+
+        size_t *ptrs1 = sycl::malloc_device<size_t>(ptr_count, q);
+        q.memset(ptrs1, 0, ptr_count * sizeof(size_t)).wait();
+
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
-        std::vector<void *> ipc_ptrs{ ptrs, ptrs + num_slots, ptrs + 2 * num_slots };
 
+        std::vector<void *> ipc_ptrs{ ptrs0, ptrs0 + num_slots, ptrs0 + 2 * num_slots,
+                                      ptrs1, ptrs1 + num_slots, ptrs1 + 2 * num_slots
+
+        };
         // do one-time initializations
         if (is_thread_initial_invocation) {
             is_thread_initial_invocation = false;
@@ -384,8 +440,10 @@ void coll_initExt(ccl_comm *comm,
             // adjust tmp_buf_size_per_rank to align in all ranks
             const size_t align_bytes = ccl::global_data::env().kernel_mem_align;
             tmp_buf_size_per_rank = (tmp_buf_size_per_rank_orig / align_bytes) * align_bytes;
+
             char *tmp_buf = sycl::aligned_alloc_device<char>(
                 CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count, q);
+
             for (int i = 0; i < tmp_bufs_count; i++) {
                 thread_tmp_bufs[i] = tmp_buf + i * tmp_buf_size;
             }
@@ -416,16 +474,56 @@ void coll_initExt(ccl_comm *comm,
                         std::end(comm_large_tmp_bufs.tmp_bufs));
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+        const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
+        char *tmp_buf_gpu = sycl::aligned_alloc_device<char>(
+            CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
+            void *tmp_buf_ptr_gpu = tmp_buf_gpu + i * ccl_tmp_bufs::buf_size;
+            node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);
+            ipc_ptrs.push_back(tmp_buf_ptr_gpu);
+        }
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
 
         ccl::global_data::get().shared_data->do_ipc_exchangeExt(
             comm, hash_table, global_stream, ipc_ptrs);
 
         // add comm_barrier sync pointers to each communicator
-        for (size_t i = 0; i < sub_comms.size(); i++) {
-            auto remote_ptrs =
+        size_t sub_comms_size = sub_comms.size();
+        size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
+        q.submit([=](sycl::handler &h) {
+             h.single_task([=]() {
+                 for (int i = 0; i < sub_comms_size; i++) {
+                     counter[i] = num_slots - 1;
+                 }
+             });
+         }).wait();
+        for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
+            size_t ptrs0_idx = i;
+            size_t ptrs1_idx = j;
+            auto remote_ptrs0 =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
-                    sub_comms[i], hash_table, i, i, ipc_ptrs[i], 0, 0, even_comm, pair_comm);
-            sub_comms[i]->set_barrier_ptrs(remote_ptrs);
+                    sub_comms[i],
+                    hash_table,
+                    i,
+                    ptrs0_idx,
+                    ipc_ptrs[ptrs0_idx],
+                    0,
+                    0,
+                    even_comm,
+                    pair_comm);
+            auto remote_ptrs1 =
+                ccl::global_data::get().shared_data->get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
+                    sub_comms[i],
+                    hash_table,
+                    i,
+                    ptrs1_idx,
+                    ipc_ptrs[ptrs1_idx],
+                    0,
+                    0,
+                    even_comm,
+                    pair_comm);
+            sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
         }
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -436,6 +534,16 @@ void coll_initExt(ccl_comm *comm,
                     node_comm, hash_table, 0 /*node*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
             node_comm->set_remote_tmp_bufs(remote_ptrs, i);
         }
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+        // get ipc pointers for small tmp gpu buffers and add them to node_comm
+        for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
+            auto remote_ptrs =
+                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
+                    node_comm, hash_table, 0 /*node*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
+            node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i); // TODO this crashes
+        }
+
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
         // get ipc pointers for large tmp_buffers
@@ -502,7 +610,8 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
                            const std::vector<sycl::event> &dep_events,
-                           bool use_cpu) {
+                           bool use_cpu,
+                           bool gpu_increment) {
     sycl::event e;
     if (use_cpu) {
         e = q.submit([=](sycl::handler &h) {
@@ -513,13 +622,15 @@ sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
         });
     }
     else {
-        ccl_comm_barrier_data barrier_data = comm->barrier_inc();
+        ccl_comm_barrier_data barrier_data =
+            gpu_increment ? comm->barrier_data() : comm->barrier_inc();
         e = q.submit([=](sycl::handler &h) {
             h.depends_on(dep_events);
             h.parallel_for(
                 sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),
-                [=](sycl::nd_item<1> it)
-                    [[sycl::reqd_sub_group_size(16)]] { comm_barrier(barrier_data, it); });
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
+                    comm_barrier(barrier_data, it, true, gpu_increment);
+                });
         });
     }
     return e;
