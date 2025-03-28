@@ -134,6 +134,7 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
                                            const pt2pt_attr& /*attr*/,
                                            const std::vector<ccl::event>& deps,
                                            bool& done) {
+    done = false;
     auto node_comm = comm->get_node_comm();
     auto& g_shared_res = *ccl::global_data::get().shared_data;
 
@@ -143,7 +144,7 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
     auto sycl_deps = get_sycl_events(deps);
     auto ret_sycl_event = submit_wait_on_events(q, sycl_deps);
 
-    //we do no local copy, just ack accept
+    // we do no local copy, just wait for the barrier
     pthread_barrier_wait(&g_shared_res.barrier_waits[comm->global_current_id]);
 
     done = true;

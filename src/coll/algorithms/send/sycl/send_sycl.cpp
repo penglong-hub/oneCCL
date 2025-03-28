@@ -162,12 +162,16 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
     size_t bytes = ccl::get_datatype_size(dtype) * send_count;
     sycl::event copy_event = q.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
 
-    copy_event.wait();
-
-    pthread_barrier_wait(&g_shared_res.barrier_waits[comm->global_current_id]);
+    sycl::event barrier_event = q.submit([&](sycl::handler& cgh) {
+        cgh.depends_on(copy_event);
+        cgh.host_task([=, &g_shared_res]() {
+            // We are inside the queue host task, guaranteed to run after memcpy
+            pthread_barrier_wait(&g_shared_res.barrier_waits[comm->global_current_id]);
+        });
+    });
 
     done = true;
-    return ccl::event::create_from_native(copy_event);
+    return ccl::event::create_from_native(barrier_event);
 }
 
 ccl::event send_sycl(sycl::queue& q,
