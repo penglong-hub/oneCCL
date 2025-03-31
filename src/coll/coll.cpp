@@ -259,7 +259,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 
     // r2r_comm.size() == 1 means single node
     if (ccl::global_data::env().atl_transport == ccl_atl_mpi &&
-        ccl_is_direct_algo(selector_param) && ccl::global_data::env().enable_sync_coll
+        ccl_is_direct_algo(selector_param) && param.comm->get_atl_comm()->attr.in.enable_sync_coll
 #ifdef CCL_ENABLE_SYCL
         && !attr.is_sycl_buf && !checkers::is_device_buf(selector_param)
 #endif // CCL_ENABLE_SYCL

@@ -1,9 +1,9 @@
 #pragma once
-
 #include <atomic>
 #include <unordered_map>
 
 #include "atl/atl_base_comm.hpp"
+#include "comm/comm_common_attr.hpp"
 #include "comm/comm_interface.hpp"
 #include "comm/atl_tag.hpp"
 #include "common/log/log.hpp"
@@ -473,6 +473,7 @@ public:
              bool share_resources = false,
              bool is_sub_communicator = false);
     ccl_comm();
+    ccl_comm(ccl::ccl_comm_attr_impl& attr);
     // needed for multithreading (single process multiple devices) approach:
     ccl_comm(int size, int rank);
 
@@ -494,9 +495,15 @@ public:
                             context_t context,
                             int size,
                             int rank,
-                            ccl::shared_ptr_class<ccl::kvs_interface> kvs);
-    static ccl_comm* create(int size, int rank, ccl::shared_ptr_class<ccl::kvs_interface> kvs);
-    static ccl_comm* create(int size, ccl::shared_ptr_class<ccl::kvs_interface> kvs);
+                            ccl::shared_ptr_class<ccl::kvs_interface> kvs,
+                            ccl::ccl_comm_attr_impl& attr);
+    static ccl_comm* create(int size,
+                            int rank,
+                            ccl::shared_ptr_class<ccl::kvs_interface> kvs,
+                            ccl::ccl_comm_attr_impl& attr);
+    static ccl_comm* create(int size,
+                            ccl::shared_ptr_class<ccl::kvs_interface> kvs,
+                            ccl::ccl_comm_attr_impl& attr);
 
     // needed for multithreading (single process multiple devices) approach:
     void initExt(int size,
@@ -510,9 +517,15 @@ public:
                                context_t context,
                                int size,
                                int rank,
-                               ccl::shared_ptr_class<ccl::kvs_interface> kvs);
-    static ccl_comm* createExt(int size, int rank, ccl::shared_ptr_class<ccl::kvs_interface> kvs);
-    static ccl_comm* createExt(int size, ccl::shared_ptr_class<ccl::kvs_interface> kvs);
+                               ccl::shared_ptr_class<ccl::kvs_interface> kvs,
+                               ccl::ccl_comm_attr_impl& attr);
+    static ccl_comm* createExt(int size,
+                               int rank,
+                               ccl::shared_ptr_class<ccl::kvs_interface> kvs,
+                               ccl::ccl_comm_attr_impl& attr);
+    static ccl_comm* createExt(int size,
+                               ccl::shared_ptr_class<ccl::kvs_interface> kvs,
+                               ccl::ccl_comm_attr_impl& attr);
 
 private:
     // common usage: support processes and threads
@@ -523,8 +536,11 @@ private:
              int size = invalid_size,
              int rank = invalid_rank,
              int group_id = 0);
-    ccl_comm(int size, int rank, ccl::shared_ptr_class<ikvs_wrapper> kvs);
-    ccl_comm(int size, ccl::shared_ptr_class<ikvs_wrapper> kvs);
+    ccl_comm(int size,
+             int rank,
+             ccl::shared_ptr_class<ikvs_wrapper> kvs,
+             ccl::ccl_comm_attr_impl& attr);
+    ccl_comm(int size, ccl::shared_ptr_class<ikvs_wrapper> kvs, ccl::ccl_comm_attr_impl& attr);
 
     // copy-constructor with explicit comm_id
     ccl_comm(const ccl_comm& src, int comm_id);
