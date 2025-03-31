@@ -204,25 +204,28 @@ function set_mpich_ofi_env() {
 }
 
 function set_provider_env() {
-    if [[ ${node_label} = "ccl_test_pvc" || "${node_label}" = "ccl_test_pvc_scale_out" ]]
+    if [[ -z ${FI_PROVIDER} ]]
     then
-        if [[ ${ENABLE_MPICH_OFI_TESTS} = "yes" ]]
+        if [[ ${node_label} = "ccl_test_pvc" || "${node_label}" = "ccl_test_pvc_scale_out" ]]
+        then
+            if [[ ${ENABLE_MPICH_OFI_TESTS} = "yes" ]]
+            then
+                export FI_PROVIDER=tcp
+            else
+                export FI_PROVIDER=psm3
+                # TODO: remove when PR-2397 is finalized and merged
+                if [[ ${NODE_NAME} = "sys_oneccl.orpre-lrz.jf.intel.com" ]]
+                then
+                    export PSM3_MULTIRAIL=1
+                fi
+            fi
+        elif [[ "${node_label}" = "ccl_test_gen9" ]]
         then
             export FI_PROVIDER=tcp
-        else
-            export FI_PROVIDER=psm3
-            # TODO: remove when PR-2397 is finalized and merged
-            if [[ ${NODE_NAME} = "sys_oneccl.orpre-lrz.jf.intel.com" ]]
-            then
-                export PSM3_MULTIRAIL=1
-            fi
+        elif [[ "${node_label}" = "ccl_test_aurora" ]]
+        then
+            export FI_PROVIDER=cxi
         fi
-    elif [[ "${node_label}" = "ccl_test_gen9" ]]
-    then
-        export FI_PROVIDER=tcp
-    elif [[ "${node_label}" = "ccl_test_aurora" ]]
-    then
-        export FI_PROVIDER=cxi
     fi
 }
 
