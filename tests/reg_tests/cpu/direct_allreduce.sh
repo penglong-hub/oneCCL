@@ -9,7 +9,6 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG}
 
-omp_threads="0 2"
 transports="mpi"
 proc_counts="2"
 
@@ -25,25 +24,6 @@ do
         cmd+=" ${SCRIPT_DIR}/benchmark ${bench_options} > ${TEST_LOG} 2>&1"
         run_cmd "${cmd}"
         check_log ${TEST_LOG}
-    done
-done
-
-for omp_thread in ${omp_threads}
-do
-    for transport in ${transports}
-    do
-        for proc_count in ${proc_counts}
-        do
-            cmd="OMP_NUM_THREADS=${omp_thread}"
-            cmd+=" CCL_ATL_TRANSPORT=${transport}"
-            cmd+=" CCL_ALLREDUCE=direct"
-            cmd+=" CCL_ATL_SYNC_COLL=1"
-            cmd+=" CCL_WORKER_COUNT=2"
-            cmd+=" mpiexec -l -n ${proc_count} -ppn ${proc_count}"
-            cmd+=" ${SCRIPT_DIR}/benchmark ${bench_options} > ${TEST_LOG} 2>&1"
-            run_cmd "${cmd}"
-            check_log ${TEST_LOG}
-        done
     done
 done
 

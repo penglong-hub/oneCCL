@@ -274,6 +274,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
             ccl::global_data::env().enable_omp_coll && ccl::openmp_lib_ops.thread_num() > 0) {
             if (param.ctype == ccl_coll_allreduce && ccl::openmp_lib_ops.allreduce != nullptr &&
                 ccl::global_data::env().enable_omp_allreduce) {
+                LOG_DEBUG("invoke omp allreduce");
                 ccl::openmp_lib_ops.allreduce(param.send_bufs[0],
                                               param.recv_bufs[0],
                                               param.send_counts[0],
@@ -304,6 +305,7 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                     offsets[i] = offsets[i - 1] + param.recv_counts[i - 1] * dtype_size;
                 }
                 // openmp allgatherv will always use MPI_CHAR
+                LOG_DEBUG("invoke omp allgatherv");
                 ccl::openmp_lib_ops.allgatherv(param.send_bufs[0],
                                                send_len,
                                                param.recv_bufs[0],
