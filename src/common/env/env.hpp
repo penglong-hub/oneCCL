@@ -121,7 +121,9 @@ public:
     bool enable_extra_ep;
     bool enable_auto_cache;
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
+    bool enable_omp_coll;
     bool enable_omp_allreduce;
+    bool enable_omp_allgatherv;
     std::string omp_allreduce_num_threads;
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
 
