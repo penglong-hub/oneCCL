@@ -68,7 +68,7 @@ ccl::event reduce_scatter_small(const void* send_buf,
         coll_initExt(comm, ccl::global_data::get().shared_data->hash_table, global_stream);
     }
     else {
-        LOG_DEBUG("invoking allreduce_small");
+        LOG_DEBUG("invoking reduce_scatter_small");
         coll_init(comm, global_stream);
     }
 

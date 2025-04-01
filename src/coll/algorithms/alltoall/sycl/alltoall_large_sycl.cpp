@@ -25,7 +25,7 @@ ccl::event alltoall_large(const void* send_buf,
         coll_initExt(comm, ccl::global_data::get().shared_data->hash_table, global_stream);
     }
     else {
-        LOG_DEBUG("invoking allreduce_small");
+        LOG_DEBUG("invoking alltoall_large");
         coll_init(comm, global_stream);
     }
 

@@ -516,14 +516,18 @@ ccl::event alltoall_large_impl(const void *send_buf,
 
     if (comm->is_multi_thread_instance() == true) {
         ccl::global_data::get().shared_data->do_ipc_exchangeExt(
-            comm, ccl::global_data::get().shared_data->hash_table, global_stream, ptrs, 0);
+            comm,
+            ccl::global_data::get().shared_data->hash_table,
+            global_stream,
+            ptrs,
+            comm->global_current_id);
         send_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, N_RANKS>(
             node_comm,
             ccl::global_data::get().shared_data->hash_table,
             0,
             0,
             (void *)send_buf,
-            0,
+            comm->global_current_id,
             0,
             comm->get_even_comm(),
             comm->get_pair_comm());
@@ -533,7 +537,7 @@ ccl::event alltoall_large_impl(const void *send_buf,
             0,
             1,
             (void *)recv_buf,
-            0,
+            comm->global_current_id,
             0,
             comm->get_even_comm(),
             comm->get_pair_comm());

@@ -1403,7 +1403,7 @@ ccl::event ccl_alltoall(const void* send_buf,
     if (can_use_sycl_kernels(param)) {
         if (comm->global_current_id > 0) {
             CCL_THROW(
-                "alltoallv is not supported for multi-group case of multithreaded communicator");
+                "alltoall is not supported for multi-group case of multithreaded communicator");
         }
         LOG_DEBUG(
             "|CCL_SYCL| alltoall selects sycl-kernels send_count: ", count, ", datatype: ", dtype);
