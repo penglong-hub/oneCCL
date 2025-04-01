@@ -204,8 +204,7 @@ int main(int argc, char* argv[]) {
 
     // Depending on task_name, define thread_groups and matching kvss
     if (task_name == "single_group") {
-        std::vector<std::vector<int>> thread_groups{ std::vector<int>{
-            0, 1, 2, 3 } };
+        std::vector<std::vector<int>> thread_groups{ std::vector<int>{ 0, 1, 2, 3 } };
         std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss{ ccl::create_main_kvs() };
 
         execute_task(thread_groups, kvss);
