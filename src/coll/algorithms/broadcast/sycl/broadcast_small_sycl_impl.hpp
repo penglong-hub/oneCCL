@@ -68,7 +68,10 @@ ccl::event broadcast_small_impl(const void* send_buf,
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event kernel_event;
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     // VS : vec_size, SGS : sub_group_size
     auto broadcast_invoke = [=, &q]<int VS, int SGS>(std::vector<sycl::event>& sycl_deps) {
         constexpr int use_block = 1;
@@ -122,6 +125,9 @@ ccl::event broadcast_small_impl(const void* send_buf,
         // for unaligned data use vector size of 1
         kernel_event = broadcast_memcpy.template operator()<1>(dep_events);
     }
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     return ccl::event::create_from_native(kernel_event);
 }
