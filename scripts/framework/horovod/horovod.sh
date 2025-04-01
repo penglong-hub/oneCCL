@@ -77,6 +77,9 @@ set_run_env() {
     export LIBRARY_PATH="$gcc_root/lib64:$LIBRARY_PATH"
     export LD_LIBRARY_PATH="$gcc_root/lib64:$LD_LIBRARY_PATH"
     export CPATH="$gcc_root/include/c++/12.4.0/:$CPATH"
+
+    # Enable TOPO algo for jfsdp-pvc. Shouldn't affect other machines
+    export CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK=0
 }
 
 CONDA_ONSHARE_DIR="/p/pdsd/scratch/Software/miniforge"
@@ -94,14 +97,14 @@ WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl f
 
 if [ -z "$ITEX_LIB_LINK" ]
 then
-    ITEX_LIB_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/acceptance/compiler/PVC/2024/ww34/sles/intel_extension_for_tensorflow_lib-2.16.0.0.2-cp310-cp310-linux_x86_64.whl"
+    ITEX_LIB_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/acceptance/lkg/PVC/2025/ww4/sles/intel_extension_for_tensorflow_lib-2.15.0.1.2-cp310-cp310-linux_x86_64.whl"
 fi
 
 ITEX_LIB_NAME=`basename $ITEX_LIB_LINK`
 
 if [ -z "$ITEX_LINK" ]
 then
-    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/acceptance/compiler/PVC/2024/ww34/sles/intel_extension_for_tensorflow-2.16.0.0-cp310-cp310-linux_x86_64.whl"
+    ITEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/ITEX/acceptance/lkg/PVC/2025/ww4/sles/intel_extension_for_tensorflow-2.15.0.1-cp310-cp310-linux_x86_64.whl"
 fi
 
 ITEX_NAME=`basename $ITEX_LINK`
@@ -858,6 +861,19 @@ pt_test() {
     echo_log "===================================== ************* ==========================================="
 }
 
+set_base_env() {
+    if [[ ${INSTALL_TF} = "1" ]]
+    then
+        source /home/sys_oneccl/intel/basekits/basekit-2025.1.0.375/setvars.sh
+    fi
+
+    # reusing dependencies generally sourced in sanity.sh
+    # if [[ ${INSTALL_PT} = "1" ]]
+    # then
+        # source /home/sys_oneccl/intel/basekits/dl-essentials-2025.1.0.581/setvars.sh
+    # fi
+}
+
 check_base_env() {
     echo_log "which icpx:"
     which icpx
@@ -949,8 +965,13 @@ download_fw() {
 
     if [[ ${DOWNLOAD_PT} = "1" ]]
     then
-        echo_log "\n=== download PT ===\n"
-        wget "${PT_LINK}" "$WHL_CACHE_DIR"
+        if [[ -z ${PT_LINK} ]]
+        then
+            echo_log "PT download and setup is done via pip"
+        else
+            echo_log "\n=== download PT ===\n"
+            wget "${PT_LINK}" "$WHL_CACHE_DIR"
+        fi
     fi
 
     if [[ ${DOWNLOAD_IPEX} = "1" ]]
@@ -962,8 +983,13 @@ download_fw() {
 
     if [[ ${DOWNLOAD_TV} = "1" ]]
     then
-        echo_log "\n=== download TV ===\n"
-        wget "${TV_LINK}" "$WHL_CACHE_DIR"
+        if [[ -z ${TV_LINK} ]]
+        then
+            echo_log "TV download and setup is done via pip"
+        else
+            echo_log "\n=== download TV ===\n"
+            wget "${TV_LINK}" "$WHL_CACHE_DIR"
+        fi
     fi
 }
 
@@ -1002,7 +1028,7 @@ install_fw() {
 
         echo_log "\n=== install TF ===\n"
         # Since agama-prq-17, a TF library newer than 2.8.0 has not been uploaded on the mlpc website
-        python -m pip install tensorflow==2.16.0rc0
+        python -m pip install tensorflow==2.15.1
     fi
 
     echo_log "\n=== install cmake ===\n"
@@ -1042,10 +1068,15 @@ install_fw() {
         if [[ -f ${PT_PATH} ]]
         then
             install_name=$(realpath ${PT_PATH})
-        else
+            pip install ${install_name}
+        elif [[ -f ${PT_NAME} ]]
+        then
             install_name=$(realpath ${PT_NAME})
+            pip install ${install_name}
+        else
+            # install stock PT if no path/link provided
+            pip install torch==2.7.0 torchvision pytorch-triton-xpu ss--index-url https://download.pytorch.org/whl/nightly/xpu
         fi
-        pip install ${install_name}
         CheckCommandExitCode $? "PT install failed"
     fi
 
@@ -1312,6 +1343,7 @@ parse_arguments $@
 
 set_extra_proxy
 
+set_base_env
 check_base_env
 
 download_ccl
