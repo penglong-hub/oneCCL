@@ -135,43 +135,64 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
                                            const std::vector<ccl::event>& deps,
                                            bool& done) {
     done = false;
-
-    auto& g_shared_res = *ccl::global_data::get().shared_data;
     auto node_comm = comm->get_node_comm();
+    auto& g_shared_res = *ccl::global_data::get().shared_data;
 
+    // get the operation ID from the shared handshake
+    int op_id = g_shared_res.get_shared_op_id(comm->global_current_id, true);
+
+    // Wait for the host handshake that "recv_published" is set
+    {
+        auto& handshake = g_shared_res.handshakes[op_id];
+        std::unique_lock<std::mutex> lk(handshake.m);
+        while (!handshake.recv_published) {
+            handshake.cv.wait(lk);
+        }
+        handshake.recv_published = false;
+    }
+
+    // publish local pointer if needed
     g_shared_res.do_ipc_exchangeExt(comm,
                                     g_shared_res.hash_table,
                                     global_stream,
                                     { const_cast<void*>(send_buf) },
-                                    0 /*exchange_id*/);
+                                    comm->global_current_id,
+                                    true /* is_pt2pt */
+    );
 
+    // Wait for the "receiver_ready_event" from the global map
+    sycl::event recv_ready_event = g_shared_res.get_receiver_ready_event(op_id);
+
+    // Now we safely get the receiver pointer
     using arr_t = std::array<char*, 1>;
-    arr_t remote_ptrs =
-        g_shared_res.get_ipc_ptrsExt<char, 1>(node_comm,
-                                              g_shared_res.hash_table,
-                                              /*comm_index=*/0,
-                                              /*handle_index=*/0,
-                                              const_cast<void*>(send_buf), // local_ptr
-                                              /*exchange_id=*/0);
+    arr_t remote_ptrs = g_shared_res.get_ipc_ptrsExt<char, 1>(node_comm,
+                                                              g_shared_res.hash_table,
+                                                              /*comm_index=*/0,
+                                                              /*handle_index=*/0,
+                                                              const_cast<void*>(send_buf),
+                                                              comm->global_current_id);
 
-    // the peer's pointer is remote_ptrs[peer_rank]
     char* peer_recv_ptr = remote_ptrs[peer_rank];
 
-    // do q.memcpy(...) from send_buf => peer_recv_ptr
+    // do device memcpy, depending on the receiver’s event
     auto sycl_deps = get_sycl_events(deps);
+    sycl_deps.push_back(recv_ready_event);
     size_t bytes = ccl::get_datatype_size(dtype) * send_count;
     sycl::event copy_event = q.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
 
-    sycl::event barrier_event = q.submit([&](sycl::handler& cgh) {
-        cgh.depends_on(copy_event);
-        cgh.host_task([=, &g_shared_res]() {
-            // We are inside the queue host task, guaranteed to run after memcpy
-            pthread_barrier_wait(&g_shared_res.barrier_waits[comm->global_current_id]);
-        });
-    });
+    // store that event for the receiver
+    g_shared_res.copy_event = copy_event;
+
+    // signal "copy_done" if the receiver is waiting host-side
+    {
+        auto& handshake = g_shared_res.handshakes[op_id];
+        std::lock_guard<std::mutex> lk(handshake.m);
+        handshake.copy_done = true;
+        handshake.cv.notify_one();
+    }
 
     done = true;
-    return ccl::event::create_from_native(barrier_event);
+    return ccl::event::create_from_native(copy_event);
 }
 
 ccl::event send_sycl(sycl::queue& q,

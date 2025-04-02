@@ -73,16 +73,6 @@ void thread_func_pt2pt(thread_params params) {
                   << std::endl;
     }
 
-    // If group_size != 2, we skip the actual pt2pt test
-    if (group_size != 2) {
-        if (debug) {
-            std::lock_guard<std::mutex> lock(mu);
-            std::cout << "[DEBUG] Thread " << global_thread_id
-                      << " => group_size != 2, skipping send/recv" << std::endl;
-        }
-        return;
-    }
-
     // rank 0 => sends [0..count-1]
     // rank 1 => receives [0..count-1] and checks correctness.
 
