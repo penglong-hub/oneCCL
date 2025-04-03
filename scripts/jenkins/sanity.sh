@@ -705,7 +705,7 @@ function run_horovod_tests()
     source ${CCL_ONEAPI_DIR}/onemkl/mkl/latest/env/vars.sh
     source ${CCL_ONEAPI_DIR}/tbb_oneapi/tbb/latest/env/vars.sh
     source ${CCL_ONEAPI_DIR}/intel-pti-dev/pti/latest/env/vars.sh
-    source ${CCL_ONEAPI_DIR}/dnnl/dnnl/latest/env/vars.sh
+    source ${CCL_ONEAPI_DIR}/onednn/dnnl/latest/env/vars.sh
 
     run_hvd_rn50_test "${fw}" "${enable_mpich}"
 
