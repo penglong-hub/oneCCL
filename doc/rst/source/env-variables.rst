@@ -1502,6 +1502,11 @@ Refer to Libfabric* Programmer's Manual for the additional details about DSA*
 support in the SHM provider:
 https://ofiwg.github.io/libfabric/main/man/fi_shm.7.html.
 
+PROCESS_LAUNCHER
+################
+
+The group of environment variables to control PROCESS_LAUNCHER.
+
 CCL_PROCESS_LAUNCHER
 ********************
 
