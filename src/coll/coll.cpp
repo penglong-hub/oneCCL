@@ -1584,7 +1584,6 @@ ccl::event ccl_broadcast(void* buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
-    CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_broadcast does not support sycl_graph recording");
     std::function<ccl::event()> collective =
         [buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_broadcast_impl(buf, count, dtype, root, attr, comm, stream, deps);
@@ -1675,7 +1674,6 @@ ccl::event ccl_broadcast(void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
-    CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_broadcast does not support sycl_graph recording");
     std::function<ccl::event()> collective =
         [send_buf, recv_buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
         auto req =
