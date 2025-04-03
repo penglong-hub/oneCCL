@@ -1382,7 +1382,6 @@ ccl::event ccl_alltoall(const void* send_buf,
         auto req = ccl_alltoall_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
     };
-    CCL_THROW_RECORDING(stream, "|CCL_SYCL| alltoall does not support sycl_graph recording");
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     ccl_selector_param param = ccl_selector_param::create(ccl_coll_alltoall,
                                                           count,
