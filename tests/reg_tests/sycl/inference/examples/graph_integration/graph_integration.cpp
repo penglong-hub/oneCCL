@@ -68,6 +68,10 @@ void run_regular_tests() {
         msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
     TestInstanceAllgather test_allgather(
         msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
+    TestInstanceAlltoall test_alltoall(
+        msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
+    TestInstanceBroadcast test_broadcast(
+        msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
 
     for (size_t i = 0; i < 26; ++i) {
         test_allreduce.reinit(msg_size);
@@ -81,6 +85,14 @@ void run_regular_tests() {
         test_allgather.reinit(msg_size);
         run_test_scenario(test_allgather);
         run_stress_test_scenario(test_allgather, stress_repetitions);
+
+        test_alltoall.reinit(msg_size);
+        run_test_scenario(test_alltoall);
+        run_stress_test_scenario(test_alltoall, stress_repetitions);
+
+        test_broadcast.reinit(msg_size);
+        run_test_scenario(test_broadcast);
+        run_stress_test_scenario(test_broadcast, stress_repetitions);
 
         msg_size *= 2;
     }
