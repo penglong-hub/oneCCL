@@ -18,12 +18,14 @@ ccl::event broadcast_large_impl_ipc(const void* send_buf,
     const int dsize = ccl_dtype.size();
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    bool is_recording = use_recording_path(q);
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
 
     void* root_send_buf = sycl_ptrs.node_ptrs_rd[root];
 
-    sycl::event barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+    sycl::event barrier_event =
+        invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
 
     sycl::event copy_event;
     if (comm->rank() == root && send_buf == recv_buf) {
@@ -35,7 +37,8 @@ ccl::event broadcast_large_impl_ipc(const void* send_buf,
     }
 
     // root waits for all ranks to finish reading
-    sycl::event ret_event = invoke_barrier(node_comm, q, { copy_event }, is_cpu_barrier);
+    sycl::event ret_event =
+        invoke_barrier(node_comm, q, { copy_event }, is_cpu_barrier, is_recording);
 
     return ccl::event::create_from_native(ret_event);
 }
@@ -54,6 +57,7 @@ ccl::event broadcast_large_impl_tmp(const void* send_buf,
     const int dsize = ccl_dtype.size();
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    bool is_recording = use_recording_path(q);
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
 
@@ -85,7 +89,7 @@ ccl::event broadcast_large_impl_tmp(const void* send_buf,
             dep_events.push_back(e);
         }
 
-        e = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+        e = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
         dep_events.clear();
         dep_events.push_back(e);
 
@@ -97,7 +101,7 @@ ccl::event broadcast_large_impl_tmp(const void* send_buf,
         }
     }
 
-    sycl::event ret_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
+    sycl::event ret_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
     return ccl::event::create_from_native(ret_event);
 }
 
