@@ -797,7 +797,7 @@ private:
         //ctimer.stop(0);
         //printf("exchange_peer_ipc_mem time: %fus\n", ctimer.get_us(0));
         // check remote alignment
-        int align4 = all_aligned((void **)in_buffers, temp_world, recv_size * sizeof(data_type), 4);
+        int align4 = all_aligned((void **)in_buffers, temp_world, recv_size, sizeof(data_type), 4);
 
         int first_iter = 1;
         uint32_t threads_needed_per_chunk = max_count_per_rank / (SIMD_COMPUTE * UNROLL_SIZE);

@@ -1028,8 +1028,8 @@ private:
                                     NULL,
                                     (void **)out_buffers);
         // ignore size, size does not matter if buffers are aligned
-        int align4 = all_aligned((void **)in_buffers, temp_world, 4, 4) &&
-                     all_aligned((void **)out_buffers, temp_world, 4, 4);
+        int align4 = all_aligned((void **)in_buffers, temp_world, 1, 4, 4) &&
+                     all_aligned((void **)out_buffers, temp_world, 1, 4, 4);
         if (!align4) {
             // ESIMD performance on 2-byte alignment is not good, fallback
             done = false;

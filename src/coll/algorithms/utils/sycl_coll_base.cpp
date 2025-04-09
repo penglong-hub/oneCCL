@@ -685,7 +685,8 @@ sycl::event sycl_average(sycl::queue &q,
                          ccl::datatype dtype,
                          std::vector<sycl::event> &dep_events) {
     auto lambda = [&]<typename T>() {
-        bool use_full_vector = can_use_full_vector(reduce_buf, reduce_buf, reduce_count);
+        const size_t dsize = ccl::global_data::get().dtypes->get(dtype).size();
+        bool use_full_vector = can_use_full_vector(reduce_buf, reduce_buf, reduce_count, dsize);
         if (use_full_vector) {
             constexpr int vec_size = get_num_elements<T, 8, true>();
             return reduce_average_invoke<T, vec_size, 16>(
