@@ -60,7 +60,10 @@ ccl::event broadcast_large_impl_tmp(const void* send_buf,
     bool is_recording = use_recording_path(q);
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     void* root_send_buf = sycl_ptrs.node_ptrs_rd[root];
 
     std::vector<void*> tmp_bufs = { get_tmp_buf(0, comm), get_tmp_buf(1, comm) };
@@ -88,8 +91,11 @@ ccl::event broadcast_large_impl_tmp(const void* send_buf,
             dep_events.clear();
             dep_events.push_back(e);
         }
-
-        e = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
+        if (comm->is_multi_thread_instance() == true) {
+            pthread_barrier_wait(
+                &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+        }
+        e = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
         dep_events.clear();
         dep_events.push_back(e);
 
@@ -100,8 +106,11 @@ ccl::event broadcast_large_impl_tmp(const void* send_buf,
             dep_events.push_back(e);
         }
     }
-
-    sycl::event ret_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
+    sycl::event ret_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
     return ccl::event::create_from_native(ret_event);
 }
 
