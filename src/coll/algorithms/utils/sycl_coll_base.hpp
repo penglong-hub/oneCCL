@@ -375,8 +375,7 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
                            const std::vector<sycl::event> &dep_events,
-                           bool use_cpu,
-                           bool gpu_increment = false);
+                           bool use_cpu);
 
 int get_num_lce();
 
