@@ -610,8 +610,8 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
                            const std::vector<sycl::event> &dep_events,
-                           bool use_cpu,
-                           bool gpu_increment) {
+                           bool use_cpu) {
+    bool gpu_increment = use_recording_path(q);
     sycl::event e;
     if (use_cpu) {
         e = q.submit([=](sycl::handler &h) {

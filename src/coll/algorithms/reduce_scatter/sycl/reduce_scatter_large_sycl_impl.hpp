@@ -108,7 +108,6 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
-    const bool is_recording = use_recording_path(q);
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int node_comm_size = node_comm->size();
     CCL_THROW_IF_NOT(node_comm->size() == N,
@@ -137,7 +136,7 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
         offset_count = offset_byte / dsize;
     }
 
-    barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
+    barrier_event = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
     // perform kernel on the peeled first unaligned small chunk
     if (offset_byte != 0) {
@@ -213,7 +212,6 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     }
 
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
-    const bool is_recording = use_recording_path(q);
     if (comm->is_multi_thread_instance() == true) {
         pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
     }
@@ -326,7 +324,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
         else {
             barrier_deps.push_back(work_event);
         }
-        work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier, is_recording);
+        work_event = invoke_barrier(node_comm, q_use, barrier_deps, is_cpu_barrier);
 
         if (comm->is_multi_thread_instance() == true) {
             pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -382,7 +380,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
         // pipeline epilogue
         // this reduction can also be done from the main kernel as last step with a guard of nc == num_chunks - 1
         if (nc == num_chunks - 1 && is_multi_gpu) {
-            work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier, is_recording);
+            work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
 
             const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
             const size_t kernel_size =

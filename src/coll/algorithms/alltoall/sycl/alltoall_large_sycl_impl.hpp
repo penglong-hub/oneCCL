@@ -502,7 +502,6 @@ ccl::event alltoall_large_impl(const void *send_buf,
                                ccl_stream *global_stream,
                                const ccl::vector_class<ccl::event> &deps) {
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
-    const bool is_recording = use_recording_path(global_stream);
 
     auto node_comm = comm->get_node_comm();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
@@ -516,7 +515,7 @@ ccl::event alltoall_large_impl(const void *send_buf,
     auto send_pointers = get_ipc_ptrs<T, N_RANKS>(node_comm, 0, (void *)send_buf, sched);
     auto recv_pointers = get_ipc_ptrs<T, N_RANKS>(node_comm, 1, (void *)recv_buf, sched);
 
-    auto dep = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier, is_recording);
+    auto dep = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
     constexpr size_t vec_size =
         std::max(static_cast<size_t>(8 / sizeof(T)), static_cast<size_t>(1));
@@ -524,8 +523,7 @@ ccl::event alltoall_large_impl(const void *send_buf,
     std::vector<sycl::event> kernel_events =
         alltoall_large_vec_size_impl<vec_size>(q, send_pointers, recv_pointers, count, rank, dep);
 
-    sycl::event barrier_event2 =
-        invoke_barrier(node_comm, q, kernel_events, is_cpu_barrier, is_recording);
+    sycl::event barrier_event2 = invoke_barrier(node_comm, q, kernel_events, is_cpu_barrier);
 
     return ccl::event::create_from_native(barrier_event2);
 }

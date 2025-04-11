@@ -154,12 +154,12 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
             h.memcpy(local_tmp_buf, send_buf, dsize * copy_count);
         });
 
-        sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier, is_recording);
+        sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier);
 
         sycl::event local_event = reduce_sum_invoke.template operator()<VS, 32, 0, 0>({ barrier_event });
 
         if (is_recording) {
-            local_event = invoke_barrier(node_comm, q, { local_event }, use_cpu_barrier, is_recording);
+            local_event = invoke_barrier(node_comm, q, { local_event }, use_cpu_barrier);
         }
         return local_event;
     };

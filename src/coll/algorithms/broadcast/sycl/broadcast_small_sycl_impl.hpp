@@ -97,8 +97,7 @@ ccl::event broadcast_small_impl(const void* send_buf,
             sycl_deps.clear();
             sycl_deps.push_back(std::move(local_event));
         }
-        sycl::event barrier_event =
-            invoke_barrier(node_comm, q, sycl_deps, use_cpu_barrier, is_recording);
+        sycl::event barrier_event = invoke_barrier(node_comm, q, sycl_deps, use_cpu_barrier);
         sycl::event end_event{};
         if (comm_rank != root || !inplace) {
             sycl::event copy_event = q.submit([=](sycl::handler& h) {
@@ -111,7 +110,7 @@ ccl::event broadcast_small_impl(const void* send_buf,
             end_event = barrier_event;
         }
         if (is_recording) {
-            end_event = invoke_barrier(node_comm, q, { end_event }, use_cpu_barrier, is_recording);
+            end_event = invoke_barrier(node_comm, q, { end_event }, use_cpu_barrier);
         }
 
         return end_event;
