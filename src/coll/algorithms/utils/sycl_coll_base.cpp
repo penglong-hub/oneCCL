@@ -600,8 +600,10 @@ size_t get_tmp_buf_size_per_rank() {
 
 std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &deps) {
     std::vector<sycl::event> ret;
-    for (auto &dep : deps) {
-        ret.push_back(dep.get_native());
+    if (!group_impl::is_group_active) {
+        for (auto &dep : deps) {
+            ret.push_back(dep.get_native());
+        }
     }
     return ret;
 }
@@ -707,9 +709,6 @@ sycl::event post_host_task_ack(sycl::queue &q,
     return q.submit([=](sycl::handler &h) {
         if (!deps.empty()) {
             h.depends_on(deps);
-        }
-        else {
-            LOG_WARN("post_host_task_ack received empty dependency list!");
         }
         h.host_task([=]() {
             int ep_idx = 0;
