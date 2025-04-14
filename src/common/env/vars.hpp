@@ -1212,5 +1212,13 @@ constexpr const char* CCL_ITT_LEVEL = "CCL_ITT_LEVEL";
 #endif // CCL_ENABLE_ITT
 constexpr const char* CCL_DEBUG_TIMESTAMPS_LEVEL = "CCL_DEBUG_TIMESTAMPS_LEVEL";
 
+/**
+ * @brief Set to enable profiling of the communication operations
+ *
+ *
+ * By-default: "0"
+ */
+constexpr const char* CCL_PROFILING_ENABLE = "CCL_PROFILING_ENABLE";
+
 constexpr const char* CCL_BF16 = "CCL_BF16";
 constexpr const char* CCL_FP16 = "CCL_FP16";

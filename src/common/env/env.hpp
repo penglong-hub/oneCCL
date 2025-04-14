@@ -372,6 +372,8 @@ public:
 #endif // CCL_ENABLE_ITT
     int debug_timestamps_level;
 
+    bool enable_profiling;
+
     ccl_bf16_impl_type bf16_impl_type;
     ccl_fp16_impl_type fp16_impl_type;
 

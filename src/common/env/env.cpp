@@ -340,6 +340,8 @@ env_data::env_data()
 #endif // CCL_ENABLE_ITT
           debug_timestamps_level(0),
 
+          enable_profiling(0),
+
           bf16_impl_type(ccl_bf16_scalar),
           fp16_impl_type(ccl_fp16_no_compiler_support) {
 }
@@ -747,6 +749,8 @@ void env_data::parse() {
     p.env_2_type(CCL_ITT_LEVEL, itt_level);
 #endif // CCL_ENABLE_ITT
     p.env_2_type(CCL_DEBUG_TIMESTAMPS_LEVEL, debug_timestamps_level);
+
+    p.env_2_type(CCL_PROFILING_ENABLE, enable_profiling);
 
     auto bf16_impl_types = ccl_bf16_get_impl_types();
     bf16_impl_type = *bf16_impl_types.rbegin();
@@ -1167,6 +1171,8 @@ void env_data::print(int rank, bool is_mt_enabled) {
     LOG_INFO(CCL_ITT_LEVEL, ": ", itt_level);
 #endif // CCL_ENABLE_ITT
     LOG_INFO(CCL_DEBUG_TIMESTAMPS_LEVEL, ": ", debug_timestamps_level);
+
+    LOG_DEBUG(CCL_PROFILING_ENABLE, ": ", enable_profiling);
 
     LOG_INFO(CCL_BF16, ": ", str_by_enum(bf16_impl_names, bf16_impl_type));
     LOG_INFO(CCL_FP16, ": ", str_by_enum(fp16_impl_names, fp16_impl_type));
