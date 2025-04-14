@@ -186,6 +186,7 @@ set(CCL_SRC
     common/utils/utils.cpp
     common/utils/version.cpp
     common/utils/yield.cpp
+    common/utils/comm_profile.cpp
 
     common/api_wrapper/api_wrapper.cpp
     common/api_wrapper/mpi_api_wrapper.cpp

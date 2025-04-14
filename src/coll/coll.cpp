@@ -51,6 +51,8 @@
 #include "atl/mpi/atl_mpi.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
 
+#include "common/utils/comm_profile.hpp"
+
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 #include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/allreduce/sycl/allreduce_sycl.hpp"
@@ -1381,6 +1383,7 @@ ccl::event ccl_allreduce(const void* send_buf,
     else {
         event = collective();
     }
+
     return event;
 }
 
