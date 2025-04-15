@@ -1319,6 +1319,10 @@ ccl::event ccl_allreduce(const void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "allreduce", reduction, dtype, count, comm_event_session);
+
     std::function<ccl::event()> collective =
         [send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_allreduce_impl(
@@ -1383,6 +1387,8 @@ ccl::event ccl_allreduce(const void* send_buf,
     else {
         event = collective();
     }
+
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
 
     return event;
 }
