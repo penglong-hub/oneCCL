@@ -29,6 +29,21 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
               ", peer_rank=",
               node_peer_rank);
 
+    if (send_count == 0) {
+        auto sycl_deps = get_sycl_events(deps);
+        sycl::event barrier = submit_wait_on_events(global_stream->get_native_stream(), sycl_deps);
+
+        ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
+        sycl::event ack_event = post_host_task_ack(global_stream->get_native_stream(),
+                                                   std::vector<sycl::event>{ barrier },
+                                                   comm,
+                                                   /*do_send_ack*/ false,
+                                                   node_peer_rank,
+                                                   pt2pt_ack_tag);
+        done = true;
+        return ccl::event::create_from_native(ack_event);
+    }
+
     std::vector<ze_handle_exchange_entry::mem_desc_t> buffer{ { const_cast<void*>(send_buf),
                                                                 ccl::ze::ipc_mem_type::memory } };
 
@@ -108,12 +123,6 @@ ccl::event send_sycl(sycl::queue& q,
                      const pt2pt_attr& attr,
                      const vector_class<event>& deps,
                      bool& done) {
-    if (send_count == 0) {
-        auto sycl_deps = get_sycl_events(deps);
-        auto e = submit_wait_on_events(q, sycl_deps);
-        return ccl::event::create_from_native(e);
-    }
-
     bool is_single_node = false;
     if (ccl::global_data::env().backend == backend_mode::native) {
         const ccl::topo_manager& topo_manager = comm->get_topo_manager();

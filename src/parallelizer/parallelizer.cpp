@@ -202,7 +202,7 @@ ccl::status ccl_parallelizer::process_base(ccl_sched* sched, bool update_sched_i
 #ifdef CCL_ENABLE_SYCL
     selector_param.is_sycl_buf = coll_attr.is_sycl_buf;
 #endif // CCL_ENABLE_SYCL
-   selector_param.peer_rank = coll_param.peer_rank;
+    selector_param.peer_rank = coll_param.peer_rank;
 
     switch (coll_type) {
         case ccl_coll_barrier: part_count = max_data_partition_count; break;

@@ -700,7 +700,7 @@ sycl::event sycl_average(sycl::queue &q,
     return invoke_scaleout(lambda, dtype);
 }
 
-sycl::event post_host_task_ack(sycl::queue &q,
+sycl::event post_host_task_ack(sycl::queue q,
                                const std::vector<sycl::event> &deps,
                                ccl_comm *comm,
                                bool do_send,

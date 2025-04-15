@@ -79,23 +79,22 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     bool is_dtype_supported = false;
     if (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) {
         // For recv and send, allow uint8 in addition to the other types.
-        is_dtype_supported =
-            (param.dtype.idx() == ccl::datatype::float16 ||
-             param.dtype.idx() == ccl::datatype::bfloat16 ||
-             param.dtype.idx() == ccl::datatype::float32 ||
-             param.dtype.idx() == ccl::datatype::int32 ||
-             param.dtype.idx() == ccl::datatype::int64 ||
-             param.dtype.idx() == ccl::datatype::uint64 ||
-             param.dtype.idx() == ccl::datatype::uint8);
-    } else {
+        is_dtype_supported = (param.dtype.idx() == ccl::datatype::float16 ||
+                              param.dtype.idx() == ccl::datatype::bfloat16 ||
+                              param.dtype.idx() == ccl::datatype::float32 ||
+                              param.dtype.idx() == ccl::datatype::int32 ||
+                              param.dtype.idx() == ccl::datatype::int64 ||
+                              param.dtype.idx() == ccl::datatype::uint64 ||
+                              param.dtype.idx() == ccl::datatype::uint8);
+    }
+    else {
         // For other collective types, do not allow uint8.
-        is_dtype_supported =
-            (param.dtype.idx() == ccl::datatype::float16 ||
-             param.dtype.idx() == ccl::datatype::bfloat16 ||
-             param.dtype.idx() == ccl::datatype::float32 ||
-             param.dtype.idx() == ccl::datatype::int32 ||
-             param.dtype.idx() == ccl::datatype::int64 ||
-             param.dtype.idx() == ccl::datatype::uint64);
+        is_dtype_supported = (param.dtype.idx() == ccl::datatype::float16 ||
+                              param.dtype.idx() == ccl::datatype::bfloat16 ||
+                              param.dtype.idx() == ccl::datatype::float32 ||
+                              param.dtype.idx() == ccl::datatype::int32 ||
+                              param.dtype.idx() == ccl::datatype::int64 ||
+                              param.dtype.idx() == ccl::datatype::uint64);
     }
 
     // Common conditions for all collective operations
