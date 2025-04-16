@@ -222,7 +222,7 @@ for num_rank in $num_ranks; do
     test $? -eq 1 && cat ${TEST_LOG}
 done
 
-test_names=("sycl_mt_allreduce_usm_test" "sycl_mt_allgatherv_usm_test" "sycl_mt_allgather_usm_test" "sycl_mt_reduce_scatter_usm_test" "sycl_mt_broadcast_usm_test")
+test_names=("sycl_mt_allreduce_usm_test" "sycl_mt_allgatherv_usm_test" "sycl_mt_allgather_usm_test" "sycl_mt_reduce_scatter_usm_test" "sycl_mt_broadcast_usm_test" "sycl_mt_alltoall_usm_test")
 num_threads="4"
 mt_counts="1024 33554432"
 # tasks=("single_group" "two_group") TODO: two_group is hanging
