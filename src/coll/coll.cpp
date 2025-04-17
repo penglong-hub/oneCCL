@@ -257,7 +257,6 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
         attr.to_cache = 0;
     }
 
-    // r2r_comm.size() == 1 means single node
     if (ccl::global_data::env().atl_transport == ccl_atl_mpi &&
         ccl_is_direct_algo(selector_param) && param.comm->get_atl_comm()->attr.in.enable_sync_coll
 #ifdef CCL_ENABLE_SYCL
@@ -265,16 +264,17 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
 #endif // CCL_ENABLE_SYCL
     ) {
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
-        // invoke allreduce with openmp threads
-        if (param.ctype == ccl_coll_allreduce && ccl::openmp_lib_ops.allreduce != nullptr &&
-            ccl::openmp_lib_ops.thread_num != nullptr &&
+        // invoke allreduce with openmp threads, requires I_MPI_THREAD_RUNTIME=openmp
+        // r2r_comm.size() == 1 means single node
+        if (ccl::openmp_lib_ops.thread_num != nullptr &&
             param.comm->get_r2r_comm().get()->size() == 1 &&
             atl_mpi_ctx::get_lib_attr().type == atl_mpi_ctx::ATL_MPI_LIB_IMPI &&
             atl_mpi_ctx::get_lib_attr().version_value >= 2021 &&
             atl_mpi_ctx::get_lib_attr().sub_version_value >= 15 &&
-            ccl::global_data::env().enable_omp_allreduce) {
-            // requires I_MPI_THREAD_RUNTIME=openmp
-            if (ccl::openmp_lib_ops.thread_num() > 0) {
+            ccl::global_data::env().enable_omp_coll && ccl::openmp_lib_ops.thread_num() > 0) {
+            if (param.ctype == ccl_coll_allreduce && ccl::openmp_lib_ops.allreduce != nullptr &&
+                ccl::global_data::env().enable_omp_allreduce) {
+                LOG_DEBUG("invoke omp allreduce");
                 ccl::openmp_lib_ops.allreduce(param.send_bufs[0],
                                               param.recv_bufs[0],
                                               param.send_counts[0],
@@ -284,6 +284,37 @@ static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& 
                                               param.comm,
                                               param.stream,
                                               param.deps);
+                // returned nullptr will be used to create an empty and completed event
+                return nullptr;
+            }
+            else if (param.ctype == ccl_coll_allgatherv &&
+                     ccl::openmp_lib_ops.allgatherv != nullptr &&
+                     ccl::global_data::env().enable_omp_allgatherv) {
+                // turn send_count and recv_count into send_len and recv_lens(in bytes)
+                size_t dtype_size = param.dtype.size();
+                int comm_size = param.comm->size();
+                size_t send_len = param.send_counts[0] * dtype_size;
+                std::vector<size_t> recv_lens(comm_size);
+                for (int i = 0; i < comm_size; i++) {
+                    recv_lens[i] = param.recv_counts[i] * dtype_size;
+                }
+                std::vector<size_t> offsets(comm_size);
+                // calculate offset
+                offsets[0] = 0;
+                for (int i = 1; i < comm_size; i++) {
+                    offsets[i] = offsets[i - 1] + param.recv_counts[i - 1] * dtype_size;
+                }
+                // openmp allgatherv will always use MPI_CHAR
+                LOG_DEBUG("invoke omp allgatherv");
+                ccl::openmp_lib_ops.allgatherv(param.send_bufs[0],
+                                               send_len,
+                                               param.recv_bufs[0],
+                                               recv_lens.data(),
+                                               offsets.data(),
+                                               attr,
+                                               param.comm,
+                                               param.stream,
+                                               param.deps);
                 // returned nullptr will be used to create an empty and completed event
                 return nullptr;
             }

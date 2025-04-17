@@ -95,7 +95,9 @@ env_data::env_data()
           enable_extra_ep(0),
           enable_auto_cache(0),
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
+          enable_omp_coll(1),
           enable_omp_allreduce(1),
+          enable_omp_allgatherv(1),
           omp_allreduce_num_threads("1:1-511;2:512-1023;4:1024-4095;8:4096-8191;16:8192-32767;32:32768-max"),
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
           mnic_type(ATL_MNIC_NONE),
@@ -405,7 +407,9 @@ void env_data::parse() {
     p.env_2_type(CCL_ATL_EXTRA_EP, enable_extra_ep);
     p.env_2_type(CCL_ENABLE_AUTO_CACHE, enable_auto_cache);
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
+    p.env_2_type(CCL_ENABLE_OMP_COLL, enable_omp_coll);
     p.env_2_type(CCL_ENABLE_OMP_ALLREDUCE, enable_omp_allreduce);
+    p.env_2_type(CCL_ENABLE_OMP_ALLGATHERV, enable_omp_allgatherv);
     p.env_2_type(CCL_OMP_ALLREDUCE_NUM_THREADS, omp_allreduce_num_threads);
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
     p.env_2_enum(CCL_MNIC, mnic_type_names, mnic_type);
@@ -843,7 +847,9 @@ void env_data::print(int rank, bool is_mt_enabled) {
     LOG_DEBUG(CCL_ATL_EXTRA_EP, ": ", enable_extra_ep);
     LOG_DEBUG(CCL_ENABLE_AUTO_CACHE, ": ", enable_auto_cache);
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
+    LOG_DEBUG(CCL_ENABLE_OMP_COLL, ": ", enable_omp_coll);
     LOG_DEBUG(CCL_ENABLE_OMP_ALLREDUCE, ": ", enable_omp_allreduce);
+    LOG_DEBUG(CCL_ENABLE_OMP_ALLGATHERV, ": ", enable_omp_allgatherv);
     LOG_DEBUG(CCL_OMP_ALLREDUCE_NUM_THREADS, ": ", omp_allreduce_num_threads);
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
     LOG_INFO(CCL_MNIC, ": ", str_by_enum(mnic_type_names, mnic_type));
