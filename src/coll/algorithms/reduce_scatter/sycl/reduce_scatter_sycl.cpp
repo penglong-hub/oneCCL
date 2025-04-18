@@ -222,7 +222,7 @@ static sycl::event transpose(sycl::queue& q,
 #define USE_OOO_QUEUE 0
 #if USE_OOO_QUEUE
     // out of order queue
-    static sycl::queue q_worker(q.get_device());
+    static sycl::queue q_worker(q.get_context(), q.get_device());
     std::vector<sycl::event> evs;
 #else
     sycl::queue q_worker = q;

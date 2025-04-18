@@ -138,7 +138,7 @@ inline sycl::event allgatherv_ring_nonblocking(sycl::queue& q,
     }
 
     // use an out-of-order queue
-    sycl::queue q_worker(q.get_device());
+    sycl::queue q_worker(q.get_context(), q.get_device());
 
     // send my buffer
     void *send_ptr, *recv_ptr;
