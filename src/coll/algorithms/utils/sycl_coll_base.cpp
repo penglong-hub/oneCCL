@@ -600,8 +600,10 @@ size_t get_tmp_buf_size_per_rank() {
 
 std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &deps) {
     std::vector<sycl::event> ret;
-    for (auto &dep : deps) {
-        ret.push_back(dep.get_native());
+    if (!group_impl::is_group_active) {
+        for (auto &dep : deps) {
+            ret.push_back(dep.get_native());
+        }
     }
     return ret;
 }
@@ -698,7 +700,7 @@ sycl::event sycl_average(sycl::queue &q,
     return invoke_scaleout(lambda, dtype);
 }
 
-sycl::event post_host_task_ack(sycl::queue &q,
+sycl::event post_host_task_ack(sycl::queue q,
                                const std::vector<sycl::event> &deps,
                                ccl_comm *comm,
                                bool do_send,
