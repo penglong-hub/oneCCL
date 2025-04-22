@@ -700,6 +700,44 @@ sycl::event sycl_average(sycl::queue &q,
     return invoke_scaleout(lambda, dtype);
 }
 
+sycl::event pt2pt_pre_sync(sycl::queue &q,
+                           const std::vector<sycl::event> &deps,
+                           ccl_comm *comm,
+                           bool do_send,
+                           int peer_rank,
+                           uint64_t tag) {
+    return q.submit([=](sycl::handler &h) {
+        h.depends_on(deps);
+        h.host_task([=]() {
+            int ep_idx = 0;
+            atl_req_t ack_req{};
+
+            char ack_data[1] = { 1 };
+            size_t ack_count = sizeof(ack_data);
+
+            auto atl_comm = comm->get_atl_comm();
+            if (do_send) {
+                ATL_CALL_THROW_IF_ERROR(
+                    atl_comm->send(ep_idx, ack_data, ack_count, peer_rank, tag, ack_req));
+                LOG_DEBUG("pt2pt pre sync acknowledgement sent, tag=", tag);
+                if (!group_impl::is_group_active) {
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, ack_req));
+                }
+            }
+            else {
+                LOG_DEBUG("pt2pt pre sync acknowledgement expected, tag=", tag);
+                ATL_CALL_THROW_IF_ERROR(
+                    atl_comm->recv(ep_idx, ack_data, ack_count, peer_rank, tag, ack_req));
+                ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, ack_req));
+                LOG_DEBUG("pt2pt pre sync acknowledgement received, tag=", tag);
+            }
+
+            LOG_DEBUG(
+                "pt2pt pre sync acknowledgement ", (do_send ? "sent" : "received"), ", tag=", tag);
+        });
+    });
+}
+
 sycl::event post_host_task_ack(sycl::queue &q,
                                const std::vector<sycl::event> &deps,
                                ccl_comm *comm,

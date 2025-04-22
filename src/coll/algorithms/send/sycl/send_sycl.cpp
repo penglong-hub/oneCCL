@@ -21,6 +21,7 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
     ccl_comm* node_comm = comm->get_node_comm().get();
     auto node_peer_rank = node_comm->get_rank_from_global(peer_rank);
     auto node_curr_rank = node_comm->rank();
+    auto sycl_queue = global_stream->get_native_stream();
 
     LOG_DEBUG("send_sycl_single_node: send_buf=",
               send_buf,
@@ -31,10 +32,10 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
 
     if (send_count == 0) {
         auto sycl_deps = get_sycl_events(deps);
-        sycl::event barrier = submit_wait_on_events(global_stream->get_native_stream(), sycl_deps);
+        sycl::event barrier = submit_wait_on_events(sycl_queue, sycl_deps);
 
         ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
-        sycl::event ack_event = post_host_task_ack(global_stream->get_native_stream(),
+        sycl::event ack_event = post_host_task_ack(sycl_queue,
                                                    std::vector<sycl::event>{ barrier },
                                                    comm,
                                                    /*do_send_ack*/ false,
@@ -70,7 +71,6 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
 
     ccl::event ret_evt;
     auto sycl_deps = get_sycl_events(deps);
-    auto sycl_queue = global_stream->get_native_stream();
 
     // Write mode => we do a device memcpy (local->remote) then ack-report
     if (!ccl::global_data::env().sycl_pt2pt_read) {
@@ -98,8 +98,18 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
     // Read mode => remote side will do the copy, we only do ack-accept
     else {
         LOG_DEBUG("send_sycl_single_node: read mode enabled");
+
+        // in read mode we have to send sync confirmation to reader (reciever)
+        // this is needed to avoid situation when receiver will read before the data is ready
+        sycl::event sync_event = pt2pt_pre_sync(sycl_queue,
+                                                sycl_deps,
+                                                comm,
+                                                /*do_send=*/true,
+                                                node_peer_rank,
+                                                pt2pt_ack_tag);
+
         sycl::event ack_event = post_host_task_ack(sycl_queue,
-                                                   sycl_deps,
+                                                   std::vector<sycl::event>{ sync_event },
                                                    comm,
                                                    /*do_send=*/false,
                                                    node_peer_rank,
