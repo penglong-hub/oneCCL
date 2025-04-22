@@ -708,9 +708,6 @@ sycl::event post_host_task_ack(sycl::queue &q,
         if (!deps.empty()) {
             h.depends_on(deps);
         }
-        else {
-            LOG_WARN("post_host_task_ack received empty dependency list!");
-        }
         h.host_task([=]() {
             int ep_idx = 0;
             atl_req_t ack_req{};

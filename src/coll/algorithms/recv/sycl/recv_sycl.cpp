@@ -115,9 +115,16 @@ ccl::event recv_sycl(sycl::queue& q,
     }
 
     bool is_single_node = false;
+    bool is_single_card = false;
     if (ccl::global_data::env().backend == backend_mode::native) {
         const ccl::topo_manager& topo_manager = comm->get_topo_manager();
         is_single_node = topo_manager.is_single_node;
+        is_single_card = topo_manager.is_single_card;
+    }
+
+    if (is_single_card) {
+        LOG_DEBUG("recv_sycl: read mode enabled: tiles on the same card are detected");
+        ccl::global_data::env().sycl_pt2pt_read = 1;
     }
 
     if (is_single_node) {
