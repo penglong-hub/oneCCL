@@ -70,6 +70,7 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
 
     ccl::event ret_evt;
     auto sycl_deps = get_sycl_events(deps);
+    auto sycl_queue = global_stream->get_native_stream();
 
     // Read mode => remote pointer -> local buffer
     if (ccl::global_data::env().sycl_pt2pt_read) {
@@ -81,9 +82,9 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
         CCL_THROW_IF_NOT(out_buf.get_ptr(), "no pointer from peer in read mode");
 
         int bytes = ccl::get_datatype_size(dtype) * count;
-        sycl::event copy_event = q.memcpy(recv_buf, out_buf.get_ptr(), bytes, sycl_deps);
+        sycl::event copy_event = sycl_queue.memcpy(recv_buf, out_buf.get_ptr(), bytes, sycl_deps);
 
-        sycl::event ack_event = post_host_task_ack(q,
+        sycl::event ack_event = post_host_task_ack(sycl_queue,
                                                    std::vector<sycl::event>{ copy_event },
                                                    comm,
                                                    /*do_send=*/true,
@@ -97,7 +98,7 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
     else {
         LOG_DEBUG("recv_sycl_single_node: write mode enabled");
 
-        sycl::event ack_event = post_host_task_ack(q,
+        sycl::event ack_event = post_host_task_ack(sycl_queue,
                                                    sycl_deps,
                                                    comm,
                                                    /*do_send=*/false,

@@ -1989,33 +1989,31 @@ ccl::event ccl_recv(void* recv_buf,
         if (comm->is_multi_thread_instance() == true) {
             CCL_THROW("|CCL_SYCL| RECV operation doesn't support multithreaded case yet");
         }
-        if (!group_impl::is_group_active) {
-            LOG_DEBUG(
-                "|CCL_SYCL| recv selects sycl-kernels recv_count: ", count, ", datatype: ", dtype);
-            ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
-            auto q = op_stream->get_native_stream();
-            auto dummy_unused_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
-            recv_operation = [=, &q, &deps]() -> ccl::event {
-                bool done = false;
-                ccl::event ccl_event = recv_sycl(q,
-                                                 recv_buf,
-                                                 count,
-                                                 dtype,
-                                                 peer,
-                                                 comm,
-                                                 const_cast<ccl_stream*>(stream),
-                                                 dummy_unused_attr,
-                                                 deps,
-                                                 done);
-                if (done) {
-                    if (ccl::global_data::env().enable_op_sync) {
-                        ccl_event.wait();
-                    }
-                    return ccl_event;
+        LOG_DEBUG(
+            "|CCL_SYCL| recv selects sycl-kernels recv_count: ", count, ", datatype: ", dtype);
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
+        recv_operation = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event = recv_sycl(q,
+                                             recv_buf,
+                                             count,
+                                             dtype,
+                                             peer,
+                                             comm,
+                                             const_cast<ccl_stream*>(stream),
+                                             dummy_unused_attr,
+                                             deps,
+                                             done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
                 }
-                return recv_operation();
-            };
-        }
+                return ccl_event;
+            }
+            return recv_operation();
+        };
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     ccl_request* req{};
@@ -2088,36 +2086,32 @@ ccl::event ccl_send(const void* send_buf,
         if (comm->is_multi_thread_instance() == true) {
             CCL_THROW("|CCL_SYCL| SEND operation doesn't support multithreaded case yet");
         }
-        if (!group_impl::is_group_active) {
-            LOG_DEBUG("|CCL_SYCL| send selects sycl-kernels send_count: ",
-                      send_count,
-                      ", datatype: ",
-                      dtype);
+        LOG_DEBUG(
+            "|CCL_SYCL| send selects sycl-kernels send_count: ", send_count, ", datatype: ", dtype);
 
-            ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
-            auto q = op_stream->get_native_stream();
-            auto dummy_unused_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
-            send_operation = [=, &q, &deps]() -> ccl::event {
-                bool done = false;
-                ccl::event ccl_event = send_sycl(q,
-                                                 send_buf,
-                                                 send_count,
-                                                 dtype,
-                                                 peer_rank,
-                                                 comm,
-                                                 const_cast<ccl_stream*>(stream),
-                                                 dummy_unused_attr,
-                                                 deps,
-                                                 done);
-                if (done) {
-                    if (ccl::global_data::env().enable_op_sync) {
-                        ccl_event.wait();
-                    }
-                    return ccl_event;
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
+        send_operation = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event = send_sycl(q,
+                                             send_buf,
+                                             send_count,
+                                             dtype,
+                                             peer_rank,
+                                             comm,
+                                             const_cast<ccl_stream*>(stream),
+                                             dummy_unused_attr,
+                                             deps,
+                                             done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
                 }
-                return send_operation();
-            };
-        }
+                return ccl_event;
+            }
+            return send_operation();
+        };
     }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     ccl_request* req{};
