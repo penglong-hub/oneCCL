@@ -358,7 +358,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
     // only do scale-out or small message sizes
     if (node_comm->size() == 1) {
         sycl_reduce_scatter_tune_attr scaleout_tune_attr = reduce_scatter_select_tune_attr(
-            recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size(), ccl_dtype);
+            recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
         ev = reduce_scatter_scaleout_sycl(
             q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, true, scaleout_tune_attr, done);
 
@@ -475,8 +475,8 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         // scale out
         evs.clear();
         evs.push_back(std::move(ev));
-        sycl_reduce_scatter_tune_attr scaleout_tune_attr =
-            reduce_scatter_select_tune_attr(pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
+        sycl_reduce_scatter_tune_attr scaleout_tune_attr = reduce_scatter_select_tune_attr(
+            pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
         void* scaleout_recv_buf = (char*)recv_buf + displ * ccl_dtype.size();
         ev = reduce_scatter_scaleout_sycl(q,
                                           scaleup_buf,

@@ -1,4 +1,5 @@
 #include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
 
 namespace ccl {
 namespace v1 {
@@ -224,8 +225,8 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
             scaleout_offsets[i] = (i * pack_count) * ccl_dtype.size();
         }
 
-        sycl_allgatherv_tune_attr scaleout_tune_attr =
-            allgatherv_select_tune_attr(pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
+        sycl_allgatherv_tune_attr scaleout_tune_attr = allgatherv_select_tune_attr(
+            pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
         ev = allgatherv_scaleout_sycl(q,
                                       scaleout_send,
                                       pack_count,

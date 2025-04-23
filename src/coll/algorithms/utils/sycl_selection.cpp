@@ -1,4 +1,6 @@
 #include "coll/algorithms/utils/sycl_selection.hpp"
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "common/log/log.hpp"
 
 bool can_use_sycl_kernels(const ccl_selector_param& param) {
 // TODO: mitigate overhead added by can_use_sycl_kernels
@@ -379,7 +381,17 @@ static sycl_allreduce_tune_attr allreduce_auto_select_tune_attr(size_t size,
 // TODO: work on selection framework MLSL-3253
 sycl_allreduce_tune_attr allreduce_select_tune_attr(size_t size,
                                                     size_t comm_size,
-                                                    ccl_datatype ccl_dtype) {
+                                                    ccl_datatype ccl_dtype,
+                                                    bool is_recording) {
+    if (is_recording) {
+        const auto& algo_name = ccl::global_data::env().sycl_allreduce_scaleout_algo;
+        if (algo_name != "auto" && algo_name != "direct") {
+            LOG_WARN("selected allreduce algorithm: ",
+                     algo_name,
+                     " does not support recording; falling back to direct");
+        }
+        return { allreduce_scaleout_algo::direct };
+    }
     if (ccl::global_data::env().sycl_allreduce_scaleout_algo == "auto") {
         return allreduce_auto_select_tune_attr(size, comm_size, ccl_dtype);
     }
@@ -491,7 +503,18 @@ static sycl_reduce_scatter_tune_attr reduce_scatter_auto_select_tune_attr(size_t
 
 sycl_reduce_scatter_tune_attr reduce_scatter_select_tune_attr(size_t size,
                                                               size_t comm_size,
-                                                              ccl_datatype ccl_dtype) {
+                                                              ccl_datatype ccl_dtype,
+                                                              bool is_recording) {
+    if (is_recording) {
+        const auto& algo_name = ccl::global_data::env().sycl_reduce_scatter_scaleout_algo;
+        if (algo_name != "auto" && algo_name != "direct") {
+            LOG_WARN("selected reduce_scatter algorithm: ",
+                     algo_name,
+                     " does not support recording; falling back to direct");
+        }
+        return { reduce_scatter_scaleout_algo::direct };
+    }
+
     if (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto") {
         return reduce_scatter_auto_select_tune_attr(size, comm_size, ccl_dtype);
     }
@@ -527,7 +550,18 @@ static sycl_allgatherv_tune_attr allgatherv_auto_select_tune_attr(size_t size,
 
 sycl_allgatherv_tune_attr allgatherv_select_tune_attr(size_t size,
                                                       size_t comm_size,
-                                                      ccl_datatype ccl_dtype) {
+                                                      ccl_datatype ccl_dtype,
+                                                      bool is_recording) {
+    if (is_recording) {
+        const auto& algo_name = ccl::global_data::env().sycl_allgatherv_scaleout_algo;
+        if (algo_name != "auto" && algo_name != "direct") {
+            LOG_WARN("selected allgatherv algorithm: ",
+                     algo_name,
+                     " does not support recording; falling back to direct");
+        }
+        return { allgatherv_scaleout_algo::direct };
+    }
+
     if (ccl::global_data::env().sycl_allgatherv_scaleout_algo == "auto") {
         return allgatherv_auto_select_tune_attr(size, comm_size, ccl_dtype);
     }
