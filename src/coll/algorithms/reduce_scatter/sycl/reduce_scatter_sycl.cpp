@@ -308,7 +308,9 @@ static sycl::event rearrange(sycl::queue& q,
 
 //#define PRINT_TIMING
 
-static bool do_fallback_to_scheduler(size_t size) {
+static bool do_fallback_to_scheduler(const sycl::queue& q, size_t size) {
+    if (use_recording_path(q))
+        return false;
     if (size > ccl::global_data::env().sycl_reduce_scatter_scaleout_threshold)
         return true;
     if (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
@@ -348,7 +350,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
     CCL_ASSERT(recv_count > 0);
 
     // check if to fallback
-    if (do_fallback_to_scheduler(recv_count * ccl_dtype.size())) {
+    if (do_fallback_to_scheduler(q, recv_count * ccl_dtype.size())) {
         done = false;
         return ev;
     }
