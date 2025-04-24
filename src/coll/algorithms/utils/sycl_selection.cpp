@@ -76,26 +76,14 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     bool is_single_node = topo_manager.is_single_node;
     bool is_oversubscription = topo_manager.has_oversubscription();
 
-    bool is_dtype_supported = false;
-    if (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send) {
-        // For recv and send, allow uint8 in addition to the other types.
-        is_dtype_supported = (param.dtype.idx() == ccl::datatype::float16 ||
-                              param.dtype.idx() == ccl::datatype::bfloat16 ||
-                              param.dtype.idx() == ccl::datatype::float32 ||
-                              param.dtype.idx() == ccl::datatype::int32 ||
-                              param.dtype.idx() == ccl::datatype::int64 ||
-                              param.dtype.idx() == ccl::datatype::uint64 ||
-                              param.dtype.idx() == ccl::datatype::uint8);
-    }
-    else {
-        // For other collective types, do not allow uint8.
-        is_dtype_supported = (param.dtype.idx() == ccl::datatype::float16 ||
-                              param.dtype.idx() == ccl::datatype::bfloat16 ||
-                              param.dtype.idx() == ccl::datatype::float32 ||
-                              param.dtype.idx() == ccl::datatype::int32 ||
-                              param.dtype.idx() == ccl::datatype::int64 ||
-                              param.dtype.idx() == ccl::datatype::uint64);
-    }
+    // For recv and send, allow uint8 in addition to the other types.
+    bool is_dtype_supported =
+        (param.dtype.idx() == ccl::datatype::float16 ||
+         param.dtype.idx() == ccl::datatype::bfloat16 ||
+         param.dtype.idx() == ccl::datatype::float32 || param.dtype.idx() == ccl::datatype::int32 ||
+         param.dtype.idx() == ccl::datatype::int64 || param.dtype.idx() == ccl::datatype::uint64 ||
+         (param.dtype.idx() == ccl::datatype::uint8 &&
+          (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send)));
 
     // Common conditions for all collective operations
     RETURN_FALSE_IF(!ccl::global_data::env().enable_sycl_kernels, "SYCL kernels are not enabled");
@@ -255,6 +243,11 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                 ccl::global_data::env().recv_algo_raw);
             auto send_algo = ccl_algorithm_selector_helper<ccl_coll_send_algo>::algo_from_str(
                 ccl::global_data::env().send_algo_raw);
+            RETURN_FALSE_IF((recv_algo == ccl_coll_recv_topo) || (send_algo == ccl_coll_send_topo),
+                            " pt2pt operations set by user: CCL_SEND=",
+                            ccl::global_data::env().send_algo_raw,
+                            ", CCL_RECV=",
+                            ccl::global_data::env().recv_algo_raw);
             RETURN_FALSE_IF(
                 (recv_algo == ccl_coll_recv_direct) || (send_algo == ccl_coll_send_direct),
                 " pt2pt operations set by user: CCL_SEND=",

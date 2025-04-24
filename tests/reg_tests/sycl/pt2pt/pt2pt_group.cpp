@@ -111,7 +111,7 @@ int main(int argc, char* argv[]) {
     // Initialize send buffer with rank
     q.submit([&](handler& h) {
          h.parallel_for(sendcount, [=](auto id) {
-             send_buf[id] = send_buf[id] = rank * size + id;
+             send_buf[id] = rank * size + id;
          });
      }).wait();
 
@@ -146,7 +146,7 @@ int main(int argc, char* argv[]) {
     // this is needed to check async pt2pt correctness
     q.submit([&](handler& h) {
         h.parallel_for(sendcount, [=](auto id) {
-            send_buf[id] = send_buf[id] = rank * size + id + 1;
+            send_buf[id] = rank * size + id + 1;
         });
     });
 
