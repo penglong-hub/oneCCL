@@ -85,10 +85,11 @@ public:
     env_data& operator=(env_data&&) = delete;
 
     void parse();
-    void print(int rank, bool is_mt_enabled = false);
+    void print(int rank, bool is_profile_mode, bool is_mt_enabled = false);
     void set_internal_env();
 
     bool was_printed;
+    bool was_profiled;
     ccl_spinlock print_guard{};
 
     ccl_log_level log_level;
