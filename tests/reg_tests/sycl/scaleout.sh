@@ -92,5 +92,21 @@ do
     done
 done
 
+# sycl graph scaleout recording
+
+test_names=("graph_integration") # TODO add graph_integration/graph_mt_integration
+
+pushd inference/examples/graph_integration
+for exec_name in "${test_names[@]}"; do
+    TEST_LOG="test_${exec_name}.log"
+    cmd=""
+    cmd+=" ${launcher_options}"
+    cmd+=" mpiexec ${mpiexec_options} -l -n 2 -ppn 1 ./${exec_name} > ${TEST_LOG} 2>&1"
+    run_cmd "${cmd}"
+    check_log ${TEST_LOG}
+done
+popd
+
+
 rm ${TEST_LOG}
 echo "Pass"
