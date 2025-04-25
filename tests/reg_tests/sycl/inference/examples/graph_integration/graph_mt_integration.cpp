@@ -22,10 +22,8 @@ static std::shared_ptr<ccl::kvs> create_threaded_kvs(size_t size, size_t rank) {
 }
 
 void run_mt_thread(MTInstanceArgs instance_args) {
-    const size_t stress_repetitions = 5;
-    // size_t msg_size = 1;
-    // msg_size == 1 is not supported in multithreaded case yet
-    size_t msg_size = 4;
+    size_t msg_size = 1;
+
     TestInstanceAllreduce test_allreduce(msg_size,
                                          instance_args.comm_size,
                                          instance_args.comm_rank,
@@ -43,21 +41,29 @@ void run_mt_thread(MTInstanceArgs instance_args) {
     //                                      create_threaded_kvs,
     //                                      ccl::create_communicatorExt);
 
-    for (size_t i = 0; i < 26; ++i) {
+    for (size_t i = 0; i < 13; ++i) {
         test_allreduce.reinit(msg_size);
-        run_test_scenario(test_allreduce);
-        run_stress_test_scenario(test_allreduce, stress_repetitions);
+        run_test_scenario(test_allreduce, 10, 1);
+        run_test_scenario(test_allreduce, 2, 10);
 
         test_reduce_scatter.reinit(msg_size);
-        run_test_scenario(test_reduce_scatter);
-        run_stress_test_scenario(test_reduce_scatter, stress_repetitions);
+        run_test_scenario(test_reduce_scatter, 10, 1);
+        run_test_scenario(test_reduce_scatter, 2, 10);
 
         // multithreaded allgather is not supported yet; add this test once the support is introduced
         // test_allgather.reinit(msg_size);
-        // run_test_scenario(test_allgather);
-        // run_stress_test_scenario(test_allgather, stress_repetitions);
+        // run_test_scenario(test_allgather, 10, 1);
+        // run_test_scenario(test_allgather, 2, 10);
 
-        msg_size *= 2;
+        // test_alltoall.reinit(msg_size);
+        // run_test_scenario(test_alltoall, 10, 1);
+        // run_test_scenario(test_alltoall, 2, 10);
+        //
+        // test_broadcast.reinit(msg_size);
+        // run_test_scenario(test_broadcast, 10, 1);
+        // run_test_scenario(test_broadcast, 2, 10);
+
+        msg_size *= 4;
     }
 }
 
