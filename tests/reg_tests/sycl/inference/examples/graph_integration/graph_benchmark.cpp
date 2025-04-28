@@ -183,7 +183,7 @@ void run_benchmarks() {
     rank = static_cast<size_t>(t_rank);
 
     const size_t min_msg_size = 1;
-    const size_t nof_msg_sizes = 28;
+    const size_t nof_msg_sizes = 26;
 
     std::vector<size_t> sizes_to_bench;
     sizes_to_bench.reserve(nof_msg_sizes);
