@@ -236,6 +236,8 @@ public:
         this->comm_events_profile_kv[key].comm_events_exec_info.exec_times[id].return_time = t;
     }
     void print_profiles() {
+        std::cout
+            << "Profiling_note: This feature is currently a tech preview. The feature, the information content, and the output format are subject to change in the future releases. If you have any comment, please submit it to the profiling RFC under the oneCCL github repo.\n";
         std::string header = comm_profile_key::get_header() + "," + comm_profile_info::get_header();
         std::cout << "Profiling_Header:, " << header << std::endl;
 
