@@ -31,3 +31,28 @@ bool skip_profiling(int rank) {
     }
     return false;
 }
+
+void profiler_record_comm_event_enter(const ccl_comm* comm,
+                                      std::string op_name,
+                                      ccl::reduction reduction,
+                                      ccl::datatype dtype,
+                                      size_t count,
+                                      comm_session& comm_event_session) {
+    if (skip_profiling(comm->rank()))
+        return;
+
+    comm_profile_key coll_prof_key = get_profile_key(
+        comm->get_comm_id(), comm->rank(), comm->size(), op_name, reduction, dtype, count);
+    comm_event_session.set_key(coll_prof_key);
+
+    comm_profiles.record_prof_key(comm_event_session.comm_key);
+    comm_profiles.record_prof_info_call_count(comm_event_session.comm_key);
+    comm_profiles.record_prof_info_submit_time(comm_event_session.comm_key, get_profile_time());
+}
+
+void profiler_record_comm_event_exit(int rank, comm_session& comm_event_session) {
+    if (skip_profiling(rank))
+        return;
+
+    comm_profiles.record_prof_info_return_time(comm_event_session.comm_key, get_profile_time());
+}

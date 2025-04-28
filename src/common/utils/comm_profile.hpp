@@ -268,3 +268,11 @@ comm_profile_key get_profile_key(int comm_id,
                                  ccl::reduction reduction,
                                  ccl::datatype dtype,
                                  size_t count);
+
+void profiler_record_comm_event_enter(const ccl_comm* comm,
+                                      std::string op_name,
+                                      ccl::reduction reduction,
+                                      ccl::datatype dtype,
+                                      size_t count,
+                                      comm_session& comm_event_session);
+void profiler_record_comm_event_exit(int rank, comm_session& comm_event_session);
