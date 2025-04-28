@@ -1986,9 +1986,6 @@ ccl::event ccl_recv(void* recv_buf,
                                                           {}, // hint_algo
                                                           false); // is_scaleout
     if (can_use_sycl_kernels(param)) {
-        if (comm->is_multi_thread_instance() == true) {
-            CCL_THROW("|CCL_SYCL| RECV operation doesn't support multithreaded case yet");
-        }
         LOG_DEBUG(
             "|CCL_SYCL| recv selects sycl-kernels recv_count: ", count, ", datatype: ", dtype);
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
@@ -2083,9 +2080,6 @@ ccl::event ccl_send(const void* send_buf,
                                                           {}, // hint_algo
                                                           false); // is_scaleout
     if (can_use_sycl_kernels(param)) {
-        if (comm->is_multi_thread_instance() == true) {
-            CCL_THROW("|CCL_SYCL| SEND operation doesn't support multithreaded case yet");
-        }
         LOG_DEBUG(
             "|CCL_SYCL| send selects sycl-kernels send_count: ", send_count, ", datatype: ", dtype);
 
