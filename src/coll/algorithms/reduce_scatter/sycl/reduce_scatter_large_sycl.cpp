@@ -12,6 +12,8 @@
                                                const void *send_buf, \
                                                void *recv_buf, \
                                                size_t recv_count, \
+                                               ccl::reduction reduction, \
+                                               const ccl::vector_class<ccl::event> &deps, \
                                                bool &done);
 
 REDUCE_SCATTER_LARGE_API_DECL(fp16);
@@ -38,13 +40,17 @@ void init_reduce_scatter_large(ccl::datatype dtype,
 }
 
 #define SWITCH_RUN_TYPE(TYPE, ccl_type) \
-    case ccl_type: e = run_reduce_scatter_large_##TYPE(dtype, queue, send_buf, recv_buf, recv_count, done); break;
+    case ccl_type: \
+        e = run_reduce_scatter_large_##TYPE(dtype, queue, send_buf, recv_buf, recv_count, reduction, deps, done); \
+        break;
 
 ccl::event run_reduce_scatter_large(ccl::datatype dtype,
                                     sycl::queue &queue,
                                     const void *send_buf,
                                     void *recv_buf,
                                     size_t recv_count,
+                                    ccl::reduction reduction,
+                                    const ccl::vector_class<ccl::event> &deps,
                                     bool &done) {
     ccl::event e;
     switch (dtype) {
@@ -57,6 +63,7 @@ ccl::event run_reduce_scatter_large(ccl::datatype dtype,
     return e;
 }
 
+#include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_impl.hpp"
 
 ccl::event reduce_scatter_large(const void *send_buf,
@@ -66,8 +73,17 @@ ccl::event reduce_scatter_large(const void *send_buf,
                                 ccl::reduction reduction,
                                 ccl_comm *comm,
                                 ccl_stream *global_stream,
-                                const ccl::vector_class<ccl::event> &deps) {
-    LOG_DEBUG("invoking reduce_scatter_large");
+                                const ccl::vector_class<ccl::event> &deps,
+                                sycl_coll_scaleup_attr coll_attr) {
+    if (comm->is_multi_thread_instance() == true) {
+        LOG_DEBUG("invoking MT reduce_scatter_large");
+        ccl::global_data::env().sycl_reduce_scatter_tmp_buf = 1;
+        CCL_THROW_IF_NOT(ccl::global_data::env().sycl_reduce_scatter_tmp_buf == 1,
+                         "MT large kernel doesnt support disabled tmp buf");
+    }
+    else {
+        LOG_DEBUG("invoking reduce_scatter_large");
+    }
 
     sycl_ptrs_type sycl_ptrs;
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
@@ -88,6 +104,8 @@ ccl::event reduce_scatter_large(const void *send_buf,
     if (even_comm->size() == 1) {
         is_tmp_used = ccl::global_data::env().sycl_reduce_scatter_tmp_buf;
     }
+    // scale-out step can force to use "tmp buffer version" for async support purposes
+    is_tmp_used |= (coll_attr.force_use_tmp && ccl::global_data::env().sycl_force_use_tmp_buf_scaleout);
 
     if (is_tmp_used) {
         // global rank of pair_comm neighbors should be adjacent for using tmp buffer
@@ -123,7 +141,12 @@ ccl::event reduce_scatter_large(const void *send_buf,
         coll_init(comm, global_stream);
     }
     else {
-        coll_init(comm, global_stream);
+        if (comm->is_multi_thread_instance() == true) {
+            coll_initExt(comm, ccl::global_data::get().shared_data->hash_table, global_stream);
+        }
+        else {
+            coll_init(comm, global_stream);
+        }
         // 0 index is used for tmp work buffer and
         // 1 index is used to copy input data
         sycl_ptrs.xelink_ptrs_rd = get_remote_even_tmp_buf(1, comm);
@@ -136,12 +159,28 @@ ccl::event reduce_scatter_large(const void *send_buf,
 
     auto lambda = [&]<typename T, int NE, int NP>() {
         if (use_full_vector) {
-            return reduce_scatter_large_impl<T, NE, NP, true>(
-                send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);
+            return reduce_scatter_large_impl<T, NE, NP, true>(send_buf,
+                                                              recv_buf,
+                                                              recv_count,
+                                                              dtype,
+                                                              reduction,
+                                                              comm,
+                                                              global_stream,
+                                                              sycl_ptrs,
+                                                              deps,
+                                                              is_tmp_used);
         }
         else {
-            return reduce_scatter_large_impl<T, NE, NP, false>(
-                send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);
+            return reduce_scatter_large_impl<T, NE, NP, false>(send_buf,
+                                                               recv_buf,
+                                                               recv_count,
+                                                               dtype,
+                                                               reduction,
+                                                               comm,
+                                                               global_stream,
+                                                               sycl_ptrs,
+                                                               deps,
+                                                               is_tmp_used);
         }
     };
 

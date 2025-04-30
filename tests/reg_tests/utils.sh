@@ -72,6 +72,7 @@ function check_log() {
     # patterns to exclude as they're printed in non-error cases
     exclude_pattern="\-\-abort\-signal|CCL_ABORT_ON_THROW"
     exclude_pattern+="|fi_strerror|MPI_Error_string|fake-path"
+    exclude_pattern+="|MPI startup\(\): Set ptracer for parent pid \(.*\) failed"
 
     failed_strings=`grep -E -i "${failed_pattern}" ${log_path} | grep -Ev "${exclude_pattern}"`
     if [ "${failed_strings}" != "" ]
@@ -189,12 +190,19 @@ function get_default_prov() {
 }
 
 function get_default_and_native_provs() {
-    if [[ ${PV_ENVIRONMENT} == "yes" ]] || [[ ${TRANSPORT} == "mpich" ]]
+    # Respect the value when FI_PROVIDER is set before this script (e.g. sanity.sh)
+    # rather than overwriting it.
+    if [[ -z ${FI_PROVIDER} ]]
     then
-        echo "$(get_default_prov)"
-    elif [[ ${PLATFORM_HW_GPU} == "ats" ]] || [[ -z ${PLATFORM_HW_GPU} ]]
-    then
-        echo "$(get_default_prov) psm3"
+        if [[ ${PV_ENVIRONMENT} == "yes" ]] || [[ ${TRANSPORT} == "mpich" ]]
+        then
+            echo "$(get_default_prov)"
+        elif [[ ${PLATFORM_HW_GPU} == "ats" ]] || [[ -z ${PLATFORM_HW_GPU} ]]
+        then
+            echo "$(get_default_prov) psm3"
+        else
+            echo "$(get_default_prov)"
+        fi
     else
         echo "$(get_default_prov)"
     fi

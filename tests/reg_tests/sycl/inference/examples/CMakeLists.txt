@@ -1,3 +1,5 @@
+add_subdirectory(graph_integration)
+
 file(GLOB sources "*.cpp")
 
 set(CCL_INSTALL_TESTS "${CMAKE_CURRENT_SOURCE_DIR}")

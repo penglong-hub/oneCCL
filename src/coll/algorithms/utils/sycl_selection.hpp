@@ -5,6 +5,7 @@
 
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 #include "comm/comm_interface.hpp"
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
 #endif //#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 
 #include "common/global/global.hpp"
@@ -13,7 +14,13 @@
 // dispatching between SYCL path and Scheduler path
 bool can_use_sycl_kernels(const ccl_selector_param& param);
 
-// collective tuning parameters
+// scale-up attributes used for various purposes
+struct sycl_coll_scaleup_attr {
+    bool wait_on_deps{ false };
+    bool force_use_tmp{ false };
+};
+
+// scale-out collective tuning parameters
 enum class allreduce_scaleout_algo { direct, rabenseifner, ring };
 enum class reduce_scatter_scaleout_algo { direct, ring };
 enum class allgatherv_scaleout_algo { direct, ring };
@@ -34,15 +41,22 @@ struct sycl_allgatherv_tune_attr {
 };
 
 // alleduce
-size_t allreduce_select_chunk_size(allreduce_scaleout_algo algo, size_t comm_size);
-sycl_allreduce_tune_attr allreduce_select_large_algorithm(size_t comm_size);
-sycl_allreduce_tune_attr allreduce_auto_select_tune_attr(size_t size,
-                                                         size_t comm_size,
-                                                         ccl_datatype ccl_dtype);
+size_t allreduce_select_chunk_size(allreduce_scaleout_algo algo, size_t size, size_t comm_size);
 sycl_allreduce_tune_attr allreduce_select_tune_attr(size_t size,
                                                     size_t comm_size,
                                                     ccl_datatype ccl_dtype);
 
-// reduce-scatter, allgatherv
-size_t reduce_scatter_select_chunk_size();
-size_t allgatherv_select_chunk_size();
+// reduce-scatter
+sycl_reduce_scatter_tune_attr reduce_scatter_select_tune_attr(size_t size,
+                                                              size_t comm_size,
+                                                              ccl_datatype ccl_dtype);
+size_t reduce_scatter_select_chunk_size(reduce_scatter_scaleout_algo algo,
+                                        size_t size,
+                                        size_t comm_size);
+
+// allgatherv
+sycl_allgatherv_tune_attr allgatherv_select_tune_attr(size_t size,
+                                                      size_t comm_size,
+                                                      ccl_datatype ccl_dtype);
+
+size_t allgatherv_select_chunk_size(allgatherv_scaleout_algo algo, size_t size, size_t comm_size);

@@ -1,4 +1,5 @@
 #pragma once
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "oneapi/ccl.hpp"
 #include "common/global/global.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"

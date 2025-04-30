@@ -96,11 +96,11 @@ set_run_env() {
     export I_MPI_DEBUG=12
 
     # GCC
-    gcc_root=/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-12.4.0/
+    gcc_root=/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-14.2.0/
     export PATH="$gcc_root/bin:$PATH"
     export LIBRARY_PATH="$gcc_root/lib64:$LIBRARY_PATH"
     export LD_LIBRARY_PATH="$gcc_root/lib64:$LD_LIBRARY_PATH"
-    export CPATH="$gcc_root/include/c++/12.4.0/:$CPATH"
+    export CPATH="$gcc_root/include/c++/14.2.0/:$CPATH"
 }
 
 print_run_env() {
@@ -675,12 +675,12 @@ main() {
     create_conda ${CONDA_PACKAGES}
     activate_conda
 
-    gcc_root=/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-12.4.0/
+    gcc_root=/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-14.2.0/
     export PATH="$gcc_root/bin:$PATH"
     export LIBRARY_PATH="$gcc_root/lib64:$LIBRARY_PATH"
     export LD_LIBRARY_PATH="$gcc_root/lib64:$LD_LIBRARY_PATH"
     export PATH="$gcc_root/bin:$PATH"
-    export CPATH="$gcc_root/include/c++/12.4.0/:$CPATH"
+    export CPATH="$gcc_root/include/c++/14.2.0/:$CPATH"
 
     download_fw
     install_fw

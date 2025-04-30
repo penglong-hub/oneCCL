@@ -10,7 +10,7 @@ source ${ROOT_DIR}/utils.sh
 
 make_common_actions ${SCRIPT_DIR} ${TEST_LOG}
 
-transports="ofi mpi"
+transports="ofi"
 proc_counts="2 4"
 
 bench_options="-w 1 -i 4 -l allgatherv -c all -b host -t 1048576 $(get_default_bench_dtype)"

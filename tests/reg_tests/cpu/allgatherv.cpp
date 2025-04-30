@@ -106,6 +106,8 @@ int main(int argc, char* argv[]) {
     auto dev = ccl::create_device();
     auto ctx = ccl::create_context();
     auto comm_attr = ccl::create_comm_attr();
+    // an example on how to set blocking
+    comm_attr.set<ccl::comm_attr_id::blocking>(-1);
     auto comm = ccl::create_communicator(size, rank, dev, ctx, kvs, comm_attr);
     auto attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
 

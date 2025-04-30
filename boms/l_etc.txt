@@ -1,4 +1,4 @@
 DeliveryName	InstallName	FileCheckSum	FileOrigin	Owner	FileFeature	FileInstallCondition	InstalledFilePermission	Redistributable	InstalledFileOwner	SymbolicLink
 <deliverydir>/l_etc/ccl/vars.sh	<installdir><l_ccl_install_path><l_ccl_platform>/etc/ccl/vars.sh		external	Maria1 Petrova		1	755	redistributable	root	<installroot>/env/vars.sh
-<deliverydir>/l_etc/modulefiles/ccl	<installdir>/etc/modulefiles/ccl/<version>		external	Maria1 Petrova		1	755	redistributable	root	<installroot>/etc/modulefiles/ccl/2021.15.0
+<deliverydir>/l_etc/modulefiles/ccl	<installdir>/etc/modulefiles/ccl/<version>		external	Maria1 Petrova		1	755	redistributable	root	<installroot>/etc/modulefiles/ccl/2021.16.0
 #Intel Confidential										

@@ -609,15 +609,24 @@ atl_status_t atl_mpi_ctx::set_impi_env(const atl_attr_t& attr, const atl_mpi_lib
     }
 #endif // CCL_ENABLE_SYCL
 
+    setenv("I_MPI_THREAD_LOCK_LEVEL", (attr.in.ep_count == 1) ? "global" : "vci", 0);
     setenv("I_MPI_THREAD_SPLIT", "1", 0);
 #ifdef CCL_ENABLE_OMP
-    setenv("I_MPI_THREAD_RUNTIME", "openmp", 0);
+    if (getenv("OMP_NUM_THREADS") != NULL) {
+        setenv("I_MPI_THREAD_RUNTIME", "openmp", 0);
+        // set I_MPI_THREAD_LOCK_LEVEL to vci for any number of ccl workers
+        setenv("I_MPI_THREAD_LOCK_LEVEL", "vci", 0);
+    }
+    // disable omp collectives when OMP_NUM_THREADS is not specified
+    else {
+        setenv("I_MPI_THREAD_RUNTIME", "generic", 0);
+        ccl::global_data::env().enable_omp_coll = false;
+    }
 #else
     setenv("I_MPI_THREAD_RUNTIME", "generic", 0);
 #endif // CCL_ENABLE_OMP
     setenv("I_MPI_THREAD_MAX", ep_count_str, 0);
     setenv("I_MPI_THREAD_ID_KEY", EP_IDX_KEY, 0);
-    setenv("I_MPI_THREAD_LOCK_LEVEL", (attr.in.ep_count == 1) ? "global" : "vci", 0);
 
     return ATL_STATUS_SUCCESS;
 }

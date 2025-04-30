@@ -73,7 +73,7 @@ rm -f ${LOG_FILE}
 
 HOSTNAME=`hostname -s`
 
-CCL_VERSION_FORMAT="2021.15.0"
+CCL_VERSION_FORMAT="2021.16.0"
 
 if [ -z "${CCL_PACKAGE_PREFIX}" ]
 then
@@ -364,6 +364,9 @@ post_build()
     cp ${COMPILER_DIR}/lib/libsvml.a ./
     cp ${COMPILER_DIR}/lib/libimf.a ./
     cp ${WORKSPACE}/build/_install/lib/libccl.a ./
+
+    # libccl_openmp.so (We copy just the library, no need to copy symlinks)
+    cp ${WORKSPACE}/build/_install/lib/libccl_openmp.so.0.1 ./
 
     if [ "${ENABLE_CODECOV}" = "yes" ]
     then

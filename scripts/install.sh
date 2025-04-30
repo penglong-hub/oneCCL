@@ -5,7 +5,7 @@ BASENAME=`basename $0`
 USERNAME=`whoami`
 
 SILENT_MODE=0
-CCL_VERSION_FORMAT="2021.15.0"
+CCL_VERSION_FORMAT="2021.16.0"
 
 if [ "$USERNAME" = "root" ]
 then

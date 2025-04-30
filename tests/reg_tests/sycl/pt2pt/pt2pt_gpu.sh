@@ -171,5 +171,15 @@ do
     done
 done
 
+# case 5: group api without ccl init
+cmd="mpiexec -l -n 2 ${PATH_TO_BINFILE} --test_case 5 > ${TEST_LOG} 2>&1"
+run_cmd "${cmd}"
+check_log ${TEST_LOG}
+
+# case 6: scatter case
+cmd="mpiexec -l -n 4 ${PATH_TO_BINFILE} --test_case 6 --count 33554432 --wait 1 > ${TEST_LOG} 2>&1"
+run_cmd "${cmd}"
+check_log ${TEST_LOG}
+
 rm ${TEST_LOG}
 echo "Pass"

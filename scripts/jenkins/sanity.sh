@@ -208,25 +208,28 @@ function set_mpich_ofi_env() {
 }
 
 function set_provider_env() {
-    if [[ ${node_label} = "ccl_test_pvc" || "${node_label}" = "ccl_test_pvc_scale_out" ]]
+    if [[ -z ${FI_PROVIDER} ]]
     then
-        if [[ ${ENABLE_MPICH_OFI_TESTS} = "yes" ]]
+        if [[ ${node_label} = "ccl_test_pvc" || "${node_label}" = "ccl_test_pvc_scale_out" ]]
+        then
+            if [[ ${ENABLE_MPICH_OFI_TESTS} = "yes" ]]
+            then
+                export FI_PROVIDER=tcp
+            else
+                export FI_PROVIDER=psm3
+                # TODO: remove when PR-2397 is finalized and merged
+                if [[ ${NODE_NAME} = "sys_oneccl.orpre-lrz.jf.intel.com" ]]
+                then
+                    export PSM3_MULTIRAIL=1
+                fi
+            fi
+        elif [[ "${node_label}" = "ccl_test_gen9" ]]
         then
             export FI_PROVIDER=tcp
-        else
-            export FI_PROVIDER=psm3
-            # TODO: remove when PR-2397 is finalized and merged
-            if [[ ${NODE_NAME} = "sys_oneccl.orpre-lrz.jf.intel.com" ]]
-            then
-                export PSM3_MULTIRAIL=1
-            fi
+        elif [[ "${node_label}" = "ccl_test_aurora" ]]
+        then
+            export FI_PROVIDER=cxi
         fi
-    elif [[ "${node_label}" = "ccl_test_gen9" ]]
-    then
-        export FI_PROVIDER=tcp
-    elif [[ "${node_label}" = "ccl_test_aurora" ]]
-    then
-        export FI_PROVIDER=cxi
     fi
 }
 
@@ -738,7 +741,7 @@ function run_horovod_tests()
     source ${CCL_ONEAPI_DIR}/onemkl/mkl/latest/env/vars.sh
     source ${CCL_ONEAPI_DIR}/tbb_oneapi/tbb/latest/env/vars.sh
     source ${CCL_ONEAPI_DIR}/intel-pti-dev/pti/latest/env/vars.sh
-    source ${CCL_ONEAPI_DIR}/dnnl/dnnl/latest/env/vars.sh
+    source ${CCL_ONEAPI_DIR}/onednn/dnnl/latest/env/vars.sh
 
     run_hvd_rn50_test "${fw}" "${enable_mpich}"
 

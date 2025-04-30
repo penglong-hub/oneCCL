@@ -93,9 +93,11 @@ env_data::env_data()
           enable_atl_cache(1),
           enable_sync_coll(0),
           enable_extra_ep(0),
-          enable_auto_cache(1),
+          enable_auto_cache(0),
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
+          enable_omp_coll(1),
           enable_omp_allreduce(1),
+          enable_omp_allgatherv(1),
           omp_allreduce_num_threads("1:1-511;2:512-1023;4:1024-4095;8:4096-8191;16:8192-32767;32:32768-max"),
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
           mnic_type(ATL_MNIC_NONE),
@@ -169,27 +171,37 @@ env_data::env_data()
           sycl_reduce_scatter_small_threshold(2097152),
           sycl_reduce_scatter_medium_threshold(67108864),
           sycl_reduce_scatter_scaleout_threshold(4294967296),
-          sycl_reduce_scatter_scaleout_direct_threshold(1048576),
+          sycl_reduce_scatter_scaleout_algo("auto"),
 
           sycl_allgatherv_tmp_buf(0),
           sycl_allgatherv_small_threshold(131072),
           sycl_allgatherv_medium_threshold(2097152),
-          sycl_allgatherv_scaleout_threshold(1048576),
+          sycl_allgatherv_scaleout_threshold(1073741824),
+          sycl_allgatherv_scaleout_algo("auto"),
+
+          sycl_broadcast_tmp_buf(0),
+          sycl_broadcast_small_threshold(524288),
+          sycl_broadcast_scaleout_threshold(2097152),
+
           enable_sycl_kernels(1),
 
           sycl_ccl_barrier(0),
           sycl_kernel_sync(1),
           sycl_single_node_algorithm(1),
           sycl_auto_use_tmp_buf(1),
+          sycl_force_use_tmp_buf_scaleout(1),
           sycl_copy_engine(0),
           sycl_kernel_copy(1),
           sycl_esimd(0),
           sycl_full_vector(1),
+          sycl_force_recording_path(0),
           sycl_tmp_buf_size(3 * 128 * 1024 * 1024),
           sycl_scaleout_host_buf_size(1024 * 1024 * 1024),
           sycl_scaleout_device_buf_size(1024 * 1024 * 1024),
           sycl_kernels_line_size(128),
           sycl_scaleout_buf_alloc_mode(ccl::utils::alloc_mode::hwloc),
+          sycl_pt2pt_read(0),
+          sycl_pt2pt_enable(1),
           sycl_max_pipeline_chunk_size(32 * 1024 * 1024),
           sycl_pipeline_chunk_size(CCL_ENV_SIZET_NOT_SPECIFIED),
           sycl_enable_pipeline_gpu_rdma(0),
@@ -317,6 +329,7 @@ env_data::env_data()
           drmfd_dev_render_suffix("-render"),
 #endif // CCL_ENABLE_DRM
 #endif // CCL_ENABLE_SYCL
+          ipc_allgatherv_wa(1),
 
 #ifdef CCL_ENABLE_PMIX
           pmix_lib_path(),
@@ -394,7 +407,9 @@ void env_data::parse() {
     p.env_2_type(CCL_ATL_EXTRA_EP, enable_extra_ep);
     p.env_2_type(CCL_ENABLE_AUTO_CACHE, enable_auto_cache);
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
+    p.env_2_type(CCL_ENABLE_OMP_COLL, enable_omp_coll);
     p.env_2_type(CCL_ENABLE_OMP_ALLREDUCE, enable_omp_allreduce);
+    p.env_2_type(CCL_ENABLE_OMP_ALLGATHERV, enable_omp_allgatherv);
     p.env_2_type(CCL_OMP_ALLREDUCE_NUM_THREADS, omp_allreduce_num_threads);
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
     p.env_2_enum(CCL_MNIC, mnic_type_names, mnic_type);
@@ -517,12 +532,17 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_REDUCE_SCATTER_SMALL_THRESHOLD, sycl_reduce_scatter_small_threshold);
     p.env_2_type(CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD, sycl_reduce_scatter_medium_threshold);
     p.env_2_type(CCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD, sycl_reduce_scatter_scaleout_threshold);
-    p.env_2_type(CCL_SYCL_REDUCE_SCATTER_SCALEOUT_DIRECT_THRESHOLD, sycl_reduce_scatter_scaleout_direct_threshold);
+    p.env_2_type(CCL_SYCL_REDUCE_SCATTER_SCALEOUT, sycl_reduce_scatter_scaleout_algo);
 
     p.env_2_type(CCL_SYCL_ALLGATHERV_TMP_BUF, sycl_allgatherv_tmp_buf);
     p.env_2_type(CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD, sycl_allgatherv_small_threshold);
     p.env_2_type(CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD, sycl_allgatherv_medium_threshold);
     p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD, sycl_allgatherv_scaleout_threshold);
+    p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT, sycl_allgatherv_scaleout_algo);
+
+    p.env_2_type(CCL_SYCL_BROADCAST_TMP_BUF, sycl_broadcast_tmp_buf);
+    p.env_2_type(CCL_SYCL_BROADCAST_SMALL_THRESHOLD, sycl_broadcast_small_threshold);
+    p.env_2_type(CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD, sycl_broadcast_scaleout_threshold);
 
     p.env_2_type(CCL_ENABLE_SYCL_KERNELS, enable_sycl_kernels);
 
@@ -530,15 +550,19 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_KERNEL_SYNC, sycl_kernel_sync);
     p.env_2_type(CCL_SYCL_SINGLE_NODE_ALGORITHM, sycl_single_node_algorithm);
     p.env_2_type(CCL_SYCL_AUTO_USE_TMP_BUF, sycl_auto_use_tmp_buf);
+    p.env_2_type(CCL_SYCL_FORCE_USE_TMP_BUF_SCALEOUT, sycl_force_use_tmp_buf_scaleout);
     p.env_2_type(CCL_SYCL_COPY_ENGINE, sycl_copy_engine);
     p.env_2_type(CCL_SYCL_KERNEL_COPY, sycl_kernel_copy);
     p.env_2_type(CCL_SYCL_ESIMD, sycl_esimd);
     p.env_2_type(CCL_SYCL_FULL_VECTOR, sycl_full_vector);
+    p.env_2_type(CCL_SYCL_FORCE_RECORDING_PATH, sycl_force_recording_path);
     p.env_2_type(CCL_SYCL_TMP_BUF_SIZE, sycl_tmp_buf_size);
     p.env_2_type(CCL_SYCL_SCALEOUT_HOST_BUF_SIZE, sycl_scaleout_host_buf_size);
     p.env_2_type(CCL_SYCL_SCALEOUT_DEVICE_BUF_SIZE, sycl_scaleout_device_buf_size);
     p.env_2_type(CCL_SYCL_KERNELS_LINE_SIZE, sycl_kernels_line_size);
     p.env_2_enum(CCL_SYCL_SCALEOUT_BUF_ALLOC_MODE, ccl::utils::alloc_mode_names, sycl_scaleout_buf_alloc_mode);
+    p.env_2_type(CCL_SYCL_PT2PT_READ, sycl_pt2pt_read);
+    p.env_2_type(CCL_SYCL_PT2PT_ENABLE, sycl_pt2pt_enable);
     p.env_2_type(CCL_SYCL_MAX_PIPELINE_CHUNK_SIZE, sycl_max_pipeline_chunk_size);
     p.env_2_type(CCL_SYCL_PIPELINE_CHUNK_SIZE, (size_t&)sycl_pipeline_chunk_size);
     p.env_2_type(CCL_SYCL_ENABLE_PIPELINE_GPU_RDMA, sycl_enable_pipeline_gpu_rdma);
@@ -713,6 +737,7 @@ void env_data::parse() {
     p.env_2_type(CCL_DRMFD_DEV_RENDER_DIR_PATH, drmfd_dev_render_dir_path);
     p.env_2_type(CCL_DRMFD_DEV_RENDER_SUFFIX, drmfd_dev_render_suffix);
 #endif // CCL_ENABLE_SYCL
+    p.env_2_type(CCL_IPC_ALLGATHERV_WA, ipc_allgatherv_wa);
 
 #ifdef CCL_ENABLE_PMIX
     p.env_2_type(CCL_PMIX_LIBRARY_PATH, pmix_lib_path);
@@ -822,7 +847,9 @@ void env_data::print(int rank, bool is_mt_enabled) {
     LOG_DEBUG(CCL_ATL_EXTRA_EP, ": ", enable_extra_ep);
     LOG_DEBUG(CCL_ENABLE_AUTO_CACHE, ": ", enable_auto_cache);
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
+    LOG_DEBUG(CCL_ENABLE_OMP_COLL, ": ", enable_omp_coll);
     LOG_DEBUG(CCL_ENABLE_OMP_ALLREDUCE, ": ", enable_omp_allreduce);
+    LOG_DEBUG(CCL_ENABLE_OMP_ALLGATHERV, ": ", enable_omp_allgatherv);
     LOG_DEBUG(CCL_OMP_ALLREDUCE_NUM_THREADS, ": ", omp_allreduce_num_threads);
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
     LOG_INFO(CCL_MNIC, ": ", str_by_enum(mnic_type_names, mnic_type));
@@ -951,12 +978,17 @@ void env_data::print(int rank, bool is_mt_enabled) {
     LOG_INFO(CCL_SYCL_REDUCE_SCATTER_SMALL_THRESHOLD, ": ", sycl_reduce_scatter_small_threshold);
     LOG_INFO(CCL_SYCL_REDUCE_SCATTER_MEDIUM_THRESHOLD, ": ", sycl_reduce_scatter_medium_threshold);
     LOG_INFO(CCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD, ": ", sycl_reduce_scatter_scaleout_threshold);
-    LOG_INFO(CCL_SYCL_REDUCE_SCATTER_SCALEOUT_DIRECT_THRESHOLD, ": ", sycl_reduce_scatter_scaleout_direct_threshold);
+    LOG_INFO(CCL_SYCL_REDUCE_SCATTER_SCALEOUT, ": ", (!sycl_reduce_scatter_scaleout_algo.empty()) ? sycl_reduce_scatter_scaleout_algo : CCL_ENV_STR_NOT_SPECIFIED);
 
     LOG_INFO(CCL_SYCL_ALLGATHERV_TMP_BUF, ": ", sycl_allgatherv_tmp_buf);
     LOG_INFO(CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD, ": ", sycl_allgatherv_small_threshold);
     LOG_INFO(CCL_SYCL_ALLGATHERV_MEDIUM_THRESHOLD, ": ", sycl_allgatherv_medium_threshold);
     LOG_INFO(CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD, ": ", sycl_allgatherv_scaleout_threshold);
+    LOG_INFO(CCL_SYCL_ALLGATHERV_SCALEOUT, ": ", (!sycl_allgatherv_scaleout_algo.empty()) ? sycl_allgatherv_scaleout_algo : CCL_ENV_STR_NOT_SPECIFIED);
+
+    LOG_INFO(CCL_SYCL_BROADCAST_TMP_BUF, ": ", sycl_broadcast_tmp_buf);
+    LOG_INFO(CCL_SYCL_BROADCAST_SMALL_THRESHOLD, ": ", sycl_broadcast_small_threshold);
+    LOG_INFO(CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD, ": ", sycl_broadcast_scaleout_threshold);
 
     LOG_INFO(CCL_ENABLE_SYCL_KERNELS, ": ", enable_sycl_kernels);
 
@@ -964,6 +996,7 @@ void env_data::print(int rank, bool is_mt_enabled) {
     LOG_INFO(CCL_SYCL_KERNEL_SYNC, ": ", sycl_kernel_sync);
     LOG_INFO(CCL_SYCL_SINGLE_NODE_ALGORITHM, ": ", sycl_single_node_algorithm);
     LOG_INFO(CCL_SYCL_AUTO_USE_TMP_BUF, ": ", sycl_auto_use_tmp_buf);
+    LOG_INFO(CCL_SYCL_FORCE_USE_TMP_BUF_SCALEOUT, ": ", sycl_force_use_tmp_buf_scaleout);
     LOG_INFO(CCL_SYCL_COPY_ENGINE, ": ", sycl_copy_engine);
     LOG_INFO(CCL_SYCL_KERNEL_COPY, ": ", sycl_kernel_copy);
     LOG_INFO(CCL_SYCL_ESIMD, ": ", sycl_esimd);
@@ -973,6 +1006,8 @@ void env_data::print(int rank, bool is_mt_enabled) {
     LOG_INFO(CCL_SYCL_SCALEOUT_DEVICE_BUF_SIZE, ": ", sycl_scaleout_device_buf_size);
     LOG_INFO(CCL_SYCL_KERNELS_LINE_SIZE, ": ", sycl_kernels_line_size);
     LOG_INFO(CCL_SYCL_SCALEOUT_BUF_ALLOC_MODE, ": ", str_by_enum(ccl::utils::alloc_mode_names, sycl_scaleout_buf_alloc_mode));
+    LOG_INFO(CCL_SYCL_PT2PT_READ, ": ", sycl_pt2pt_read);
+    LOG_INFO(CCL_SYCL_PT2PT_ENABLE, ": ", sycl_pt2pt_enable);
     LOG_INFO(CCL_SYCL_MAX_PIPELINE_CHUNK_SIZE, ": ", sycl_max_pipeline_chunk_size);
     LOG_INFO(CCL_SYCL_PIPELINE_CHUNK_SIZE, ": ", (sycl_pipeline_chunk_size != CCL_ENV_SIZET_NOT_SPECIFIED) ? std::to_string(sycl_pipeline_chunk_size) : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO(CCL_SYCL_ENABLE_PIPELINE_GPU_RDMA, ": ", sycl_enable_pipeline_gpu_rdma);
@@ -1120,6 +1155,7 @@ void env_data::print(int rank, bool is_mt_enabled) {
     LOG_INFO(CCL_DRMFD_DEV_RENDER_DIR_PATH, ": ", drmfd_dev_render_dir_path);
     LOG_INFO(CCL_DRMFD_DEV_RENDER_SUFFIX, ": ", drmfd_dev_render_suffix);
 #endif // CCL_ENABLE_SYCL
+    LOG_INFO(CCL_IPC_ALLGATHERV_WA, ": ", ipc_allgatherv_wa);
 
 #ifdef CCL_ENABLE_PMIX
     LOG_INFO(CCL_PMIX_LIBRARY_PATH,

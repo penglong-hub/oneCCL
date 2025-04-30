@@ -121,6 +121,11 @@ int load_library(lib_info_t& info) {
         else {
             auto indirect_symbol = reinterpret_cast<ccl::indirect_symbol_fn_t>(
                 dlsym(info.handle, fn_names[i].c_str()));
+            if (!indirect_symbol) {
+                // Log the dlsym error using dlerror before calling the function
+                LOG_ERROR("dlsym failed for symbol: ", fn_names[i], ", error: ", dlerror());
+                return CCL_LOAD_LB_DLOPEN_ERROR;
+            }
             ops[i] = indirect_symbol();
         }
         CCL_THROW_IF_NOT(ops[i], "dlsym is failed on: ", fn_names[i], ", error: ", dlerror());

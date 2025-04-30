@@ -188,13 +188,18 @@ ccl_comm::ccl_comm(device_t device,
     }
 }
 
-ccl_comm::ccl_comm(int size, int rank, ccl::shared_ptr_class<ikvs_wrapper> kvs)
-        : ccl_comm(atl_comm_manager::create(size, { rank }, std::move(kvs))) {}
+ccl_comm::ccl_comm(int size,
+                   int rank,
+                   ccl::shared_ptr_class<ikvs_wrapper> kvs,
+                   ccl::ccl_comm_attr_impl& attr)
+        : ccl_comm(atl_comm_manager::create(size, { rank }, std::move(kvs), attr)) {}
 
-ccl_comm::ccl_comm(int size, ccl::shared_ptr_class<ikvs_wrapper> kvs)
-        : ccl_comm(atl_comm_manager::create(size, { 0 }, std::move(kvs))) {}
+ccl_comm::ccl_comm(int size, ccl::shared_ptr_class<ikvs_wrapper> kvs, ccl::ccl_comm_attr_impl& attr)
+        : ccl_comm(atl_comm_manager::create(size, { 0 }, std::move(kvs), attr)) {}
 
 ccl_comm::ccl_comm() : ccl_comm(atl_comm_manager::create()) {}
+
+ccl_comm::ccl_comm(ccl::ccl_comm_attr_impl& attr) : ccl_comm(atl_comm_manager::create(attr)) {}
 
 ccl_comm::ccl_comm(const ccl_comm& src, int comm_id)
         : ccl_comm(comm_id, src.get_atl_comm(), true, true) {
@@ -222,17 +227,23 @@ ccl_comm* ccl_comm::create(device_t device,
                            context_t context,
                            int size,
                            int rank,
-                           ccl::shared_ptr_class<ccl::kvs_interface> kvs) {
+                           ccl::shared_ptr_class<ccl::kvs_interface> kvs,
+                           ccl::ccl_comm_attr_impl& attr) {
     return new ccl_comm(
-        device, context, atl_comm_manager::create(size, { rank }, get_kvs_wrapper(kvs)));
+        device, context, atl_comm_manager::create(size, { rank }, get_kvs_wrapper(kvs), attr));
 }
 
-ccl_comm* ccl_comm::create(int size, int rank, ccl::shared_ptr_class<ccl::kvs_interface> kvs) {
-    return new ccl_comm(size, rank, get_kvs_wrapper(kvs));
+ccl_comm* ccl_comm::create(int size,
+                           int rank,
+                           ccl::shared_ptr_class<ccl::kvs_interface> kvs,
+                           ccl::ccl_comm_attr_impl& attr) {
+    return new ccl_comm(size, rank, get_kvs_wrapper(kvs), attr);
 }
 
-ccl_comm* ccl_comm::create(int size, ccl::shared_ptr_class<ccl::kvs_interface> kvs) {
-    return new ccl_comm(size, get_kvs_wrapper(kvs));
+ccl_comm* ccl_comm::create(int size,
+                           ccl::shared_ptr_class<ccl::kvs_interface> kvs,
+                           ccl::ccl_comm_attr_impl& attr) {
+    return new ccl_comm(size, get_kvs_wrapper(kvs), attr);
 }
 
 void ccl_comm::create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm) {

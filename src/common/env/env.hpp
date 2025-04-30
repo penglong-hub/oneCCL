@@ -121,7 +121,9 @@ public:
     bool enable_extra_ep;
     bool enable_auto_cache;
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
+    bool enable_omp_coll;
     bool enable_omp_allreduce;
+    bool enable_omp_allgatherv;
     std::string omp_allreduce_num_threads;
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
 
@@ -220,12 +222,17 @@ public:
     size_t sycl_reduce_scatter_small_threshold;
     size_t sycl_reduce_scatter_medium_threshold;
     size_t sycl_reduce_scatter_scaleout_threshold;
-    size_t sycl_reduce_scatter_scaleout_direct_threshold;
+    std::string sycl_reduce_scatter_scaleout_algo;
 
     bool sycl_allgatherv_tmp_buf;
     size_t sycl_allgatherv_small_threshold;
     size_t sycl_allgatherv_medium_threshold;
     size_t sycl_allgatherv_scaleout_threshold;
+    std::string sycl_allgatherv_scaleout_algo;
+
+    bool sycl_broadcast_tmp_buf;
+    size_t sycl_broadcast_small_threshold;
+    size_t sycl_broadcast_scaleout_threshold;
 
     bool enable_sycl_kernels;
 
@@ -233,10 +240,12 @@ public:
     bool sycl_kernel_sync;
     bool sycl_single_node_algorithm;
     bool sycl_auto_use_tmp_buf;
+    bool sycl_force_use_tmp_buf_scaleout;
     bool sycl_copy_engine;
     bool sycl_kernel_copy;
     bool sycl_esimd;
     bool sycl_full_vector;
+    bool sycl_force_recording_path;
     size_t sycl_tmp_buf_size;
     size_t sycl_scaleout_host_buf_size;
     size_t sycl_scaleout_device_buf_size;
@@ -247,6 +256,8 @@ public:
     bool sycl_enable_direct_gpu_rdma;
     bool sycl_sub_communicator;
     ccl::utils::alloc_mode sycl_scaleout_buf_alloc_mode;
+    bool sycl_pt2pt_read;
+    bool sycl_pt2pt_enable;
 #endif // CCL_ENABLE_SYCL
 
     bool allreduce_nreduce_buffering;
@@ -350,6 +361,7 @@ public:
     std::string drmfd_dev_render_dir_path;
     std::string drmfd_dev_render_suffix;
 #endif // CCL_ENABLE_SYCL
+    bool ipc_allgatherv_wa;
 
 #ifdef CCL_ENABLE_PMIX
     std::string pmix_lib_path;

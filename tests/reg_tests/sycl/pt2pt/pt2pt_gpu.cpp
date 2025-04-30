@@ -2,6 +2,9 @@
 #include "oneapi/ccl.hpp"
 #include "sycl_base.hpp"
 
+#include <csignal>
+#include <cstdlib>
+
 struct pt2pt_test_args {
     int argc;
     char** argv;
@@ -1292,6 +1295,163 @@ int case_envs_pt2pt_coll(const pt2pt_test_args& args) {
     return 0;
 }
 
+int case_scatter_envs(const pt2pt_test_args& args) {
+    constexpr int ROOT = 0;
+    int world_size = 0, rank = 0;
+
+    size_t COUNT_PER_RANK = args.count;
+    uint32_t wait_type = args.wait_type;
+
+    ccl::init();
+
+    MPI_Init(nullptr, nullptr);
+    MPI_Comm_size(MPI_COMM_WORLD, &world_size);
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+
+    atexit(mpi_finalize);
+
+    if (args.print_type) {
+        args.print(rank);
+    }
+
+    if (world_size < 2) {
+        std::cout << "This test requires at least 4 ranks" << std::endl;
+        exit(0);
+    }
+
+    sycl::property_list props{};
+    if (args.queue_type) {
+        props = { sycl::property::queue::in_order{} };
+    }
+    sycl::queue q;
+    if (!create_sycl_queue("gpu", rank, q, props)) {
+        return -1;
+    }
+
+    // create kvs
+    ccl::shared_ptr_class<ccl::kvs> kvs;
+    ccl::kvs::address_type main_addr;
+    if (rank == 0) {
+        kvs = ccl::create_main_kvs();
+        main_addr = kvs->get_address();
+        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
+    }
+    else {
+        MPI_Bcast((void*)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
+        kvs = ccl::create_kvs(main_addr);
+    }
+
+    // create communicator
+    auto dev = ccl::create_device(q.get_device());
+    auto ctx = ccl::create_context(q.get_context());
+    auto comm = ccl::create_communicator(world_size, rank, dev, ctx, kvs);
+    auto stream = ccl::create_stream(q);
+
+    int* send_buf = nullptr;
+    if (rank == ROOT) {
+        send_buf = sycl::malloc_device<int>(COUNT_PER_RANK * world_size, q);
+    }
+    int* recv_buf = sycl::malloc_device<int>(COUNT_PER_RANK, q);
+
+    if (rank == ROOT) {
+        q.parallel_for(sycl::range<1>(COUNT_PER_RANK * world_size), [=](sycl::id<1> idx) {
+             send_buf[idx] = static_cast<int>(idx);
+         }).wait();
+    }
+
+    if (rank == ROOT) {
+        std::vector<int> host_send(COUNT_PER_RANK * world_size);
+        q.memcpy(host_send.data(), send_buf, host_send.size() * sizeof(int)).wait();
+
+        // std::cout << "[root] slice for root (rank 0):\n";
+        for (std::size_t i = 0; i < COUNT_PER_RANK; ++i) {
+            int v = host_send[ROOT * COUNT_PER_RANK + i];
+            // std::cout << "  send_buf[" << i << "] = " << v << "\n";
+        }
+
+        /* copy local slice for the root directly */
+        q.memcpy(recv_buf, send_buf + ROOT * COUNT_PER_RANK, COUNT_PER_RANK * sizeof(int)).wait();
+
+        /* send everybody else their slice */
+        for (int r = 0; r < world_size; ++r) {
+            if (r == ROOT)
+                continue;
+            auto send_event = ccl::send(send_buf + r * COUNT_PER_RANK,
+                                        COUNT_PER_RANK,
+                                        ccl::datatype::int32,
+                                        r,
+                                        comm,
+                                        stream);
+            if (wait_type) {
+                send_event.wait();
+            }
+        }
+    }
+    else {
+        /* non-root ranks: receive your chunk */
+        auto recv_event =
+            ccl::recv(recv_buf, COUNT_PER_RANK, ccl::datatype::int32, ROOT, comm, stream);
+        if (wait_type) {
+            recv_event.wait();
+        }
+    }
+
+    bool failed = false;
+    {
+        std::vector<int> host_recv(COUNT_PER_RANK);
+        q.memcpy(host_recv.data(), recv_buf, COUNT_PER_RANK * sizeof(int)).wait();
+
+        for (std::size_t i = 0; i < COUNT_PER_RANK; ++i) {
+            int expected = static_cast<int>(rank * COUNT_PER_RANK + i);
+            if (host_recv[i] != expected) {
+                failed = true;
+                std::cout << "Rank " << rank << " mismatch at index " << i << " expected "
+                          << expected << " got " << host_recv[i] << std::endl;
+                break;
+            }
+        }
+    }
+
+    if (failed) {
+        std::cout << "FAILED\n";
+    }
+    else {
+        std::cout << "PASSED\n";
+    }
+
+    if (send_buf) {
+        sycl::free(send_buf, q);
+    }
+    sycl::free(recv_buf, q);
+
+    return 0;
+}
+
+void signal_handler(int signal) {
+    std::cerr << "FAILED: Caught signal " << signal << " (possible segmentation fault)\n";
+    std::exit(EXIT_FAILURE);
+}
+
+int case_envs_pt2pt_without_init(const pt2pt_test_args& args) {
+    std::signal(SIGSEGV, signal_handler);
+    std::signal(SIGABRT, signal_handler);
+
+    try {
+        ccl::group_start();
+        ccl::group_end();
+        std::cout << "PASSED \n";
+    }
+    catch (const std::exception& e) {
+        std::cout << "FAILED: Caught std::exception: " << e.what() << '\n';
+        return EXIT_FAILURE;
+    }
+    catch (...) {
+        std::cout << "FAILED: Caught unknown exception\n";
+        return EXIT_FAILURE;
+    }
+    return 0;
+}
+
 int main(int argc, char* argv[]) {
     pt2pt_test_args args(argc, argv);
     parse_args(args);
@@ -1304,6 +1464,8 @@ int main(int argc, char* argv[]) {
             case_envs_8_ranks(args); // TODO: include in testing, when sclale-out is enabled
             break;
         case 4: case_envs_pt2pt_coll(args); break;
+        case 5: case_envs_pt2pt_without_init(args); break;
+        case 6: case_scatter_envs(args); break;
         default: throw std::runtime_error("unexpected test case: " + std::to_string(test_case));
     }
 

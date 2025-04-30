@@ -1,3 +1,4 @@
+#include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
 #include "coll/algorithms/allgatherv/sycl/allgatherv_large_sycl_impl.hpp"
 
 ccl::event allgatherv_large(const void* send_buf,
@@ -9,9 +10,16 @@ ccl::event allgatherv_large(const void* send_buf,
                             ccl_comm* comm,
                             ccl_stream* global_stream,
                             const ccl::vector_class<ccl::event>& deps,
-                            bool wait_on_deps) {
-    LOG_DEBUG("invoking allgatherv_large");
-
+                            sycl_coll_scaleup_attr coll_attr) {
+    if (comm->is_multi_thread_instance() == true) {
+        LOG_DEBUG("invoking MT allgatherv_large");
+        ccl::global_data::env().sycl_allgatherv_tmp_buf = 1;
+        CCL_THROW_IF_NOT(ccl::global_data::env().sycl_allgatherv_tmp_buf == 1,
+                         "MT large kernel doesnt support disabled tmp buf");
+    }
+    else {
+        LOG_DEBUG("invoking allgatherv_large");
+    }
     sycl_ptrs_type sycl_ptrs;
 
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
@@ -27,8 +35,10 @@ ccl::event allgatherv_large(const void* send_buf,
     // use tmp buf for types < 4 byte size with odd count or non 4 byte aligned data
     // use tmp buf when data count bytes is not 64 byte aligned
     // since tmp buf version performs better in that case
-    const bool is_tmp_used = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
-                             ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
+    bool is_tmp_used = ccl::global_data::env().sycl_allgatherv_tmp_buf ||
+                       ((!use_full_vector || !is_aligned) && ccl::global_data::env().sycl_auto_use_tmp_buf);
+    // scale-out step can force to use "tmp buffer version" for async support purposes
+    is_tmp_used |= (coll_attr.force_use_tmp && ccl::global_data::env().sycl_force_use_tmp_buf_scaleout);
 
     if (is_tmp_used) {
         CCL_THROW_IF_NOT(!ccl::global_data::env().sycl_copy_engine,
@@ -49,7 +59,7 @@ ccl::event allgatherv_large(const void* send_buf,
     if (!is_tmp_used) {
         // synchronize SYCL host tasks, which can contain MPI calls,
         // with an MPI call (allgather) in ipc exchange
-        if (wait_on_deps) {
+        if (coll_attr.wait_on_deps) {
             std::vector<sycl::event> dep_events = get_sycl_events(deps);
             for (auto& dep : dep_events) {
                 dep.wait();
@@ -80,7 +90,13 @@ ccl::event allgatherv_large(const void* send_buf,
         coll_init(comm, global_stream);
     }
     else {
-        coll_init(comm, global_stream);
+        if (comm->is_multi_thread_instance() == true) {
+            coll_initExt(comm, ccl::global_data::get().shared_data->hash_table, global_stream);
+        }
+        else {
+            coll_init(comm, global_stream);
+        }
+
         sycl_ptrs.xelink_ptrs_rd = get_remote_even_tmp_buf(0, comm);
         if (pair_comm->size() > 1) {
             assert(pair_comm->size() == MAX_TILES);
@@ -91,12 +107,30 @@ ccl::event allgatherv_large(const void* send_buf,
 
     auto lambda = [&]<typename T, int NE, int NP>() {
         if (use_full_vector) {
-            return allgatherv_large_impl<T, NE, NP, true>(
-                send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, sycl_ptrs, deps);
+            return allgatherv_large_impl<T, NE, NP, true>(send_buf,
+                                                          send_count,
+                                                          recv_buf,
+                                                          recv_counts,
+                                                          offsets,
+                                                          dtype,
+                                                          comm,
+                                                          global_stream,
+                                                          sycl_ptrs,
+                                                          deps,
+                                                          is_tmp_used);
         }
         else {
-            return allgatherv_large_impl<T, NE, NP, false>(
-                send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, sycl_ptrs, deps);
+            return allgatherv_large_impl<T, NE, NP, false>(send_buf,
+                                                           send_count,
+                                                           recv_buf,
+                                                           recv_counts,
+                                                           offsets,
+                                                           dtype,
+                                                           comm,
+                                                           global_stream,
+                                                           sycl_ptrs,
+                                                           deps,
+                                                           is_tmp_used);
         }
     };
 
