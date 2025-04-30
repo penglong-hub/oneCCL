@@ -111,12 +111,20 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
     else {
         LOG_DEBUG("recv_sycl_single_node: write mode enabled");
 
+        // in write mode we have to send the readiness confirmation to sender
+        sycl::event sync_event = pt2pt_pre_sync(sycl_queue,
+                                                sycl_deps,
+                                                comm,
+                                                /*do_send=*/true,
+                                                node_peer_rank,
+                                                tag_ready);
+
         sycl::event ack_event = post_host_task_ack(sycl_queue,
-                                                   sycl_deps,
+                                                   std::vector<sycl::event>{ sync_event },
                                                    comm,
                                                    /*do_send=*/false,
                                                    node_peer_rank,
-                                                   tag_ready);
+                                                   tag_done);
 
         ret_evt = ccl::event::create_from_native(ack_event);
 
