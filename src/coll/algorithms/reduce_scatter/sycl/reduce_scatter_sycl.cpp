@@ -309,15 +309,18 @@ static sycl::event rearrange(sycl::queue& q,
 //#define PRINT_TIMING
 
 static bool do_fallback_to_scheduler(const sycl::queue& q, size_t size) {
-    if (use_recording_path(q))
-        return false;
-    if (size > ccl::global_data::env().sycl_reduce_scatter_scaleout_threshold)
-        return true;
-    if (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
-        (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto" ||
-         ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "direct"))
-        return true;
-    return false;
+    bool is_above_threshold = size > ccl::global_data::env().sycl_reduce_scatter_scaleout_threshold;
+    bool exception_cases = (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
+                            (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto" ||
+                             ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "direct"));
+
+    bool is_recording = use_recording_path(q);
+    if (is_recording && exception_cases) {
+        CCL_THROW("trying to record unsupported path; "
+                  "only sycl kernels with mpi direct scaleout are supported");
+    }
+
+    return (is_above_threshold && !is_recording) || exception_cases;
 }
 
 ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,

@@ -74,7 +74,13 @@ ccl::event broadcast_sycl_single_node(sycl::queue& q,
 static bool do_fallback_to_scheduler(const sycl::queue& q, size_t size) {
     bool is_above_threshold = size > ccl::global_data::env().sycl_broadcast_scaleout_threshold;
     bool exception_cases = ccl::global_data::env().atl_transport == ccl_atl_ofi;
-    return !use_recording_path(q) && (is_above_threshold || exception_cases);
+    bool is_recording = use_recording_path(q);
+    if (is_recording && exception_cases) {
+        CCL_THROW("trying to record unsupported path; "
+                  "only sycl kernels with mpi direct scaleout are supported");
+    }
+
+    return (is_above_threshold && !is_recording) || exception_cases;
 }
 
 ccl::event broadcast_sycl_multi_node(sycl::queue& q,
