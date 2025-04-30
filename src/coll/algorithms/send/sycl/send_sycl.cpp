@@ -79,24 +79,33 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
     if (!ccl::global_data::env().sycl_pt2pt_read) {
         LOG_DEBUG("send_sycl_single_node: write mode enabled");
 
+        // in write mode we have to wait for confirmation from receiver to ensure readiness
+        sycl::event sync_event = pt2pt_pre_sync(sycl_queue,
+                                                sycl_deps,
+                                                comm,
+                                                /*do_send=*/false,
+                                                node_peer_rank,
+                                                tag_ready);
+
         ccl_buffer out_buf;
         sched->get_memory().handle_manager.get(0, 0, out_buf, node_comm, /*pt2pt_op=*/true);
 
         CCL_THROW_IF_NOT(out_buf.get_ptr(), "no pointer from peer in write mode");
 
         int bytes = ccl::get_datatype_size(dtype) * send_count;
-        sycl::event copy_event = sycl_queue.memcpy(out_buf.get_ptr(), send_buf, bytes, sycl_deps);
+        sycl::event copy_event = sycl_queue.memcpy(
+            out_buf.get_ptr(), send_buf, bytes, std::vector<sycl::event>{ sync_event });
 
         sycl::event ack_event = post_host_task_ack(sycl_queue,
                                                    std::vector<sycl::event>{ copy_event },
                                                    comm,
                                                    /*do_send=*/true,
                                                    node_peer_rank,
-                                                   tag_ready);
+                                                   tag_done);
 
         ret_evt = ccl::event::create_from_native(ack_event);
 
-        LOG_DEBUG("send_sycl_single_node: ack_report done, ack_tag=", tag_ready);
+        LOG_DEBUG("send_sycl_single_node: ack_report done, ack_tag=", tag_done);
     }
     // Read mode => remote side will do the copy, we only do ack-accept
     else {
