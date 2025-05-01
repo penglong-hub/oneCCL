@@ -1,6 +1,8 @@
 #include "common/utils/comm_profile.hpp"
 #include <chrono>
 
+#ifdef CCL_ENABLE_PROFILING
+
 comm_profile comm_profiles;
 
 std::chrono::time_point<std::chrono::high_resolution_clock> get_profile_time() {
@@ -56,3 +58,5 @@ void profiler_record_comm_event_exit(int rank, comm_session& comm_event_session)
 
     comm_profiles.record_prof_info_return_time(comm_event_session.comm_key, get_profile_time());
 }
+
+#endif //CCL_ENABLE_PROFILING

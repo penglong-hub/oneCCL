@@ -63,8 +63,9 @@ std::map<process_launcher_mode, std::string> env_data::process_launcher_names = 
 
 env_data::env_data()
         : was_printed(false),
+#if defined(CCL_ENABLE_PROFILING)
           was_profiled(false),
-
+#endif
           log_level(ccl_log_level::warn),
           abort_on_throw(false),
           queue_dump(false),
@@ -770,6 +771,7 @@ void env_data::parse() {
 void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     std::lock_guard<ccl_spinlock> lock{ print_guard };
 
+#if defined(CCL_ENABLE_PROFILING)
     if (is_profile_mode) {
         if (was_profiled)
             return;
@@ -783,6 +785,12 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
         else
             was_printed = true;
     }
+#else
+    if (was_printed)
+        return;
+    else
+        was_printed = true;
+#endif
 
     auto& global_data = ccl::global_data::get();
 

@@ -1,4 +1,5 @@
 #pragma once
+#ifdef CCL_ENABLE_PROFILING
 
 #include <map>
 #include <string>
@@ -278,3 +279,5 @@ void profiler_record_comm_event_enter(const ccl_comm* comm,
                                       size_t count,
                                       comm_session& comm_event_session);
 void profiler_record_comm_event_exit(int rank, comm_session& comm_event_session);
+
+#endif //CCL_ENABLE_PROFILING

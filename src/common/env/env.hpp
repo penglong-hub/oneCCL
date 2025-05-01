@@ -89,7 +89,9 @@ public:
     void set_internal_env();
 
     bool was_printed;
+#if defined(CCL_ENABLE_PROFILING)
     bool was_profiled;
+#endif
     ccl_spinlock print_guard{};
 
     ccl_log_level log_level;
