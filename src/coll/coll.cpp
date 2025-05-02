@@ -51,6 +51,8 @@
 #include "atl/mpi/atl_mpi.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
 
+#include "common/utils/comm_profile.hpp"
+
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 #include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/allreduce/sycl/allreduce_sycl.hpp"
@@ -1113,6 +1115,12 @@ ccl::event ccl_allgather(const void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "allgather", ccl::reduction::none, dtype, count, comm_event_session);
+#endif
+
     std::function<ccl::event()> collective =
         [send_buf, recv_buf, count, dtype, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_allgather_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
@@ -1181,6 +1189,9 @@ ccl::event ccl_allgather(const void* send_buf,
     else {
         event = collective();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
@@ -1212,6 +1223,12 @@ ccl::event ccl_allgatherv(const void* send_buf,
                           ccl_comm* comm,
                           const ccl_stream* stream,
                           const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "allgatherv", ccl::reduction::none, dtype, send_count, comm_event_session);
+#endif
+
     std::function<ccl::event()> collective =
         [send_buf, send_count, recv_buf, recv_counts, dtype, attr, comm, stream, &deps]()
         -> ccl::event {
@@ -1285,6 +1302,9 @@ ccl::event ccl_allgatherv(const void* send_buf,
     else {
         event = collective();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
@@ -1317,6 +1337,12 @@ ccl::event ccl_allreduce(const void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "allreduce", reduction, dtype, count, comm_event_session);
+#endif
+
     std::function<ccl::event()> collective =
         [send_buf, recv_buf, count, dtype, reduction, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_allreduce_impl(
@@ -1381,6 +1407,11 @@ ccl::event ccl_allreduce(const void* send_buf,
     else {
         event = collective();
     }
+
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
+
     return event;
 }
 
@@ -1412,6 +1443,12 @@ ccl::event ccl_alltoall(const void* send_buf,
                         ccl_comm* comm,
                         const ccl_stream* stream,
                         const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "alltoall", ccl::reduction::none, dtype, count, comm_event_session);
+#endif
+
     std::function<ccl::event()> collective =
         [send_buf, recv_buf, count, dtype, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_alltoall_impl(send_buf, recv_buf, count, dtype, attr, comm, stream, deps);
@@ -1479,6 +1516,9 @@ ccl::event ccl_alltoall(const void* send_buf,
     else {
         event = collective();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
@@ -1510,6 +1550,16 @@ ccl::event ccl_alltoallv(const void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(comm,
+                                     "alltoallv",
+                                     ccl::reduction::none,
+                                     dtype,
+                                     send_counts[comm->rank()],
+                                     comm_event_session);
+#endif
+
     auto collective =
         [send_buf, send_counts, recv_buf, recv_counts, dtype, attr, comm, stream, &deps]()
         -> ccl::event {
@@ -1532,6 +1582,10 @@ ccl::event ccl_alltoallv(const void* send_buf,
     else {
         event = collective();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
+
     return event;
 }
 
@@ -1558,6 +1612,12 @@ ccl_request* ccl_alltoallv_impl(const void* send_buf,
 ccl::event ccl_barrier(ccl_comm* comm,
                        const ccl_stream* stream,
                        const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "barrier", ccl::reduction::none, ccl::datatype::uint8, 0, comm_event_session);
+#endif
+
     auto collective = [comm, stream, &deps]() -> ccl::event {
         auto req = ccl_barrier_impl(comm, stream, deps);
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
@@ -1577,6 +1637,9 @@ ccl::event ccl_barrier(ccl_comm* comm,
     else {
         event = collective();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
@@ -1619,6 +1682,12 @@ ccl::event ccl_broadcast(void* buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "broadcast", ccl::reduction::none, dtype, count, comm_event_session);
+#endif
+
     std::function<ccl::event()> collective =
         [buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_broadcast_impl(buf, count, dtype, root, attr, comm, stream, deps);
@@ -1678,6 +1747,9 @@ ccl::event ccl_broadcast(void* buf,
     else {
         event = collective();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
@@ -1709,6 +1781,12 @@ ccl::event ccl_broadcast(void* send_buf,
                          ccl_comm* comm,
                          const ccl_stream* stream,
                          const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "broadcast", ccl::reduction::none, dtype, count, comm_event_session);
+#endif
+
     std::function<ccl::event()> collective =
         [send_buf, recv_buf, count, dtype, root, attr, comm, stream, &deps]() -> ccl::event {
         auto req =
@@ -1778,6 +1856,9 @@ ccl::event ccl_broadcast(void* send_buf,
     else {
         event = collective();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
@@ -1811,6 +1892,11 @@ ccl::event ccl_reduce(const void* send_buf,
                       ccl_comm* comm,
                       const ccl_stream* stream,
                       const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(comm, "reduce", reduction, dtype, count, comm_event_session);
+#endif
+
     CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_reduce does not support sycl_graph recording");
     auto collective =
         [send_buf, recv_buf, count, dtype, reduction, root, attr, comm, stream, &deps]()
@@ -1834,6 +1920,9 @@ ccl::event ccl_reduce(const void* send_buf,
     else {
         event = collective();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
@@ -1867,6 +1956,12 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
                               ccl_comm* comm,
                               const ccl_stream* stream,
                               const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "reduce_scatter", reduction, dtype, recv_count, comm_event_session);
+#endif
+
     std::function<ccl::event()> collective =
         [send_buf, recv_buf, recv_count, dtype, reduction, attr, comm, stream, &deps]()
         -> ccl::event {
@@ -1933,6 +2028,9 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
     else {
         event = collective();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
@@ -1965,6 +2063,12 @@ ccl::event ccl_recv(void* recv_buf,
                     ccl_comm* comm,
                     const ccl_stream* stream,
                     const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "recv", ccl::reduction::none, dtype, count, comm_event_session);
+#endif
+
     CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_recv does not support sycl_graph recording");
     std::function<ccl::event()> recv_operation =
         [recv_buf, count, dtype, peer, attr, comm, stream, &deps]() -> ccl::event {
@@ -2028,6 +2132,9 @@ ccl::event ccl_recv(void* recv_buf,
     else {
         event = recv_operation();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
@@ -2060,6 +2167,12 @@ ccl::event ccl_send(const void* send_buf,
                     ccl_comm* comm,
                     const ccl_stream* stream,
                     const std::vector<ccl::event>& deps) {
+#if defined(CCL_ENABLE_PROFILING)
+    comm_session comm_event_session;
+    profiler_record_comm_event_enter(
+        comm, "send", ccl::reduction::none, dtype, send_count, comm_event_session);
+#endif
+
     CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_send does not support sycl_graph recording");
     std::function<ccl::event()> send_operation =
         [send_buf, send_count, dtype, peer_rank, attr, comm, stream, &deps]() -> ccl::event {
@@ -2123,6 +2236,9 @@ ccl::event ccl_send(const void* send_buf,
     else {
         event = send_operation();
     }
+#if defined(CCL_ENABLE_PROFILING)
+    profiler_record_comm_event_exit(comm->rank(), comm_event_session);
+#endif
     return event;
 }
 
