@@ -118,7 +118,7 @@ public:
         }
 
         // check local alignment
-        int align4 = is_aligned(send_buf, out_buffer, recv_size * sizeof(data_type), 4);
+        int align4 = is_aligned(send_buf, out_buffer, recv_size, sizeof(data_type), 4);
 
         auto esimd_lambda = [&]<int kernel_inner_loop>() {
             if (align4) {

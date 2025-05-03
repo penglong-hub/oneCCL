@@ -80,8 +80,10 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     bool is_dtype_supported =
         (param.dtype.idx() == ccl::datatype::float16 ||
          param.dtype.idx() == ccl::datatype::bfloat16 ||
-         param.dtype.idx() == ccl::datatype::float32 || param.dtype.idx() == ccl::datatype::int32 ||
-         param.dtype.idx() == ccl::datatype::int64 || param.dtype.idx() == ccl::datatype::uint64 ||
+         param.dtype.idx() == ccl::datatype::float32 ||
+         param.dtype.idx() == ccl::datatype::float64 || param.dtype.idx() == ccl::datatype::int32 ||
+         param.dtype.idx() == ccl::datatype::uint32 || param.dtype.idx() == ccl::datatype::int64 ||
+         param.dtype.idx() == ccl::datatype::uint64 ||
          (param.dtype.idx() == ccl::datatype::uint8 &&
           (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send)));
 
