@@ -305,7 +305,8 @@ void ccl_comm::allocate_resources() {
     if (ccl::global_data::env().enable_unordered_coll) {
         comm_impl->unordered_coll_manager.reset(new ccl_unordered_coll_manager(*this));
     }
-    ccl::global_data::env().print(rank(), enable_multi_thread_instance);
+    ccl::global_data::env().print(rank(), true, enable_multi_thread_instance);
+    ccl::global_data::env().print(rank(), false, enable_multi_thread_instance);
 }
 
 ccl::comm_interface_ptr ccl_comm::split(int color, int key, bool split_external_use) {
