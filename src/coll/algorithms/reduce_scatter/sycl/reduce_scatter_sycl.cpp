@@ -314,13 +314,7 @@ static bool do_fallback_to_scheduler(const sycl::queue& q, size_t size) {
                             (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto" ||
                              ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "direct"));
 
-    bool is_recording = use_recording_path(q);
-    if (is_recording && exception_cases) {
-        CCL_THROW("trying to record unsupported path; "
-                  "only sycl kernels with mpi direct scaleout are supported");
-    }
-
-    return (is_above_threshold && !is_recording) || exception_cases;
+    return is_above_threshold || exception_cases;
 }
 
 ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
