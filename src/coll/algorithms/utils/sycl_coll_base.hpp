@@ -453,6 +453,7 @@ ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
 #endif
             break;
         case ccl::datatype::float32: e = lambda.template operator()<float, NE, NP>(); break;
+        case ccl::datatype::float64: e = lambda.template operator()<double, NE, NP>(); break;
         case ccl::datatype::int32: e = lambda.template operator()<int, NE, NP>(); break;
         case ccl::datatype::int64: e = lambda.template operator()<int64_t, NE, NP>(); break;
         case ccl::datatype::uint64: e = lambda.template operator()<uint64_t, NE, NP>(); break;
@@ -515,7 +516,11 @@ sycl::event invoke_scaleout(L lambda, ccl::datatype dtype) {
 #endif
             break;
         case ccl::datatype::float32: e = lambda.template operator()<float>(); break;
+        case ccl::datatype::float64: e = lambda.template operator()<double>(); break;
         case ccl::datatype::int32: e = lambda.template operator()<int>(); break;
+        case ccl::datatype::uint32: e = lambda.template operator()<uint32_t>(); break;
+        case ccl::datatype::int64: e = lambda.template operator()<int64_t>(); break;
+        case ccl::datatype::uint64: e = lambda.template operator()<uint64_t>(); break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
     }
     return e;
@@ -531,20 +536,24 @@ const T *ptr_offset(const T *ptr, size_t offset) {
     return static_cast<const char *>(ptr) + offset;
 }
 
-inline bool is_aligned(const void *buf, const size_t size, const int alignment) {
-    return (size_t)buf % alignment == 0 && size % alignment == 0;
+inline bool is_aligned(const void *buf, const size_t count, const int dsize, const int alignment) {
+    return dsize >= 4 || ((size_t)buf % alignment == 0 && (count * dsize) % alignment == 0);
 }
 
 inline bool is_aligned(const void *send_buf,
                        const void *recv_buf,
-                       const size_t size,
+                       const size_t count,
+                       const int dsize,
                        const int alignment) {
-    return (size_t)send_buf % alignment == 0 && (size_t)recv_buf % alignment == 0 &&
-           size % alignment == 0;
+    return dsize >= 4 || ((size_t)send_buf % alignment == 0 && (size_t)recv_buf % alignment == 0 &&
+                          (count * dsize) % alignment == 0);
 }
 
-inline bool all_aligned(std::vector<void *> ptrs, size_t size, size_t alignment) {
-    if (size % alignment) {
+inline bool all_aligned(std::vector<void *> ptrs, size_t count, int dsize, size_t alignment) {
+    if (dsize >= 4 && dsize >= alignment) {
+        return true;
+    }
+    if ((count * dsize) % alignment) {
         return false;
     }
     for (const void *ptr : ptrs) {
@@ -555,11 +564,14 @@ inline bool all_aligned(std::vector<void *> ptrs, size_t size, size_t alignment)
     return true;
 }
 
-inline bool all_aligned(void **ptrs, int count, size_t size, size_t alignment) {
-    if (size % alignment) {
+inline bool all_aligned(void **ptrs, int ptr_count, size_t count, int dsize, size_t alignment) {
+    if (dsize >= 4 && dsize >= alignment) {
+        return true;
+    }
+    if ((count * dsize) % alignment) {
         return false;
     }
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < ptr_count; i++) {
         if ((size_t)ptrs[i] % alignment) {
             return false;
         }
@@ -569,10 +581,11 @@ inline bool all_aligned(void **ptrs, int count, size_t size, size_t alignment) {
 
 inline bool can_use_full_vector(const void *send_buf,
                                 const void *recv_buf,
-                                const size_t size,
+                                const size_t count,
+                                const int dsize,
                                 const int alignment = 4) {
-    return is_aligned(send_buf, recv_buf, size, alignment) &&
-           ccl::global_data::env().sycl_full_vector;
+    return dsize >= 4 || is_aligned(send_buf, recv_buf, count, dsize, alignment) &&
+                             ccl::global_data::env().sycl_full_vector;
 }
 
 inline bool use_recording_path(const sycl::queue &q) {
@@ -708,6 +721,13 @@ sycl::event sycl_average(sycl::queue &q,
                          const size_t total_ranks,
                          ccl::datatype dtype,
                          std::vector<sycl::event> &dep_events);
+
+sycl::event pt2pt_pre_sync(sycl::queue &q,
+                           const std::vector<sycl::event> &deps,
+                           ccl_comm *comm,
+                           bool do_send,
+                           int peer_rank,
+                           uint64_t tag);
 
 sycl::event post_host_task_ack(sycl::queue &q,
                                const std::vector<sycl::event> &deps,

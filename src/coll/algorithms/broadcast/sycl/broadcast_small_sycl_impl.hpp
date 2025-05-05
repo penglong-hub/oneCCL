@@ -58,7 +58,7 @@ ccl::event broadcast_small_impl(const void* send_buf,
     const int comm_rank = node_comm->rank();
 
     // use full vector (>= 8 bytes) if buffers and data size are 4 byte aligned
-    const bool use_full_vector = can_use_full_vector(send_buf, recv_buf, count * dsize);
+    const bool use_full_vector = can_use_full_vector(send_buf, recv_buf, count, dsize);
     const bool use_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
 
     const bool inplace = send_buf == recv_buf;

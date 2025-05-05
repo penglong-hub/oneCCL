@@ -68,7 +68,7 @@ then
     then
         rm -d ${ARTEFACT_ROOT_DIR}/${BUILDER_NAME}/last
     fi
-    ln -s ${ARTEFACT_DIR} ${ARTEFACT_ROOT_DIR}/${BUILDER_NAME}/last
+    ln -sf ${ARTEFACT_DIR} ${ARTEFACT_ROOT_DIR}/${BUILDER_NAME}/last
 fi
 
 if [[ ${TEST_CONFIGURATIONS} == *"mpich_pvc"* ]]

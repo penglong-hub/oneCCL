@@ -780,7 +780,7 @@ oneCCL internally fills the algorithm selection table with appropriate defaults.
 
 To see the actual table values, set ``CCL_LOG_LEVEL=info``.
 
-REDUCE_SCATTER
+REDUCE SCATTER
 ==============
 
 
@@ -1157,7 +1157,7 @@ CCL_SYCL_ALLREDUCE_SCALEOUT_DIRECT_THRESHOLD
 
 For allreduce collectives with message sizes below this threshold in bytes, ``MPI_Iallreduce`` direct algorithm is selected as scale-out phase of the colllective. For message sizes above this threshold and under the ``CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD``, the default algorithm (ring) is selected.
 
-REDUCE_SCATTER
+REDUCE SCATTER
 ==============
 
 CCL_SYCL_REDUCE_SCATTER_TMP_BUF
@@ -1502,7 +1502,7 @@ Refer to Libfabric* Programmer's Manual for the additional details about DSA*
 support in the SHM provider:
 https://ofiwg.github.io/libfabric/main/man/fi_shm.7.html.
 
-PROCESS_LAUNCHER
+PROCESS LAUNCHER
 ################
 
 The group of environment variables to control PROCESS_LAUNCHER.

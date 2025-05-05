@@ -388,7 +388,7 @@ run()
 
     n=`echo ${PROC_MAP%:*}`
     ppns=`echo ${PROC_MAP#*:} | tr ',' ' '`
-    base_dtype_list="int8,int32,float16,float32"
+    base_dtype_list="int8,int32,int64,float16,float32"
     ccl_base_env="FI_PROVIDER=${provider} CCL_WORKER_COUNT=${worker_count}"
     reduction_list="sum"
     sycl_example_selector_list="none"

@@ -269,29 +269,29 @@ static sycl::event rearrange(sycl::queue& q,
 
     if (total_size <= 1073741824) {
         // single sycl kernel only works on the full buffer
-        int align4 = ccl_dtype.size() >= 4 || is_aligned(send_buf, recv_count * ccl_dtype.size(), 4);
+        bool align4 = ccl_dtype.size() >= 4 || is_aligned(send_buf, recv_count, ccl_dtype.size(), 4);
         auto lambda = [&]<typename T>() {
             if (recv_count <= 65536) {
                 // can not use full vector size (8) if not 4-byte aligned
                 if (align4) {
-                    constexpr int vec_size = 8 / sizeof(T);
+                    constexpr int vec_size = get_num_elements<T, 8>();
                     return transposeT<T, vec_size, 8>(
                         q, send_buf, staging_buf, recv_count, displ, block_count, dtype, nodes, ppn, dep_events);
                 }
                 else {
-                    constexpr int vec_size = 4 / sizeof(T);
+                    constexpr int vec_size = get_num_elements<T, 8, false>();
                     return transposeT<T, vec_size, 32>(
                         q, send_buf, staging_buf, recv_count, displ, block_count, dtype, nodes, ppn, dep_events);
                 }
             }
             else {
                 if (align4) {
-                    constexpr int vec_size = 8 / sizeof(T);
+                    constexpr int vec_size = get_num_elements<T, 8>();
                     return transposeT<T, vec_size, 32>(
                         q, send_buf, staging_buf, recv_count, displ, block_count, dtype, nodes, ppn, dep_events);
                 }
                 else {
-                    constexpr int vec_size = 4 / sizeof(T);
+                    constexpr int vec_size = get_num_elements<T, 8, false>();
                     return transposeT<T, vec_size, 32>(
                         q, send_buf, staging_buf, recv_count, displ, block_count, dtype, nodes, ppn, dep_events);
                 }

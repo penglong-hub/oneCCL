@@ -164,7 +164,7 @@ do
                         cmd+=" CCL_ATL_TRANSPORT=$transport CCL_SYCL_ESIMD=$esimd_mode"
                         cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./benchmark"
                         cmd+=" --check last --backend sycl --coll $colls -y $counts --buf_count 1"
-                        cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32 -q $place > ${TEST_LOG} 2>&1"
+                        cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d bfloat16,float32,float64 -q $place > ${TEST_LOG} 2>&1"
                         echo "${cmd}"
                         run_cmd_no_exit "${cmd}"
                         check_log_and_print ${TEST_LOG}
@@ -222,7 +222,7 @@ for num_rank in $num_ranks; do
     test $? -eq 1 && cat ${TEST_LOG}
 done
 
-test_names=("sycl_mt_allreduce_usm_test" "sycl_mt_allgatherv_usm_test" "sycl_mt_allgather_usm_test" "sycl_mt_reduce_scatter_usm_test" "sycl_mt_broadcast_usm_test")
+test_names=("sycl_mt_allreduce_usm_test" "sycl_mt_allgatherv_usm_test" "sycl_mt_allgather_usm_test" "sycl_mt_reduce_scatter_usm_test" "sycl_mt_broadcast_usm_test" "sycl_mt_alltoall_usm_test")
 num_threads="4"
 mt_counts="1024 33554432"
 # tasks=("single_group" "two_group") TODO: two_group is hanging
@@ -243,7 +243,22 @@ for mt_exec_name in "${test_names[@]}"; do
     done
 done
 
+test_names=("sycl_mt_pt2pt_usm_test")
+num_threads="2 4"
+mt_counts="1024 33554432"
 
+for mt_exec_name in "${test_names[@]}"; do
+    for mt_count in $mt_counts; do
+        for num_thread in $num_threads; do
+            TEST_LOG="test_${mt_exec_name}_${mt_count}_${num_thread}.log"
+            cmd="mpiexec -n 1 ./${mt_exec_name} --buffer-count=${mt_count} --threads=${num_thread} --iters=20 > ${TEST_LOG} 2>&1"
+            echo "${cmd}"
+            run_cmd_no_exit "${cmd}"
+            check_log_and_print ${TEST_LOG}
+            test $? -eq 1 && cat "${TEST_LOG}"
+        done
+    done
+done
 
 test_names=("graph_integration") # TODO add graph_integration/graph_mt_integration
 

@@ -1057,8 +1057,8 @@ private:
                                     NULL,
                                     NULL,
                                     (void **)out_buffers);
-        int align4 = all_aligned((void **)in_buffers, temp_world, size * sizeof(data_type), 4) &&
-                     all_aligned((void **)out_buffers, temp_world, size * sizeof(data_type), 4);
+        int align4 = all_aligned((void **)in_buffers, temp_world, size, sizeof(data_type), 4) &&
+                     all_aligned((void **)out_buffers, temp_world, size, sizeof(data_type), 4);
 
         int size_per_buffer_kernel = size_per_buffer / sizeof(data_type);
         int size_per_buffer_for_sync_kernel =
@@ -1285,8 +1285,8 @@ private:
                                     NULL,
                                     NULL,
                                     (void **)out_buffers);
-        int align4 = all_aligned((void **)in_buffers, temp_world, size * sizeof(data_type), 4) &&
-                     all_aligned((void **)out_buffers, temp_world, size * sizeof(data_type), 4);
+        int align4 = all_aligned((void **)in_buffers, temp_world, size, sizeof(data_type), 4) &&
+                     all_aligned((void **)out_buffers, temp_world, size, sizeof(data_type), 4);
 
         int size_per_buffer_kernel = size_per_buffer / sizeof(data_type);
         int size_per_buffer_for_sync_kernel =

@@ -85,10 +85,13 @@ public:
     env_data& operator=(env_data&&) = delete;
 
     void parse();
-    void print(int rank, bool is_mt_enabled = false);
+    void print(int rank, bool is_profile_mode, bool is_mt_enabled = false);
     void set_internal_env();
 
     bool was_printed;
+#if defined(CCL_ENABLE_PROFILING)
+    bool was_profiled;
+#endif
     ccl_spinlock print_guard{};
 
     ccl_log_level log_level;
@@ -121,7 +124,9 @@ public:
     bool enable_extra_ep;
     bool enable_auto_cache;
 #if defined(CCL_ENABLE_MPI) && defined(CCL_ENABLE_OMP)
+    bool enable_omp_coll;
     bool enable_omp_allreduce;
+    bool enable_omp_allgatherv;
     std::string omp_allreduce_num_threads;
 #endif // CCL_ENABLE_MPI && CCL_ENABLE_OMP
 
@@ -369,6 +374,8 @@ public:
     int itt_level;
 #endif // CCL_ENABLE_ITT
     int debug_timestamps_level;
+
+    bool enable_profiling;
 
     ccl_bf16_impl_type bf16_impl_type;
     ccl_fp16_impl_type fp16_impl_type;
