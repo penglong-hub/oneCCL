@@ -340,7 +340,8 @@ static sycl_allreduce_tune_attr allreduce_auto_select_tune_attr(size_t size,
     if (is_recording) {
         if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
             return { allreduce_scaleout_algo::direct };
-        } else {
+        }
+        else {
             CCL_THROW("ofi transport does not support scaleout recording");
         }
     }
@@ -465,7 +466,8 @@ static sycl_reduce_scatter_tune_attr reduce_scatter_auto_select_tune_attr(size_t
     if (is_recording) {
         if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
             return { reduce_scatter_scaleout_algo::direct };
-        } else {
+        }
+        else {
             CCL_THROW("ofi transport does not support scaleout recording");
         }
     }
@@ -537,13 +539,14 @@ static sycl_allgatherv_tune_attr allgatherv_auto_select_tune_attr(size_t size,
                                                                   size_t comm_size,
                                                                   ccl_datatype ccl_dtype,
                                                                   bool is_recording) {
-   if (is_recording) {
-       if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
-           return { allgatherv_scaleout_algo::direct };
-       } else {
-           CCL_THROW("ofi transport does not support scaleout recording");
-       }
-   }
+    if (is_recording) {
+        if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+            return { allgatherv_scaleout_algo::direct };
+        }
+        else {
+            CCL_THROW("ofi transport does not support scaleout recording");
+        }
+    }
 
     if (ccl::global_data::env().atl_transport != ccl_atl_mpi) {
         return { allgatherv_scaleout_algo::ring };
@@ -564,7 +567,6 @@ sycl_allgatherv_tune_attr allgatherv_select_tune_attr(size_t size,
                                                       size_t comm_size,
                                                       ccl_datatype ccl_dtype,
                                                       bool is_recording) {
-
     if (ccl::global_data::env().sycl_allgatherv_scaleout_algo == "auto") {
         return allgatherv_auto_select_tune_attr(size, comm_size, ccl_dtype, is_recording);
     }
