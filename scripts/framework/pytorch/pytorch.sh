@@ -406,12 +406,13 @@ parse_arguments() {
 	INSTALL_PARAM="1"
     fi
 
-    if [[ ${RUN_TESTS} = "1" ]] && [[ ! -d ${TRACE_PATH} ]]
-    then
-        echo_log "ERROR: TRACE_PATH (${TRACE_PATH}) is not directory"
-        echo_log "download trace from ${TRACE_LINK}, unpack it and pass path using -trace_path <path>"
-        check_exit_code 1 ""
-    fi
+    #    temporary turned off due to issue MLSL-2414
+    # if [[ ${RUN_TESTS} = "1" ]] && [[ ! -d ${TRACE_PATH} ]]
+    # then
+    #     echo_log "ERROR: TRACE_PATH (${TRACE_PATH}) is not directory"
+    #     echo_log "download trace from ${TRACE_LINK}, unpack it and pass path using -trace_path <path>"
+    #     check_exit_code 1 ""
+    # fi
 
     RDMA_CORE_DIR_OPTION=""
     if [[ ${CLUSTER} = "fabric" ]]
