@@ -126,7 +126,7 @@ static void setup_providers() {
     // Add realpath to resolve any symlinks and get the absolute path
     char real_libfabric_path[PATH_MAX];
     if (!realpath(libfabric_path, real_libfabric_path)) {
-        LOG_ERROR("Failed to resolve realpath: ", strerror(errno));
+        LOG_ERROR("Failed to resolve libfabric realpath: ", strerror(errno));
         return;
     }
 
@@ -141,7 +141,7 @@ static void setup_providers() {
         return;
     }
 
-    LOG_DEBUG("Set FI_PROVIDER_PATH to: ", full_provider_path);
+    LOG_DEBUG("FI_PROVIDER_PATH set to: ", full_provider_path);
 }
 
 bool ofi_api_init() {
