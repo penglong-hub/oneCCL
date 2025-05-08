@@ -445,6 +445,12 @@ function set_environment()
         set_icx_compiler
     elif [[ "${BUILD_COMPILER_TYPE}" = "dpcpp" ]]
     then
+        if [[ "${ENABLE_TORCH_CCL_TESTS}" == "yes" || \
+              "${ENABLE_PYTORCH_TESTS}" == "yes" ]]
+        then
+            # framework tests require a specific version
+            SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/oneapi/compiler/2025.0/" 
+        fi
         set_dpcpp_compiler
     else
         echo "ERROR: unsupported BUILD_COMPILER_TYPE"

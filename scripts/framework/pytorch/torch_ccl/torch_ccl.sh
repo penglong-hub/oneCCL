@@ -16,20 +16,15 @@ fi
 SCRIPTS_ROOT_DIR=$(realpath ${SCRIPT_DIR}/../../../)
 source ${SCRIPTS_ROOT_DIR}/utils/common.sh
 
+BASE_ENV_YAML="${SCRIPTS_ROOT_DIR}/framework/base_env.yaml"
+DPCPP_ENV_YAML="${SCRIPTS_ROOT_DIR}/framework/dpcpp_env.yaml"
+TORCH_CCL_ENV_YAML="${SCRIPT_DIR}/torch_ccl_env.yaml"
+
 DEFAULT_SCRIPT_WORK_DIR="${SCRIPT_DIR}/work_dir_${current_date}"
 ONECCL_BASE_DIR=$(realpath ${SCRIPTS_ROOT_DIR}/../)
 
-# up to date wheels are available here https://wiki.ith.intel.com/pages/viewpage.action?pageId=2700391422
-# this site is used right now https://wiki.ith.intel.com/display/mlpcdlval/24ww36+IPEX+PVC
 TORCH_CCL_BRANCH="public_master"
 TORCH_CCL_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.torch-ccl.git"
-TORCH_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/torch-2024.08.20.bab266a9f1-cp310-cp310-linux_x86_64.whl"
-IPEX_LINK="http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/intel_extension_for_pytorch-2024.08.15.7097d97a7-cp310-cp310-linux_x86_64.whl"
-
-WHL_CACHE_DIR=/p/pdsd/scratch/jenkins/mirror/ccl/python # Is used to cache whl files
-
-TORCH_NAME=$(basename ${TORCH_LINK})
-IPEX_NAME=$(basename ${IPEX_LINK})
 
 MODELS_BRANCH="master"
 MODELS_BASE_LINK="github.com/intel-innersource/frameworks.ai.pytorch.gpu-models.git"
@@ -40,7 +35,6 @@ ONECCL_BRANCH="master"
 ONECCL_BASE_LINK="github.com/intel-innersource/libraries.performance.communication.oneccl.git"
 
 CONDA_ONSHARE_DIR="/p/pdsd/scratch/Software/miniforge"
-CONDA_PACKAGES="python=3.10 setuptools=58.5.3"
 
 DEFAULT_DOWNLOAD_CONDA="0"
 DEFAULT_CREATE_CONDA="0"
@@ -48,13 +42,7 @@ DEFAULT_REMOVE_CONDA="0"
 DEFAULT_CONDA_ENV_NAME="torch_ccl_test"
 
 DEFAULT_PREPARE="0"
-DEFAULT_DOWNLOAD_PT="0"
-DEFAULT_INSTALL_PT="0"
-DEFAULT_TORCH_PATH=""
 DEFAULT_CHECK_PT="0"
-DEFAULT_DOWNLOAD_IPEX="0"
-DEFAULT_INSTALL_IPEX="0"
-DEFAULT_IPEX_PATH=""
 DEFAULT_CHECK_IPEX="0"
 
 DEFAULT_DOWNLOAD_TORCH_CCL="0"
@@ -200,13 +188,7 @@ parse_arguments() {
     CONDA_ENV_NAME=${DEFAULT_CONDA_ENV_NAME}
 
     PREPARE=${DEFAULT_PREPARE}
-    DOWNLOAD_PT=${DEFAULT_DOWNLOAD_PT}
-    INSTALL_PT=${DEFAULT_INSTALL_PT}
-    TORCH_PATH=${DEFAULT_TORCH_PATH}
     CHECK_PT=${DEFAULT_CHECK_PT}
-    DOWNLOAD_IPEX=${DEFAULT_DOWNLOAD_IPEX}
-    INSTALL_IPEX=${DEFAULT_INSTALL_IPEX}
-    IPEX_PATH=${DEFAULT_IPEX_PATH}
     CHECK_IPEX=${DEFAULT_CHECK_IPEX}
 
     DOWNLOAD_TORCH_CCL=${DEFAULT_DOWNLOAD_TORCH_CCL}
@@ -268,32 +250,8 @@ parse_arguments() {
                 PREPARE=${2}
                 shift
                 ;;
-            "-download_pt")
-                DOWNLOAD_PT=${2}
-                shift
-                ;;
-            "-install_pt")
-                INSTALL_PT=${2}
-                shift
-                ;;
-            "-pt_path")
-                TORCH_PATH=${2}
-                shift
-                ;;
             "-check_pt")
                 CHECK_PT=${2}
-                shift
-                ;;
-            "-download_ipex")
-                DOWNLOAD_IPEX=${2}
-                shift
-                ;;
-            "-install_ipex")
-                INSTALL_IPEX=${2}
-                shift
-                ;;
-            "-ipex_path")
-                IPEX_PATH=${2}
                 shift
                 ;;
             "-check_ipex")
@@ -370,11 +328,7 @@ parse_arguments() {
         DOWNLOAD_CONDA="1"
         CREATE_CONDA="1"
 
-        DOWNLOAD_PT="1"
-        INSTALL_PT="1"
         CHECK_PT="1"
-        DOWNLOAD_IPEX="1"
-        INSTALL_IPEX="1"
         CHECK_IPEX="1"
 
         DOWNLOAD_TORCH_CCL="1"
@@ -393,15 +347,6 @@ parse_arguments() {
         fi
     fi
 
-    if [[ ${DOWNLOAD_PT} = "1" ]]
-    then
-        INSTALL_PT="1"
-        DOWNLOAD_IPEX="1"
-        INSTALL_IPEX="1"
-        DOWNLOAD_TORCH_CCL="1"
-        INSTALL_TORCH_CCL="1"
-    fi
-
     mkdir -p ${SCRIPT_WORK_DIR}
     CONDA_INSTALL_DIR="${SCRIPT_WORK_DIR}/conda"
 
@@ -414,10 +359,6 @@ parse_arguments() {
     then
         DOWNLOAD_CONDA="1"
         CREATE_CONDA="1"
-        DOWNLOAD_PT="1"
-        INSTALL_PT="1"
-        DOWNLOAD_IPEX="1"
-        INSTALL_IPEX="1"
         DOWNLOAD_TORCH_CCL="1"
     fi
 
@@ -432,13 +373,7 @@ parse_arguments() {
     echo_log "CONDA_ENV_NAME     = ${CONDA_ENV_NAME}"
 
     echo_log "PREPARE            = ${PREPARE}"
-    echo_log "DOWNLOAD_PT        = ${DOWNLOAD_PT}"
-    echo_log "INSTALL_PT         = ${INSTALL_PT}"
-    echo_log "TORCH_PATH         = ${TORCH_PATH}"
     echo_log "CHECK_PT           = ${CHECK_PT}"
-    echo_log "DOWNLOAD_IPEX      = ${DOWNLOAD_IPEX}"
-    echo_log "INSTALL_IPEX       = ${INSTALL_IPEX}"
-    echo_log "IPEX_PATH          = ${IPEX_PATH}"
     echo_log "CHECK_IPEX         = ${CHECK_IPEX}"
 
     echo_log "DOWNLOAD_TORCH_CCL = ${DOWNLOAD_TORCH_CCL}"
@@ -456,11 +391,6 @@ parse_arguments() {
     echo_log "USERNAME_1S        = ${USERNAME_1S}"
     echo_log "PROXY              = ${PROXY}"
     echo_log "TRANSPORT          = ${TRANSPORT}"
-}
-
-deactivate_conda() {
-    echo_log "\n=== deactivate conda env ${CONDA_ENV_NAME} ===\n"
-    conda deactivate
 }
 
 download_torch_ccl() {
@@ -496,17 +426,6 @@ install_torch_ccl() {
 }
 
 download_fw() {
-    pip install --no-input --no-cache-dir cmake hypothesis pytest==8.1.2
-    if [[ ${DOWNLOAD_PT} == "1" ]]
-    then
-        wget_cached "${TORCH_LINK}" "$WHL_CACHE_DIR"
-    fi
-
-    if [[ ${DOWNLOAD_IPEX} == "1" ]]
-    then
-        wget_cached "${IPEX_LINK}" "$WHL_CACHE_DIR"
-    fi
-
     if [[ ${DOWNLOAD_TORCH_CCL} == "1" ]]
     then
         download_torch_ccl
@@ -514,32 +433,6 @@ download_fw() {
 }
 
 install_fw() {
-    if [[ ${INSTALL_PT} == "1" ]]
-    then
-        echo_log "\n=== upgrade numpy ===\n"
-        pip install numpy==1.26.4
-        echo_log "\n=== install expecttest ===\n"
-        pip install expecttest==0.1.6
-        if [[ -f ${TORCH_PATH} ]]
-        then
-            install_name=$(realpath ${TORCH_PATH})
-        else
-            install_name=$(realpath ${TORCH_NAME})
-        fi
-        pip install ${TORCH_NAME}
-    fi
-
-    if [[ ${INSTALL_IPEX} == "1" ]]
-    then
-        if [[ -f ${IPEX_PATH} ]]
-        then
-            install_name=$(realpath ${IPEX_PATH})
-        else
-            install_name=$(realpath ${IPEX_NAME})
-        fi
-        pip install ${IPEX_NAME}
-    fi
-
     if [[ ${INSTALL_TORCH_CCL} == "1" ]]
     then
         install_torch_ccl
@@ -573,9 +466,6 @@ download_models() {
     fi
     clone_repo "GPU models" "https://${USERNAME_1S}${MODELS_BASE_LINK}" "${MODELS_BRANCH}" \
         "${SCRIPT_WORK_DIR}/models" "GIT_ASKPASS=${PATH_TO_TOKEN_FILE_1S}"
-
-    pip install pillow
-    pip install torchvision==0.14 --no-deps
 }
 
 run_torch_ccl_ut() {
@@ -672,15 +562,8 @@ main() {
 
     set_extra_proxy
 
-    create_conda ${CONDA_PACKAGES}
+    create_conda $BASE_ENV_YAML $DPCPP_ENV_YAML $TORCH_CCL_ENV_YAML
     activate_conda
-
-    gcc_root=/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-14.2.0/
-    export PATH="$gcc_root/bin:$PATH"
-    export LIBRARY_PATH="$gcc_root/lib64:$LIBRARY_PATH"
-    export LD_LIBRARY_PATH="$gcc_root/lib64:$LD_LIBRARY_PATH"
-    export PATH="$gcc_root/bin:$PATH"
-    export CPATH="$gcc_root/include/c++/14.2.0/:$CPATH"
 
     download_fw
     install_fw
