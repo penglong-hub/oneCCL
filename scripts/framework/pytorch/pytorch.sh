@@ -6,6 +6,8 @@ SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
 
 SCRIPTS_ROOT_DIR=$(realpath ${SCRIPT_DIR}/../../)
 source ${SCRIPTS_ROOT_DIR}/utils/common.sh
+BASE_ENV_YAML="$SCRIPTS_ROOT_DIR/framework/base_env.yaml"
+PYTORCH_ENV_YAML="$SCRIPT_DIR/pytorch_env.yaml"
 
 current_date=`date "+%Y%m%d%H%M%S"`
 LOG_FILE="${SCRIPT_DIR}/log_${current_date}.txt"
@@ -612,10 +614,6 @@ install_pt() {
         return
     fi
 
-    pip install --no-input --no-cache-dir mkl==2023.2.0 numpy==1.26.4
-    pip install --no-input --no-cache-dir torch==$TORCH_VERSION torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-    check_exit_code $? "PT install failed"
-
     cd $SCRIPT_WORK_DIR
     if [[ -d pytorch ]]; then rm -rf pytorch; fi
     git clone -b v$TORCH_VERSION --single-branch --depth 1 $TORCH_LINK
@@ -890,7 +888,7 @@ install_ccl
 download_ucc
 install_ucc
 
-create_conda ${CONDA_PACKAGES}
+create_conda $BASE_ENV_YAML $PYTORCH_ENV_YAML
 activate_conda
 
 install_pt

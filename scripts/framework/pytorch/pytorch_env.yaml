@@ -1,0 +1,11 @@
+channels:
+  - conda-forge
+dependencies:
+  - pip=24.0    # this has to be set again here or it will use pip=25.0+ (regardless of what exists in the conda env)
+                # which is a problem because of the mlpc IPEX wheel names
+  - pip:
+    - --extra-index-url https://download.pytorch.org/whl/cpu
+    - numpy==1.26.4
+    - torch==1.12.1
+    - torchvision
+    - torchaudio
