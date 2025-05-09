@@ -1044,8 +1044,8 @@ function run_functional_tests()
 #==============================================================================
 
 set_default_values
-set_environment
 parse_arguments "$@"
+set_environment
 set_provider_env
 set_transport_env
 set_runtime_env
