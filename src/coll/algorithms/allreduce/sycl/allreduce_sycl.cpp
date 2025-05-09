@@ -193,7 +193,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
     return e;
 }
 
-static bool do_fallback_to_scheduler(const sycl::queue& q, size_t size) {
+static bool do_fallback_to_scheduler(size_t size) {
     bool is_above_threshold = size > ccl::global_data::env().sycl_allreduce_scaleout_threshold;
     bool exception_cases = ccl::global_data::env().sycl_esimd ||
                            (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
@@ -412,7 +412,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             q, send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream, deps, done);
     }
 
-    if (do_fallback_to_scheduler(q, count * ccl_dtype.size())) {
+    if (do_fallback_to_scheduler(count * ccl_dtype.size())) {
         LOG_DEBUG("allreduce count size = ",
                   count * ccl_dtype.size(),
                   " is above scaleout SYCL threshold = ",

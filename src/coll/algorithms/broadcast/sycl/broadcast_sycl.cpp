@@ -71,7 +71,7 @@ ccl::event broadcast_sycl_single_node(sycl::queue& q,
     return e;
 }
 
-static bool do_fallback_to_scheduler(const sycl::queue& q, size_t size) {
+static bool do_fallback_to_scheduler(size_t size) {
     bool is_above_threshold = size > ccl::global_data::env().sycl_broadcast_scaleout_threshold;
     bool exception_cases = ccl::global_data::env().atl_transport == ccl_atl_ofi;
 
@@ -94,7 +94,7 @@ ccl::event broadcast_sycl_multi_node(sycl::queue& q,
     ccl_comm* node_comm = global_comm->get_node_comm().get();
     ccl_comm* r2r_comm = global_comm->get_r2r_comm().get();
 
-    if (do_fallback_to_scheduler(q, count * ccl_dtype.size())) {
+    if (do_fallback_to_scheduler(count * ccl_dtype.size())) {
         LOG_DEBUG("broadcast count size = ",
                   count * ccl_dtype.size(),
                   " is above scaleout SYCL threshold = ",
