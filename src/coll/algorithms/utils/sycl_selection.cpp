@@ -399,7 +399,7 @@ sycl_allreduce_tune_attr allreduce_select_tune_attr(size_t size,
         return { allreduce_scaleout_algo::direct };
     }
     if (is_recording) {
-        CCL_THROW("sycl graph recording of the selected algorithm is not supported");
+        CCL_THROW("sycl graph scaleout does not support ring and rabenseifner algorithms");
     }
     if (ccl::global_data::env().sycl_allreduce_scaleout_algo == "rabenseifner") {
         size_t chunk_size =
@@ -524,7 +524,7 @@ sycl_reduce_scatter_tune_attr reduce_scatter_select_tune_attr(size_t size,
         return { reduce_scatter_scaleout_algo::direct };
     }
     if (is_recording) {
-        CCL_THROW("sycl graph recording of the selected algorithm is not supported");
+        CCL_THROW("sycl graph scaleout does not support ring and rabenseifner algorithms");
     }
     if (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "ring") {
         size_t chunk_size =
@@ -574,7 +574,7 @@ sycl_allgatherv_tune_attr allgatherv_select_tune_attr(size_t size,
         return { allgatherv_scaleout_algo::direct };
     }
     if (is_recording) {
-        CCL_THROW("sycl graph recording of the selected algorithm is not supported");
+        CCL_THROW("sycl graph scaleout does not support ring and rabenseifner algorithms");
     }
     if (ccl::global_data::env().sycl_allgatherv_scaleout_algo == "ring") {
         size_t chunk_size =
