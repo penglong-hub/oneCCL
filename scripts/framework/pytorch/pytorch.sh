@@ -826,7 +826,11 @@ run_tests() {
     fi
     echo "first_host: ${first_host}"
 
-    master_ip_value=`ssh ${first_host} ifconfig | grep "inet " | head -n 1 | awk '{print $2}'`
+    # translation:
+    #   (?<=inet )  : matches strings that come after 'inet '
+    #   (?!127|169) : matches strings that DO NOT start with 127 or 169, i.e. loopback and link local
+    #   \d{1,3}.\d{1,3}.\d{1,3}.\d{1,3}: matches any ip address
+    master_ip_value=$(ssh ${first_host} ip a | grep -m 1 -Po '(?<=inet )(?!127|169)\d{1,3}.\d{1,3}.\d{1,3}.\d{1,3}')
     echo_log "master_ip: ${master_ip_value}"
 
     # param_coll_list="all_reduce all_to_all all_to_allv"
