@@ -155,7 +155,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
     const size_t sec_3 = sec_2 * 2; // 32 byte vectors
 
     // use full vector (>= 8 bytes) if buffers and data size are 4 byte aligned
-    const bool use_full_vector = can_use_full_vector(send_buf, recv_buf, count * dsize);
+    const bool use_full_vector = can_use_full_vector(send_buf, recv_buf, count, dsize);
     const bool use_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
     const bool use_kernel_sync = ccl::global_data::env().sycl_kernel_sync;
     const bool is_recording = use_recording_path(q);

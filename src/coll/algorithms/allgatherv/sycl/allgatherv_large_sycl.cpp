@@ -27,7 +27,7 @@ ccl::event allgatherv_large(const void* send_buf,
 
     const size_t dsize = ccl::global_data::get().dtypes->get(dtype).size();
     // use full vector (>= 8 bytes) if buffers and data size are 4 byte aligned
-    bool use_full_vector = can_use_full_vector(send_buf, recv_buf, send_count * dsize);
+    bool use_full_vector = can_use_full_vector(send_buf, recv_buf, send_count, dsize);
     // TODO : generalize constraints for different hardware.
     // kernels with remote access is best performant at 64 bytes alignment (sycl_kernels_line_size/2) on PVC
     const size_t align_size = ccl::global_data::env().sycl_kernels_line_size / 2;
@@ -72,8 +72,8 @@ ccl::event allgatherv_large(const void* send_buf,
         sycl_ptrs.xelink_ptrs_wr = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 1, recv_buf, sched);
         // use full vector (>= 8 bytes) if remote buffers and data size are 4 byte aligned
         use_full_vector = use_full_vector &&
-                          all_aligned(sycl_ptrs.xelink_ptrs_rd.data(), even_comm->size(), send_count * dsize, 4) &&
-                          all_aligned(sycl_ptrs.xelink_ptrs_wr.data(), even_comm->size(), send_count * dsize, 4);
+                          all_aligned(sycl_ptrs.xelink_ptrs_rd.data(), even_comm->size(), send_count, dsize, 4) &&
+                          all_aligned(sycl_ptrs.xelink_ptrs_wr.data(), even_comm->size(), send_count, dsize, 4);
 
         if (pair_comm->size() > 1) {
             assert(pair_comm->size() == MAX_TILES);
@@ -81,8 +81,8 @@ ccl::event allgatherv_large(const void* send_buf,
             sycl_ptrs.mdfi_ptr_rd =
                 get_ipc_ptrs<void, MAX_TILES>(pair_comm, 0, (void*)send_buf, sched)[peer_pair_rank];
             sycl_ptrs.mdfi_ptr_wr = get_ipc_ptrs<void, MAX_TILES>(pair_comm, 1, recv_buf, sched)[peer_pair_rank];
-            use_full_vector = use_full_vector && all_aligned(&sycl_ptrs.mdfi_ptr_rd, 1, send_count * dsize, 4) &&
-                              all_aligned(&sycl_ptrs.mdfi_ptr_wr, 1, send_count * dsize, 4);
+            use_full_vector = use_full_vector && all_aligned(&sycl_ptrs.mdfi_ptr_rd, 1, send_count, dsize, 4) &&
+                              all_aligned(&sycl_ptrs.mdfi_ptr_wr, 1, send_count, dsize, 4);
         }
         delete exchange_entry;
         delete sched;

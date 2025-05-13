@@ -135,7 +135,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
     // use full vector (>= 8 bytes) if buffers are 4 byte aligned
     // we dont have to take the count for calculating alignment,
     // since we are not dividing the data among ranks
-    const bool use_full_vector = can_use_full_vector(send_buf, recv_buf, 0);
+    const bool use_full_vector = can_use_full_vector(send_buf, recv_buf, 0, 0);
     const bool use_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
     const bool use_kernel_sync = ccl::global_data::env().sycl_kernel_sync;
 

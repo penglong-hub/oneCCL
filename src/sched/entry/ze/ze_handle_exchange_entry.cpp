@@ -336,7 +336,6 @@ void ze_handle_exchange_entry::common_fd_mode_exchange() {
 
 void ze_handle_exchange_entry::pt2pt_fd_mode_exchange() {
     int peer_rank = pt2pt_info.peer_rank;
-    int pt2pt_sched_id = comm->get_atl_comm()->tag_creator->get_pt2pt_sched_id();
 
     LOG_DEBUG("pt2pt_fd_mode_exchange is chosen: in_buffers size: ",
               in_buffers.size(),
@@ -350,6 +349,8 @@ void ze_handle_exchange_entry::pt2pt_fd_mode_exchange() {
         fill_payload(payload, buf_idx);
 
         if (pt2pt_info.role == ccl::utils::pt2pt_handle_exchange_role::sender) {
+            int pt2pt_sched_id = comm->get_atl_comm()->tag_creator->get_pt2pt_sched_id() + rank;
+
             ccl::utils::send(
                 comm->get_atl_comm(), &payload, sizeof(payload_t), peer_rank, pt2pt_sched_id);
             LOG_DEBUG("send: from rank: ",
@@ -362,6 +363,8 @@ void ze_handle_exchange_entry::pt2pt_fd_mode_exchange() {
                       sizeof(payload_t));
         }
         else if (pt2pt_info.role == ccl::utils::pt2pt_handle_exchange_role::receiver) {
+            int pt2pt_sched_id =
+                comm->get_atl_comm()->tag_creator->get_pt2pt_sched_id() + peer_rank;
             ccl::utils::recv(comm->get_atl_comm(),
                              payloads.data(),
                              sizeof(payload_t),

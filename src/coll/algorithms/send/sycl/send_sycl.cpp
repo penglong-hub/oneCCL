@@ -30,17 +30,22 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
               ", peer_rank=",
               node_peer_rank);
 
+    auto* tagc = node_comm->get_atl_comm()->tag_creator.get();
+    auto comm_id = comm->get_atl_comm()->get_comm_id();
+    auto [sync_ready, sync_done] = tagc->get_pt2pt_sync_tags();
+    uint64_t tag_ready = tagc->create(node_peer_rank, comm_id, sync_ready);
+    uint64_t tag_done = tagc->create(node_peer_rank, comm_id, sync_done);
+
     if (send_count == 0) {
         auto sycl_deps = get_sycl_events(deps);
         sycl::event barrier = submit_wait_on_events(sycl_queue, sycl_deps);
 
-        ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
         sycl::event ack_event = post_host_task_ack(sycl_queue,
                                                    std::vector<sycl::event>{ barrier },
                                                    comm,
                                                    /*do_send_ack*/ false,
                                                    node_peer_rank,
-                                                   pt2pt_ack_tag);
+                                                   tag_done);
         done = true;
         return ccl::event::create_from_native(ack_event);
     }
@@ -67,8 +72,6 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
         exchange_entry->update();
     }
 
-    ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
-
     ccl::event ret_evt;
     auto sycl_deps = get_sycl_events(deps);
 
@@ -76,24 +79,33 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
     if (!ccl::global_data::env().sycl_pt2pt_read) {
         LOG_DEBUG("send_sycl_single_node: write mode enabled");
 
+        // in write mode we have to wait for confirmation from receiver to ensure readiness
+        sycl::event sync_event = pt2pt_pre_sync(sycl_queue,
+                                                sycl_deps,
+                                                comm,
+                                                /*do_send=*/false,
+                                                node_peer_rank,
+                                                tag_ready);
+
         ccl_buffer out_buf;
         sched->get_memory().handle_manager.get(0, 0, out_buf, node_comm, /*pt2pt_op=*/true);
 
         CCL_THROW_IF_NOT(out_buf.get_ptr(), "no pointer from peer in write mode");
 
         int bytes = ccl::get_datatype_size(dtype) * send_count;
-        sycl::event copy_event = sycl_queue.memcpy(out_buf.get_ptr(), send_buf, bytes, sycl_deps);
+        sycl::event copy_event = sycl_queue.memcpy(
+            out_buf.get_ptr(), send_buf, bytes, std::vector<sycl::event>{ sync_event });
 
         sycl::event ack_event = post_host_task_ack(sycl_queue,
                                                    std::vector<sycl::event>{ copy_event },
                                                    comm,
                                                    /*do_send=*/true,
                                                    node_peer_rank,
-                                                   pt2pt_ack_tag);
+                                                   tag_done);
 
         ret_evt = ccl::event::create_from_native(ack_event);
 
-        LOG_DEBUG("send_sycl_single_node: ack_report done, ack_tag=", pt2pt_ack_tag);
+        LOG_DEBUG("send_sycl_single_node: ack_report done, ack_tag=", tag_done);
     }
     // Read mode => remote side will do the copy, we only do ack-accept
     else {
@@ -106,18 +118,18 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
                                                 comm,
                                                 /*do_send=*/true,
                                                 node_peer_rank,
-                                                pt2pt_ack_tag);
+                                                tag_ready);
 
         sycl::event ack_event = post_host_task_ack(sycl_queue,
                                                    std::vector<sycl::event>{ sync_event },
                                                    comm,
                                                    /*do_send=*/false,
                                                    node_peer_rank,
-                                                   pt2pt_ack_tag);
+                                                   tag_done);
 
         ret_evt = ccl::event::create_from_native(ack_event);
 
-        LOG_DEBUG("send_sycl_single_node: ack_accept done, ack_tag=", pt2pt_ack_tag);
+        LOG_DEBUG("send_sycl_single_node: ack_accept done, ack_tag=", tag_done);
     }
 
     done = true;

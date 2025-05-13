@@ -22,6 +22,12 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
     auto node_curr_rank = node_comm->rank();
     auto sycl_queue = global_stream->get_native_stream();
 
+    auto* tagc = node_comm->get_atl_comm()->tag_creator.get();
+    auto comm_id = comm->get_atl_comm()->get_comm_id();
+    auto [sync_ready, sync_done] = tagc->get_pt2pt_sync_tags();
+    uint64_t tag_ready = tagc->create(node_curr_rank, comm_id, sync_ready);
+    uint64_t tag_done = tagc->create(node_curr_rank, comm_id, sync_done);
+
     LOG_DEBUG("recv_sycl_single_node: recv_buf=",
               recv_buf,
               ", count=",
@@ -32,13 +38,12 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
         auto sycl_deps = get_sycl_events(deps);
         sycl::event barrier = submit_wait_on_events(sycl_queue, sycl_deps);
 
-        ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
         sycl::event ack_event = post_host_task_ack(sycl_queue,
                                                    std::vector<sycl::event>{ barrier },
                                                    comm,
                                                    /*do_send_ack*/ true,
                                                    node_peer_rank,
-                                                   pt2pt_ack_tag);
+                                                   tag_done);
 
         done = true;
         return ccl::event::create_from_native(ack_event);
@@ -67,8 +72,6 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
         exchange_entry->update();
     }
 
-    ccl_sched_id_t pt2pt_ack_tag = node_comm->get_atl_comm()->tag_creator->get_pt2pt_ack_tag();
-
     ccl::event ret_evt;
     auto sycl_deps = get_sycl_events(deps);
 
@@ -83,7 +86,7 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
                                                 comm,
                                                 /*do_send=*/false,
                                                 node_peer_rank,
-                                                pt2pt_ack_tag);
+                                                tag_ready);
 
         ccl_buffer out_buf;
         sched->get_memory().handle_manager.get(0, 0, out_buf, node_comm, /*pt2pt_op=*/true);
@@ -99,25 +102,33 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
                                                    comm,
                                                    /*do_send=*/true,
                                                    node_peer_rank,
-                                                   pt2pt_ack_tag);
+                                                   tag_done);
 
         ret_evt = ccl::event::create_from_native(ack_event);
-        LOG_DEBUG("recv_sycl_single_node: ack_report done, ack_tag=", pt2pt_ack_tag);
+        LOG_DEBUG("recv_sycl_single_node: ack_report done, ack_tag=", tag_done);
     }
     // Write mode => we just do ack-accept from the sender
     else {
         LOG_DEBUG("recv_sycl_single_node: write mode enabled");
 
+        // in write mode we have to send the readiness confirmation to sender
+        sycl::event sync_event = pt2pt_pre_sync(sycl_queue,
+                                                sycl_deps,
+                                                comm,
+                                                /*do_send=*/true,
+                                                node_peer_rank,
+                                                tag_ready);
+
         sycl::event ack_event = post_host_task_ack(sycl_queue,
-                                                   sycl_deps,
+                                                   std::vector<sycl::event>{ sync_event },
                                                    comm,
                                                    /*do_send=*/false,
                                                    node_peer_rank,
-                                                   pt2pt_ack_tag);
+                                                   tag_done);
 
         ret_evt = ccl::event::create_from_native(ack_event);
 
-        LOG_DEBUG("recv_sycl_single_node: ack_accept done, ack_tag=", pt2pt_ack_tag);
+        LOG_DEBUG("recv_sycl_single_node: ack_accept done, ack_tag=", tag_done);
     }
 
     done = true;
