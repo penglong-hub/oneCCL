@@ -732,6 +732,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                it);
                 });
         });
+        work_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
     }
 
     // do the average reduction separately after sum
