@@ -183,7 +183,7 @@ env_data::env_data()
 
           sycl_broadcast_tmp_buf(0),
           sycl_broadcast_small_threshold(524288),
-          sycl_broadcast_scaleout_threshold(2097152),
+          sycl_broadcast_scaleout_threshold(4294967296),
 
           enable_sycl_kernels(1),
 
