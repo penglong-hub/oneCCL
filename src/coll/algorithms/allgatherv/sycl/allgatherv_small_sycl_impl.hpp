@@ -165,7 +165,9 @@ ccl::event allgatherv_small_impl(const void* send_buf,
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event kernel_event;
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     // VS : vec_size, SGS : sub_group_size, LB : use_local_barrier, GB : use_global_barrier
     auto gather_invoke = [=, &q]<int VS, int SGS, int LB, int GB>(std::vector<sycl::event> sycl_deps) {
         constexpr int use_block = 1;
@@ -219,7 +221,9 @@ ccl::event allgatherv_small_impl(const void* send_buf,
         });
         return local_event;
     };
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     // three phases of allgather: local copy to tmp, comm_barrier, gather
     // VS : vec_size
     auto memcpy_gather = [=, &q]<int VS>() {
@@ -288,6 +292,8 @@ ccl::event allgatherv_small_impl(const void* send_buf,
         constexpr int vec_size = get_num_elements<T, 8>();
         kernel_event = memcpy_gather.template operator()<vec_size>();
     }
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     return ccl::event::create_from_native(kernel_event);
 }

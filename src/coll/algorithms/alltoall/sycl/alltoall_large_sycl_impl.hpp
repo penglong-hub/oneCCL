@@ -528,7 +528,6 @@ ccl::event alltoall_large_impl(const void *send_buf,
             0,
             (void *)send_buf,
             comm->global_current_id,
-            0,
             comm->get_even_comm(),
             comm->get_pair_comm());
         recv_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, N_RANKS>(
@@ -538,7 +537,6 @@ ccl::event alltoall_large_impl(const void *send_buf,
             1,
             (void *)recv_buf,
             comm->global_current_id,
-            0,
             comm->get_even_comm(),
             comm->get_pair_comm());
         if (comm->is_multi_thread_instance()) {

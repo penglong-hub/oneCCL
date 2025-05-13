@@ -461,7 +461,8 @@ void coll_initExt(ccl_comm *comm,
                   ccl_stream *global_stream) {
     // TODO: check all pthread_barrier_wait invokes
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
-
+    CCL_THROW_IF_NOT(!use_recording_path(global_stream),
+                     "|CCL_SYCL| Multi-threaded algos do not support sycl_graph recording");
     ccl_comm_barrier_data bd = node_comm->barrier_data();
     pthread_barrier_wait(
         &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -559,18 +560,20 @@ void coll_initExt(ccl_comm *comm,
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
 
         ccl::global_data::get().shared_data->do_ipc_exchangeExt(
-            comm, hash_table, global_stream, ipc_ptrs);
+            comm, hash_table, global_stream, ipc_ptrs, comm->global_current_id);
 
         // add comm_barrier sync pointers to each communicator
         size_t sub_comms_size = sub_comms.size();
         size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
+        // TODO: sycl graph are not supported for MT
         q.submit([=](sycl::handler &h) {
-             h.single_task([=]() {
-                 for (int i = 0; i < sub_comms_size; i++) {
-                     counter[i] = num_slots - 1;
-                 }
-             });
+             // h.single_task([=]() {
+             //     // for (int i = 0; i < sub_comms_size; i++) {
+             //     //     counter[i] = num_slots - 1;
+             //     // }
+             // });
          }).wait();
+
         for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
             size_t ptrs0_idx = i;
             size_t ptrs1_idx = j;
@@ -581,8 +584,7 @@ void coll_initExt(ccl_comm *comm,
                     i,
                     ptrs0_idx,
                     ipc_ptrs[ptrs0_idx],
-                    0,
-                    0,
+                    comm->global_current_id,
                     even_comm,
                     pair_comm);
             auto remote_ptrs1 =
@@ -592,11 +594,12 @@ void coll_initExt(ccl_comm *comm,
                     i,
                     ptrs1_idx,
                     ipc_ptrs[ptrs1_idx],
-                    0,
-                    0,
+                    comm->global_current_id,
                     even_comm,
                     pair_comm);
-            sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
+            // TODO: sycl graph are not supported for MT
+            // sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
+            sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, nullptr);
         }
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -604,16 +607,31 @@ void coll_initExt(ccl_comm *comm,
         for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
             auto remote_ptrs =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
-                    node_comm, hash_table, 0 /*node*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
+                    node_comm,
+                    hash_table,
+                    0 /*node*/,
+                    j,
+                    ipc_ptrs[j],
+                    comm->global_current_id,
+                    even_comm,
+                    pair_comm);
             node_comm->set_remote_tmp_bufs(remote_ptrs, i);
         }
+
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
         // get ipc pointers for small tmp gpu buffers and add them to node_comm
         for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
             auto remote_ptrs =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
-                    node_comm, hash_table, 0 /*node*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
+                    node_comm,
+                    hash_table,
+                    0 /*node*/,
+                    j,
+                    ipc_ptrs[j],
+                    comm->global_current_id,
+                    even_comm,
+                    pair_comm);
             node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i); // TODO this crashes
         }
 
@@ -623,13 +641,34 @@ void coll_initExt(ccl_comm *comm,
         for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
             comm_large_tmp_bufs.remote_tmp_bufs[i] =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
-                    node_comm, hash_table, 0 /*node*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
+                    node_comm,
+                    hash_table,
+                    0 /*node*/,
+                    j,
+                    ipc_ptrs[j],
+                    comm->global_current_id,
+                    even_comm,
+                    pair_comm);
             comm_large_tmp_bufs.remote_even_tmp_bufs[i] =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_GPUS>(
-                    even_comm, hash_table, 1 /*even*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
+                    even_comm,
+                    hash_table,
+                    1 /*even*/,
+                    j,
+                    ipc_ptrs[j],
+                    comm->global_current_id,
+                    even_comm,
+                    pair_comm);
             comm_large_tmp_bufs.remote_pair_tmp_bufs[i] =
                 ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, 2>(
-                    pair_comm, hash_table, 2 /*pair*/, j, ipc_ptrs[j], 0, 0, even_comm, pair_comm);
+                    pair_comm,
+                    hash_table,
+                    2 /*pair*/,
+                    j,
+                    ipc_ptrs[j],
+                    comm->global_current_id,
+                    even_comm,
+                    pair_comm);
         }
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
