@@ -138,7 +138,7 @@ set_default_values()
     ENABLE_INSTALL="no"
     CORE_COUNT=$(( $(lscpu | grep "^Socket(s):" | awk '{print $2}' ) * $(lscpu | grep "^Core(s) per socket:" | awk '{print $4}') ))
     # 4 because of nuc has 4 core only
-    MAKE_JOB_COUNT=$(( CORE_COUNT / 3 > 4 ? CORE_COUNT / 3 : 4 ))
+    MAKE_JOB_COUNT=$(( CORE_COUNT / 3 > 4 ? CORE_COUNT / 3 : 2 ))
     CMAKE_ADDITIONAL_OPTIONS=""
     set_build_type
 }
