@@ -151,6 +151,8 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
     work_event = reduce_scatter_large_read_invoke<T, N, vec_size>(
         src_ptrs, recv_buf, recv_count - offset_count, reduction, node_comm, q, { dep_event }, offset_byte);
 
+    work_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
+
     // do the average reduction separately after sum
     if (reduction == ccl::reduction::avg) {
         // set dependencies
@@ -407,6 +409,10 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                     });
             });
         }
+    }
+
+    if (!is_multi_gpu) {
+        work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
     }
 
     // do the average reduction separately after sum
