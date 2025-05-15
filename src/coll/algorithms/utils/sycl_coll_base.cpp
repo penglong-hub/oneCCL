@@ -707,36 +707,67 @@ sycl::event pt2pt_pre_sync(sycl::queue &q,
                            bool do_send,
                            int peer_rank,
                            uint64_t tag) {
-    return q.submit([=](sycl::handler &h) {
+    auto init_fn = [=](atl_req_t &req) -> bool {
+        int ep_idx = 0;
+        char data[1] = { 1 };
+        size_t n = sizeof(data);
+        auto atl = comm->get_atl_comm();
+
+        if (do_send) {
+            ATL_CALL_THROW_IF_ERROR(atl->send(ep_idx, data, n, peer_rank, tag, req));
+            LOG_DEBUG("pt2pt pre-sync SEND init, tag=", tag);
+        }
+        else {
+            LOG_DEBUG("pt2pt pre-sync RECV init, tag=", tag);
+            ATL_CALL_THROW_IF_ERROR(atl->recv(ep_idx, data, n, peer_rank, tag, req));
+            if (group_impl::is_group_active) {
+                ATL_CALL_THROW_IF_ERROR(atl->wait(ep_idx, req));
+            }
+        }
+
+        if (!group_impl::is_group_active) {
+            ATL_CALL_THROW_IF_ERROR(atl->check(ep_idx, req));
+            if (!req.is_completed) {
+                ATL_CALL_THROW_IF_ERROR(atl->wait(ep_idx, req));
+            }
+        }
+        return true;
+    };
+
+    // wait_fn: performs the blocking wait
+    auto wait_fn = [=](atl_req_t &req) {
+        if (req.is_completed) {
+            return;
+        }
+        int ep_idx = 0;
+        auto atl = comm->get_atl_comm();
+        ATL_CALL_THROW_IF_ERROR(atl->wait(ep_idx, req));
+        LOG_DEBUG("pt2pt pre-sync wait done, tag=", tag);
+    };
+
+    if (group_impl::is_group_active) {
+        return q.submit([=](sycl::handler &h) {
+            h.depends_on(deps);
+            h.host_task([=]() {
+                atl_req_t req{};
+                init_fn(req);
+            });
+        });
+    }
+
+    atl_req_t req{};
+    sycl::event e = q.submit([&](sycl::handler &h) {
         h.depends_on(deps);
-        h.host_task([=]() {
-            int ep_idx = 0;
-            atl_req_t ack_req{};
-
-            char ack_data[1] = { 1 };
-            size_t ack_count = sizeof(ack_data);
-
-            auto atl_comm = comm->get_atl_comm();
-            if (do_send) {
-                ATL_CALL_THROW_IF_ERROR(
-                    atl_comm->send(ep_idx, ack_data, ack_count, peer_rank, tag, ack_req));
-                LOG_DEBUG("pt2pt pre sync acknowledgement sent, tag=", tag);
-                if (!group_impl::is_group_active) {
-                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, ack_req));
-                }
-            }
-            else {
-                LOG_DEBUG("pt2pt pre sync acknowledgement expected, tag=", tag);
-                ATL_CALL_THROW_IF_ERROR(
-                    atl_comm->recv(ep_idx, ack_data, ack_count, peer_rank, tag, ack_req));
-                ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, ack_req));
-                LOG_DEBUG("pt2pt pre sync acknowledgement received, tag=", tag);
-            }
-
-            LOG_DEBUG(
-                "pt2pt pre sync acknowledgement ", (do_send ? "sent" : "received"), ", tag=", tag);
+        h.host_task([=, &req]() {
+            init_fn(req);
         });
     });
+
+    // Wait for the host_task to post the send/recv
+    e.wait();
+    // then do the final blocking wait here
+    wait_fn(req);
+    return e;
 }
 
 sycl::event post_host_task_ack(sycl::queue &q,
@@ -745,52 +776,49 @@ sycl::event post_host_task_ack(sycl::queue &q,
                                bool do_send,
                                int peer_rank,
                                uint64_t ack_tag) {
-    std::function<bool(atl_req_t &, bool, bool)> ack =
-        [=](atl_req_t &ack_req, bool sync, bool init) -> bool {
+    auto ack_driver = [=](atl_req_t &req, bool init) -> bool {
         int ep_idx = 0;
-        char ack_data[1] = { 1 };
-        size_t ack_count = sizeof(ack_data);
-        auto atl_comm = comm->get_atl_comm();
-
-        if (init) {
-            if (do_send) {
-                ATL_CALL_THROW_IF_ERROR(
-                    atl_comm->send(ep_idx, ack_data, ack_count, peer_rank, ack_tag, ack_req));
-            }
-            else {
-                ATL_CALL_THROW_IF_ERROR(
-                    atl_comm->recv(ep_idx, ack_data, ack_count, peer_rank, ack_tag, ack_req));
-            }
-        }
-
-        if (ack_req.is_completed) {
+        char data[1] = { 1 };
+        size_t n = sizeof(data);
+        auto atl = comm->get_atl_comm();
+        if (req.is_completed) {
             return true;
         }
-        ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, ack_req));
-        if (!sync) {
-            return ack_req.is_completed;
+        if (init) {
+            if (do_send)
+                ATL_CALL_THROW_IF_ERROR(atl->send(ep_idx, data, n, peer_rank, ack_tag, req));
+            else
+                ATL_CALL_THROW_IF_ERROR(atl->recv(ep_idx, data, n, peer_rank, ack_tag, req));
         }
-        if (!ack_req.is_completed) {
-            ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, ack_req));
+
+        ATL_CALL_THROW_IF_ERROR(atl->check(ep_idx, req));
+        if (!req.is_completed) {
+            ATL_CALL_THROW_IF_ERROR(atl->wait(ep_idx, req));
         }
-        else {
-            // The operation was probably blocking, since it finished really quickly
-        }
-        LOG_DEBUG(
-            "post_host_task_ack: ack ", (do_send ? "send" : "recv"), " done, ack_tag=", ack_tag);
+
+        LOG_DEBUG("post_host_task_ack: ", (do_send ? "send" : "recv"), ", tag=", ack_tag);
         return true;
     };
     if (group_impl::is_group_active) {
-        group_impl::add_post_processing_step(ack);
+        group_impl::add_post_processing_step(ack_driver);
         group_impl::set_sycl_queue(q);
     }
-    return q.submit([=](sycl::handler &h) {
-        h.depends_on(deps);
-        if (!group_impl::is_group_active) {
-            h.host_task([ack]() {
-                atl_req_t ack_req{};
-                ack(ack_req, true, true);
+
+    sycl::event e;
+    if (!group_impl::is_group_active) {
+        atl_req_t req{};
+        e = q.submit([&](sycl::handler &h) {
+            h.depends_on(deps);
+            h.host_task([=, &req]() {
+                ack_driver(req, /*init=*/true);
             });
-        }
-    });
+        });
+        e.wait();
+        ack_driver(req, /*init=*/false);
+    }
+    else {
+        e = submit_wait_on_events(q, deps);
+        e.wait();
+    }
+    return e;
 }

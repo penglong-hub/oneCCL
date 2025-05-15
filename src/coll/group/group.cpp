@@ -6,8 +6,7 @@ thread_local bool group_impl::is_group_active = false;
 thread_local bool group_impl::first_group_op = false;
 thread_local std::vector<std::pair<ccl_coll_type, std::function<ccl::event()>>>
     group_impl::operation_storage;
-thread_local std::vector<std::function<bool(atl_req_t&, bool, bool)>>
-    group_impl::post_processing_steps;
+thread_local std::vector<std::function<bool(atl_req_t&, bool)>> group_impl::post_processing_steps;
 #ifdef CCL_ENABLE_SYCL
 thread_local sycl::queue group_impl::sycl_queue;
 #endif // CCL_ENABLE_SYCL
@@ -52,7 +51,7 @@ void group_impl::end() {
                         post_processing_steps_done = true;
                         for (size_t i = 0; i < post_processing_steps.size(); i++) {
                             auto& step = post_processing_steps[i];
-                            if (!step(ack_reqs[i], false, init)) {
+                            if (!step(ack_reqs[i], init)) {
                                 post_processing_steps_done = false;
                             }
                         }
@@ -83,7 +82,7 @@ void group_impl::add_operation(ccl_coll_type ctype, std::function<ccl::event()> 
     }
 }
 
-void group_impl::add_post_processing_step(std::function<bool(atl_req_t&, bool, bool)> step) {
+void group_impl::add_post_processing_step(std::function<bool(atl_req_t&, bool)> step) {
     if (is_group_active) {
         post_processing_steps.push_back(std::move(step));
     }
