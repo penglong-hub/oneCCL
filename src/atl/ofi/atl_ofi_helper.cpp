@@ -1392,8 +1392,8 @@ atl_status_t atl_ofi_parse_mnic_name(atl_ofi_ctx_t& ctx, std::string str_to_pars
             ret = ATL_STATUS_FAILURE;
         }
 
-        for (auto include_name : include_names) {
-            for (auto exclude_name : exclude_names) {
+        for (auto& include_name : include_names) {
+            for (auto& exclude_name : exclude_names) {
                 std::string& larger_name =
                     (include_name.size() > exclude_name.size()) ? include_name : exclude_name;
                 std::string& smaller_name =
@@ -1433,14 +1433,14 @@ int atl_ofi_is_allowed_nic_name(atl_ofi_ctx_t& ctx, struct fi_info* info) {
         should_include = 1;
     }
 
-    for (auto name : include_names) {
+    for (auto& name : include_names) {
         if (nic_name.substr(0, name.size()) == name) {
             should_include = 1;
             break;
         }
     }
 
-    for (auto name : exclude_names) {
+    for (auto& name : exclude_names) {
         if (nic_name.substr(0, name.size()) == name) {
             should_exclude = 1;
             break;
