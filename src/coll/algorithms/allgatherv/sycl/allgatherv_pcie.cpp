@@ -69,7 +69,7 @@ ccl::event allgatherv_ll_ring(const void *send_buf,
         return e;
     };
 
-    if (send_size <= 1024) {
+    if (send_size <= ccl::global_data::env().sycl_allgatherv_ll_threshold) {
         // small ring
         sycl_e = invoke_pcie<Rt64_PCIE>(lambda, comm, dtype);
     }

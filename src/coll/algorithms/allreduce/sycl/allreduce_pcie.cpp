@@ -44,7 +44,7 @@ ccl::event allreduce_ll_ring(const void *src,
         return e;
     };
 
-    if (count * dt_sz <= 8096) {
+    if (count * dt_sz <= ccl::global_data::env().sycl_allreduce_ll_threshold) {
         // small ring
         sycl_e = invoke_pcie<Rt64_PCIE>(lambda, comm, dtype);
     }

@@ -67,7 +67,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
             done = false;
             return e;
         }
-        if (!ccl::global_data::env().enable_dg2_allreduce) {
+        if (!ccl::global_data::env().sycl_enable_dg2_allreduce) {
             LOG_DEBUG("invoking allreduce LL256 kernel allreduce_ll_ring, count:",
                       count,
                       " datatype: ",

@@ -264,6 +264,9 @@ constexpr const char* CCL_SYCL_ALLREDUCE_SCALEOUT_THRESHOLD = "CCL_SYCL_ALLREDUC
  */
 constexpr const char* CCL_SYCL_ALLREDUCE_SCALEOUT = "CCL_SYCL_ALLREDUCE_SCALEOUT";
 
+constexpr const char* CCL_SYCL_ALLREDUCE_DG2 = "CCL_SYCL_ALLREDUCE_DG2";
+constexpr const char* CCL_SYCL_ALLREDUCE_LL_THRESHOLD = "CCL_SYCL_ALLREDUCE_LL_THRESHOLD";
+
 /**
  * @brief Enable the use of persistent intermediate buffer in reduce_scatter
  *
@@ -330,6 +333,8 @@ constexpr const char* CCL_SYCL_REDUCE_SCATTER_SCALEOUT = "CCL_SYCL_REDUCE_SCATTE
  *
  */
 constexpr const char* CCL_SYCL_ALLGATHERV_SCALEOUT = "CCL_SYCL_ALLGATHERV_SCALEOUT";
+
+constexpr const char* CCL_SYCL_ALLGATHERV_LL_THRESHOLD = "CCL_SYCL_ALLGATHERV_LL_THRESHOLD";
 
 /**
  * @brief Enable the use of persistent temporary buffer in broadcast
