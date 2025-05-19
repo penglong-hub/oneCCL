@@ -110,7 +110,7 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
                 sycl::ext::oneapi::experimental::printf(
                     "wireOff %d, workLeft %ld, wireId %d\n", wireOff, workLeft, wireId_x);
 #endif
-            const_cast<AllReduce*>(this)->template run<1>(wireOff, tOff, workLeft);
+            const_cast<AllReduce*>(this)->runAllreduce(wireOff, tOff, workLeft);
         }
     }
 

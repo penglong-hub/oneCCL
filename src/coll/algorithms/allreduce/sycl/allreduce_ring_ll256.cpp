@@ -102,7 +102,7 @@ sycl::event dg2_ll256_allreduce(const void *src,
                                 ccl::reduction reduction,
                                 ccl_comm *comm,
                                 ccl_stream *global_stream) {
-    sycl::event ret;
+    sycl::event sycl_e;
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int comm_size = node_comm->size();
@@ -160,7 +160,7 @@ sycl::event dg2_ll256_allreduce(const void *src,
     /* To avoid pattern not changed when "iters" is 1 */
     pattern_t pattern_prefix = ++pattern_counter << 16;
 
-    ret = q.submit([&](auto &h) {
+    sycl_e = q.submit([&](auto &h) {
         //using namespace sycl::ext::intel::experimental::esimd;
 
         int local_world_rank = comm_rank;
@@ -371,7 +371,13 @@ sycl::event dg2_ll256_allreduce(const void *src,
             });
     });
 
-    return ret;
+    if (reduction == ccl::reduction::avg) {
+        std::vector<sycl::event> evs;
+        evs.push_back(sycl_e);
+        sycl_e = sycl_average(q, dst, count, comm_size, dtype, evs);
+    }
+
+    return sycl_e;
 }
 
 ccl::event dg2_allreduce(const void *src,

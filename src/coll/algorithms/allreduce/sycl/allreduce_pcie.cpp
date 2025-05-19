@@ -52,5 +52,11 @@ ccl::event allreduce_ll_ring(const void *src,
         sycl_e = invoke_pcie<Rt64_128_PCIE>(lambda, comm, dtype);
     }
 
+    if (reduction == ccl::reduction::avg) {
+        std::vector<sycl::event> evs;
+        evs.push_back(sycl_e);
+        sycl_e = sycl_average(q, dst, count, comm_size, dtype, evs);
+    }
+
     return ccl::event::create_from_native(sycl_e);
 }
