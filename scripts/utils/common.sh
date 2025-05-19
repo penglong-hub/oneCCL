@@ -220,30 +220,60 @@ create_conda() {
         return
     fi
 
+    declare -a env_files
+    for arg in $@
+    do
+        if [[ $arg == *.yaml ||  $arg == *.yml ]]
+        then
+            if [[ $arg && ! -f $arg ]]
+            then
+                echo_log "yaml env '$arg' not found, check that the path exists"
+                exit 1
+            fi
+            env_files+=($arg)
+        fi
+    done
+
     export CONDA_ENVS_PATH="${CONDA_INSTALL_DIR}/envs"
     export CONDA_PKGS_DIRS="${CONDA_INSTALL_DIR}/pkgs"
 
-    conda_packages="$@"
-    echo_log "conda_packages: ${conda_packages}"
     echo_log "\n=== activate default env ===\n"
-
-    source ${CONDA_ONSHARE_DIR}/bin/activate ""
+    run_cmd_without_debug source ${CONDA_ONSHARE_DIR}/bin/activate base
 
     echo_log "which conda: `which conda`"
     echo_log "\n=== create conda env ===\n"
-    env_count=`conda env list | grep "${CONDA_ENV_NAME} " | wc -l`
+    env_count=`run_cmd_without_debug conda env list | grep "${CONDA_ENV_NAME} " | wc -l`
 
     if [[ $env_count -ne 0 ]]
     then
         echo_log "found conda env ${CONDA_ENV_NAME}"
+    elif [[ ! -z $env_files ]]
+    then
+        echo_log "didn't find conda env ${CONDA_ENV_NAME}, creating new one with these yamls ${env_files[@]}"
+        run_cmd_without_debug https_proxy=${PROXY} conda env create -y -n ${CONDA_ENV_NAME} -f ${env_files[0]}
+
+        if [[ ${#env_files[@]} > 1 ]]
+        then
+            for env_file in ${env_files[@]:1}
+            do
+                run_cmd_without_debug https_proxy=${PROXY} conda env update -n ${CONDA_ENV_NAME} -f ${env_file}
+            done
+        fi
     else
-        echo_log "didn't find conda env ${CONDA_ENV_NAME}, create new one"
-        https_proxy=${PROXY} conda create -y -n ${CONDA_ENV_NAME} ${conda_packages}
+        echo_log "didn't find conda env ${CONDA_ENV_NAME}, creating new one"
+
+        conda_packages="$@"
+        echo_log "conda_packages: ${conda_packages}"
+        run_cmd_without_debug https_proxy=${PROXY} conda create -y -n ${CONDA_ENV_NAME} ${conda_packages}
     fi
 
+    echo_log "\n=== show packages ===\n"
+    run_cmd_without_debug conda list -n ${CONDA_ENV_NAME}
+
     echo_log "\n=== deactivate default env ===\n"
-    conda deactivate
+    run_cmd_without_debug conda deactivate
 }
+
 
 activate_conda() {
     export CONDA_ENVS_PATH="${CONDA_INSTALL_DIR}/envs"
@@ -262,8 +292,7 @@ activate_conda() {
         CheckCommandExitCode 1 "Install CCL failed"
     fi
 
-    source ${activate_script} ${CONDA_ENV_NAME}
-    https_proxy=${PROXY} conda install -y pip
+    run_cmd_without_debug source ${activate_script} ${CONDA_ENV_NAME}
 
     echo_log "python = $(which python)"
     echo_log "pip    = $(which pip)"
@@ -271,7 +300,21 @@ activate_conda() {
 
 deactivate_conda() {
     echo_log "\n=== deactivate conda env ${CONDA_ENV_NAME} ===\n"
-    conda deactivate
+    run_cmd_without_debug conda deactivate
+}
+
+run_cmd_without_debug() {
+    local cmd=$@
+    initial_debug_status=${-//[^x]/}
+
+    set +x
+    eval $cmd
+    check_command_exit_code $? "cmd '$cmd' failed"
+
+    if [[ $initial_debug_status ]]
+    then
+        set -x
+    fi
 }
 
 set_extra_proxy() {

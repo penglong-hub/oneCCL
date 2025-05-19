@@ -1,0 +1,7 @@
+channels:
+  - conda-forge
+dependencies:
+  - gxx=14.2.0
+  - dpcpp_linux-64=2025.0.4
+  - level-zero=1.21.9
+  - level-zero-devel=1.21.9

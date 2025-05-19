@@ -1,0 +1,15 @@
+channels:
+  - conda-forge
+dependencies:
+  - pip=24.0    # this has to be set again here or it will use pip=25.0+ (regardless of what exists in the conda env)
+                # which is a problem because of the mlpc IPEX wheel names
+  - pip:
+    - pillow==11.2.1
+    - hypothesis==6.131.2
+    - pytest==8.1.2
+    - numpy==1.26.4
+    - expecttest==0.1.6
+    # up to date wheels are available here https://wiki.ith.intel.com/pages/viewpage.action?pageId=2700391422
+    # this site is used right now https://wiki.ith.intel.com/display/mlpcdlval/24ww36+IPEX+PVC
+    - "http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/torch-2024.08.20.bab266a9f1-cp310-cp310-linux_x86_64.whl"
+    - "http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/intel_extension_for_pytorch-2024.08.15.7097d97a7-cp310-cp310-linux_x86_64.whl"

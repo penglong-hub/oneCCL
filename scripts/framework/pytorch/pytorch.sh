@@ -6,6 +6,8 @@ SCRIPT_DIR=`cd $(dirname "$BASH_SOURCE") && pwd -P`
 
 SCRIPTS_ROOT_DIR=$(realpath ${SCRIPT_DIR}/../../)
 source ${SCRIPTS_ROOT_DIR}/utils/common.sh
+BASE_ENV_YAML="$SCRIPTS_ROOT_DIR/framework/base_env.yaml"
+PYTORCH_ENV_YAML="$SCRIPT_DIR/pytorch_env.yaml"
 
 current_date=`date "+%Y%m%d%H%M%S"`
 LOG_FILE="${SCRIPT_DIR}/log_${current_date}.txt"
@@ -406,12 +408,13 @@ parse_arguments() {
 	INSTALL_PARAM="1"
     fi
 
-    if [[ ${RUN_TESTS} = "1" ]] && [[ ! -d ${TRACE_PATH} ]]
-    then
-        echo_log "ERROR: TRACE_PATH (${TRACE_PATH}) is not directory"
-        echo_log "download trace from ${TRACE_LINK}, unpack it and pass path using -trace_path <path>"
-        check_exit_code 1 ""
-    fi
+    #    temporary turned off due to issue MLSL-2414
+    # if [[ ${RUN_TESTS} = "1" ]] && [[ ! -d ${TRACE_PATH} ]]
+    # then
+    #     echo_log "ERROR: TRACE_PATH (${TRACE_PATH}) is not directory"
+    #     echo_log "download trace from ${TRACE_LINK}, unpack it and pass path using -trace_path <path>"
+    #     check_exit_code 1 ""
+    # fi
 
     RDMA_CORE_DIR_OPTION=""
     if [[ ${CLUSTER} = "fabric" ]]
@@ -610,10 +613,6 @@ install_pt() {
     then
         return
     fi
-
-    pip install --no-input --no-cache-dir mkl==2023.2.0 numpy==1.26.4
-    pip install --no-input --no-cache-dir torch==$TORCH_VERSION torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-    check_exit_code $? "PT install failed"
 
     cd $SCRIPT_WORK_DIR
     if [[ -d pytorch ]]; then rm -rf pytorch; fi
@@ -827,7 +826,11 @@ run_tests() {
     fi
     echo "first_host: ${first_host}"
 
-    master_ip_value=`ssh ${first_host} ifconfig | grep "inet " | head -n 1 | awk '{print $2}'`
+    # translation:
+    #   (?<=inet )  : matches strings that come after 'inet '
+    #   (?!127|169) : matches strings that DO NOT start with 127 or 169, i.e. loopback and link local
+    #   \d{1,3}.\d{1,3}.\d{1,3}.\d{1,3}: matches any ip address
+    master_ip_value=$(ssh ${first_host} ip a | grep -m 1 -Po '(?<=inet )(?!127|169)\d{1,3}.\d{1,3}.\d{1,3}.\d{1,3}')
     echo_log "master_ip: ${master_ip_value}"
 
     # param_coll_list="all_reduce all_to_all all_to_allv"
@@ -889,7 +892,7 @@ install_ccl
 download_ucc
 install_ucc
 
-create_conda ${CONDA_PACKAGES}
+create_conda $BASE_ENV_YAML $PYTORCH_ENV_YAML
 activate_conda
 
 install_pt
