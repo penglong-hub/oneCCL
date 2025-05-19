@@ -726,7 +726,8 @@ std::string to_string(const zes_fabric_port_state_t& state) {
 
 bool is_arc_card(device_family family) {
     return family == ccl::device_family::family4 || family == ccl::device_family::family5 ||
-           family == ccl::device_family::family6 || family == ccl::device_family::family7;
+           family == ccl::device_family::family6 || family == ccl::device_family::family7 ||
+           ccl::global_data::env().sycl_force_pcie;
 }
 
 bool should_disable_rdma(const ze_device_handle_t& device) {
