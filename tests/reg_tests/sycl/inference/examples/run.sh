@@ -33,6 +33,8 @@ run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/benchmarks.sh"
 run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/pt2pt_comm_split.sh"
 run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/pt2pt_gpu.sh"
 run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/pt2pt_group.sh"
+run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/hyper_cub.sh"
+run_script_no_exit "${SCRIPT_DIR}/../../pt2pt/alltoall.sh"
 
 source ${ROOT_DIR}/utils.sh
 get_bench ${SCRIPT_DIR} ${TEST_LOG} "sycl"
