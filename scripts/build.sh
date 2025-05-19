@@ -307,6 +307,9 @@ build()
     define_compiler
     export I_MPI_ROOT=$IMPI_DIR
 
+    # IGC_VISAOptions=-activeThreadsOnlyBarrier used as WA for the IGC bug which causes hang in barrier
+    export IGC_VISAOptions=-activeThreadsOnlyBarrier
+
     BUILD_FOLDER="build"
     OFI_HMEM="0"
 
@@ -330,6 +333,9 @@ build()
     then
         CMAKE_ADDITIONAL_OPTIONS="-DCOMPUTE_BACKEND=${COMPUTE_BACKEND} ${CMAKE_ADDITIONAL_OPTIONS}"
     fi
+
+    # enable ARC B-series support
+    CMAKE_ADDITIONAL_OPTIONS="-DCCL_ENABLE_ARCB=1 ${CMAKE_ADDITIONAL_OPTIONS}"
 
     if [[ ${ENABLE_CONF} = "yes" ]]
     then
