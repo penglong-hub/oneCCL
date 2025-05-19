@@ -385,6 +385,7 @@ device_family get_device_family(ze_device_handle_t device) {
         case static_cast<enum_t>(device_id::id4): return device_family::family4;
         case static_cast<enum_t>(device_id::id5): return device_family::family5;
         case static_cast<enum_t>(device_id::id6): return device_family::family6;
+        case static_cast<enum_t>(device_id::id7): return device_family::family7;
         default: {
             LOG_DEBUG("get_device_family returns unknown device_family: ", id);
             return device_family::unknown;
@@ -725,7 +726,7 @@ std::string to_string(const zes_fabric_port_state_t& state) {
 
 bool is_arc_card(device_family family) {
     return family == ccl::device_family::family4 || family == ccl::device_family::family5 ||
-           family == ccl::device_family::family6;
+           family == ccl::device_family::family6 || family == ccl::device_family::family7;
 }
 
 } // namespace ze
