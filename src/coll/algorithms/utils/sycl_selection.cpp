@@ -58,10 +58,6 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 
     RETURN_FALSE_IF(ccl::global_data::env().worker_count != 1, "unsupported count of workers");
 #ifdef CCL_ENABLE_SYCL
-    // it hangs if we try to use sycl kernels without ze cache
-    RETURN_FALSE_IF(
-        ccl::global_data::env().enable_ze_cache == 0 && ccl::global_data::env().umf_enable == 0,
-        "ze cache is not enabled");
     RETURN_FALSE_IF(param.comm->get_pair_comm()->size() > 2,
                     "unsupported pair_comm size: ",
                     param.comm->get_pair_comm()->size());

@@ -20,6 +20,23 @@ size_t tmp_buf_size_per_rank = 0;
 std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *comm,
                                                                    ccl_stream *stream,
                                                                    std::vector<void *> ptrs) {
+    sycl::queue q = stream->get_native_stream();
+    bool host_found = false;
+    for (auto ptr : ptrs) {
+        sycl::usm::alloc alloc_type = sycl::get_pointer_type(ptr, q.get_context());
+        if (alloc_type == sycl::usm::alloc::host) {
+            host_found = true;
+            break;
+        }
+    }
+
+    int cache_status = -1;
+    if (host_found) {
+        cache_status = ccl::global_data::env().enable_ze_cache_get_ipc_handles;
+        ccl::global_data::env().enable_ze_cache_get_ipc_handles = 0;
+        LOG_DEBUG("disabling ZE IPC cache because a host USM buffer was found.");
+    }
+
     ccl_comm *node_comm = comm->get_node_comm().get();
     std::vector<ze_handle_exchange_entry::mem_desc_t> in_buffers;
 
@@ -42,6 +59,12 @@ std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *com
     while (!exchange_entry->is_completed()) {
         exchange_entry->update(); //    128us
     }
+
+    if (host_found) {
+        // restore
+        ccl::global_data::env().enable_ze_cache_get_ipc_handles = cache_status;
+    }
+
     return { sched, exchange_entry };
 }
 
@@ -377,32 +400,42 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
                 size_t ptrs0_idx = i;
                 size_t ptrs1_idx = j;
-                auto remote_ptrs0 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
-                    sub_comms[i], ptrs0_idx, ipc_ptrs[ptrs0_idx], sched, q_worker, 1);
-                auto remote_ptrs1 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(
-                    sub_comms[i], ptrs1_idx, ipc_ptrs[ptrs1_idx], sched, q_worker, 1);
+                auto remote_ptrs0 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
+                                                                         ptrs0_idx,
+                                                                         ipc_ptrs[ptrs0_idx],
+                                                                         sched,
+                                                                         q_worker,
+                                                                         1,
+                                                                         false /* to_cache */);
+                auto remote_ptrs1 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
+                                                                         ptrs1_idx,
+                                                                         ipc_ptrs[ptrs1_idx],
+                                                                         sched,
+                                                                         q_worker,
+                                                                         1,
+                                                                         false /* to_cache */);
                 sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
             }
             // get ipc pointers for small tmp buffers and add them to node_comm
             for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
                 auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
-                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1, false /* to_cache */);
                 node_comm->set_remote_tmp_bufs(remote_ptrs, i);
             }
             // get ipc pointers for small tmp gpu buffers and add them to node_comm
             for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
                 auto remote_ptrs = get_ipc_ptrs<void, MAX_NODE_RANKS>(
-                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1, false /* to_cache */);
                 node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i);
             }
             // get ipc pointers for large tmp_buffers
             for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
                 comm_large_tmp_bufs.remote_tmp_bufs[i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
-                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1);
-                comm_large_tmp_bufs.remote_even_tmp_bufs[i] =
-                    get_ipc_ptrs<void, MAX_GPUS>(even_comm, j, ipc_ptrs[j], sched, q_worker, 1);
-                comm_large_tmp_bufs.remote_pair_tmp_bufs[i] =
-                    get_ipc_ptrs<void, MAX_TILES>(pair_comm, j, ipc_ptrs[j], sched, q_worker, 1);
+                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1, false /* to_cache */);
+                comm_large_tmp_bufs.remote_even_tmp_bufs[i] = get_ipc_ptrs<void, MAX_GPUS>(
+                    even_comm, j, ipc_ptrs[j], sched, q_worker, 1, false /* to_cache */);
+                comm_large_tmp_bufs.remote_pair_tmp_bufs[i] = get_ipc_ptrs<void, MAX_TILES>(
+                    pair_comm, j, ipc_ptrs[j], sched, q_worker, 1, false /* to_cache */);
             }
 
             q_worker.wait();

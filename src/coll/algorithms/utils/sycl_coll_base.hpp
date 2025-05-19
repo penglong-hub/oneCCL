@@ -400,7 +400,8 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
                                 void *local_ptr,
                                 ccl_sched *sched,
                                 sycl::queue q,
-                                bool dummy_copy = false) {
+                                bool dummy_copy = false,
+                                bool to_cache = true) {
     std::array<T *, N> remote_ptrs;
 
     const int rank = comm->rank();
@@ -410,7 +411,8 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
     for (int i = 1; i < size; i++) {
         int peer_rank = (rank + i) % size;
         ccl_buffer tmp_ccl_buf;
-        sched->get_memory().handle_manager.get(peer_rank, handle_index, tmp_ccl_buf, comm.get());
+        sched->get_memory().handle_manager.get(
+            peer_rank, handle_index, tmp_ccl_buf, comm.get(), false, to_cache);
         CCL_THROW_IF_NOT(tmp_ccl_buf.get_ptr(), "null IPC buffer is received");
         remote_ptrs[peer_rank] = (T *)tmp_ccl_buf.get_ptr();
         if (dummy_copy) {
@@ -425,10 +427,12 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
                                 const int handle_index,
                                 void *local_ptr,
                                 ccl_sched *sched,
-                                bool dummy_copy = false) {
+                                bool dummy_copy = false,
+                                bool to_cache = true) {
     auto q = get_default_queue();
 
-    return get_ipc_ptrs<T, N>(std::move(comm), handle_index, local_ptr, sched, q, dummy_copy);
+    return get_ipc_ptrs<T, N>(
+        std::move(comm), handle_index, local_ptr, sched, q, dummy_copy, to_cache);
 }
 
 template <int NE, int NP, typename L>
