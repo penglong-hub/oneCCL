@@ -58,7 +58,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
               ", has_all_vertices_connected: ",
               has_all_vertices_connected);
 
-    // for BMG do ring LL256
+    // for ARC GPUs to do ring LL256
     if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()))) {
         if (!is_aligned(send_buf, recv_buf, count, 0, 4)) {
             done = false;

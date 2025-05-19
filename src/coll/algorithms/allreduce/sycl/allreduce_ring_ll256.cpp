@@ -131,7 +131,7 @@ sycl::event dg2_ll256_allreduce(const void *src,
      */
 
     /*
-     * B580 Graphics (BMG):
+     * B580 Graphics (B-series):
      *   Number Of Slices:                       5
      *   Number Of Subslices Per Slice:          4
      *   Number Of EU Per Subslice:              8

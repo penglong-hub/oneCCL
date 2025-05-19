@@ -743,13 +743,12 @@ bool should_disable_rdma(const ze_device_handle_t& device) {
     LOG_DEBUG("Device ID: 0x", std::hex, dev_props.deviceId, std::dec);
 
     switch (dev_props.deviceId) {
-        // BMG X2 G21 - Disable RDMA
+        // Disable RDMA for some B-series cards
         case 0xE20B: // DT6
         case 0xE20C: // DT7
         case 0xE20D: // DT8
         case 0xE210: // DT6+
         case 0xE212: // WKS-B93
-        // BMG X3_plus G31 - Disable RDMA
         case 0xE220: // DT1+
         case 0xE221: // DT2
         case 0xE223: // DT1+ WKS
@@ -759,7 +758,7 @@ bool should_disable_rdma(const ze_device_handle_t& device) {
 
         // Don't disable RDMA for these devices
         case 0xE211: // DT6-
-        case 0xE216: // NEX2 (BMG-E)
+        case 0xE216: // NEX2
         case 0xE222: // DT3-
             LOG_DEBUG(
                 "Not disabling RDMA for device ID: 0x", std::hex, dev_props.deviceId, std::dec);

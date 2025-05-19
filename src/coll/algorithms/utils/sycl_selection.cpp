@@ -61,7 +61,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     RETURN_FALSE_IF(param.comm->get_pair_comm()->size() > 2,
                     "unsupported pair_comm size: ",
                     param.comm->get_pair_comm()->size());
-    // BMG is exception
+    // ARC GPUs are exception
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_all_vertices_connected() &&
                         !is_arc_card(ccl::ze::get_device_family(param.stream->get_ze_device())),
                     "no connection between vertices");
