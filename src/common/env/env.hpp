@@ -190,6 +190,7 @@ public:
     bool enable_op_sync;
     bool enable_hostname_sharing;
     bool enable_init_hostname_sharing;
+    int enable_dg2_allreduce;
 
     size_t chunk_count;
     size_t min_chunk_size;

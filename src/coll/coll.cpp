@@ -137,6 +137,16 @@ ccl_request* exec_single_rank_coll(const ccl_coll_param& param) {
     return nullptr;
 }
 
+static ccl_request* ccl_dg2_allreduce_impl(ccl_coll_param& param, const ccl_coll_attr& in_attr)
+{
+    dg2_init(param);
+
+    dg2_allreduce(param.send_bufs[0], param.recv_bufs[0],
+                  param.count, param.dtype, param.reduction, param.comm);
+
+    return nullptr;
+}
+
 /* param is not const because param.comm can be updated for unordered colls */
 static ccl_request* ccl_coll_create(ccl_coll_param& param, const ccl_coll_attr& in_attr) {
     ccl_coll_attr& attr = const_cast<ccl_coll_attr&>(in_attr);
