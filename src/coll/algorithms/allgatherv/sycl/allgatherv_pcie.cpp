@@ -13,7 +13,8 @@ ccl::event allgatherv_ll_ring(const void *send_buf,
                               ccl::datatype dtype,
                               ccl_comm *comm,
                               ccl_stream *global_stream,
-                              const ccl::vector_class<ccl::event> &deps) {
+                              const ccl::vector_class<ccl::event> &deps,
+                              bool &done) {
     sycl::event sycl_e;
     sycl::queue q = global_stream->get_native_stream();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
@@ -53,8 +54,17 @@ ccl::event allgatherv_ll_ring(const void *send_buf,
         }
         T *ipcbuf0 = (T *)get_tmp_buf(0, comm);
         T *ipcbuf1 = (T *)get_tmp_buf(1, comm);
-        sycl::event e = AllGather<T, NRanks, Proto, RingTransmit>::launch(
-            (T *)send_buf, (T *)recv_buf, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, send_count, comm_rank, pattern, q);
+        sycl::event e = AllGather<T, NRanks, Proto, RingTransmit>::launch((T *)send_buf,
+                                                                          (T *)recv_buf,
+                                                                          ipcbuf0,
+                                                                          ipcbuf1,
+                                                                          peerbuf0,
+                                                                          peerbuf1,
+                                                                          send_count,
+                                                                          comm_rank,
+                                                                          pattern,
+                                                                          q,
+                                                                          done);
         pattern_counter = pattern;
         return e;
     };

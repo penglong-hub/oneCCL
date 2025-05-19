@@ -71,10 +71,17 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
                               size_t nelems,
                               int rank,
                               uint32_t& step,
-                              sycl::queue queue) {
+                              sycl::queue queue,
+                              bool& done) {
+        sycl::event e;
         AllReduce offload(input, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1);
+        if (offload.workSize == 0) {
+            done = false;
+            return e;
+        }
+        done = true;
 
-        auto e = queue.submit([&](sycl::handler& cgh) {
+        e = queue.submit([&](sycl::handler& cgh) {
             cgh.parallel_for(offload.getLaunchParam(step), offload);
         });
         return e;
@@ -118,8 +125,10 @@ private:
         auto msgSize = divUp(size, sizeof(message_t));
         auto chunkSize = divUp(msgSize, nChunks);
 
-        if (msgSize * sizeof(message_t) != size || chunkSize * sizeof(message_t) * nChunks > size)
-            throw std::logic_error("We don't support non-even divide yet");
+        if (msgSize * sizeof(message_t) != size || chunkSize * sizeof(message_t) * nChunks > size) {
+            //throw std::logic_error("We don't support non-even divide yet");
+            return 0;
+        }
 
         // TODO: Production logic needs every rank chunk
         return chunkSize * sizeof(message_t);

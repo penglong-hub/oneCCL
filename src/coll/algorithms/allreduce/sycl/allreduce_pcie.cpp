@@ -11,7 +11,8 @@ ccl::event allreduce_ll_ring(const void *src,
                              ccl::datatype dtype,
                              ccl::reduction reduction,
                              ccl_comm *comm,
-                             ccl_stream *global_stream) {
+                             ccl_stream *global_stream,
+                             bool &done) {
     sycl::event sycl_e;
     sycl::queue q = global_stream->get_native_stream();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
@@ -38,7 +39,7 @@ ccl::event allreduce_ll_ring(const void *src,
         T *ipcbuf0 = (T *)get_tmp_buf(0, comm);
         T *ipcbuf1 = (T *)get_tmp_buf(1, comm);
         sycl::event e = AllReduce<T, NRanks, Proto, RingTransmit>::launch(
-            (T *)dst, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, count, comm_rank, pattern, q);
+            (T *)dst, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, count, comm_rank, pattern, q, done);
         pattern_counter = pattern;
         return e;
     };

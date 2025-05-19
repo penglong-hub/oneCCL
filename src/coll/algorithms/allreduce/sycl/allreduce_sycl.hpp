@@ -67,7 +67,8 @@ ccl::event allreduce_ll_ring(const void* src,
                              ccl::datatype dtype,
                              ccl::reduction reduction,
                              ccl_comm* comm,
-                             ccl_stream* global_stream);
+                             ccl_stream* global_stream,
+                             bool& done);
 
 ccl::event allreduce_scaleout_sycl(sycl::queue& q,
                                    const void* send_buf,

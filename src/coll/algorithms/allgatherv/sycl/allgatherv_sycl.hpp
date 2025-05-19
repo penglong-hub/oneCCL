@@ -80,7 +80,8 @@ ccl::event allgatherv_ll_ring(const void* send_buf,
                               ccl::datatype dtype,
                               ccl_comm* comm,
                               ccl_stream* global_stream,
-                              const ccl::vector_class<ccl::event>& deps);
+                              const ccl::vector_class<ccl::event>& deps,
+                              bool& done);
 
 ccl::event allgatherv_scaleout_sycl(sycl::queue& q,
                                     const void* send_buf,

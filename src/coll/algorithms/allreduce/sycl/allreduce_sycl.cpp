@@ -62,18 +62,39 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
     if ((ccl::ze::get_device_family(global_stream->get_ze_device()) ==
              ccl::device_family::family4 ||
          ccl::ze::get_device_family(global_stream->get_ze_device()) ==
-             ccl::device_family::family5) &&
-        is_aligned(send_buf, recv_buf, count, 0, 4)) {
-        LOG_DEBUG("invoking allreduce LL256 kernel, count:", count, " datatype: ", dtype);
-        // ARC 770 does not support fp64
-        if (ccl::global_data::env().enable_dg2_allreduce && dtype != ccl::datatype::float64) {
-            e = dg2_allreduce(
-                send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
+             ccl::device_family::family5)) {
+        if (!is_aligned(send_buf, recv_buf, count, 0, 4)) {
+            done = false;
+            return e;
         }
-        else {
+        if (!ccl::global_data::env().enable_dg2_allreduce) {
+            LOG_DEBUG("invoking allreduce LL256 kernel allreduce_ll_ring, count:",
+                      count,
+                      " datatype: ",
+                      dtype);
             e = allreduce_ll_ring(
-                send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
+                send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream, done);
+            if (done) {
+                LOG_DEBUG("invoking allreduce LL256 kernel, count:",
+                          count,
+                          " datatype: ",
+                          dtype,
+                          " done");
+                return e;
+            }
         }
+        done = true;
+        // ARC 770 does not support fp64
+        if (ccl::ze::get_device_family(global_stream->get_ze_device()) ==
+                ccl::device_family::family5 &&
+            dtype == ccl::datatype::float64) {
+            LOG_DEBUG("dg2_allreduce does not support fp64");
+            done = false;
+            return e;
+        }
+        LOG_DEBUG(
+            "invoking allreduce LL256 kernel dg2_allreduce, count:", count, " datatype: ", dtype);
+        e = dg2_allreduce(send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
         LOG_DEBUG("invoking allreduce LL256 kernel, count:", count, " datatype: ", dtype, " done");
         return e;
     }

@@ -56,11 +56,14 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
 
     // PCIe ring LL256
     if ((ccl::ze::get_device_family(global_stream->get_ze_device()) == ccl::device_family::family4 ||
-         ccl::ze::get_device_family(global_stream->get_ze_device()) == ccl::device_family::family5) &&
-        is_aligned(send_buf, recv_buf, send_count, ccl_dtype.size(), 4)) {
+         ccl::ze::get_device_family(global_stream->get_ze_device()) == ccl::device_family::family5)) {
+        if (!is_aligned(send_buf, recv_buf, send_count, ccl_dtype.size(), 4)) {
+            done = false;
+            return e;
+        }
         LOG_DEBUG("invoking allgatherv LL256 kernel, send_count:", send_count, " datatype: ", dtype);
         e = allgatherv_ll_ring(
-            send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, deps);
+            send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, deps, done);
         LOG_DEBUG("invoking allgatherv LL256 kernel, count:", send_count, " datatype: ", dtype, " done");
         return e;
     }
