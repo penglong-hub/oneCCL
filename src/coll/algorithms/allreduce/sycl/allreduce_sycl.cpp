@@ -58,14 +58,22 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
               ", has_all_vertices_connected: ",
               has_all_vertices_connected);
 
-    // ring LL256
-    if (ccl::global_data::env().enable_dg2_allreduce && world <= DG2_NUM &&
-        is_aligned(send_buf, recv_buf, count * ccl_dtype.size(), 4) &&
-        ((dtype == ccl::datatype::float16) || (dtype == ccl::datatype::bfloat16) ||
-         (dtype == ccl::datatype::float32) || (dtype == ccl::datatype::int32))) {
+    // for BMG do ring LL256
+    if ((ccl::ze::get_device_family(global_stream->get_ze_device()) ==
+             ccl::device_family::family4 ||
+         ccl::ze::get_device_family(global_stream->get_ze_device()) ==
+             ccl::device_family::family5) &&
+        is_aligned(send_buf, recv_buf, count, 0, 4)) {
         LOG_DEBUG("invoking allreduce LL256 kernel, count:", count, " datatype: ", dtype);
-        auto e =
-            dg2_allreduce(send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
+        // ARC 770 does not support fp64
+        if (ccl::global_data::env().enable_dg2_allreduce && dtype != ccl::datatype::float64) {
+            e = dg2_allreduce(
+                send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
+        }
+        else {
+            e = allreduce_ll_ring(
+                send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
+        }
         LOG_DEBUG("invoking allreduce LL256 kernel, count:", count, " datatype: ", dtype, " done");
         return e;
     }

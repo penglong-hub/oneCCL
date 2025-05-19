@@ -1,0 +1,56 @@
+#include "common/global/global.hpp"
+
+#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/algorithms/allreduce/sycl/allreduce_pcie.hpp"
+#endif // CCL_ENABLE_SYCL
+
+ccl::event allreduce_ll_ring(const void *src,
+                             void *dst,
+                             size_t count,
+                             ccl::datatype dtype,
+                             ccl::reduction reduction,
+                             ccl_comm *comm,
+                             ccl_stream *global_stream) {
+    sycl::event sycl_e;
+    sycl::queue q = global_stream->get_native_stream();
+    std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+    const int comm_size = node_comm->size();
+    const int comm_rank = node_comm->rank();
+
+    coll_init(comm, global_stream);
+
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    size_t dt_sz = ccl_dtype.size();
+    if (src != dst)
+        q.memcpy(dst, src, dt_sz * count);
+
+    //printf("allreduce_ll_ring called \n");
+    uint32_t pattern = pattern_counter;
+
+    auto lambda = [&]<typename T, int NRanks, template <typename, int> class Proto>() {
+        T *peerbuf0[NRanks];
+        T *peerbuf1[NRanks];
+        for (int i = 0; i < NRanks; i++) {
+            peerbuf0[i] = (T *)get_remote_node_tmp_buf(0, comm)[i];
+            peerbuf1[i] = (T *)get_remote_node_tmp_buf(1, comm)[i];
+        }
+        T *ipcbuf0 = (T *)get_tmp_buf(0, comm);
+        T *ipcbuf1 = (T *)get_tmp_buf(1, comm);
+        sycl::event e = AllReduce<T, NRanks, Proto, RingTransmit>::launch(
+            (T *)dst, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, count, comm_rank, pattern, q);
+        pattern_counter = pattern;
+        return e;
+    };
+
+    if (count * dt_sz <= 8096) {
+        // small ring
+        sycl_e = invoke_pcie<Rt64_PCIE>(lambda, comm, dtype);
+    }
+    else {
+        // simple ring
+        sycl_e = invoke_pcie<Rt64_128_PCIE>(lambda, comm, dtype);
+    }
+
+    return ccl::event::create_from_native(sycl_e);
+}

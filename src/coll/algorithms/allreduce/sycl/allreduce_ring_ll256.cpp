@@ -28,15 +28,17 @@ static inline message_t sum_kernel(message_t &dst, message_t &src, const ccl_dat
 
     switch (dtype.idx()) {
         case ccl::datatype::float16: data = _sum<sycl::half>(dst, src); break;
-
         case ccl::datatype::bfloat16:
             data = _sum<sycl::_V1::ext::oneapi::bfloat16>(dst, src);
             break;
-
         case ccl::datatype::float32: data = _sum<float>(dst, src); break;
-
         case ccl::datatype::int32: data = _sum<int32_t>(dst, src); break;
-
+        case ccl::datatype::uint32: data = _sum<uint32_t>(dst, src); break;
+        case ccl::datatype::int64: data = _sum<int64_t>(dst, src); break;
+        case ccl::datatype::uint64: data = _sum<uint64_t>(dst, src); break;
+#if defined(CCL_SYCL_ENABLE_BMG) || defined(CCL_SYCL_ENABLE_PVC)
+        case ccl::datatype::float64: data = _sum<double>(dst, src); break;
+#endif
         default:
             /* following code will hurt performance */
             //sycl::ext::oneapi::experimental::printf("Unknow dtype!\n");
@@ -153,7 +155,7 @@ sycl::event dg2_ll256_allreduce(const void *src,
     size_t l_sz = 1 * sg_sz;
     int ngroups = ccl::global_data::get().ze_data->devices[dev_id].total_threads;
     size_t g_sz = ngroups * l_sz;
-    auto max_threads = ngroups * 8;
+    auto max_threads = ngroups * 16;
 
     /* To avoid pattern not changed when "iters" is 1 */
     pattern_t pattern_prefix = ++pattern_counter << 16;
@@ -202,9 +204,9 @@ sycl::event dg2_ll256_allreduce(const void *src,
 #if 1
         // calculate how many total threads to dispatch
         size_t bytes_per_rank = (count * dt_sz + local_world_size - 1) / local_world_size;
-        auto ngroups = (bytes_per_rank + subgroup_capacity - 1) / subgroup_capacity;
+        ngroups = (bytes_per_rank + subgroup_capacity - 1) / subgroup_capacity;
         // round up
-        ngroups = (ngroups + l_sz - 1) / l_sz * l_sz;
+        //ngroups = (ngroups + l_sz - 1) / l_sz * l_sz;
         g_sz = ngroups * l_sz;
         if (g_sz > max_threads) {
             ngroups = max_threads / l_sz;
@@ -298,7 +300,8 @@ sycl::event dg2_ll256_allreduce(const void *src,
                             size_t left_size = count * dt_sz - offset;
                             ll256_send(send_buf + offset + sg_lid * LS_SZ,
                                        next + offset_with_pattern + sg_lid * LS_SZ,
-                                       sg_lid * LS_SZ <= left_size, pattern);
+                                       sg_lid * LS_SZ < left_size,
+                                       pattern);
                         }
 
                         // step 2: reduce and copy to next GPU
@@ -380,7 +383,7 @@ ccl::event dg2_allreduce(const void *src,
                          ccl_stream *global_stream) {
     coll_init(comm, global_stream);
 
-    //printf("dg2_ll256_allreduce called \n");
+    //printf("dg2_ll256_allreduce called with count: %ld\n", count);
     auto e = dg2_ll256_allreduce(src, dst, count, dtype, reduction, comm, global_stream);
 
     return ccl::event::create_from_native(e);

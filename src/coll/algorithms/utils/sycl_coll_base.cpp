@@ -204,10 +204,22 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         // alloc sync pointers to be used for global comm_barrier across ranks
         constexpr int num_slots = ccl_comm_barrier_data::slots;
         const size_t ptr_count = num_slots * sub_comms.size();
-        size_t *ptrs0 = sycl::malloc_device<size_t>(ptr_count, q);
+        size_t *ptrs0;
+        if (node_comm->get_topo_manager().has_p2p_access()) {
+            ptrs0 = sycl::malloc_device<size_t>(ptr_count, q);
+        }
+        else {
+            ptrs0 = sycl::malloc_host<size_t>(ptr_count, q);
+        }
         q.memset(ptrs0, 0, ptr_count * sizeof(size_t)).wait();
 
-        size_t *ptrs1 = sycl::malloc_device<size_t>(ptr_count, q);
+        size_t *ptrs1;
+        if (node_comm->get_topo_manager().has_p2p_access()) {
+            ptrs1 = sycl::malloc_device<size_t>(ptr_count, q);
+        }
+        else {
+            ptrs1 = sycl::malloc_host<size_t>(ptr_count, q);
+        }
         q.memset(ptrs1, 0, ptr_count * sizeof(size_t)).wait();
 
         std::vector<void *> ipc_ptrs{ ptrs0, ptrs0 + num_slots, ptrs0 + 2 * num_slots,
@@ -220,7 +232,13 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             create_copy_engine_queues(q);
 
             // allocate sync_ptrs for local kernel barrier
-            size_t *sync_ptrs = sycl::malloc_device<size_t>(ccl_kernel_barrier_data::slots, q);
+            size_t *sync_ptrs;
+            if (node_comm->get_topo_manager().has_p2p_access()) {
+                sync_ptrs = sycl::malloc_device<size_t>(ccl_kernel_barrier_data::slots, q);
+            }
+            else {
+                sync_ptrs = sycl::malloc_host<size_t>(ccl_kernel_barrier_data::slots, q);
+            }
 
             // Initialize memory to zero using memset
             q.memset(sync_ptrs, 0, ccl_kernel_barrier_data::slots * sizeof(size_t)).wait();
@@ -237,8 +255,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             const size_t align_bytes = ccl::global_data::env().kernel_mem_align;
             tmp_buf_size_per_rank = (tmp_buf_size_per_rank_orig / align_bytes) * align_bytes;
 
-            char *tmp_buf = sycl::aligned_alloc_device<char>(
-                CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count, q);
+            char *tmp_buf;
+            if (node_comm->get_topo_manager().has_p2p_access()) {
+                tmp_buf = sycl::aligned_alloc_device<char>(
+                    CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count, q);
+            }
+            else {
+                tmp_buf = sycl::aligned_alloc_host<char>(
+                    CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count, q);
+            }
 
             for (int i = 0; i < tmp_bufs_count; i++) {
                 tmp_bufs[i] = tmp_buf + i * tmp_buf_size;
@@ -251,8 +276,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
         // set up temp buf to be used for small collectives
         const int small_buf_ipc_idx = ipc_ptrs.size();
-        char *tmp_buf = sycl::aligned_alloc_device<char>(
-            CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        char *tmp_buf;
+        if (node_comm->get_topo_manager().has_p2p_access()) {
+            tmp_buf = sycl::aligned_alloc_device<char>(
+                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        }
+        else {
+            tmp_buf = sycl::aligned_alloc_host<char>(
+                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        }
         for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
             void *tmp_buf_ptr = tmp_buf + i * ccl_tmp_bufs::buf_size;
             node_comm->set_tmp_buf(tmp_buf_ptr, i);
@@ -264,8 +296,16 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs), std::end(tmp_bufs));
 
         const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
-        char *tmp_buf_gpu = sycl::aligned_alloc_device<char>(
-            CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        char *tmp_buf_gpu;
+        if (node_comm->get_topo_manager().has_p2p_access()) {
+            tmp_buf_gpu = sycl::aligned_alloc_device<char>(
+                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        }
+        else {
+            // when no p2p, use USM host memory for cross card communication
+            tmp_buf_gpu = sycl::aligned_alloc_host<char>(
+                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
+        }
         for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
             void *tmp_buf_ptr_gpu = tmp_buf_gpu + i * ccl_tmp_bufs::buf_size;
             node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);

@@ -10,8 +10,7 @@ using message_t = sycl::vec<uint32_t, 4>;
 typedef uint32_t pattern_t;
 extern uint16_t pattern_counter;
 
-#define __LscFence()\
-    __asm__ __volatile__("lsc_fence.ugm.clean.sysrel")
+#define __LscFence() __asm__ __volatile__("lsc_fence.ugm.clean.sysrel")
 #define __LscLoadUnCached(var, addr) \
     __asm__ __volatile__("lsc_load.ugm.uc.uc   (M1, 16)  %0:d64  flat[%1]:a64" \
                          : "=rw"(var) \
@@ -22,7 +21,7 @@ extern uint16_t pattern_counter;
                          : "=rw"(var) \
                          : "rw"(addr) \
                          : "memory")
-#ifdef CCL_SYCL_ENABLE_ARC
+#ifdef CCL_SYCL_ENABLE_DG2
 #define __LscLoadUnCachedVec(var, addr) \
     __asm__ __volatile__("lsc_load.ugm.uc.uc   (M1, 16)  %0:d32x4  flat[%1]:a64" \
                          : "=rw"(reinterpret_cast<typename message_t::vector_t &>(var)) \
@@ -51,7 +50,7 @@ extern uint16_t pattern_counter;
                          : \
                          : "rw"(addr), "rw"(var) \
                          : "memory")
-#ifdef CCL_SYCL_ENABLE_ARC
+#ifdef CCL_SYCL_ENABLE_DG2
 #define __LscStoreUnCachedVec(addr, var) \
     __asm__ __volatile__("lsc_store.ugm.uc.uc  (M1, 16)  flat[%0]:a64  %1:d32x4" \
                          : \
@@ -94,7 +93,7 @@ static inline void sync_data(char *src,
 }
 
 static inline void shuffle_data(message_t &data) {
-#ifdef CCL_SYCL_ENABLE_ARC
+#ifdef CCL_SYCL_ENABLE_DG2
     __asm__ __volatile__("mov (M1, 1) %0(1, 7)<1> %0(6, 3)<0;1,0>\n"
                          "mov (M1, 1) %0(3, 7)<1> %0(6, 7)<0;1,0>\n"
                          "mov (M1, 1) %0(5, 7)<1> %0(7, 3)<0;1,0>\n"
@@ -110,7 +109,7 @@ static inline void shuffle_data(message_t &data) {
 }
 
 static inline void insert_pattern(message_t &data, pattern_t pattern) {
-#ifdef CCL_SYCL_ENABLE_ARC
+#ifdef CCL_SYCL_ENABLE_DG2
     __asm__ __volatile__("mov (M1, 1) %0(6, 3)<1> %1(0, 0)<0;1,0>\n"
                          "mov (M1, 1) %0(6, 7)<1> %1(0, 0)<0;1,0>\n"
                          "mov (M1, 1) %0(7, 3)<1> %1(0, 0)<0;1,0>\n"
@@ -128,7 +127,7 @@ static inline void insert_pattern(message_t &data, pattern_t pattern) {
 }
 
 static inline void restore_data(message_t &data) {
-#ifdef CCL_SYCL_ENABLE_ARC
+#ifdef CCL_SYCL_ENABLE_DG2
     __asm__ __volatile__("mov (M1, 1) %0(6, 3)<1> %0(1, 7)<0;1,0>\n"
                          "mov (M1, 1) %0(6, 7)<1> %0(3, 7)<0;1,0>\n"
                          "mov (M1, 1) %0(7, 3)<1> %0(5, 7)<0;1,0>\n"
@@ -166,7 +165,9 @@ static inline void ll256_send(char *src, char *dst, bool load, pattern_t pattern
 
     shuffle_data(data);
 
+    //sycl::ext::oneapi::experimental::printf("before shuffle_data: dst %p src %p data 0x%08X 0x%08X 0x%08X 0x%08X\n", (void *)dst, (void *)src, data[0], data[1], data[2], data[3]);
     insert_pattern(data, pattern);
+    //sycl::ext::oneapi::experimental::printf("after shuffle_data: dst %p src %p data 0x%08X 0x%08X 0x%08X 0x%08X\n", (void *)dst, (void *)src, data[0], data[1], data[2], data[3]);
 
     LscStoreUnCached(dst, data);
     //*(message_t *)dst = data;
