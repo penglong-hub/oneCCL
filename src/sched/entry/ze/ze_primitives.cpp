@@ -729,5 +729,57 @@ bool is_arc_card(device_family family) {
            family == ccl::device_family::family6 || family == ccl::device_family::family7;
 }
 
+bool should_disable_rdma(const ze_device_handle_t& device) {
+    static bool checked = false;
+    static bool disable_rdma = false;
+
+    // If we've already made a determination, return the cached result
+    if (checked) {
+        return disable_rdma;
+    }
+
+    ze_device_properties_t dev_props = ccl::ze::default_device_props;
+    ZE_CALL(zeDeviceGetProperties, (device, &dev_props));
+    LOG_DEBUG("Device ID: 0x", std::hex, dev_props.deviceId, std::dec);
+
+    switch (dev_props.deviceId) {
+        // BMG X2 G21 - Disable RDMA
+        case 0xE20B: // DT6
+        case 0xE20C: // DT7
+        case 0xE20D: // DT8
+        case 0xE210: // DT6+
+        case 0xE212: // WKS-B93
+        // BMG X3_plus G31 - Disable RDMA
+        case 0xE220: // DT1+
+        case 0xE221: // DT2
+        case 0xE223: // DT1+ WKS
+            LOG_DEBUG("Disabling RDMA for device ID: 0x", std::hex, dev_props.deviceId, std::dec);
+            disable_rdma = true;
+            break;
+
+        // Don't disable RDMA for these devices
+        case 0xE211: // DT6-
+        case 0xE216: // NEX2 (BMG-E)
+        case 0xE222: // DT3-
+            LOG_DEBUG(
+                "Not disabling RDMA for device ID: 0x", std::hex, dev_props.deviceId, std::dec);
+            disable_rdma = false;
+            break;
+
+        default:
+            // For unknown device IDs, do not disable RDMA
+            LOG_DEBUG("Unknown device ID: 0x",
+                      std::hex,
+                      dev_props.deviceId,
+                      std::dec,
+                      " - do not disable RDMA");
+            disable_rdma = false;
+            break;
+    }
+
+    checked = true;
+    return disable_rdma;
+}
+
 } // namespace ze
 } // namespace ccl

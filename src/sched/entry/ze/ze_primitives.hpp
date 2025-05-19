@@ -263,6 +263,7 @@ std::string flags_to_string(uint32_t flags) {
 }
 
 bool is_arc_card(device_family family);
+bool should_disable_rdma(const ze_device_handle_t& device);
 
 } // namespace ze
 } // namespace ccl
