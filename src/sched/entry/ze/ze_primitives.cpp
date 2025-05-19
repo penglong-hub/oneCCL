@@ -383,6 +383,7 @@ device_family get_device_family(ze_device_handle_t device) {
         case static_cast<enum_t>(device_id::id2): return device_family::family2;
         case static_cast<enum_t>(device_id::id3): return device_family::family3;
         case static_cast<enum_t>(device_id::id4): return device_family::family4;
+        case static_cast<enum_t>(device_id::id5): return device_family::family5;
         default: return device_family::unknown;
     }
 }

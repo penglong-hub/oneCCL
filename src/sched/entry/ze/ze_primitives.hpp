@@ -19,7 +19,8 @@ enum class device_id : uint32_t {
     id1 = 0x200,
     id2 = 0xbd0,
     id3 = 0xb60,
-    id4 = 0xe200
+    id4 = 0xe200, /* BMG - ARC B580 */
+    id5 = 0x56a0, /* ARC A770 */
 };
 
 enum class copy_engine_mode { none, main, link, auto_mode };
