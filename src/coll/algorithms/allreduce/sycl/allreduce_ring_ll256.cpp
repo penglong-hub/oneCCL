@@ -383,7 +383,6 @@ ccl::event dg2_allreduce(const void *src,
                          ccl_stream *global_stream) {
     coll_init(comm, global_stream);
 
-    //printf("dg2_ll256_allreduce called with count: %ld\n", count);
     auto e = dg2_ll256_allreduce(src, dst, count, dtype, reduction, comm, global_stream);
 
     return ccl::event::create_from_native(e);

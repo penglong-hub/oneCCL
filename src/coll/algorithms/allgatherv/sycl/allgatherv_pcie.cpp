@@ -27,22 +27,6 @@ ccl::event allgatherv_ll_ring(const void *send_buf,
     size_t dt_sz = ccl_dtype.size();
     size_t send_size = send_count * ccl_dtype.size();
 
-    //printf("allgatherv called \n");
-    /*
-    bool in_place = ccl::is_allgatherv_inplace(
-        send_buf, send_count, recv_buf, recv_counts.data(), ccl_dtype.size(), comm_rank, comm_size);
-    std::vector<sycl::event> dep_events = get_sycl_events(deps);
-    if (!in_place) {
-        sycl_e = q.submit([=](sycl::handler& h) {
-            h.depends_on(dep_events);
-            h.memcpy((char*)recv_buf + offsets[comm_rank], send_buf, send_size);
-        });
-    }
-    else {
-        sycl_e = submit_wait_on_events(q, dep_events);
-    }
-    */
-
     uint32_t pattern = pattern_counter;
 
     auto lambda = [&]<typename T, int NRanks, template <typename, int> class Proto>() {
@@ -65,16 +49,17 @@ ccl::event allgatherv_ll_ring(const void *send_buf,
                                                                           pattern,
                                                                           q,
                                                                           done);
+        // update pattern
         pattern_counter = pattern;
         return e;
     };
 
     if (send_size <= ccl::global_data::env().sycl_allgatherv_ll_threshold) {
-        // small ring
+        // small ring with LL
         sycl_e = invoke_pcie<Rt64_PCIE>(lambda, comm, dtype);
     }
     else {
-        // simple ring
+        // simple ring with LL256
         sycl_e = invoke_pcie<Rt64_128_PCIE>(lambda, comm, dtype);
     }
 

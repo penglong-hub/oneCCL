@@ -26,7 +26,6 @@ ccl::event allreduce_ll_ring(const void *src,
     if (src != dst)
         q.memcpy(dst, src, dt_sz * count);
 
-    //printf("allreduce_ll_ring called \n");
     uint32_t pattern = pattern_counter;
 
     auto lambda = [&]<typename T, int NRanks, template <typename, int> class Proto>() {
@@ -45,11 +44,11 @@ ccl::event allreduce_ll_ring(const void *src,
     };
 
     if (count * dt_sz <= ccl::global_data::env().sycl_allreduce_ll_threshold) {
-        // small ring
+        // small ring with LL
         sycl_e = invoke_pcie<Rt64_PCIE>(lambda, comm, dtype);
     }
     else {
-        // simple ring
+        // simple ring with LL256
         sycl_e = invoke_pcie<Rt64_128_PCIE>(lambda, comm, dtype);
     }
 

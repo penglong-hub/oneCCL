@@ -320,7 +320,7 @@ struct __Matrix {
         return registerImage_;
     }
 
-    /* XXX: Generate unecessary copy, WTF??? */
+    /* XXX: Generate unecessary copy ??? */
     // inline typename rawType::vector_t& getRawStorage() {
     //   return reinterpret_cast<typename rawType::vector_t&>(registerImage_);
     // }
