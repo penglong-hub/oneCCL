@@ -15,6 +15,9 @@ std::string to_string(device_family family) {
         case device_family::family1: return "family1";
         case device_family::family2: return "family2";
         case device_family::family3: return "family3";
+        case device_family::family4: return "family4";
+        case device_family::family5: return "family5";
+        case device_family::family6: return "family6";
         default: return "unknown";
     }
 }

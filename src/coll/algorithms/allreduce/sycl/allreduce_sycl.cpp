@@ -59,10 +59,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
               has_all_vertices_connected);
 
     // for BMG do ring LL256
-    if ((ccl::ze::get_device_family(global_stream->get_ze_device()) ==
-             ccl::device_family::family4 ||
-         ccl::ze::get_device_family(global_stream->get_ze_device()) ==
-             ccl::device_family::family5)) {
+    if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()))) {
         if (!is_aligned(send_buf, recv_buf, count, 0, 4)) {
             done = false;
             return e;
@@ -86,7 +83,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         done = true;
         // ARC 770 does not support fp64
         if (ccl::ze::get_device_family(global_stream->get_ze_device()) ==
-                ccl::device_family::family5 &&
+                ccl::device_family::family6 &&
             dtype == ccl::datatype::float64) {
             LOG_DEBUG("dg2_allreduce does not support fp64");
             done = false;

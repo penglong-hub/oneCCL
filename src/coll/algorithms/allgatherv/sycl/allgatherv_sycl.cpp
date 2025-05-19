@@ -55,8 +55,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
     }
 
     // PCIe ring LL256
-    if ((ccl::ze::get_device_family(global_stream->get_ze_device()) == ccl::device_family::family4 ||
-         ccl::ze::get_device_family(global_stream->get_ze_device()) == ccl::device_family::family5)) {
+    if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()))) {
         if (!is_aligned(send_buf, recv_buf, send_count, ccl_dtype.size(), 4)) {
             done = false;
             return e;

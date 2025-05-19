@@ -63,10 +63,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                     param.comm->get_pair_comm()->size());
     // BMG is exception
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_all_vertices_connected() &&
-                        ccl::ze::get_device_family(param.stream->get_ze_device()) !=
-                            ccl::device_family::family4 &&
-                        ccl::ze::get_device_family(param.stream->get_ze_device()) !=
-                            ccl::device_family::family5,
+                        !is_arc_card(ccl::ze::get_device_family(param.stream->get_ze_device())),
                     "no connection between vertices");
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_same_ppn(),
                     "ppn is not the same among the nodes");

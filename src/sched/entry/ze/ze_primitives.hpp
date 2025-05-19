@@ -20,7 +20,8 @@ enum class device_id : uint32_t {
     id2 = 0xbd0,
     id3 = 0xb60,
     id4 = 0xe200, /* BMG - ARC B580 */
-    id5 = 0x56a0, /* ARC A770 */
+    id5 = 0xe210, /* BMG DT6 */
+    id6 = 0x56a0, /* DG2 A770 */
 };
 
 enum class copy_engine_mode { none, main, link, auto_mode };
@@ -259,6 +260,8 @@ std::string flags_to_string(uint32_t flags) {
 
     return ccl::utils::join_strings(output, " | ");
 }
+
+bool is_arc_card(device_family family);
 
 } // namespace ze
 } // namespace ccl
