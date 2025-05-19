@@ -65,7 +65,8 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                     param.comm->get_pair_comm()->size());
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_p2p_access(),
                     "no p2p access between devices");
-    RETURN_FALSE_IF(!param.comm->get_topo_manager().has_all_vertices_connected(),
+    RETURN_FALSE_IF(!param.comm->get_topo_manager().has_all_vertices_connected() &&
+                        !ccl::global_data::env().enable_dg2_allreduce,
                     "no connection between vertices");
     RETURN_FALSE_IF(!param.comm->get_topo_manager().has_same_ppn(),
                     "ppn is not the same among the nodes");
@@ -215,7 +216,8 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         "SYCL ESIMD kernels are not enabled for sub-communicators");
     }
 
-    if (checkers::is_unknown_device_family(param)) {
+    if (checkers::is_unknown_device_family(param) &&
+        !ccl::global_data::env().enable_dg2_allreduce) {
         LOG_WARN("Applying sycl-kernels, but device family is not recognized");
     }
 

@@ -6,6 +6,7 @@
 #include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.hpp"
 #include "coll/algorithms/broadcast/sycl/broadcast_sycl.hpp"
+#include "allreduce_ring_ll256.hpp"
 #endif // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 
 namespace ccl {
@@ -56,6 +57,18 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
               is_single_tile,
               ", has_all_vertices_connected: ",
               has_all_vertices_connected);
+
+    // ring LL256
+    if (ccl::global_data::env().enable_dg2_allreduce && world <= DG2_NUM &&
+        is_aligned(send_buf, recv_buf, count * ccl_dtype.size(), 4) &&
+        ((dtype == ccl::datatype::float16) || (dtype == ccl::datatype::bfloat16) ||
+         (dtype == ccl::datatype::float32) || (dtype == ccl::datatype::int32))) {
+        LOG_DEBUG("invoking allreduce LL256 kernel, count:", count, " datatype: ", dtype);
+        auto e =
+            dg2_allreduce(send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
+        LOG_DEBUG("invoking allreduce LL256 kernel, count:", count, " datatype: ", dtype, " done");
+        return e;
+    }
 
     if (!ccl::global_data::env().sycl_esimd) {
         if (count * ccl_dtype.size() <= ccl::global_data::env().sycl_allreduce_small_threshold) {

@@ -142,6 +142,13 @@ function(set_sycl_env)
 	set(CCL_SYCL_VEC_SUPPORT_FP16 ON)
     endif()
 
+    if (CCL_ENABLE_SYCL
+    AND CCL_ENABLE_ARC)
+        add_definitions(-DCCL_SYCL_ENABLE_ARC)
+	message(STATUS "Enable ARC LL256 support")
+    else()
+	    message(STATUS "Enable PVC LL256 support")
+    endif()
 endfunction(set_sycl_env)
 
 function(set_avx_env)
