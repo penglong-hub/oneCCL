@@ -26,7 +26,8 @@ struct AllGather : public Transmit<T, NRanks, Proto, SubGroupSize> {
               T* scatterBuf,
               T* gatherBuf,
               T* const peerBuf0[],
-              T* const peerBuf1[])
+              T* const peerBuf1[],
+              bool p2p)
             : Transmit<T, NRanks, Proto, SubGroupSize>(input,
                                                        output,
                                                        scatterBuf,
@@ -35,7 +36,8 @@ struct AllGather : public Transmit<T, NRanks, Proto, SubGroupSize> {
                                                        peerBuf1,
                                                        calcWorkSize(input, output, nelems * sizeof(T)),
                                                        rank,
-                                                       seqNo),
+                                                       seqNo,
+                                                       p2p),
               workSize(calcWorkSize(input, output, nelems * sizeof(T))) {}
 
     sycl::nd_range<1> getLaunchParam(uint32_t& updateSeqNo) const {
@@ -72,9 +74,10 @@ struct AllGather : public Transmit<T, NRanks, Proto, SubGroupSize> {
                               int rank,
                               uint32_t& step,
                               sycl::queue queue,
+                              bool p2p,
                               bool& done) {
         sycl::event e;
-        AllGather offload(input, output, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1);
+        AllGather offload(input, output, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
         if (offload.workSize == 0) {
             done = false;
             return e;

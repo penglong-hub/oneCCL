@@ -26,6 +26,7 @@ ccl::event allreduce_ll_ring(const void *src,
     if (src != dst)
         q.memcpy(dst, src, dt_sz * count);
 
+    bool p2p = node_comm->get_topo_manager().has_p2p_access();
     uint32_t pattern = pattern_counter;
 
     auto lambda = [&]<typename T, int NRanks, template <typename, int> class Proto>() {
@@ -37,8 +38,17 @@ ccl::event allreduce_ll_ring(const void *src,
         }
         T *ipcbuf0 = (T *)get_tmp_buf(0, comm);
         T *ipcbuf1 = (T *)get_tmp_buf(1, comm);
-        sycl::event e = AllReduce<T, NRanks, Proto, RingTransmit>::launch(
-            (T *)dst, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, count, comm_rank, pattern, q, done);
+        sycl::event e = AllReduce<T, NRanks, Proto, RingTransmit>::launch((T *)dst,
+                                                                          ipcbuf0,
+                                                                          ipcbuf1,
+                                                                          peerbuf0,
+                                                                          peerbuf1,
+                                                                          count,
+                                                                          comm_rank,
+                                                                          pattern,
+                                                                          q,
+                                                                          p2p,
+                                                                          done);
         pattern_counter = pattern;
         return e;
     };

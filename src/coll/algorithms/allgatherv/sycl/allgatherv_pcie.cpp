@@ -27,6 +27,7 @@ ccl::event allgatherv_ll_ring(const void *send_buf,
     size_t dt_sz = ccl_dtype.size();
     size_t send_size = send_count * ccl_dtype.size();
 
+    bool p2p = node_comm->get_topo_manager().has_p2p_access();
     uint32_t pattern = pattern_counter;
 
     auto lambda = [&]<typename T, int NRanks, template <typename, int> class Proto>() {
@@ -48,6 +49,7 @@ ccl::event allgatherv_ll_ring(const void *send_buf,
                                                                           comm_rank,
                                                                           pattern,
                                                                           q,
+                                                                          p2p,
                                                                           done);
         // update pattern
         pattern_counter = pattern;

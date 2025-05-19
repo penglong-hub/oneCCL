@@ -24,7 +24,8 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
               T* scatterBuf,
               T* gatherBuf,
               T* const peerBuf0[],
-              T* const peerBuf1[])
+              T* const peerBuf1[],
+              bool p2p)
             : Transmit<T, NRanks, Proto, SubGroupSize>(input,
                                                        scatterBuf,
                                                        gatherBuf,
@@ -32,7 +33,8 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
                                                        peerBuf1,
                                                        calcWorkSize(input, nelems * sizeof(T)),
                                                        rank,
-                                                       seqNo),
+                                                       seqNo,
+                                                       p2p),
               workSize(calcWorkSize(input, nelems * sizeof(T))) {}
 
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
@@ -72,9 +74,10 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
                               int rank,
                               uint32_t& step,
                               sycl::queue queue,
+                              bool p2p,
                               bool& done) {
         sycl::event e;
-        AllReduce offload(input, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1);
+        AllReduce offload(input, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
         if (offload.workSize == 0) {
             done = false;
             return e;

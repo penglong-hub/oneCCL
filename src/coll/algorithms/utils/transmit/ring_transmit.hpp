@@ -7,15 +7,17 @@
 //
 // When split barrier is not supported, signal become null,
 // wait will be both signal and wait.
-static inline void sbarrier_signal_compat() {
+static inline void sbarrier_signal_compat(bool p2p) {
 #if defined(CCL_SYCL_ENABLE_BMG) && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-    sbarrier_signal();
+    if (!p2p)
+        sbarrier_signal();
 #endif
 }
 
-static inline void sbarrier_wait_compat() {
+static inline void sbarrier_wait_compat(bool p2p) {
 #if defined(CCL_SYCL_ENABLE_BMG) && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-    sbarrier_wait();
+    if (!p2p)
+        sbarrier_wait();
 #endif
 }
 
@@ -61,11 +63,12 @@ public:
                  T* const peerBuf1[],
                  ssize_t workSize,
                  int rank,
-                 uint32_t seqNo // Serve as flag for checking
-                 )
+                 uint32_t seqNo, // Serve as flag for checking
+                 bool p2p)
             : workElems(workSize / sizeof(T)),
               rank(rank),
-              seqNo(seqNo) {
+              seqNo(seqNo),
+              p2p(p2p) {
         auto next = (rank + 1) % NRanks;
         ingress = input;
         egress = input;
@@ -85,11 +88,12 @@ public:
                  T* const peerBuf1[],
                  ssize_t workSize,
                  int rank,
-                 uint32_t seqNo // Serve as flag for checking
-                 )
+                 uint32_t seqNo, // Serve as flag for checking
+                 bool p2p)
             : workElems(workSize / sizeof(T)),
               rank(rank),
-              seqNo(seqNo) {
+              seqNo(seqNo),
+              p2p(p2p) {
         auto next = (rank + 1) % NRanks;
         ingress = input;
         egress = output;
@@ -120,7 +124,7 @@ public:
         insertFlags(v, flag);
 
         sendMessages(scatterSink[peer][slot][wireId], v);
-        sbarrier_signal_compat();
+        sbarrier_signal_compat(p2p);
     }
 
     inline void loadRecvReduceSend(int wireId,
@@ -136,7 +140,7 @@ public:
         loadInput(v, ptr, nelems);
 
         bool retry;
-        sbarrier_wait_compat();
+        sbarrier_wait_compat(p2p);
         do {
             retry = false;
             retry |= recvMessages(messages, localScatterSink[peer][slot][wireId], flag);
@@ -147,7 +151,7 @@ public:
         insertFlags(v, flag);
 
         sendMessages(scatterSink[peer][slot][wireId], v);
-        sbarrier_signal_compat();
+        sbarrier_signal_compat(p2p);
     }
 
     inline void loadRecvReduceSendWrtback(int wireId,
@@ -163,7 +167,7 @@ public:
         loadInput(v, ptr, nelems);
 
         bool retry;
-        sbarrier_wait_compat();
+        sbarrier_wait_compat(p2p);
         do {
             retry = false;
             retry |= recvMessages(messages, localScatterSink[peer][slot][wireId], flag);
@@ -174,7 +178,7 @@ public:
 
         insertFlags(v, flag);
         sendMessages(gatherSink[peer][slot][wireId], v);
-        sbarrier_signal_compat();
+        sbarrier_signal_compat(p2p);
 
         restoreData(v);
 
@@ -191,7 +195,7 @@ public:
         message_t v;
 
         bool retry;
-        sbarrier_wait_compat();
+        sbarrier_wait_compat(p2p);
         do {
             retry = false;
             retry |= recvMessages(v, localGatherSink[peer][slot][wireId], flag);
@@ -199,7 +203,7 @@ public:
 
         insertFlags(v, flag);
         sendMessages(gatherSink[peer][slot][wireId], v);
-        sbarrier_signal_compat();
+        sbarrier_signal_compat(p2p);
 
         restoreData(v);
 
@@ -215,7 +219,7 @@ public:
                             ssize_t nelems) {
         message_t v;
 
-        sbarrier_wait_compat();
+        sbarrier_wait_compat(p2p);
         bool retry;
         do {
             retry = false;
@@ -300,7 +304,7 @@ public:
         insertFlags(v, flag);
         sendMessages(gatherSink[peer][slot][wireId], v);
 
-        sbarrier_signal_compat();
+        sbarrier_signal_compat(p2p);
 
 #pragma unroll
         for (uint32_t i = 1; i < NRanks - 1; ++i) {
@@ -322,6 +326,7 @@ protected:
     ssize_t workElems;
     int rank;
     uint32_t seqNo;
+    bool p2p;
 
     ringPtr scatterSink;
     ringPtr gatherSink;
