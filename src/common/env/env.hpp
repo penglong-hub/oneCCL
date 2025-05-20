@@ -220,7 +220,7 @@ public:
     size_t sycl_allreduce_medium_threshold;
     size_t sycl_allreduce_scaleout_threshold;
     std::string sycl_allreduce_scaleout_algo;
-    bool sycl_enable_dg2_allreduce;
+    bool sycl_enable_arc_allreduce;
     size_t sycl_allreduce_ll_threshold;
 
     bool sycl_reduce_scatter_tmp_buf;

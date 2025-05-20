@@ -45,9 +45,9 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
 // TODO: can be queried
 #if defined(CCL_SYCL_ENABLE_PVC)
         constexpr size_t maxSS = 64;
-#elif defined(CCL_SYCL_ENABLE_BMG)
+#elif defined(CCL_SYCL_ENABLE_ARCB)
         constexpr size_t maxSS = 20;
-#elif defined(CCL_SYCL_ENABLE_DG2)
+#elif defined(CCL_SYCL_ENABLE_ARCA)
         constexpr size_t maxSS = 32;
 #endif
         int w = Super::parallel_sg;

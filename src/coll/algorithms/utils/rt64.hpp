@@ -12,7 +12,7 @@ struct Rt64_PCIE {
     constexpr static int wireCapacityInType = wireCapacity / sizeof(T);
     constexpr static int wireTransElems = wireTransSize / sizeof(T);
 
-#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_BMG)
+#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_ARCB)
     constexpr static auto CommReadCacheCtrl = CacheCtrl::L1UC_L3C;
     constexpr static auto CommWriteCacheCtrl = CacheCtrl::L1UC_L3WB;
 #else

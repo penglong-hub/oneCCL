@@ -64,7 +64,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
             done = false;
             return e;
         }
-        if (!ccl::global_data::env().sycl_enable_dg2_allreduce) {
+        if (!ccl::global_data::env().sycl_enable_arc_allreduce) {
             LOG_DEBUG("invoking allreduce LL256 kernel allreduce_ll_ring, count:",
                       count,
                       " datatype: ",
@@ -85,13 +85,13 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         if (ccl::ze::get_device_family(global_stream->get_ze_device()) ==
                 ccl::device_family::family6 &&
             dtype == ccl::datatype::float64) {
-            LOG_DEBUG("dg2_allreduce does not support fp64");
+            LOG_DEBUG("arc_allreduce does not support fp64");
             done = false;
             return e;
         }
         LOG_DEBUG(
-            "invoking allreduce LL256 kernel dg2_allreduce, count:", count, " datatype: ", dtype);
-        e = dg2_allreduce(send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
+            "invoking allreduce LL256 kernel arc_allreduce, count:", count, " datatype: ", dtype);
+        e = arc_allreduce(send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
         LOG_DEBUG("invoking allreduce LL256 kernel, count:", count, " datatype: ", dtype, " done");
         return e;
     }

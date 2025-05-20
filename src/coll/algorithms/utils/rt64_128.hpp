@@ -13,7 +13,7 @@ struct Rt64_128_PCIE {
     constexpr static size_t wireCapacityInType = wireCapacity / sizeof(T);
     constexpr static size_t wireTransElems = wireTransSize / sizeof(T);
 
-#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_BMG)
+#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_ARCB)
     constexpr static auto CommReadCacheCtrl = CacheCtrl::L1UC_L3C;
     constexpr static auto CommWriteCacheCtrl = CacheCtrl::L1UC_L3WB;
 #else
@@ -102,7 +102,7 @@ struct Rt64_128_PCIE {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
 #pragma unroll
         for (int i = 0; i < unroll; ++i) {
-#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_BMG)
+#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_ARCB)
             asm volatile("mov (M1, 1) %0(3, 3)<1> %1(0, 0)<0;1,0>\n"
                          "mov (M1, 1) %0(3, 7)<1> %1(0, 0)<0;1,0>\n"
                          "mov (M1, 1) %0(3, 11)<1> %1(0, 0)<0;1,0>\n"
@@ -135,7 +135,7 @@ struct Rt64_128_PCIE {
 
     static inline void insertFlags(message_t &messages, uint32_t flag) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_BMG)
+#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_ARCB)
         asm volatile("mov (M1, 1) %0(3, 3)<1> %1(0, 0)<0;1,0>\n"
                      "mov (M1, 1) %0(3, 7)<1> %1(0, 0)<0;1,0>\n"
                      "mov (M1, 1) %0(3, 11)<1> %1(0, 0)<0;1,0>\n"
@@ -168,7 +168,7 @@ struct Rt64_128_PCIE {
 #pragma unroll
         for (int i = 0; i < unroll; ++i) {
             if constexpr (SubGroupSize == 16) {
-#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_BMG)
+#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_ARCB)
                 asm volatile("\n"
                              "mov (M1, 1) %0(0, 15)<1> %0(3, 3)<0;1,0>\n"
                              "mov (M1, 1) %0(1, 15)<1> %0(3, 7)<0;1,0>\n"
@@ -203,7 +203,7 @@ struct Rt64_128_PCIE {
     static inline void shuffleData(message_t &messages) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
         if constexpr (SubGroupSize == 16) {
-#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_BMG)
+#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_ARCB)
             asm volatile("\n"
                          "mov (M1, 1) %0(0, 15)<1> %0(3, 3)<0;1,0>\n"
                          "mov (M1, 1) %0(1, 15)<1> %0(3, 7)<0;1,0>\n"
@@ -241,7 +241,7 @@ struct Rt64_128_PCIE {
 #pragma unroll
         for (int i = 0; i < unroll; ++i) {
             if constexpr (SubGroupSize == 16) {
-#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_BMG)
+#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_ARCB)
                 asm volatile("\n"
                              "mov (M1, 1) %0(3, 3)<1> %0(0, 15)<0;1,0>\n"
                              "mov (M1, 1) %0(3, 7)<1> %0(1, 15)<0;1,0>\n"
@@ -276,7 +276,7 @@ struct Rt64_128_PCIE {
     static inline void restoreData(message_t &messages) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
         if constexpr (SubGroupSize == 16) {
-#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_BMG)
+#if defined(CCL_SYCL_ENABLE_PVC) || defined(CCL_SYCL_ENABLE_ARCB)
             asm volatile("\n"
                          "mov (M1, 1) %0(3, 3)<1> %0(0, 15)<0;1,0>\n"
                          "mov (M1, 1) %0(3, 7)<1> %0(1, 15)<0;1,0>\n"

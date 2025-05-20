@@ -8,14 +8,14 @@
 // When split barrier is not supported, signal become null,
 // wait will be both signal and wait.
 static inline void sbarrier_signal_compat(bool p2p) {
-#if defined(CCL_SYCL_ENABLE_BMG) && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+#if defined(CCL_SYCL_ENABLE_ARCB) && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
     if (!p2p)
         sbarrier_signal();
 #endif
 }
 
 static inline void sbarrier_wait_compat(bool p2p) {
-#if defined(CCL_SYCL_ENABLE_BMG) && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+#if defined(CCL_SYCL_ENABLE_ARCB) && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
     if (!p2p)
         sbarrier_wait();
 #endif
@@ -45,7 +45,7 @@ protected:
 
 public:
     constexpr static size_t nSlot = 4;
-#if defined(CCL_SYCL_ENABLE_BMG)
+#if defined(CCL_SYCL_ENABLE_ARCB)
     constexpr static size_t maxLaunch = 64 * 20;
 #else
     constexpr static size_t maxLaunch = 64 * 64;

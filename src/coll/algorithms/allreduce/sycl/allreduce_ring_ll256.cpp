@@ -36,7 +36,7 @@ static inline message_t sum_kernel(message_t &dst, message_t &src, const ccl_dat
         case ccl::datatype::uint32: data = _sum<uint32_t>(dst, src); break;
         case ccl::datatype::int64: data = _sum<int64_t>(dst, src); break;
         case ccl::datatype::uint64: data = _sum<uint64_t>(dst, src); break;
-#if defined(CCL_SYCL_ENABLE_BMG) || defined(CCL_SYCL_ENABLE_PVC)
+#if defined(CCL_SYCL_ENABLE_ARCB) || defined(CCL_SYCL_ENABLE_PVC)
         case ccl::datatype::float64: data = _sum<double>(dst, src); break;
 #endif
         default:
@@ -95,7 +95,7 @@ static inline void recv_reduce_copy_send(sycl::sub_group &sg,
 #endif
 }
 
-sycl::event dg2_ll256_allreduce(const void *src,
+sycl::event arc_ll256_allreduce(const void *src,
                                 void *dst,
                                 size_t count,
                                 ccl::datatype dtype,
@@ -168,7 +168,7 @@ sycl::event dg2_ll256_allreduce(const void *src,
 
         int next_rank = (local_world_rank + 1) % local_world_size;
 
-        char *local_peer_bufs[DG2_NUM];
+        char *local_peer_bufs[ARC_NUM];
 #if 0
         auto [local_tmp_buf, remote_ptrs] = node_comm->get_all_tmp_bufs(true);
         for (int i = 0; i < local_world_size; i++) {
@@ -380,7 +380,7 @@ sycl::event dg2_ll256_allreduce(const void *src,
     return sycl_e;
 }
 
-ccl::event dg2_allreduce(const void *src,
+ccl::event arc_allreduce(const void *src,
                          void *dst,
                          size_t count,
                          ccl::datatype dtype,
@@ -389,7 +389,7 @@ ccl::event dg2_allreduce(const void *src,
                          ccl_stream *global_stream) {
     coll_init(comm, global_stream);
 
-    auto e = dg2_ll256_allreduce(src, dst, count, dtype, reduction, comm, global_stream);
+    auto e = arc_ll256_allreduce(src, dst, count, dtype, reduction, comm, global_stream);
 
     return ccl::event::create_from_native(e);
 }
