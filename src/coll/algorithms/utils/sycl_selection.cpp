@@ -143,6 +143,10 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                 "SYCL based Allgather/Allgatherv in multiple node mode supports only MPI transport");
 
             ccl_comm* r2r_comm = param.comm->get_r2r_comm().get();
+
+            RETURN_FALSE_IF(
+                r2r_comm->size() > 8,
+                "SYCL based Allgather/Allgatherv is not supported at the moment for the larger scale");
             // Since SYCL based Allgatherv supports only equal receive counts,
             // (send_count == recv_counts[i]) we can simplify the operation
             size_t scaleout_count = r2r_comm->size() * param.count;
