@@ -1223,9 +1223,88 @@ CCL_SYCL_ALLREDUCE_SCALEOUT
    * - ``ring``
      - Ring implementation based on ring ``REDUCE_SCATTER`` followed by ring ``ALLGATHER``.
     
-**Description** 
+**Description**
 
 Use this environment variable to specify the algorithm for ``ALLREDUCE``. Currently, the selected algorithm is used for all message sizes. 
+
+BROADCAST
+=========
+
+CCL_SYCL_BROADCAST_TMP_BUF  
+--------------------------
+
+**Syntax**
+
+::
+
+  CCL_SYCL_BROADCAST_TMP_BUF=<value>
+
+ 
+**Arguments**
+
+.. list-table::
+   :widths: 25 50
+   :align: left
+
+   * - <value>
+     - Description
+   * - ``1``
+     - Uses a persistent temporary buffer to perform the `BROADCAST` operation. 
+   * - ``0``
+     - Performs an IPC handle exchange, avoiding copies to temporary buffers. Default value. 
+ 
+**Description** 
+
+Specifies if the ``BROADCAST`` implementation should use a persistent temporary buffer or not. The implementation with temporary buffers makes the collective fully asynchronous, but adds some additional overhead due to the extra copy of the user buffer to a (persistent) temporary buffer. The current default uses Level Zero IPC support to avoid the copies to the temporary buffer. 
+
+
+CCL_SYCL_BROADCAST_SMALL_THRESHOLD 
+----------------------------------
+
+**Syntax**
+
+::
+
+  CCL_SYCL_BROADCAST_SMALL_THRESHOLD=<value> 
+
+**Arguments**
+
+.. list-table::
+   :widths: 25 50
+   :align: left
+
+   * - <value>
+     - Description
+   * - ``>=0``
+     - Threshold in bytes to specify the small-size algorithm. Default value is `524288`. 
+
+**Description** 
+
+`BROADCAST` collectives with message sizes smaller than the specified threshold will use an algorithm specialized for small-sized messages. 
+
+CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD 
+-------------------------------------
+
+**Syntax**
+
+::
+  
+  CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD=<value> 
+ 
+**Arguments** 
+
+.. list-table::
+   :widths: 25 50
+   :align: left
+
+   * - <value>
+     - Description
+   * - ``>=0``
+     - Threshold in bytes to specify when scale-out broadcast uses SYCL kernel-based implementation. Default value is `4294967296` (`4GiB` in bytes). 
+
+**Description**
+
+For `BROADCAST` collectives, with message sizes below this threshold in bytes, the SYCL path is chosen to execute the collective operation. For message sizes exceeding this threshold, the implementation will switch to the Level Zero Path. 
 
 REDUCE SCATTER
 ==============
