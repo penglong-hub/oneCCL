@@ -347,7 +347,7 @@ build()
         "${CMAKE_ADDITIONAL_OPTIONS}"
     fi
 
-    log TEMP=${TMP_MAKE_DIR} make -j$MAKE_JOB_COUNT VERBOSE=1 install
+    log TEMP=${TMP_MAKE_DIR} IGC_VISAOptions=-activeThreadsOnlyBarrier make -j$MAKE_JOB_COUNT VERBOSE=1 install
     CheckCommandExitCode $? "build failed"
 }
 
