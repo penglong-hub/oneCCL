@@ -222,7 +222,7 @@ static sycl::event transpose(sycl::queue& q,
 #define USE_OOO_QUEUE 0
 #if USE_OOO_QUEUE
     // out of order queue
-    static sycl::queue q_worker(q.get_device());
+    static sycl::queue q_worker(q.get_context(), q.get_device());
     std::vector<sycl::event> evs;
 #else
     sycl::queue q_worker = q;
@@ -309,13 +309,12 @@ static sycl::event rearrange(sycl::queue& q,
 //#define PRINT_TIMING
 
 static bool do_fallback_to_scheduler(size_t size) {
-    if (size > ccl::global_data::env().sycl_reduce_scatter_scaleout_threshold)
-        return true;
-    if (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
-        (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto" ||
-         ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "direct"))
-        return true;
-    return false;
+    bool is_above_threshold = size > ccl::global_data::env().sycl_reduce_scatter_scaleout_threshold;
+    bool exception_cases = (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
+                            (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto" ||
+                             ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "direct"));
+
+    return is_above_threshold || exception_cases;
 }
 
 ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
@@ -356,7 +355,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
     // only do scale-out or small message sizes
     if (node_comm->size() == 1) {
         sycl_reduce_scatter_tune_attr scaleout_tune_attr = reduce_scatter_select_tune_attr(
-            recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size(), ccl_dtype);
+            recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
         ev = reduce_scatter_scaleout_sycl(
             q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, true, scaleout_tune_attr, done);
 
@@ -473,8 +472,8 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         // scale out
         evs.clear();
         evs.push_back(std::move(ev));
-        sycl_reduce_scatter_tune_attr scaleout_tune_attr =
-            reduce_scatter_select_tune_attr(pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
+        sycl_reduce_scatter_tune_attr scaleout_tune_attr = reduce_scatter_select_tune_attr(
+            pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
         void* scaleout_recv_buf = (char*)recv_buf + displ * ccl_dtype.size();
         ev = reduce_scatter_scaleout_sycl(q,
                                           scaleup_buf,

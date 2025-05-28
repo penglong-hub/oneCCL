@@ -32,7 +32,7 @@ static std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::eve
     return ret;
 }
 
-static std::vector<sycl::device> select_devices(size_t required_size) {
+static std::vector<sycl::device> select_devices() {
     // Find and initialize Level-Zero devices and queues
     std::vector<sycl::device> devices;
     std::vector<sycl::queue> queues;
@@ -49,11 +49,6 @@ static std::vector<sycl::device> select_devices(size_t required_size) {
                 }
             }
         }
-    }
-
-    if (devices.size() < required_size) {
-        std::cerr << "Not enough devices for all ranks" << std::endl;
-        throw "Not enough devices for all ranks";
     }
 
     return devices;
@@ -105,16 +100,16 @@ public:
                  size_t comm_rank,
                  create_kvs_function create_kvs,
                  create_comm_function create_comm)
-            : devices(select_devices(comm_size)),
+            : devices(select_devices()),
               context(devices),
               q(context,
-                devices[comm_rank],
+                devices[comm_rank % devices.size()],
                 sycl::property_list{ sycl::property::queue::in_order{} }),
               count(count),
               send_buf(sycl::aligned_alloc_device<int>(4 * 1024, send_buf_size, q)),
               recv_buf(sycl::aligned_alloc_device<int>(4 * 1024, recv_buf_size, q)),
               kvs(create_kvs(comm_size, comm_rank)),
-              ccl_device(ccl::create_device(devices[comm_rank])),
+              ccl_device(ccl::create_device(devices[comm_rank % devices.size()])),
               ccl_context(ccl::create_context(context)),
               comm(create_comm(comm_size,
                                comm_rank,

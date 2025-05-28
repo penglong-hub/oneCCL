@@ -400,7 +400,7 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
 
     if (newrank != -1) {
         // out-of-order queue
-        sycl::queue q_worker(q.get_device());
+        sycl::queue q_worker(q.get_context(), q.get_device());
 
         std::vector<size_t> newcnts(pow2, count / pow2);
         std::vector<size_t> newdisps(pow2);

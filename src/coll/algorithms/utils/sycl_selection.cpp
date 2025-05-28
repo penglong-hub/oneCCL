@@ -1,4 +1,6 @@
 #include "coll/algorithms/utils/sycl_selection.hpp"
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "common/log/log.hpp"
 
 bool can_use_sycl_kernels(const ccl_selector_param& param) {
 // TODO: mitigate overhead added by can_use_sycl_kernels
@@ -333,7 +335,16 @@ static sycl_allreduce_tune_attr allreduce_select_large_algorithm(size_t size, si
 // TODO: collect larger scale to enable >64 nodes selection
 static sycl_allreduce_tune_attr allreduce_auto_select_tune_attr(size_t size,
                                                                 size_t comm_size,
-                                                                ccl_datatype ccl_dtype) {
+                                                                ccl_datatype ccl_dtype,
+                                                                bool is_recording) {
+    if (is_recording) {
+        if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+            return { allreduce_scaleout_algo::direct };
+        }
+        else {
+            CCL_THROW("ofi transport does not support scaleout recording");
+        }
+    }
     // small message size
     // direct is the best option based on the latest perf results
     // and message/comm size ranges
@@ -379,12 +390,16 @@ static sycl_allreduce_tune_attr allreduce_auto_select_tune_attr(size_t size,
 // TODO: work on selection framework MLSL-3253
 sycl_allreduce_tune_attr allreduce_select_tune_attr(size_t size,
                                                     size_t comm_size,
-                                                    ccl_datatype ccl_dtype) {
+                                                    ccl_datatype ccl_dtype,
+                                                    bool is_recording) {
     if (ccl::global_data::env().sycl_allreduce_scaleout_algo == "auto") {
-        return allreduce_auto_select_tune_attr(size, comm_size, ccl_dtype);
+        return allreduce_auto_select_tune_attr(size, comm_size, ccl_dtype, is_recording);
     }
     if (ccl::global_data::env().sycl_allreduce_scaleout_algo == "direct") {
         return { allreduce_scaleout_algo::direct };
+    }
+    if (is_recording) {
+        CCL_THROW("sycl graph scaleout does not support ring and rabenseifner algorithms");
     }
     if (ccl::global_data::env().sycl_allreduce_scaleout_algo == "rabenseifner") {
         size_t chunk_size =
@@ -446,7 +461,16 @@ static sycl_reduce_scatter_tune_attr reduce_scatter_select_large_algorithm(size_
 
 static sycl_reduce_scatter_tune_attr reduce_scatter_auto_select_tune_attr(size_t size,
                                                                           size_t comm_size,
-                                                                          ccl_datatype ccl_dtype) {
+                                                                          ccl_datatype ccl_dtype,
+                                                                          bool is_recording) {
+    if (is_recording) {
+        if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+            return { reduce_scatter_scaleout_algo::direct };
+        }
+        else {
+            CCL_THROW("ofi transport does not support scaleout recording");
+        }
+    }
     // small message size
     // direct is the best option based on the latest perf results
     // and message/comm size ranges
@@ -491,12 +515,16 @@ static sycl_reduce_scatter_tune_attr reduce_scatter_auto_select_tune_attr(size_t
 
 sycl_reduce_scatter_tune_attr reduce_scatter_select_tune_attr(size_t size,
                                                               size_t comm_size,
-                                                              ccl_datatype ccl_dtype) {
+                                                              ccl_datatype ccl_dtype,
+                                                              bool is_recording) {
     if (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto") {
-        return reduce_scatter_auto_select_tune_attr(size, comm_size, ccl_dtype);
+        return reduce_scatter_auto_select_tune_attr(size, comm_size, ccl_dtype, is_recording);
     }
     if (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "direct") {
         return { reduce_scatter_scaleout_algo::direct };
+    }
+    if (is_recording) {
+        CCL_THROW("sycl graph scaleout does not support ring and rabenseifner algorithms");
     }
     if (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "ring") {
         size_t chunk_size =
@@ -509,7 +537,17 @@ sycl_reduce_scatter_tune_attr reduce_scatter_select_tune_attr(size_t size,
 // allgatherv
 static sycl_allgatherv_tune_attr allgatherv_auto_select_tune_attr(size_t size,
                                                                   size_t comm_size,
-                                                                  ccl_datatype ccl_dtype) {
+                                                                  ccl_datatype ccl_dtype,
+                                                                  bool is_recording) {
+    if (is_recording) {
+        if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+            return { allgatherv_scaleout_algo::direct };
+        }
+        else {
+            CCL_THROW("ofi transport does not support scaleout recording");
+        }
+    }
+
     if (ccl::global_data::env().atl_transport != ccl_atl_mpi) {
         return { allgatherv_scaleout_algo::ring };
     }
@@ -527,12 +565,16 @@ static sycl_allgatherv_tune_attr allgatherv_auto_select_tune_attr(size_t size,
 
 sycl_allgatherv_tune_attr allgatherv_select_tune_attr(size_t size,
                                                       size_t comm_size,
-                                                      ccl_datatype ccl_dtype) {
+                                                      ccl_datatype ccl_dtype,
+                                                      bool is_recording) {
     if (ccl::global_data::env().sycl_allgatherv_scaleout_algo == "auto") {
-        return allgatherv_auto_select_tune_attr(size, comm_size, ccl_dtype);
+        return allgatherv_auto_select_tune_attr(size, comm_size, ccl_dtype, is_recording);
     }
     if (ccl::global_data::env().sycl_allgatherv_scaleout_algo == "direct") {
         return { allgatherv_scaleout_algo::direct };
+    }
+    if (is_recording) {
+        CCL_THROW("sycl graph scaleout does not support ring and rabenseifner algorithms");
     }
     if (ccl::global_data::env().sycl_allgatherv_scaleout_algo == "ring") {
         size_t chunk_size =

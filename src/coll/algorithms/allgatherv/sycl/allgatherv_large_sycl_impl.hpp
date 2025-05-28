@@ -253,7 +253,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
     const size_t dsize = ccl_dtype.size();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
 
-    static sycl::queue q_worker(q.get_device());
+    static sycl::queue q_worker(q.get_context(), q.get_device());
     static sycl::queue q_copy = get_mce_queue(q);
 
     sycl::queue q_use = q_worker;

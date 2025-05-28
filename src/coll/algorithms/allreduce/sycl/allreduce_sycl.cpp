@@ -578,8 +578,11 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
 
         // scaleout allreduce phase
         {
-            sycl_allreduce_tune_attr scaleout_tune_attr = allreduce_select_tune_attr(
-                counts_per_rank * ccl_dtype.size(), r2r_comm->size(), ccl_dtype);
+            sycl_allreduce_tune_attr scaleout_tune_attr =
+                allreduce_select_tune_attr(counts_per_rank * ccl_dtype.size(),
+                                           r2r_comm->size(),
+                                           ccl_dtype,
+                                           use_recording_path(q));
             LOG_DEBUG("allreduce_sycl scaleout count: ",
                       count,
                       " and scaleout_count: ",

@@ -222,7 +222,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
 
         sycl::queue q = global_stream->get_native_stream();
-        sycl::queue q_worker(q.get_device());
+        sycl::queue q_worker(q.get_context(), q.get_device());
 
         // alloc sync pointers to be used for global comm_barrier across ranks
         constexpr int num_slots = ccl_comm_barrier_data::slots;
@@ -475,7 +475,7 @@ void coll_initExt(ccl_comm *comm,
         ccl_large_tmp_bufs &comm_large_tmp_bufs = node_comm->get_large_tmp_bufs();
 
         sycl::queue q = global_stream->get_native_stream();
-        sycl::queue q_worker(q.get_device());
+        sycl::queue q_worker(q.get_context(), q.get_device());
 
         // alloc sync pointers to be used for global comm_barrier across ranks
         constexpr int num_slots = ccl_comm_barrier_data::slots;
