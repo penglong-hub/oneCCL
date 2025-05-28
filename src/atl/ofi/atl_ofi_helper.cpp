@@ -1433,14 +1433,14 @@ int atl_ofi_is_allowed_nic_name(atl_ofi_ctx_t& ctx, struct fi_info* info) {
         should_include = 1;
     }
 
-    for (auto& name : include_names) {
+    for (const auto& name : include_names) {
         if (nic_name.substr(0, name.size()) == name) {
             should_include = 1;
             break;
         }
     }
 
-    for (auto& name : exclude_names) {
+    for (const auto& name : exclude_names) {
         if (nic_name.substr(0, name.size()) == name) {
             should_exclude = 1;
             break;
