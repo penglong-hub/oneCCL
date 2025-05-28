@@ -1,4 +1,5 @@
 
+#include <chrono>
 #include <oneapi/ccl.hpp>
 #include <sycl/sycl.hpp>
 
@@ -16,9 +17,20 @@ typedef std::shared_ptr<ccl::kvs> (*create_kvs_function)(size_t size, size_t ran
 
 // forward function declarations -----------------------------
 
-static void run_test_scenario_unguarded(TestInstance& test_instance);
+static void run_test_scenario_unguarded(TestInstance& test_instance,
+                                        size_t iterations_in_batch,
+                                        size_t iterations_in_recording);
 
 // helper functions ------------------------------------------
+
+static std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event>& deps) {
+    std::vector<sycl::event> ret;
+    ret.reserve(deps.size());
+    for (auto& dep : deps) {
+        ret.push_back(dep.get_native());
+    }
+    return ret;
+}
 
 static std::vector<sycl::device> select_devices(size_t required_size) {
     // Find and initialize Level-Zero devices and queues
@@ -47,11 +59,11 @@ static std::vector<sycl::device> select_devices(size_t required_size) {
     return devices;
 }
 
-static uint64_t get_millis() {
-    auto time_now = std::chrono::system_clock::now();
+static uint64_t get_microseconds() {
+    auto time_now = std::chrono::steady_clock::now();
     auto time_since_epoch = time_now.time_since_epoch();
     auto time_since_epoch_millis =
-        std::chrono::duration_cast<std::chrono::milliseconds>(time_since_epoch).count();
+        std::chrono::duration_cast<std::chrono::microseconds>(time_since_epoch).count();
     return static_cast<uint64_t>(time_since_epoch_millis);
 }
 
@@ -136,7 +148,11 @@ public:
     }
 
     virtual void init_clear_buffers() = 0;
-    virtual ccl::event run_test() = 0;
+    // manipulate input buffers
+    //
+    // should be executed on input buffers and recordable
+    virtual std::vector<ccl::event> pre_run(const std::vector<ccl::event>& deps) = 0;
+    virtual ccl::event run_test(const std::vector<ccl::event>& deps) = 0;
     virtual void check_test() = 0;
     virtual void reinit(size_t new_count) = 0;
 
@@ -179,14 +195,13 @@ public:
         std::cout << "clear init completed" << std::endl;
     }
 
-    ccl::event run_test() {
+    std::vector<ccl::event> pre_run(const std::vector<ccl::event>& deps) {
+        const size_t l_rank = comm_rank;
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
-        const size_t l_size = comm_size;
-        const size_t l_rank = comm_rank;
 
-        /* open buffers and modify them on the device side */
-        auto e = q.submit([&](auto& h) {
+        sycl::event e = q.submit([&](auto& h) {
+            h.depends_on(get_sycl_events(deps));
             h.parallel_for(count, [=](auto id) {
                 // rank 0:  [1, 2, 3, 4]
                 // rank 1:  [2, 3, 4, 5]
@@ -198,10 +213,14 @@ public:
                 recv_buf[id] = -1;
             });
         });
-        std::vector<ccl::event> deps;
-        deps.push_back(ccl::create_event(e));
 
-        /* invoke allreduce */
+        std::vector<ccl::event> ret;
+        ret.push_back(ccl::event::create_from_native(e));
+
+        return ret;
+    }
+
+    ccl::event run_test(const std::vector<ccl::event>& deps) {
         auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
         return ccl::allreduce(send_buf,
                               recv_buf,
@@ -314,15 +333,14 @@ public:
         std::cout << "clear init completed" << std::endl;
     }
 
-    ccl::event run_test() {
+    std::vector<ccl::event> pre_run(const std::vector<ccl::event>& deps) {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
-        const size_t l_size = comm_size;
         const size_t l_rank = comm_rank;
         const size_t captured_count = this->count;
 
-        /* open buffers and modify them on the device side */
         auto e = q.submit([&](auto& h) {
+            h.depends_on(get_sycl_events(deps));
             h.parallel_for(count * comm_size, [=](auto id) {
                 // rank 0:  [1, 2, 3, 4]
                 // rank 1:  [2, 3, 4, 5]
@@ -335,10 +353,14 @@ public:
                     recv_buf[id] = -1;
             });
         });
-        std::vector<ccl::event> deps;
-        deps.push_back(ccl::create_event(e));
 
-        /* invoke allreduce */
+        std::vector<ccl::event> ret;
+        ret.push_back(ccl::event::create_from_native(e));
+
+        return ret;
+    }
+
+    ccl::event run_test(const std::vector<ccl::event>& deps) {
         auto attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
         return ccl::reduce_scatter(send_buf,
                                    recv_buf,
@@ -458,15 +480,14 @@ public:
         std::cout << "clear init completed" << std::endl;
     }
 
-    ccl::event run_test() {
+    std::vector<ccl::event> pre_run(const std::vector<ccl::event>& deps) {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
-        const size_t l_size = comm_size;
         const size_t l_rank = comm_rank;
         const size_t captured_count = this->count;
 
-        /* open buffers and modify them on the device side */
         auto e = q.submit([&](auto& h) {
+            h.depends_on(get_sycl_events(deps));
             h.parallel_for(count * comm_size, [=](auto id) {
                 // rank 0:  [1, 2, 3, 4]
                 // rank 1:  [2, 3, 4, 5]
@@ -480,10 +501,13 @@ public:
                 recv_buf[id] = -1;
             });
         });
-        std::vector<ccl::event> deps;
-        deps.push_back(ccl::create_event(e));
 
-        /* invoke allreduce */
+        std::vector<ccl::event> ret;
+        ret.push_back(ccl::event::create_from_native(e));
+
+        return ret;
+    }
+    ccl::event run_test(const std::vector<ccl::event>& deps) {
         auto attr = ccl::create_operation_attr<ccl::allgather_attr>();
         return ccl::allgather(
             send_buf, recv_buf, count, ccl::datatype::int32, comm, stream, attr, deps);
@@ -588,15 +612,15 @@ public:
         std::cout << "clear init completed" << std::endl;
     }
 
-    ccl::event run_test() {
+    std::vector<ccl::event> pre_run(const std::vector<ccl::event>& deps) {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
         const size_t l_size = comm_size;
         const size_t l_rank = comm_rank;
         const size_t captured_count = this->count;
 
-        /* open buffers and modify them on the device side */
         auto e = q.submit([&](auto& h) {
+            h.depends_on(get_sycl_events(deps));
             h.parallel_for(count * comm_size, [=](auto id) {
                 // rank 0:  [1,  2,  3,  4]
                 // rank 1:  [5,  6,  7,  8]
@@ -608,10 +632,14 @@ public:
                 recv_buf[id] = -4;
             });
         });
-        std::vector<ccl::event> deps;
-        deps.push_back(ccl::create_event(e));
 
-        /* invoke allreduce */
+        std::vector<ccl::event> ret;
+        ret.push_back(ccl::event::create_from_native(e));
+
+        return ret;
+    }
+
+    ccl::event run_test(const std::vector<ccl::event>& deps) {
         auto attr = ccl::create_operation_attr<ccl::alltoall_attr>();
         return ccl::alltoall(
             send_buf, recv_buf, count, ccl::datatype::int32, comm, stream, attr, deps);
@@ -718,13 +746,13 @@ public:
         std::cout << "clear init completed" << std::endl;
     }
 
-    ccl::event run_test() {
+    std::vector<ccl::event> pre_run(const std::vector<ccl::event>& deps) {
         int* send_buf = this->send_buf;
         int* recv_buf = this->recv_buf;
         const size_t l_rank = comm_rank;
 
-        /* open buffers and modify them on the device side */
         auto e = q.submit([&](auto& h) {
+            h.depends_on(get_sycl_events(deps));
             h.parallel_for(count, [=](auto id) {
                 // rank 0:  [1, 2, 3, 4]
                 // rank 1:  [2, 3, 4, 5]
@@ -736,10 +764,13 @@ public:
                 recv_buf[id] = -1;
             });
         });
-        std::vector<ccl::event> deps;
-        deps.push_back(ccl::create_event(e));
 
-        /* invoke allreduce */
+        std::vector<ccl::event> ret;
+        ret.push_back(ccl::event::create_from_native(e));
+
+        return ret;
+    }
+    ccl::event run_test(const std::vector<ccl::event>& deps) {
         auto attr = ccl::create_operation_attr<ccl::broadcast_attr>();
         return ccl::broadcast(
             send_buf, recv_buf, count, ccl::datatype::int32, 1, comm, stream, attr, deps);
@@ -810,13 +841,15 @@ public:
 
 // test runner code ------------------------------------------
 
-static void run_test_scenario(TestInstance& test_instance) {
+static void run_test_scenario(TestInstance& test_instance,
+                              size_t iterations_in_batch,
+                              size_t iterations_in_recording) {
     if (test_instance.get_comm_rank() == 0) {
         std::cout << "Running size for int buffer count: " << test_instance.get_count()
                   << std::endl;
     }
     try {
-        run_test_scenario_unguarded(test_instance);
+        run_test_scenario_unguarded(test_instance, iterations_in_batch, iterations_in_recording);
     }
     catch (const sycl::exception& e) {
         std::cout << "EXCEPTION OCCURRED:" << std::endl
@@ -827,30 +860,11 @@ static void run_test_scenario(TestInstance& test_instance) {
     }
 }
 
-static void run_stress_test_scenario(TestInstance& test_instance, size_t repetitions) {
-    if (test_instance.get_comm_rank() == 0) {
-        std::cout << "Running stress test size for int buffer count: " << test_instance.get_count()
-                  << std::endl;
-    }
-    try {
-        for (size_t i = 0; i < repetitions; ++i) {
-            run_test_scenario_unguarded(test_instance);
-        }
-    }
-    catch (const sycl::exception& e) {
-        std::cout << "EXCEPTION OCCURRED:" << std::endl
-                  << e.what() << std::endl
-                  << std::endl
-                  << std::endl;
-        throw;
-    }
-}
-
-static void run_test_scenario_unguarded(TestInstance& test_instance) {
+static void run_test_scenario_unguarded(TestInstance& test_instance,
+                                        size_t iterations_in_batch,
+                                        size_t iterations_in_recording) {
     std::vector<uint64_t> timestamps;
-    timestamps.reserve(5);
-
-    const size_t iterations_in_batch = 100;
+    timestamps.reserve(10);
 
     size_t rank = test_instance.get_comm_rank();
 
@@ -858,12 +872,13 @@ static void run_test_scenario_unguarded(TestInstance& test_instance) {
     {
         if (rank == 0)
             std::cout << "warmup" << std::endl;
-        timestamps.push_back(get_millis());
-        for (size_t i = 0; i < iterations_in_batch; ++i)
-            test_instance.run_test().wait();
-        // test_instance.check_test();
+        timestamps.push_back(get_microseconds());
+        for (size_t i = 0; i < iterations_in_batch; ++i) {
+            auto deps = test_instance.pre_run({});
+            test_instance.run_test(deps).wait();
+        }
 
-        timestamps.push_back(get_millis());
+        timestamps.push_back(get_microseconds());
         if (rank == 0)
             std::cout << "warmup done" << std::endl;
     }
@@ -881,17 +896,24 @@ static void run_test_scenario_unguarded(TestInstance& test_instance) {
     {
         if (rank == 0)
             std::cout << "run" << std::endl;
-        timestamps.push_back(get_millis());
-        for (size_t i = 0; i < iterations_in_batch; ++i)
-            test_instance.run_test().wait();
-        timestamps.push_back(get_millis());
+        timestamps.push_back(get_microseconds());
+        for (size_t i = 0; i < iterations_in_batch; ++i) {
+            std::vector<ccl::event> deps{};
+            for (size_t i = 0; i < iterations_in_recording; ++i) {
+                deps = test_instance.pre_run(deps);
+                std::vector<ccl::event> tmp;
+                tmp.push_back(test_instance.run_test(deps));
+                deps = std::move(tmp);
+            }
+        }
+        timestamps.push_back(get_microseconds());
         if (rank == 0)
             std::cout << "run done" << std::endl;
     }
     test_instance.check_test();
     test_instance.init_clear_buffers();
 
-    timestamps.push_back(get_millis());
+    timestamps.push_back(get_microseconds());
 
     sycl::ext::oneapi::experimental::command_graph graph(test_instance.get_queue().get_context(),
                                                          test_instance.get_queue().get_device());
@@ -900,9 +922,17 @@ static void run_test_scenario_unguarded(TestInstance& test_instance) {
             std::cout << "record" << std::endl;
         }
         graph.begin_recording(test_instance.get_queue());
-        // ccl::event e = test_instance.run_test();
-        test_instance.run_test();
+
+        std::vector<ccl::event> deps{};
+        for (size_t i = 0; i < iterations_in_recording; ++i) {
+            deps = test_instance.pre_run(deps);
+            std::vector<ccl::event> tmp;
+            tmp.push_back(test_instance.run_test(deps));
+            deps = std::move(tmp);
+        }
+
         graph.end_recording();
+
         if (rank == 0) {
             std::cout << "record done" << std::endl;
         }
@@ -912,7 +942,7 @@ static void run_test_scenario_unguarded(TestInstance& test_instance) {
         std::cout << "finalized" << std::endl;
     }
 
-    timestamps.push_back(get_millis());
+    timestamps.push_back(get_microseconds());
 
     test_instance.init_clear_buffers();
 
@@ -921,10 +951,10 @@ static void run_test_scenario_unguarded(TestInstance& test_instance) {
             std::cout << "graph first replay" << std::endl;
         }
         // replay the graph thing
-        timestamps.push_back(get_millis());
+        timestamps.push_back(get_microseconds());
         for (size_t i = 0; i < iterations_in_batch; ++i)
             test_instance.get_queue().ext_oneapi_graph(executable_graph).wait();
-        timestamps.push_back(get_millis());
+        timestamps.push_back(get_microseconds());
         if (rank == 0) {
             std::cout << "graph first replay done" << std::endl;
         }
@@ -938,10 +968,10 @@ static void run_test_scenario_unguarded(TestInstance& test_instance) {
             std::cout << "graph second replay" << std::endl;
         }
         // replay the graph thing
-        timestamps.push_back(get_millis());
+        timestamps.push_back(get_microseconds());
         for (size_t i = 0; i < iterations_in_batch; ++i)
             test_instance.get_queue().ext_oneapi_graph(executable_graph).wait();
-        timestamps.push_back(get_millis());
+        timestamps.push_back(get_microseconds());
         if (rank == 0) {
             std::cout << "graph second replay done" << std::endl;
         }
