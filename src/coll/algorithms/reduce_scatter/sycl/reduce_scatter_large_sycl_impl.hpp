@@ -9,13 +9,14 @@ void inline read_reduce_write_kernel(std::array<void *, MAX_GPUS> pair_ptrs,
                                      std::array<void *, MAX_GPUS> local_ptrs,
                                      std::array<void *, MAX_GPUS> even_ptrs,
                                      const bool is_multi_tile,
-                                     size_t idx) {
+                                     size_t idx,
+                                     ccl::reduction reduction) {
     if (is_multi_tile) {
 #pragma unroll
         for (int i = 0; i < N; i++) {
             const T pair_val = ((T *)pair_ptrs[i])[idx];
             const T local_val = ((T *)local_ptrs[i])[idx];
-            const T red_val = pair_val + local_val;
+            const T red_val = reduction_operation<T>(pair_val, local_val, reduction);
             ((T *)even_ptrs[i])[idx] = red_val;
         }
     }
@@ -33,19 +34,20 @@ void inline read_reduce_write(std::array<void *, MAX_GPUS> pair_ptrs,
                               std::array<void *, MAX_GPUS> even_ptrs,
                               const bool is_multi_tile,
                               const size_t count,
-                              const sycl::nd_item<1> it) {
+                              const sycl::nd_item<1> it,
+                              ccl::reduction reduction) {
     const size_t idx = it.get_global_linear_id();
 
     const size_t packed_count = count / vec_size;
 
     if (idx < packed_count) {
         using AT = sycl::vec<T, vec_size>;
-        read_reduce_write_kernel<AT, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, idx);
+        read_reduce_write_kernel<AT, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, idx, reduction);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            read_reduce_write_kernel<T, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, new_idx);
+            read_reduce_write_kernel<T, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, new_idx, reduction);
         }
     }
 }
@@ -76,7 +78,7 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
             sycl::nd_range<1>(kernel_size, work_group_size),
             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                 reduce_sum<T, N, vec_size, 1, 0, 0>(
-                    nullptr, recv_ptr, nullptr, src_ptrs, src_ptrs, dummy_kbd, dummy_cbd, count, it);
+                    nullptr, recv_ptr, nullptr, src_ptrs, src_ptrs, dummy_kbd, dummy_cbd, count, it, reduction);
             });
     });
     return work_event;
@@ -353,7 +355,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                     read_reduce_write<T, N, vec_size>(
-                        l_mdfi_send_ptrs, l_send_ptrs, l_xelink_work_ptrs, is_multi_tile, data_count, it);
+                        l_mdfi_send_ptrs, l_send_ptrs, l_xelink_work_ptrs, is_multi_tile, data_count, it, reduction);
 
                     if (nc > 0 && is_multi_gpu) {
                         reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
@@ -364,7 +366,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             dummy_kbd,
                                                             dummy_cbd,
                                                             data_count_prev,
-                                                            it);
+                                                            it,
+                                                            reduction);
                     }
 
                     if (is_tmp_used && nc < num_chunks - 1 && is_multi_tile) {
@@ -405,7 +408,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             dummy_kbd,
                                                             dummy_cbd,
                                                             data_count,
-                                                            it);
+                                                            it,
+                                                            reduction);
                     });
             });
         }

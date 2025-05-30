@@ -245,12 +245,6 @@ ccl::event allreduce_sycl_multi_node_rs_phase(sycl::queue& q,
     ccl::event ev;
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
 
-    // in scale-out case, average kernel is invoked
-    // after scale-up phase calculated the sum first
-    if (reduction == ccl::reduction::avg) {
-        reduction = ccl::reduction::sum;
-    }
-
     if (is_rs_remainder_supported(recv_count, remainder_count, node_comm->size(), ccl_dtype)) {
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::task_begin(
@@ -436,6 +430,13 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
         return ev;
     }
 
+    // for the scale-out case, use sum reduction to calculate the total sum,
+    // then submit average kernel
+    ccl::reduction ar_reduction = reduction;
+    if (reduction == ccl::reduction::avg) {
+        ar_reduction = ccl::reduction::sum;
+    }
+
     // TODO: Sycl allgatherv does not support counts that are non-divisible by the node_comm size.
     //       Once this support is enabled, the algorithm will be simplified.
 
@@ -516,7 +517,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          (char*)recv_buf + displ,
                                          iter_count,
                                          dtype,
-                                         ccl::reduction::sum,
+                                         ar_reduction,
                                          global_comm,
                                          evs,
                                          true, /* original_deps */
@@ -575,7 +576,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                                     remainder_recv_buf,
                                                     remainder_count,
                                                     dtype,
-                                                    reduction,
+                                                    ar_reduction,
                                                     node_comm,
                                                     global_stream,
                                                     evs,
@@ -616,7 +617,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          recv_rank_ptr,
                                          scaleout_counts,
                                          dtype,
-                                         ccl::reduction::sum,
+                                         ar_reduction,
                                          r2r_comm,
                                          evs,
                                          original_deps,

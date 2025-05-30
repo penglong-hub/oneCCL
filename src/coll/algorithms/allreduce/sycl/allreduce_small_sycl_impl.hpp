@@ -11,10 +11,11 @@ template <typename T, int N, int read_all>
 inline void reduce_kernel(void *recv,
                           std::array<void *, MAX_NODE_RANKS> in,
                           std::array<void *, MAX_NODE_RANKS> out,
-                          size_t idx) {
+                          size_t idx,
+                          ccl::reduction reduction) {
     T tmp_arr[N];
     // copy from remote to local array
-    T sum = ((T *)in[0])[idx];
+    T accum = ((T *)in[0])[idx];
 #pragma unroll
     for (int i = 1; i < N; i++) {
         tmp_arr[i] = ((T *)in[i])[idx];
@@ -22,18 +23,18 @@ inline void reduce_kernel(void *recv,
 
     // reduce from local array
     for (int i = 1; i < N; i++) {
-        sum += tmp_arr[i];
+        accum = reduction_operation<T>(accum, tmp_arr[i], reduction);
     }
 
     // write to local recv buffer
     if (read_all) {
-        ((T *)recv)[idx] = sum;
+        ((T *)recv)[idx] = accum;
     }
     // write back to remote tmp buffers
     else {
 #pragma unroll
         for (int i = 0; i < N; i++) {
-            ((T *)out[i])[idx] = sum;
+            ((T *)out[i])[idx] = accum;
         }
     }
 }
@@ -55,7 +56,8 @@ void inline reduce_sum(const void *send,
                        ccl_kernel_barrier_data kernel_barrier_data,
                        const ccl_comm_barrier_data comm_barrier_data,
                        const size_t count,
-                       const sycl::nd_item<1> it) {
+                       const sycl::nd_item<1> it,
+                       ccl::reduction reduction) {
     const size_t idx = it.get_global_linear_id();
 
     const size_t packed_count = count / vec_size;
@@ -89,12 +91,12 @@ void inline reduce_sum(const void *send,
     }
 
     if (use_block && idx < packed_count) {
-        reduce_kernel<AT, N, read_all>(recv, in, out, idx);
+        reduce_kernel<AT, N, read_all>(recv, in, out, idx, reduction);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            reduce_kernel<T, N, read_all>(recv, in, out, new_idx);
+            reduce_kernel<T, N, read_all>(recv, in, out, new_idx, reduction);
         }
     }
 }
@@ -203,7 +205,8 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                                                       kernel_barrier_data,
                                                                       comm_barrier_data,
                                                                       count,
-                                                                      it);
+                                                                      it,
+                                                                      reduction);
                     if (is_recording && it.get_global_linear_id() == 0) {
                         *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                     }
@@ -287,6 +290,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                 constexpr int vec_size = get_num_elements<T, 16>();
                 // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
                 using AT = sycl::marray<sycl::vec<T, vec_size>, 8>;
+                // using AT = sycl::marray<T, vec_size * 8>;
                 kernel_event =
                     reduce_sum_invoke.template operator()<vec_size * 8, 32, 1, 1, AT>(dep_events);
             }
@@ -349,7 +353,8 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                                                           comm_barrier_data,
                                                                           count,
                                                                           count_per_rank,
-                                                                          it);
+                                                                          it,
+                                                                          reduction);
                     });
             });
 

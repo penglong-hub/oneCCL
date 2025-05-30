@@ -129,7 +129,8 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                                                       kernel_barrier_data,
                                                                       comm_barrier_data,
                                                                       count,
-                                                                      it);
+                                                                      it,
+                                                                      reduction);
                         if (is_recording && it.get_global_linear_id() == 0) {
                             *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                         }
@@ -165,7 +166,8 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                                                                     comm_barrier_data,
                                                                                     copy_count,
                                                                                     reduce_count,
-                                                                                    it);
+                                                                                    it,
+                                                                                    reduction);
                         if (is_recording && it.get_global_linear_id() == 0) {
                             *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                         }

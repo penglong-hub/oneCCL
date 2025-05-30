@@ -86,7 +86,8 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                                        dummy_kbd,
                                                        dummy_cbd,
                                                        count_use,
-                                                       it);
+                                                       it,
+                                                       reduction);
             });
     });
     barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -216,7 +217,8 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                                            dummy_kbd,
                                                            dummy_cbd,
                                                            count_use,
-                                                           it);
+                                                           it,
+                                                           reduction);
                 });
         });
         barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -536,7 +538,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                       l_xelink_work_wr_ptrs,
                                                       is_multi_tile,
                                                       data_count,
-                                                      it);
+                                                      it,
+                                                      reduction);
 
                     // <typename T, int N, int vec_size, int use_block, int use_local_barrier, int use_global_barrier, int read_all>
                     if (nc > 0) {
@@ -548,7 +551,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                             dummy_kbd,
                                                             dummy_cbd,
                                                             data_count_prev,
-                                                            it);
+                                                            it,
+                                                            reduction);
                     }
 
                     if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
@@ -568,7 +572,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                  dummy_kbd,
                                                                  dummy_cbd,
                                                                  rem_count,
-                                                                 it);
+                                                                 it,
+                                                                 reduction);
                     }
                 });
         });
@@ -656,7 +661,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                             dummy_kbd,
                                                             dummy_cbd,
                                                             data_count,
-                                                            it);
+                                                            it,
+                                                            reduction);
                     });
             });
             // when tmp_buf used, perform chunked allgatherv

@@ -109,8 +109,10 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         ccl::global_data::env().allreduce_algo_raw,
                         " not supported");
         RETURN_FALSE_IF(
-            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg,
-            "Allreduce only supports sum/avg reductions");
+            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg &&
+            param.reduction != ccl::reduction::min && param.reduction != ccl::reduction::max &&
+            param.reduction != ccl::reduction::prod,
+            "Allreduce supports only sum/avg/min/max/prod reduction operations");
     }
 
     // Conditions specific to allgather
@@ -201,7 +203,9 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " not supported");
         RETURN_FALSE_IF(
             param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg,
-            "Reduce_scatter only supports sum/avg reductions");
+            param.reduction != ccl::reduction::min && param.reduction != ccl::reduction::max,
+            param.reduction != ccl::reduction::prod,
+            "Reduce_scatter supports only sum/avg/min/max/prod reduction operations");
     }
 
     if (!ccl::global_data::env().disable_ze_port_check) {
