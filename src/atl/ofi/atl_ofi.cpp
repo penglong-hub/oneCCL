@@ -86,6 +86,7 @@ atl_status_t atl_ofi::init(int* argc,
     base_hints->domain_attr->data_progress = FI_PROGRESS_MANUAL;
     base_hints->caps = FI_TAGGED;
     base_hints->rx_attr->msg_order = FI_ORDER_SAS;
+    base_hints->tx_attr->msg_order = FI_ORDER_SAS;
     base_hints->caps |= FI_DIRECTED_RECV;
 
     prov_env = getenv("FI_PROVIDER");
