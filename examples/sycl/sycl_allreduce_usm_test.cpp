@@ -179,6 +179,246 @@ int average_reduction(queue &q,
     return 0;
 }
 
+int min_reduction(queue &q,
+                  ccl::communicator &comm,
+                  ccl::stream &stream,
+                  buf_allocator<int> &allocator,
+                  sycl::usm::alloc usm_alloc_type,
+                  int size,
+                  int rank,
+                  size_t count) {
+    /* create buffers */
+    auto send_buf = allocator.allocate(count, usm_alloc_type);
+    auto recv_buf = allocator.allocate(count, usm_alloc_type);
+
+    /* open buffers and modify them on the device side */
+    auto e = q.submit([&](auto &h) {
+        h.parallel_for(count, [=](auto id) {
+            send_buf[id] = rank + id + 1;
+            recv_buf[id] = -1;
+        });
+    });
+
+    /* do not wait completion of kernel and provide it as dependency for operation */
+    vector<ccl::event> deps;
+    deps.push_back(ccl::create_event(e));
+
+    /* invoke allreduce */
+    auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
+    ccl::allreduce(send_buf,
+                   recv_buf,
+                   count,
+                   ccl::datatype::int32,
+                   ccl::reduction::min,
+                   comm,
+                   stream,
+                   attr,
+                   deps)
+        .wait();
+
+    /* open recv_buf and check its correctness on the device side */
+    sycl::buffer<int> check_buf(count);
+    sycl::buffer<int> res_check_buf(count);
+    q.submit([&](auto &h) {
+        sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+        sycl::accessor res_check_buf_acc(res_check_buf, h, sycl::write_only);
+        h.parallel_for(count, [=](auto id) {
+            if (recv_buf[id] != static_cast<int>(id + 1)) {
+                check_buf_acc[id] = -1;
+            }
+            else {
+                check_buf_acc[id] = 0;
+            }
+            res_check_buf_acc[id] = recv_buf[id];
+        });
+    });
+
+    if (!handle_exception(q))
+        return -1;
+
+    /* print out the result of the test on the host side */
+    {
+        sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
+        sycl::host_accessor res_check_buf_acc(res_check_buf, sycl::read_only);
+        size_t i;
+        for (i = 0; i < count; i++) {
+            // std::cout << "rank[" << rank << "] " << i << " " << res_check_buf_acc[i] << "\n";
+            if (check_buf_acc[i] == -1) {
+                std::cout << "FAILED\n";
+                break;
+            }
+        }
+        if (i == count) {
+            std::cout << "PASSED\n";
+        }
+    }
+
+    return 0;
+}
+
+int max_reduction(queue &q,
+                  ccl::communicator &comm,
+                  ccl::stream &stream,
+                  buf_allocator<int> &allocator,
+                  sycl::usm::alloc usm_alloc_type,
+                  int size,
+                  int rank,
+                  size_t count) {
+    /* create buffers */
+    auto send_buf = allocator.allocate(count, usm_alloc_type);
+    auto recv_buf = allocator.allocate(count, usm_alloc_type);
+
+    /* open buffers and modify them on the device side */
+    auto e = q.submit([&](auto &h) {
+        h.parallel_for(count, [=](auto id) {
+            send_buf[id] = rank + id + 1;
+            recv_buf[id] = -1;
+        });
+    });
+
+    /* do not wait completion of kernel and provide it as dependency for operation */
+    vector<ccl::event> deps;
+    deps.push_back(ccl::create_event(e));
+
+    /* invoke allreduce */
+    auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
+    ccl::allreduce(send_buf,
+                   recv_buf,
+                   count,
+                   ccl::datatype::int32,
+                   ccl::reduction::max,
+                   comm,
+                   stream,
+                   attr,
+                   deps)
+        .wait();
+
+    /* open recv_buf and check its correctness on the device side */
+    sycl::buffer<int> check_buf(count);
+    sycl::buffer<int> res_check_buf(count);
+    q.submit([&](auto &h) {
+        sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+        sycl::accessor res_check_buf_acc(res_check_buf, h, sycl::write_only);
+        h.parallel_for(count, [=](auto id) {
+            if (recv_buf[id] != static_cast<int>(size + id)) {
+                check_buf_acc[id] = -1;
+            }
+            else {
+                check_buf_acc[id] = 0;
+            }
+            res_check_buf_acc[id] = recv_buf[id];
+        });
+    });
+
+    if (!handle_exception(q))
+        return -1;
+
+    /* print out the result of the test on the host side */
+    {
+        sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
+        sycl::host_accessor res_check_buf_acc(res_check_buf, sycl::read_only);
+        size_t i;
+        for (i = 0; i < count; i++) {
+            // std::cout << "rank[" << rank << "] " << i << " " << res_check_buf_acc[i] << "\n";
+            if (check_buf_acc[i] == -1) {
+                std::cout << "FAILED\n";
+                break;
+            }
+        }
+        if (i == count) {
+            std::cout << "PASSED\n";
+        }
+    }
+
+    return 0;
+}
+
+int prod_reduction(queue &q,
+                  ccl::communicator &comm,
+                  ccl::stream &stream,
+                  buf_allocator<int> &allocator,
+                  sycl::usm::alloc usm_alloc_type,
+                  int size,
+                  int rank,
+                  size_t count) {
+    /* create buffers */
+    auto send_buf = allocator.allocate(count, usm_alloc_type);
+    auto recv_buf = allocator.allocate(count, usm_alloc_type);
+
+    /* open buffers and modify them on the device side */
+    auto e = q.submit([&](auto &h) {
+        h.parallel_for(count, [=](auto id) {
+            send_buf[id] = rank + id + 1;
+            recv_buf[id] = -1;
+        });
+    });
+
+    /* do not wait completion of kernel and provide it as dependency for operation */
+    vector<ccl::event> deps;
+    deps.push_back(ccl::create_event(e));
+
+    /* invoke allreduce */
+    auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
+    ccl::allreduce(send_buf,
+                   recv_buf,
+                   count,
+                   ccl::datatype::int32,
+                   ccl::reduction::prod,
+                   comm,
+                   stream,
+                   attr,
+                   deps)
+        .wait();
+
+    /* open recv_buf and check its correctness on the device side */
+    sycl::buffer<int> check_buf(count);
+    sycl::buffer<int> res_check_buf(count);
+    q.submit([&](auto &h) {
+        sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+        sycl::accessor res_check_buf_acc(res_check_buf, h, sycl::write_only);
+        h.parallel_for(count, [=](auto id) {
+            auto combination = [](int size, int id) -> int {
+                int result = 1;
+                for (int i = 0; i < size; ++i) {
+                    result *= size + id - i;
+                }
+                return result;
+            };
+
+            if (recv_buf[id] != static_cast<int>(combination(size, id))) {
+                check_buf_acc[id] = -1;
+            }
+            else {
+                check_buf_acc[id] = 0;
+            }
+            res_check_buf_acc[id] = recv_buf[id];
+        });
+    });
+
+    if (!handle_exception(q))
+        return -1;
+
+    /* print out the result of the test on the host side */
+
+    {
+        sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
+        sycl::host_accessor res_check_buf_acc(res_check_buf, sycl::read_only);
+        size_t i;
+        for (i = 0; i < count; i++) {
+            // std::cout << "rank[" << rank << "] " << i << " " << res_check_buf_acc[i] << "\n";
+            if (check_buf_acc[i] == -1) {
+                std::cout << "FAILED\n";
+                break;
+            }
+        }
+        if (i == count) {
+            std::cout << "PASSED\n";
+        }
+    }
+
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
     if (!check_example_args(argc, argv))
         exit(1);
@@ -239,11 +479,30 @@ int main(int argc, char *argv[]) {
     auto stream = ccl::create_stream(q);
 
     /* run examples */
-    int ret = sum_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
+    int ret = 0;
+
+    std::cout << "PROD operation" << std::endl;
+    ret = prod_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
+    if (ret == -1)
+        return -1;
+
+    std::cout << "MIN operation" << std::endl;
+    ret = min_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
+    if (ret == -1)
+        return -1;
+
+    std::cout << "MAX operation" << std::endl;
+    ret = max_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
+    if (ret == -1)
+        return -1;
+
+    std::cout << "SUM operation" << std::endl;
+    ret = sum_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
     if (ret == -1)
         return -1;
 
     try {
+        std::cout << "AVG operation" << std::endl;
         ret = average_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
     }
     catch (ccl::exception &e) {
@@ -266,6 +525,7 @@ int main(int argc, char *argv[]) {
     }
     if (ret == -1)
         return -1;
+
 
     return 0;
 }
