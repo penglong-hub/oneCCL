@@ -50,6 +50,9 @@ parse_algo() {
     find_expected_algo "${found_algo_str}" "${expected_strs}"
 }
 
+# disable SYCL kernels because topo algo for allreduce
+# is executed in test to check
+export CCL_ENABLE_SYCL_KERNELS=0
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
 
 transports="mpi ofi"
