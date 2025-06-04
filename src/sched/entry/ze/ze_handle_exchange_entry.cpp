@@ -229,7 +229,7 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload, size_t buf_idx) 
         CCL_THROW("unable to get global id for context\n");
     }
     ssize_t remote_device_id{ ccl::utils::invalid_device_id };
-    if (!ccl::ze::get_device_global_id(remote_device, &remote_device_id)) {
+    if (remote_device && !ccl::ze::get_device_global_id(remote_device, &remote_device_id)) {
         CCL_THROW("unable to get global id for device\n");
     }
 
