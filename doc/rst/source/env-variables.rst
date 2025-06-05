@@ -207,6 +207,36 @@ oneCCL internally fills the algorithm selection table with appropriate defaults.
 
 To see the actual table values, set ``CCL_LOG_LEVEL=info``.
 
+
+CCL_SYCL_ALLGATHERV_SCALEOUT 
+----------------------------
+
+**Syntax**
+
+::
+
+  CCL_SYCL_ALLGATHERV_SCALEOUT=<value>
+
+**Arguments**
+
+.. list-table::
+   :widths: 25 50
+   :header-rows: 1
+   :align: left
+
+   * - <algo_name>
+     - Description
+   * - ``auto``
+     - Default value. For different message chunk sizes uses different algorithms. 
+   * - ``direct``
+     - Explicitly uses a direct algorithm in scale-out phase. 
+   * - ``ring``
+     - Explicitly uses a ring algorithm in scale-out phase.
+  
+**Description** 
+
+Use this environment variable to specify the algorithm for ``ALLGATHER/ALLGATHERV``. Currently, the selected algorithm is used for all message sizes. 
+
 ALLREDUCE
 =========
 
@@ -962,15 +992,18 @@ CCL_ENABLE_SYCL_KERNELS
 
 **Description**
 
-Setting this environment variable to ``1`` enables SYCL kernel-based implementations for ``ALLGATHER``, ``ALLGATHERV``, ``ALLREDUCE``, ``REDUCE_SCATTER``, and ``ALLTOALL``.
+Setting this environment variable to ``1`` enables SYCL kernel-based implementations for ``ALLGATHER``, ``ALLGATHERV``, ``ALLREDUCE``, ``BROADCAST``, ``REDUCE_SCATTER``, and ``ALLTOALL``.
 
 This optimization supports all message sizes and the following data types:
 
-* int32
-* fp32
-* fp16
-* bf16
-* sum operations
+* int8/uint8 (for now only for `send/recv`) 
+* int32/uint32 
+* int64/uint64 
+* float16 
+* bfloat16
+* float32 
+* float64 
+* sum and average operations 
 
 
 oneCCL falls back to other implementations when the support is unavailable with SYCL kernels, so that you can set up this environment variable safely.
