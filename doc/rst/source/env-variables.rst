@@ -2118,8 +2118,6 @@ CCL_ATL_MPI_BF16
 Set this environment variable to enable or disable Intel MPI native BF16 support. Requires Intel MPI newer than 2021.13. This variable can be enabled with MPI implementation that is not Intel MPI, such as ``MPICH``, but it will have no impact.  
 
 
-
-
 CCL_LOG_LEVEL
 #############
 
@@ -2146,9 +2144,11 @@ CCL_LOG_LEVEL
 
 Set this environment variable to control logging level.
 
+Profiling
+#########
 
 CCL_ITT_LEVEL
-#############
+-------------
 
 **Syntax**
 
@@ -2173,13 +2173,72 @@ CCL_ITT_LEVEL
 **Description**
 
 Set this environment variable to specify Intel\ |reg|\  Instrumentation and Tracing Technology (ITT) profiling level.
-Once the environment variable is enabled (value > 0), it is possible to collect and display profiling
-data for |product_short| using tools such as Intel\ |reg|\  VTune\ |tm|\  Profiler.
+Once the environment variable is enabled (`value>0`), it is possible to collect and display profiling
+data for |product_short| using tools such as Intel\ |reg|\  VTune\ |tm|\  Profiler and `Unified Tracing and Profiling Tool<https://github.com/intel/pti-gpu/tree/master/tools/unitrace>_`.
+
+CCL_PROFILING_ENABLE 
+---------------------
+
+**Syntax**
+
+::
+
+  CCL_PROFILING_ENABLE=<value> 
+
+**Arguments**
+
+.. list-table::
+   :widths: 25 50
+   :header-rows: 1
+   :align: left
+
+   * - <value>
+     - Description
+   * - ``1``
+     - Enable oneCCL profiling. 
+   * - ``0``
+     - Disable oneCCL profiling (default). 
+
+.. note:: This release provides a *technical preview* of a new profiling feature under development. All aspects of this feature are subject to change. There is no guarantee that the output format will remain stable and should not yet be relied upon. The feature may be removed without notice. The profiler captures environment information and oneCCL communication API call information. 
+
+**Description**
+Set this environment variable to enable profiling within the oneCCL library.  
+
+This environment variable enables profiling for:
+
+* All the ranks, when the same value is set for all ranks or 
+* Selectively for defined ranks by specifying different value of this environment variable for different ranks. This may be accomplished through the use of a wrapper script with the job launcher.  
+
+Notice that the `CCL_PROFILING_ENABLE` enables profiling information within the oneCCL library, which is different from the support provided by `CCL_ITT_LEVEL`. 
+
+The profiler captures CCL environment information such as the CCL library version, compute backend, compiler, runtime environment variables, and OFI provider.
+
+The API call information profiles the following operations: `ALLREDUCE`, `ALLGATHER`, `ALLGATHERV`, `ALLTOALL`, `ALLTOALLV`, `BARRIER`, `BROADCAST`, `REDUCE`, `REDUCE_SCATTER`, `send`, and `recv`. The information is collected on a per communicator basis and captures the following information: 
+
+* User arguments for the API calls, 
+* Communicator ID, 
+* The host time consumed by the API calls with same user arguments and communicator ID, and 
+* Operation count/API calls with a unique set of arguments and communicator ID. Notice that the time measurement begins when the application calls the oneCCL API and ends when control returns to the application. 
+
+The output for the environment info is printed with preceding `Profiling_env`. An example output is shown next:
+
+.. code::
+
+  2025:05:01-12:16:24:(1407613) |Profiling_env| CCL_WORKER_COUNT: 1 
+  2025:05:01-12:16:24:(1407613) |Profiling_env| CCL_WORKER_OFFLOAD: 1 
+  2025:05:01-12:16:24:(1407613) |Profiling_env| CCL_WORKER_WAIT: 1 
+  2025:05:01-12:16:24:(1407613) |Profiling_env| CCL_LOG_LEVEL: warn 
+
+The generated output for the oneCCL communication API calls is printed in a CSV format. An example below shows the profiling header and sample output for `ALLGATHERV`. Output is printed with preceding `Profiling_Header` and `Profiling_log`, which can help filter out the profiling information during analysis.
+
+.. code::
+
+   Profiling_Header:, operation, comm_id, rank, comm_size, msg_count, datatype, op_count, [duration-us;*].  
+   Profiling_log:,allgatherv,1,0,12,9,float64,34,[262;96;105;95;99;93;104;88;99;96;113;83;106;83;143;91;112;90;115;91;133;101;104;76;168;96;206;108;253;104;222;89;260;99;] 
 
 
 Fusion
 ######
-
 
 The group of environment variables to control fusion of collective operations.
 
