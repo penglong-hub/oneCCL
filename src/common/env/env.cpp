@@ -130,8 +130,8 @@ env_data::env_data()
           enable_strict_order(0),
           staging_buffer(ccl_staging_regular),
           enable_op_sync(0),
-          enable_hostname_sharing(0),
-          enable_init_hostname_sharing(0),
+          enable_hostname_sharing(1),
+          enable_init_hostname_sharing(1),
 
           chunk_count(1),
           min_chunk_size(65536),
