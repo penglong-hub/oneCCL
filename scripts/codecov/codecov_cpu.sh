@@ -5,7 +5,7 @@ SCRIPT_DIR=$(cd $(dirname "$BASH_SOURCE") && pwd -P)
 SRC_ROOT_DIR=$(realpath ${SCRIPT_DIR}/../../)
 PROFILE_DIR="${SCRIPT_DIR}/_profile_dir"
 
-LLVM_BIN_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/latest/bin/compiler"
+LLVM_BIN_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/compiler/latest/bin/compiler"
 export ENABLE_CODECOV="yes"
 
 set_default_values() {
@@ -79,7 +79,7 @@ parse_arguments() {
 check_dpcpp() {
     if [ -z "${SYCL_BUNDLE_ROOT}" ]
     then
-        export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/linux_qa_release/compiler/latest"
+        export SYCL_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/linux/ccl/latest/compiler/latest"
         echo "WARNING: SYCL_BUNDLE_ROOT is not defined, will be used default: ${SYCL_BUNDLE_ROOT}"
     fi
     source ${SYCL_BUNDLE_ROOT}/../../umf/latest/env/vars.sh
