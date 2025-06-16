@@ -18,7 +18,7 @@ bench_options+=" -y 544323,7,8,16,335544,17,64,22222222,133,133,1077,16384,65539
 for coll in ${colls}
 do
     cmd="CCL_ZE_DEVICE_CACHE_POLICY=plain"
-    cmd+=" mpiexec -l -n 4 -ppn 4 ${SCRIPT_DIR}/benchmark ${bench_options} -l ${coll}"
+    cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/benchmark ${bench_options} -l ${coll}"
     cmd+=" > ${TEST_LOG} 2>&1"
     run_cmd "${cmd}"
     check_log ${TEST_LOG}
@@ -43,7 +43,7 @@ do
                     cmd+=" CCL_ZE_DEVICE_CACHE_NUM_BLOCKS_IN_CHUNK=${num_blocks_in_chunk}"
                     cmd+=" CCL_REDUCE_SCATTER_TOPO_READ=${reduce_scatter_read_mode}"
                     cmd+=" CCL_ALLGATHERV_TOPO_READ=${allgatherv_read_mode}"
-                    cmd+=" mpiexec -l -n 4 -ppn 4 ${SCRIPT_DIR}/benchmark ${bench_options} -l ${coll}"
+                    cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/benchmark ${bench_options} -l ${coll}"
                     cmd+=" > ${TEST_LOG} 2>&1"
                     run_cmd "${cmd}"
                     check_log ${TEST_LOG}

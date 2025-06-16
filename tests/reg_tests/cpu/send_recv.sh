@@ -13,7 +13,7 @@ transports="mpi ofi"
 for transport in $transports
 do
     cmd="CCL_ATL_TRANSPORT=${transport}"
-    cmd+=" mpiexec -l -n 2 -ppn 2"
+    cmd+=" mpiexec -l -n 2"
     cmd+=" ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1"
     run_cmd "${cmd}"
     check_log ${TEST_LOG}

@@ -27,7 +27,7 @@ true > "${TEST_LOG}"
 # We are using ONEAPI_DEVICE_SELECTOR="cuda:*", because our systems do not have 
 # GPU's supporting cuda. This way we can ensure that no device is detected by
 # sycl runtime.
-run_cmd env ONEAPI_DEVICE_SELECTOR="cuda:*" mpiexec -n 2 -ppn 2 "${BINFILE}"  >> "${TEST_LOG}"
+run_cmd env ONEAPI_DEVICE_SELECTOR="cuda:*" mpiexec -n 2 "${BINFILE}"  >> "${TEST_LOG}"
 
 check_log "${TEST_LOG}"
 rm "${TEST_LOG}"

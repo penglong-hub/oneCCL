@@ -39,7 +39,7 @@ do
                     cmd="CCL_ATL_TRANSPORT=${transport} CCL_WORKER_COUNT=${worker_count}"
                     cmd+=" CCL_STAGING_BUFFER=${staging_buffer}"
                     cmd+=" FI_PROVIDER=${prov}"
-                    cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
+                    cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
                     cmd+=" ${bench_options} > ${TEST_LOG} 2>&1"
                     run_cmd "${cmd}"
                     check_log ${TEST_LOG}

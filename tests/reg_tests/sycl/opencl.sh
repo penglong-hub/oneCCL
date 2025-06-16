@@ -26,7 +26,7 @@ do
             do
                 cmd="CCL_ATL_TRANSPORT=${transport} CCL_WORKER_COUNT=${worker_count}"
                 cmd+=" ONEAPI_DEVICE_SELECTOR=opencl:gpu"
-                cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
+                cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
                 cmd+=" ${bench_options} -p ${cache_mode} > ${TEST_LOG} 2>&1"
                 run_cmd "${cmd}"
                 check_log ${TEST_LOG}

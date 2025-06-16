@@ -22,7 +22,7 @@ for op_sync in $sync
 do
     export CCL_OP_SYNC=${op_sync}
     TEST_LOG="${BASENAME}_op_sync_${op_sync}.log"
-    mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
+    mpiexec -n 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
     rc=$?
     if [[ ${rc} -ne 0 ]]
     then
@@ -37,7 +37,7 @@ unset ZEX_NUMBER_OF_CCS
 export CCL_ZE_QUEUE_INDEX_OFFSET=0
 export CCL_OP_SYNC=1
 
-mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
+mpiexec -n 2 ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1
 rc=$?
 if [[ ${rc} -ne 0 ]]
 then

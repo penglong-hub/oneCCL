@@ -30,7 +30,7 @@ run_case() {
     
     cmd="CCL_ATL_TRANSPORT=${transport}"
     cmd+=" ${affinity_env}"
-    cmd+=" ${I_MPI_ROOT}/bin/mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
+    cmd+=" ${I_MPI_ROOT}/bin/mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
     cmd+=" ${bench_options} > ${TEST_LOG} 2>&1"
     run_cmd "${cmd}"
     check_log ${TEST_LOG}

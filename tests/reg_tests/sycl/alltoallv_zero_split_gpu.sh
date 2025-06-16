@@ -40,7 +40,7 @@ do
                         then
                             continue
                         fi
-                        cmd+=" mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/${BINFILE} ${inplace_mode} > ${TEST_LOG} 2>&1"
+                        cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/${BINFILE} ${inplace_mode} > ${TEST_LOG} 2>&1"
                         run_cmd "${cmd}"
                         check_log ${TEST_LOG}
                     done

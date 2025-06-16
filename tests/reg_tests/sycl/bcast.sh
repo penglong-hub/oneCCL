@@ -21,7 +21,7 @@ for group_api_mode in ${group_api_modes}
 do
     for queue_mode in ${queue_modes}
     do
-        cmd=" CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK=0 mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE}"
+        cmd=" CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK=0 mpiexec -l -n 2 ${SCRIPT_DIR}/${BINFILE}"
         cmd+=" --group_api ${group_api_mode}"
         cmd+=" --queue_type ${queue_mode} > ${TEST_LOG} 2>&1"
         run_cmd "${cmd}"

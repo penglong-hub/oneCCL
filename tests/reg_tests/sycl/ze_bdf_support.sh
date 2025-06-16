@@ -33,7 +33,7 @@ do
             cmd+=" CCL_ALLTOALLV=topo"
             cmd+=" CCL_CCL_BCAST=topo"
             cmd+=" CCL_REDUCE=topo"
-            cmd+=" mpiexec -l -n ${proc_count} -ppn $proc_count ${SCRIPT_DIR}/benchmark"
+            cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
             cmd+=" ${bench_options} -l ${colls}"
             cmd+=" > ${TEST_LOG} 2>&1"
             run_cmd "${cmd}"

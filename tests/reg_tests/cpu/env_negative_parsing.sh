@@ -25,7 +25,7 @@ do
     do
 
         cmd="${env_value_bool}=${env_value_bool_incorrect}"
-        cmd+=" mpiexec -l -n 1 -ppn 1"
+        cmd+=" mpiexec -l -n 1"
         cmd+=" ${SCRIPT_DIR}/${test} > ${TEST_LOG} 2>&1"
         run_negative_cmd "${cmd}"
         expected_string="${env_value_bool}: unexpected value: ${env_value_bool_incorrect}, expected values: 0, 1"
@@ -41,7 +41,7 @@ for env_value_unknown in ${env_values_unknown}
 do
     cmd="CCL_LOG_LEVEL=debug "
     cmd+="${env_value_unknown}"
-    cmd+=" mpiexec -l -n 1 -ppn 1"
+    cmd+=" mpiexec -l -n 1"
     cmd+=" ${SCRIPT_DIR}/${test} > ${TEST_LOG} 2>&1"
     run_cmd "${cmd}"
     expected_string="${env_value_unknown} is unknown to and unused by oneCCL code but is present in the environment, check if it is not mistyped."

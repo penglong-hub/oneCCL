@@ -22,7 +22,7 @@ rm "${TEST_LOG}" 2>/dev/null
 
 for count in 1 2 4 5 6 15 17 25 30 37 67 78 90 123 200 253 300 512 567 800 1024 1062; do
     for pc in 2 4; do
-        run_cmd mpiexec -n "$pc" -ppn "$pc" ${SCRIPT_DIR}/${BINFILE} --count "$count" --random >> "${TEST_LOG}"
+        run_cmd mpiexec -n "$pc" ${SCRIPT_DIR}/${BINFILE} --count "$count" --random >> "${TEST_LOG}"
     done
 done
 

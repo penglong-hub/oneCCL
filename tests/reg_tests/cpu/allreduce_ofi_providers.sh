@@ -21,7 +21,7 @@ provs="shm" #TODO: add more provs (see TODO-1 below)
 for prov in ${provs}
 do
     cmd="FI_PROVIDER=${prov}"
-    cmd+=" mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/benchmark -l allreduce"
+    cmd+=" mpiexec -l -n 2 ${SCRIPT_DIR}/benchmark -l allreduce"
     cmd+=" > ${TEST_LOG} 2>&1"
     run_cmd "${cmd}"
     check_log ${TEST_LOG}
