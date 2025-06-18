@@ -857,8 +857,8 @@ atl_status_t atl_ofi_prov_ep_init(atl_ofi_prov_t* prov, size_t ep_idx) {
 
         ATL_OFI_CALL(fi_ep_bind(ep->tx, &ep->cq->fid, FI_SEND), ret, goto err);
 
-        fi_enable(ep->rx);
-        fi_enable(ep->tx);
+        ATL_OFI_CALL(fi_enable(ep->rx), ret, goto err);
+        ATL_OFI_CALL(fi_enable(ep->tx), ret, goto err);
     }
     else {
         struct fid_ep* endpoint;
@@ -871,7 +871,7 @@ atl_status_t atl_ofi_prov_ep_init(atl_ofi_prov_t* prov, size_t ep_idx) {
 
         ATL_OFI_CALL(fi_ep_bind(endpoint, &prov->av->fid, 0), ret, goto err);
 
-        fi_enable(endpoint);
+        ATL_OFI_CALL(fi_enable(endpoint), ret, goto err);
     }
 
     return ATL_STATUS_SUCCESS;
@@ -1220,7 +1220,7 @@ atl_status_t atl_ofi_prov_init(atl_ofi_ctx_t& ctx,
     }
 
     if (prov->sep) {
-        fi_enable(prov->sep);
+        ATL_OFI_CALL(fi_enable(prov->sep), ret, goto err);
     }
 
     /* TODO: make separate function to be called on CCL comm creation */
