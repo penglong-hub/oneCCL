@@ -284,7 +284,9 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
     const size_t chunk_count = chunk_size / dsize;
     const size_t num_chunks = send_count / chunk_count + (send_count % chunk_count != 0);
     const bool is_multi_tile = pair_comm_size > 1;
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     std::vector<sycl::event> work_events;
     sycl::event output_event;
     for (size_t nc = 0; nc < num_chunks; nc++) {
@@ -344,7 +346,9 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
         }
 
         // start the collective
-
+        if (comm->is_multi_thread_instance() == true) {
+            pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+        }
         // if send_count is not a multiple of chunk_count, then last chunk will contain only remainder data
         const size_t data_count = (nc < send_count / chunk_count) ? chunk_count : send_count % chunk_count;
         const size_t data_count_next =
@@ -490,7 +494,9 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
             output_event = submit_wait_on_events(q, work_events);
         }
     } // nc
-
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
     return ccl::event::create_from_native(output_event);
 }
 

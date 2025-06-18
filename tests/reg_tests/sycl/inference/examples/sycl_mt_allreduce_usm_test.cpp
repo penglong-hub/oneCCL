@@ -259,14 +259,12 @@ int main(int argc, char* argv[]) {
         execute_task(thread_groups, kvss);
     }
     else if (task_name == "multi_group") {
-        std::vector<std::vector<int>> thread_groups{
-            std::vector{ 0, 1 }, std::vector{ 2, 3 }, std::vector{ 4, 5 }, std::vector{ 6, 7 }
-        };
-
-        std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss{ ccl::create_main_kvs(),
-                                                           ccl::create_main_kvs(),
-                                                           ccl::create_main_kvs(),
-                                                           ccl::create_main_kvs() };
+        std::vector<std::vector<int>> thread_groups{ { 0, 1 }, { 2, 3 }, { 4, 5 },
+                                                     { 6, 7 }, { 8, 9 }, { 10, 11 } };
+        std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss;
+        for (size_t i = 0; i < 6; i++) {
+            kvss.push_back(ccl::create_main_kvs());
+        }
         execute_task(thread_groups, kvss);
     }
 

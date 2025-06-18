@@ -153,7 +153,6 @@ public:
         const int handle_index,
         void *local_ptr,
         int exchange_id = 0,
-        bool dummy_copy = 0,
         std::shared_ptr<ccl_comm> even_comm = nullptr,
         std::shared_ptr<ccl_comm> pair_comm = nullptr) {
         std::array<T *, N> remote_ptrs = {};
