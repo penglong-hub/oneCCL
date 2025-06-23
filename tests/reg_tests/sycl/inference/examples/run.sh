@@ -233,8 +233,7 @@ done
 test_names=("sycl_mt_allreduce_usm_test" "sycl_mt_allgatherv_usm_test" "sycl_mt_allgather_usm_test" "sycl_mt_reduce_scatter_usm_test" "sycl_mt_broadcast_usm_test" "sycl_mt_alltoall_usm_test")
 num_threads="4"
 mt_counts="1024 33554432"
-# tasks=("single_group" "two_group") TODO: two_group is hanging
-tasks=("single_group")
+tasks=("single_group" "two_group")
 
 for mt_exec_name in "${test_names[@]}"; do
     for task_name in "${tasks[@]}"; do
