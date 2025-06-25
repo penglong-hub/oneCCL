@@ -9,6 +9,50 @@
 
 namespace ccl {
 
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+zes_device_handle_t from_ze_to_zes_handle(ze_device_handle_t ze_device) {
+    ze_device_properties_t deviceProps{ ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES };
+    ze_result_t result = zeDeviceGetProperties(ze_device, &deviceProps);
+    if (result != ZE_RESULT_SUCCESS) {
+        CCL_THROW("zeDeviceGetProperties failed, result = %s", ccl::ze::to_string(result));
+    }
+
+    zes_uuid_t uuid{};
+    std::memcpy(uuid.id, deviceProps.uuid.id, ZE_MAX_DEVICE_UUID_SIZE);
+
+    uint32_t driverCount = 0;
+    result = zesDriverGet(&driverCount, nullptr);
+    if (result != ZE_RESULT_SUCCESS) {
+        CCL_THROW("zesDriverGet (count) failed, result = %s", ccl::ze::to_string(result));
+    }
+    if (driverCount == 0) {
+        CCL_THROW("No Sysman drivers found");
+    }
+
+    std::vector<zes_driver_handle_t> allDrivers(driverCount);
+    result = zesDriverGet(&driverCount, allDrivers.data());
+    if (result != ZE_RESULT_SUCCESS) {
+        CCL_THROW("zesDriverGet (list) failed, result = %s", ccl::ze::to_string(result));
+    }
+
+    zes_device_handle_t sysmanDevice = nullptr;
+    for (auto& drv : allDrivers) {
+        ze_bool_t onSubdevice = false;
+        uint32_t subdeviceId = 0;
+        result = zesDriverGetDeviceByUuidExp(drv, uuid, &sysmanDevice, &onSubdevice, &subdeviceId);
+        if (result == ZE_RESULT_SUCCESS && sysmanDevice) {
+            break;
+        }
+    }
+
+    if (!sysmanDevice) {
+        CCL_THROW("Failed to map ZE device to ZES handle");
+    }
+
+    return sysmanDevice;
+}
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+
 topo_rank_info::topo_rank_info() : rank(ccl_comm::invalid_rank) {
     memset(uuid, 0, topo_uuid_len);
 }
@@ -977,14 +1021,15 @@ fabric_ports_t topo_manager::get_fabric_ports() {
     uint32_t port_count{};
 
     // ZE_CALL(zesDeviceEnumFabricPorts, ((zes_device_handle_t)ze_device, &port_count, NULL));
-    if (zesDeviceEnumFabricPorts((zes_device_handle_t)ze_device, &port_count, NULL) !=
+    if (zesDeviceEnumFabricPorts(from_ze_to_zes_handle(ze_device), &port_count, NULL) !=
         ZE_RESULT_SUCCESS) {
         LOG_INFO("can not retrieve ze fabric ports");
         return {};
     }
 
     std::vector<zes_fabric_port_handle_t> ports(port_count);
-    ZE_CALL(zesDeviceEnumFabricPorts, ((zes_device_handle_t)ze_device, &port_count, ports.data()));
+    ZE_CALL(zesDeviceEnumFabricPorts,
+            (from_ze_to_zes_handle(ze_device), &port_count, ports.data()));
 
     bool use_all_ports = false;
     if (ccl::ze::get_device_family(ze_device) == ccl::device_family::unknown) {
@@ -1250,7 +1295,7 @@ void topo_manager::detect_tune_port_count(const std::vector<ze::device_info>& de
     LOG_INFO("auto tune with port counts enabled");
     if (!devices.empty()) {
         uint32_t first_dev_port_count = 0;
-        if (zesDeviceEnumFabricPorts((zes_device_handle_t)devices[0].device,
+        if (zesDeviceEnumFabricPorts(from_ze_to_zes_handle(devices[0].device),
                                      &first_dev_port_count,
                                      NULL) != ZE_RESULT_SUCCESS) {
             LOG_INFO("can not retrieve ze fabric ports");
@@ -1262,7 +1307,7 @@ void topo_manager::detect_tune_port_count(const std::vector<ze::device_info>& de
 
         for (size_t idx = 1; idx < devices.size(); idx++) {
             uint32_t port_count = 0;
-            if (zesDeviceEnumFabricPorts((zes_device_handle_t)devices[idx].device,
+            if (zesDeviceEnumFabricPorts(from_ze_to_zes_handle(devices[idx].device),
                                          &port_count,
                                          NULL) != ZE_RESULT_SUCCESS) {
                 LOG_INFO("can not retrieve ze fabric ports");

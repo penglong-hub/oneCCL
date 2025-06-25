@@ -2,6 +2,7 @@
 #include <level_zero/zes_api.h>
 
 #include <cassert>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -11,13 +12,42 @@
 
 #include "options.hpp"
 
-#define ZE_CALL(func, args) assert(func args == 0)
+#define ZE_CALL(func, args) assert((func args) == ZE_RESULT_SUCCESS)
 
 bool is_system_healthy = true;
 bool is_root_priv = false;
 
 std::vector<ze_driver_handle_t> drivers;
 std::unordered_map<ze_driver_handle_t, std::vector<ze_device_handle_t>> devices;
+
+// Conversion from ZE device handle to ZES device handle
+zes_device_handle_t from_ze_to_zes_handle(ze_device_handle_t ze_device) {
+    ze_device_properties_t deviceProps{ ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES };
+    ZE_CALL(zeDeviceGetProperties, (ze_device, &deviceProps));
+
+    zes_uuid_t uuid{};
+    std::memcpy(uuid.id, deviceProps.uuid.id, ZE_MAX_DEVICE_UUID_SIZE);
+
+    uint32_t driverCount = 0;
+    ZE_CALL(zesDriverGet, (&driverCount, nullptr));
+    assert(driverCount > 0 && "No Sysman drivers found");
+
+    std::vector<zes_driver_handle_t> allDrivers(driverCount);
+    ZE_CALL(zesDriverGet, (&driverCount, allDrivers.data()));
+
+    zes_device_handle_t sysmanDevice = nullptr;
+    for (auto& drv : allDrivers) {
+        ze_bool_t onSubdevice = false;
+        uint32_t subdeviceId = 0;
+        ze_result_t res =
+            zesDriverGetDeviceByUuidExp(drv, uuid, &sysmanDevice, &onSubdevice, &subdeviceId);
+        if (res == ZE_RESULT_SUCCESS && sysmanDevice) {
+            break;
+        }
+    }
+    assert(sysmanDevice && "Failed to map ZE device to ZES handle");
+    return sysmanDevice;
+}
 
 std::string to_string(zes_fabric_port_status_t status) {
     switch (status) {
@@ -82,7 +112,7 @@ std::string human_bytes(size_t bytes) {
 }
 
 void print_device_uuid(ze_device_handle_t device) {
-    ze_device_properties_t device_props = {
+    ze_device_properties_t device_props{
         .stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES,
         .pNext = nullptr,
     };
@@ -103,18 +133,18 @@ void print_fabric_port_status() {
 
     for (auto& driver_devices_pair : devices) {
         auto& device_list = driver_devices_pair.second;
-        for (auto& device : device_list) {
+        for (auto& ze_dev : device_list) {
+            zes_device_handle_t device = from_ze_to_zes_handle(ze_dev);
             uint32_t count = 0;
             ZE_CALL(zesDeviceEnumFabricPorts, (device, &count, nullptr));
             std::vector<zes_fabric_port_handle_t> ports(count, nullptr);
             ZE_CALL(zesDeviceEnumFabricPorts, (device, &count, ports.data()));
 
             fabric_ports_found = !ports.empty();
-            if (!fabric_ports_found) {
+            if (!fabric_ports_found)
                 continue;
-            }
 
-            print_device_uuid(device);
+            print_device_uuid(ze_dev);
             for (auto& port : ports) {
                 zes_fabric_port_properties_t props{};
                 ZE_CALL(zesFabricPortGetProperties, (port, &props));
@@ -133,7 +163,7 @@ void print_fabric_port_status() {
                 ZE_CALL(zesFabricPortGetConfig, (port, &config));
                 std::cout << ", enabled: " << ((config.enabled) ? "up" : "down");
                 std::cout << ", consistent: "
-                          << ((props.portId.attachId == state.remotePortId.attachId) ? "true "
+                          << ((props.portId.attachId == state.remotePortId.attachId) ? "true"
                                                                                      : "false");
 
                 zes_fabric_port_status_t status = state.status;
@@ -167,13 +197,14 @@ void print_memory_status() {
     std::cout << "---" << std::endl;
     for (auto& driver_devices_pair : devices) {
         auto& device_list = driver_devices_pair.second;
-        for (auto& device : device_list) {
-            print_device_uuid(device);
+        for (auto& ze_dev : device_list) {
+            print_device_uuid(ze_dev);
+            zes_device_handle_t device = from_ze_to_zes_handle(ze_dev);
 
             uint32_t count = 0;
             ZE_CALL(zesDeviceEnumMemoryModules, (device, &count, nullptr));
             if (count == 0) {
-                std::cout << "could not retrieve Firmware domains" << std::endl;
+                std::cout << "could not retrieve memory modules" << std::endl;
                 continue;
             }
             std::vector<zes_mem_handle_t> memory_handles(count, nullptr);
@@ -203,13 +234,14 @@ void print_firmwares() {
     std::cout << "---" << std::endl;
     for (auto& driver_devices_pair : devices) {
         auto& device_list = driver_devices_pair.second;
-        for (auto& device : device_list) {
-            print_device_uuid(device);
+        for (auto& ze_dev : device_list) {
+            print_device_uuid(ze_dev);
+            zes_device_handle_t device = from_ze_to_zes_handle(ze_dev);
 
             uint32_t count = 0;
             ZE_CALL(zesDeviceEnumFirmwares, (device, &count, nullptr));
             if (count == 0) {
-                std::cout << "could not retrieve Firmware domains" << std::endl;
+                std::cout << "could not retrieve firmware domains" << std::endl;
                 continue;
             }
             std::vector<zes_firmware_handle_t> firmwares(count, nullptr);
@@ -228,15 +260,14 @@ void print_firmwares() {
 }
 
 int main(int argc, char* argv[]) {
-    setenv("ZES_ENABLE_SYSMAN", "1", 1);
-
     parse_options(argc, argv);
 
     if (!getuid()) {
         is_root_priv = true;
     }
 
-    ZE_CALL(zeInit, (0));
+    ZE_CALL(zeInit, (ZE_INIT_FLAG_GPU_ONLY));
+    ZE_CALL(zesInit, (ZE_INIT_FLAG_GPU_ONLY));
 
     uint32_t driver_count = 0;
     ZE_CALL(zeDriverGet, (&driver_count, nullptr));
