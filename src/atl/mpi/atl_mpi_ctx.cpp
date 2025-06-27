@@ -515,7 +515,7 @@ MPI_Op atl_mpi_ctx::atl2mpi_op_bf16(atl_reduction_t rtype) {
         case ATL_REDUCTION_PROD: return bf16.prod_op;
         case ATL_REDUCTION_MIN: return bf16.min_op;
         case ATL_REDUCTION_MAX: return bf16.max_op;
-        default: printf("unknown reduction type: %d\n", rtype); exit(1);
+        default: CCL_THROW("unknown reduction type: ", static_cast<int>(rtype));
     }
 }
 
@@ -526,7 +526,7 @@ MPI_Op atl_mpi_ctx::atl2mpi_op_fp16(atl_reduction_t rtype) {
         case ATL_REDUCTION_PROD: return fp16.prod_op;
         case ATL_REDUCTION_MIN: return fp16.min_op;
         case ATL_REDUCTION_MAX: return fp16.max_op;
-        default: printf("unknown reduction type: %d\n", rtype); exit(1);
+        default: CCL_THROW("unknown reduction type: ", static_cast<int>(rtype));
     }
 }
 #endif // ATL_MPI_FP16
