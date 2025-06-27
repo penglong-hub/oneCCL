@@ -23,7 +23,7 @@ lock_levels="global vci"
 for lock_level in ${lock_levels}
 do
     export I_MPI_THREAD_LOCK_LEVEL=${lock_level}
-    mpiexec -l -n 2 -ppn 2 ${SCRIPT_DIR}/benchmark ${bench_options} > ${TEST_LOG} 2>&1
+    mpiexec -l -n 2 ${SCRIPT_DIR}/benchmark ${bench_options} > ${TEST_LOG} 2>&1
     ret_val=$?
     if [ $ret_val -ne 0 ]
     then

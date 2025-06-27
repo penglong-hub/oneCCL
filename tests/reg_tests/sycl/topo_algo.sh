@@ -58,7 +58,7 @@ do
                             cmd+=" CCL_ATL_TRANSPORT=${transport}"
                             cmd+=" CCL_ENABLE_SYCL_KERNELS=0"
                             cmd+=" SYCL_PI_LEVEL_ZERO_USE_IMMEDIATE_COMMANDLISTS=${imm_cmd_list}"
-                            cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
+                            cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
                             cmd+=" ${bench_options} -l ${colls} -p ${cache_mode}"
                             cmd+=" > ${TEST_LOG} 2>&1"
                             run_cmd "${cmd}"

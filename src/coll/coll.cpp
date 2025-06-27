@@ -1140,10 +1140,6 @@ ccl::event ccl_allgather(const void* send_buf,
                                                           {}, // hint_algo
                                                           false); // is_scaleout
     if (can_use_sycl_kernels(param)) {
-        if (comm->global_current_id > 0) {
-            CCL_THROW(
-                "allgather is not supported for multi-group case of multithreaded communicator yet");
-        }
         LOG_DEBUG(
             "|CCL_SYCL| allgather selects sycl-kernels count: ", count, ", datatype: ", dtype);
 
@@ -1252,10 +1248,6 @@ ccl::event ccl_allgatherv(const void* send_buf,
     param.recv_counts = recv_counts.data();
 
     if (can_use_sycl_kernels(param)) {
-        if (comm->global_current_id > 0) {
-            CCL_THROW(
-                "allgatherv is not supported for multi-group case of multithreaded communicator yet");
-        }
         LOG_DEBUG("|CCL_SYCL| allgatherv selects sycl-kernels send_count: ",
                   send_count,
                   ", datatype: ",
@@ -1469,10 +1461,6 @@ ccl::event ccl_alltoall(const void* send_buf,
                                                           false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
-        if (comm->global_current_id > 0) {
-            CCL_THROW(
-                "alltoall is not supported for multi-group case of multithreaded communicator");
-        }
         LOG_DEBUG(
             "|CCL_SYCL| alltoall selects sycl-kernels send_count: ", count, ", datatype: ", dtype);
 
@@ -1808,10 +1796,6 @@ ccl::event ccl_broadcast(void* send_buf,
                                                           false); // is_scaleout
 
     if (can_use_sycl_kernels(param)) {
-        if (comm->global_current_id > 0) {
-            CCL_THROW(
-                "broadcast is not supported for multi-group case of multithreaded communicator yet");
-        }
         LOG_DEBUG(
             "|CCL_SYCL| broadcast selects sycl-kernels count: ", count, ", datatype: ", dtype);
 

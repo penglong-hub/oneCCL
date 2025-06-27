@@ -58,7 +58,7 @@ do
                             cmd+=" CCL_SYCL_AUTO_USE_TMP_BUF=0"
                         fi
 
-                        cmd+=" mpiexec -l -n 4 -ppn 4 ${SCRIPT_DIR}/${BINFILE}"
+                        cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/${BINFILE}"
                         cmd+=" -c ${comm_size_mode}"
                         cmd+=" -o ${rank_order_mode}"
                         cmd+=" -p ${parallel_comm_mode} > ${TEST_LOG} 2>&1"

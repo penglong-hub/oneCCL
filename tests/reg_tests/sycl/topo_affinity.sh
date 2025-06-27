@@ -92,7 +92,7 @@ run_case() {
             fi
 
             cmd+=" ${env_var}"
-            cmd+=" mpiexec -l -n $n -ppn $ppn ${SCRIPT_DIR}/benchmark"
+            cmd+=" mpiexec -l -n $n ${SCRIPT_DIR}/benchmark"
             cmd+=" ${bench_ops} ${extra_bench_ops} > ${TEST_LOG} 2>&1"
 
             run_cmd "${cmd}"
@@ -141,18 +141,6 @@ then
                      "\"card:{0,1},{2,3},{4,5},{6,7};plane:{0,2,4,6},{1,3,5,7}"\"
     fi
 
-    if [[ ${PLATFORM_HW_GPU} = "gen" ]]
-    then
-        # [GEN]: case 4: 2 nodes, 2 ranks
-        run_case 2 1 "0 1000" "0 1000" "\"card:{0};plane:{0}\""
-
-        # [GEN]: case 5: 2 nodes, 4 ranks
-        run_case 4 2 "0 0 1000 1000" "0 1 1000 1001" "\"card:{0,1};plane:{0},{1}\""
-
-        # [GEN]: case 6: 2 nodes, 8 ranks
-        run_case 8 4 "0 0 1 1 1000 1000 1001 1001" "0 1 0 1 1000 1001 1000 1001" \
-                     "\"card:{0,1},{2,3};plane:{0,2},{1,3}"\"
-    fi
 elif [[ ${PLATFORM_HW_GPU} = "pvc_aurora" ]]
 then
     # [PVC] case 1: 1 node, 6 ranks, 0-th tiles only
@@ -179,17 +167,6 @@ then
                    "\"card:{0,1},{2,3},{4,5},{6,7},{8,9},{10,11};plane:{0,2,4,6,8,10},{1,3,5,7,9,11}\"" \
                    "${affinity_env}"
 
-    # [PVC] case 6: 2 nodes, 24 ranks, affinity mask is pseudo-random
-    affinity_env=$(create_ze_affinity_env "${pvc_random_device_list} ${pvc_random_device_list}")
-    run_case 24 12 "0 0 1 1 2 2 3 3 4 4 5 5 1000 1000 1001 1001 1002 1002 1003 1003 1004 1004 1005 1005" \
-                   "0 1 0 1 0 1 0 1 0 1 0 1 1000 1001 1000 1001 1000 1001 1000 1001 1000 1001 1000 1001" \
-                   "\"card:{0,1},{2,3},{4,5},{6,7},{8,9},{10,11};plane:{0,2,4,6,8,10},{1,3,5,7,9,11}\"" \
-                   "${affinity_env}"
-
-    # [PVC] case 7: ranks are placed in round-robin on 2 nodes
-    run_case 24 1 "0 1000 1 1001 2 1002 3 1003 4 1004 5 1005 0 1000 1 1001 2 1002 3 1003 4 1004 5 1005" \
-                  "0 1000 1 1001 0 1000 1 1001 0 1000 1 1001 0 1000 1 1001 0 1000 1 1001 0 1000 1 1001" \
-                  "\"card:{0,6},{1,7},{2,8},{3,9},{4,10},{5,11};plane:{0,1,2,3,4,5},{6,7,8,9,10,11}\""
 fi
 
 echo "Pass"

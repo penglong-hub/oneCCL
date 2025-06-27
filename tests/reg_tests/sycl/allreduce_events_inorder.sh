@@ -73,7 +73,7 @@ function single_test_run() {
 
     cmd_args+=" -q $queue_type"
 
-    run_cmd "$env_cmd mpiexec -n $proc_count -ppn $proc_count ${SCRIPT_DIR}/${BINFILE} $cmd_args"
+    run_cmd "$env_cmd mpiexec -n $proc_count ${SCRIPT_DIR}/${BINFILE} $cmd_args"
     rc=$?
 
     if [[ $rc -ne 0 ]]
@@ -152,7 +152,7 @@ function perf_run() {
     for env_func in $env_funcs
     do
         $env_func
-        run_cmd_no_log "mpiexec -n 2 -ppn 2 ${SCRIPT_DIR}/${BINFILE} $args"
+        run_cmd_no_log "mpiexec -n 2 ${SCRIPT_DIR}/${BINFILE} $args"
         rc=$?
         if [[ ${rc} -ne 0 ]]
         then

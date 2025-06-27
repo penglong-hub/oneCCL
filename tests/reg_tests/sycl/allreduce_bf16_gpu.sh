@@ -18,7 +18,7 @@ bench_options+=" -l allreduce -y 1,7,8,16,17,64,133,1077,16384,65539,131072,1330
 
 for proc_count in ${proc_counts}
 do
-    cmd="mpiexec -l -n ${proc_count} -ppn 4"
+    cmd="mpiexec -l -n ${proc_count}"
     cmd+=" ${SCRIPT_DIR}/${BINFILE}"
     cmd+=" > ${TEST_LOG} 2>&1"
     run_cmd "${cmd}"
@@ -26,7 +26,7 @@ do
 
     for inplace_mode in ${inplace_modes}
     do
-        cmd="mpiexec -l -n ${proc_count} -ppn 4 ${SCRIPT_DIR}/benchmark"
+        cmd="mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
         cmd+=" ${bench_options} -q ${inplace_mode}"
         cmd+=" > ${TEST_LOG} 2>&1"
         run_cmd "${cmd}"

@@ -26,7 +26,7 @@ ccl_root_copy=${CCL_ROOT}
 echo "Removing CCL_ROOT=${CCL_ROOT}" > "${TEST_LOG}"
 unset CCL_ROOT
 
-run_cmd env CCL_LOG_LEVEL=debug mpiexec -n 2 -ppn 2 "${SCRIPT_DIR}/${BINFILE}" --count=1024 --random >> "${TEST_LOG}"
+run_cmd env CCL_LOG_LEVEL=debug mpiexec -n 2 "${SCRIPT_DIR}/${BINFILE}" --count=1024 --random >> "${TEST_LOG}"
 
 export CCL_ROOT=$ccl_root_copy
 echo "Reverting CCL_ROOT=${CCL_ROOT}" >> "${TEST_LOG}"

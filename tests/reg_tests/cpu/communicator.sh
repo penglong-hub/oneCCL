@@ -23,7 +23,7 @@ do
             cmd="CCL_WORKER_COUNT=2"
             cmd+=" CCL_ATL_TRANSPORT=${transport}"
             cmd+=" FI_PROVIDER=${ofi_prov}"
-            cmd+=" mpiexec -l -n ${proc_count} -ppn 2"
+            cmd+=" mpiexec -l -n ${proc_count}"
             cmd+=" ${SCRIPT_DIR}/${BASENAME} > ${TEST_LOG} 2>&1"
             run_cmd "${cmd}"
             check_log ${TEST_LOG}
