@@ -1,4 +1,6 @@
 #pragma once
+#include <cstdint>
+#include "comm/comm.hpp"
 #include "oneapi/ccl.hpp"
 #include "common/global/global.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
@@ -141,6 +143,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
 
     auto [local_tmp_buf, remote_ptrs] =
         is_recording ? node_comm->get_all_tmp_bufs_gpu(true) : node_comm->get_all_tmp_bufs(true);
+    int *tmp_buf_idx = node_comm->get_tmp_buf_idx();
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event kernel_event;
@@ -181,15 +184,27 @@ ccl::event allreduce_small_impl(const void *send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, wg_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
+                    auto local_tmp_buf_cpy = local_tmp_buf;
+                    auto remote_ptrs_cpy = remote_ptrs;
+                    if (is_recording) {
+                        size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                        local_tmp_buf_cpy = static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
+                        for (size_t rem_idx = 0; rem_idx < remote_ptrs.size(); ++rem_idx) {
+                            remote_ptrs_cpy[rem_idx] = static_cast<void*>(static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
+                        }
+                    }
                     reduce_sum<T, N, VS, use_block, LB, GB, 1, 1, AT>(send_buf,
                                                                       recv_buf,
-                                                                      local_tmp_buf,
-                                                                      remote_ptrs,
-                                                                      remote_ptrs,
+                                                                      local_tmp_buf_cpy,
+                                                                      remote_ptrs_cpy,
+                                                                      remote_ptrs_cpy,
                                                                       kernel_barrier_data,
                                                                       comm_barrier_data,
                                                                       count,
                                                                       it);
+                    if (is_recording && it.get_global_linear_id() == 0) {
+                        *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
+                    }
                 });
         });
         return local_event;
@@ -198,19 +213,97 @@ ccl::event allreduce_small_impl(const void *send_buf,
     // three phases of allreduce: local copy to tmp, comm_barrier, gather
     // VS : vec_size
     auto memcpy_reduce_sum = [=, &q]<int VS>() {
-        sycl::event memcpy_event = q.submit([=](sycl::handler &h) {
-            h.depends_on(dep_events);
-            h.memcpy(local_tmp_buf, send_buf, dsize * count);
-        });
+        void *local_tmp_buf_cpy = local_tmp_buf;
+        sycl::event memcpy_event;
+        bool peel = false;
+        if (is_recording & peel) {
+            constexpr size_t wg_size = 32;
+            constexpr size_t sg_size = 32;
+            const size_t bytes = dsize*count;
+            auto ptr_to_datasize = [](const void* ptr) {
+                const size_t mod8 = reinterpret_cast<uintptr_t>(ptr) % 8;
+                switch (mod8) {
+                    case 0:
+                        // uint64_t
+                        return 8;
+                    case 4:
+                        // uint32_t
+                        return 4;
+                    case 2:
+                    case 6:
+                        // uint16_t
+                        return 2;
+                    default:
+                        // uint8_t
+                        return 1;
+                }
+            };
+            auto kernel_memcpy_typed = [&q, &dep_events, local_tmp_buf, tmp_buf_idx]<typename PtrType>(const PtrType* send_buf, size_t bytes) {
+                const size_t items = bytes/sizeof(T);
+                const size_t nof_workgroups = items / wg_size + 1;
+                const size_t loop_size = nof_workgroups * wg_size;
+
+                return q.submit([=](sycl::handler &h) {
+                    h.depends_on(dep_events);
+                    h.parallel_for(sycl::nd_range<1>(loop_size, wg_size),
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
+                            size_t idx = it.get_global_linear_id();
+                            if (idx < items) {
+                                size_t offset_items = *tmp_buf_idx * ccl_tmp_bufs::buf_size/sizeof(T);
+                                PtrType *local_tmp_buf_cpy = static_cast<PtrType*>(local_tmp_buf) + offset_items;
+                                *(local_tmp_buf_cpy+idx) = *(send_buf+idx);
+                            }
+                        });
+                });
+            };
+            auto kernel_memcpy = [ptr_to_datasize, &kernel_memcpy_typed](const void* send_buf, size_t bytes) {
+                const void *send_ptr_end = (static_cast<const uint8_t*>(send_buf)+bytes);
+                size_t start_size = ptr_to_datasize(send_buf);
+                size_t end_size = ptr_to_datasize(send_ptr_end);
+                size_t datatype_size = start_size < end_size ? start_size : end_size;
+                switch (datatype_size) {
+                    case 8:
+                        return kernel_memcpy_typed(static_cast<const uint64_t*>(send_buf), bytes);
+                    case 4:
+                        return kernel_memcpy_typed(static_cast<const uint32_t*>(send_buf), bytes);
+                    case 2:
+                        return kernel_memcpy_typed(static_cast<const uint16_t*>(send_buf), bytes);
+                    default:
+                        return kernel_memcpy_typed(static_cast<const uint8_t*>(send_buf), bytes);
+                }
+            };
+            memcpy_event = kernel_memcpy(send_buf, bytes);
+        } else if (is_recording) {
+            constexpr size_t wg_size = 32;
+            constexpr size_t sg_size = 32;
+            const size_t bytes = dsize*count;
+            const size_t nof_workgroups = bytes / wg_size + 1;
+            const size_t loop_size = nof_workgroups * wg_size;
+
+            memcpy_event = q.submit([=](sycl::handler &h) {
+                h.depends_on(dep_events);
+                h.parallel_for(sycl::nd_range<1>(loop_size, wg_size),
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
+                        size_t idx = it.get_global_linear_id();
+                        if (idx < bytes) {
+                            size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                            void *local_tmp_buf_cpy = static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
+                            *(static_cast<uint8_t*>(local_tmp_buf_cpy)+idx) = *(static_cast<const uint8_t*>(send_buf)+idx);
+                        }
+                    });
+            });
+        } else {
+            memcpy_event = q.submit([=](sycl::handler &h) {
+                h.depends_on(dep_events);
+                h.memcpy(local_tmp_buf_cpy, send_buf, dsize * count);
+            });
+        }
 
         sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier);
 
         sycl::event local_event =
             reduce_sum_invoke.template operator()<VS, 32, 0, 0>({ barrier_event });
 
-        if (is_recording) {
-            local_event = invoke_barrier(node_comm, q, { local_event }, use_cpu_barrier);
-        }
         return local_event;
     };
     if (comm->is_multi_thread_instance() == true) {
