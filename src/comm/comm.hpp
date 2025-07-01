@@ -778,6 +778,13 @@ public:
         return enable_multi_thread_instance;
     }
 
+    uint32_t get_rt_pattern() {
+        return global_current_id << 16 | pattern_counter;
+    }
+
+    void update_rt_pattern(uint32_t pattern) {
+        pattern_counter = pattern & 0xFFFF;
+    }
 #endif // CCL_ENABLE_SYCL
 
     // collectives operation declarations
@@ -829,6 +836,7 @@ private:
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     std::shared_ptr<ccl::ze::fd_manager> fd_manager;
     void init_ipc_exchange_mode(std::shared_ptr<ccl_comm> comm);
+    uint16_t pattern_counter = 0xa770;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     ccl_sched_id_t next_sched_id_internal{};

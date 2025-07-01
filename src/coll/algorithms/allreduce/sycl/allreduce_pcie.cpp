@@ -25,7 +25,7 @@ ccl::event allreduce_ll_ring(const void *src,
     size_t dt_sz = ccl_dtype.size();
 
     bool p2p = node_comm->get_topo_manager().has_p2p_access();
-    uint32_t pattern = pattern_counter;
+    uint32_t pattern = comm->get_rt_pattern();
 
     auto lambda = [&]<typename T, int NRanks, template <typename, int> class Proto>() {
         T *peerbuf0[NRanks];
@@ -48,7 +48,7 @@ ccl::event allreduce_ll_ring(const void *src,
                                                                           q,
                                                                           p2p,
                                                                           done);
-        pattern_counter = pattern;
+        comm->update_rt_pattern(pattern);
         return e;
     };
 
