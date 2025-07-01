@@ -11,6 +11,7 @@ ccl::event allgatherv_scaleout_sycl_direct(sycl::queue& q,
                                            size_t send_count,
                                            void* recv_buf,
                                            const ccl::vector_class<size_t>& recv_counts,
+                                           std::vector<size_t>& offsets,
                                            ccl::datatype dtype,
                                            ccl_comm* comm,
                                            const ccl::vector_class<ccl::event>& deps,
@@ -23,15 +24,11 @@ ccl::event allgatherv_scaleout_sycl_direct(sycl::queue& q,
     const void* scaleout_send_buf = send_buf;
     void* scaleout_recv_buf = recv_buf;
 
-    std::vector<size_t> recv_scaleout_bytes(comm->size());
+    std::vector<size_t> recv_scaleout_bytes(comm->size(), send_count * ccl_dtype.size());
+    size_t total_scaleout_count = send_count * comm->size();
     std::vector<size_t> scaleout_offsets(comm->size());
-    size_t total_scaleout_count = recv_counts[0];
-    scaleout_offsets[0] = 0;
-    recv_scaleout_bytes[0] = recv_counts[0] * ccl_dtype.size();
-    for (size_t i = 1; i < comm->size(); i++) {
-        scaleout_offsets[i] = scaleout_offsets[i - 1] + recv_counts[i - 1] * ccl_dtype.size();
-        recv_scaleout_bytes[i] = recv_counts[i] * ccl_dtype.size();
-        total_scaleout_count += recv_counts[i];
+    for (size_t i = 0; i < comm->size(); i++) {
+        scaleout_offsets[i] = i * recv_scaleout_bytes[i];
     }
 
     std::vector<sycl::event> sycl_deps = get_sycl_events(deps);
@@ -114,7 +111,7 @@ ccl::event allgatherv_scaleout_sycl_direct(sycl::queue& q,
                                                          send_count * ccl_dtype.size(),
                                                          scaleout_recv_buf,
                                                          recv_scaleout_bytes.data(),
-                                                         scaleout_offsets.data(),
+                                                         copy_to_host ? scaleout_offsets.data() : offsets.data(),
                                                          req));
 
             ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, req));
@@ -144,6 +141,7 @@ ccl::event allgatherv_scaleout_sycl(sycl::queue& q,
                                     size_t send_count,
                                     void* recv_buf,
                                     const ccl::vector_class<size_t>& recv_counts,
+                                    std::vector<size_t>& offsets,
                                     ccl::datatype dtype,
                                     ccl_comm* comm,
                                     const ccl::vector_class<ccl::event>& deps,
@@ -151,7 +149,7 @@ ccl::event allgatherv_scaleout_sycl(sycl::queue& q,
                                     bool& done,
                                     sycl_allgatherv_tune_attr tune_attr,
                                     bool is_cpu_buffers) {
-    // TODO: add ITT/Profiling support calls
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     switch (tune_attr.algo) {
         case allgatherv_scaleout_algo::direct: {
             bool copy_to_host = ccl::global_data::env().sycl_enable_direct_gpu_rdma ? false : true;
@@ -159,21 +157,47 @@ ccl::event allgatherv_scaleout_sycl(sycl::queue& q,
             if (should_disable_rdma(ze_dev)) {
                 copy_to_host = true;
             }
-            return allgatherv_scaleout_sycl_direct(q,
-                                                   send_buf,
-                                                   send_count,
-                                                   recv_buf,
-                                                   recv_counts,
-                                                   dtype,
-                                                   comm,
-                                                   deps,
-                                                   done,
-                                                   copy_to_host,
-                                                   is_cpu_buffers);
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_begin(
+                "allgatherv_scaleout_sycl_direct", "send_size", send_count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
+            auto e = allgatherv_scaleout_sycl_direct(q,
+                                                     send_buf,
+                                                     send_count,
+                                                     recv_buf,
+                                                     recv_counts,
+                                                     offsets,
+                                                     dtype,
+                                                     comm,
+                                                     deps,
+                                                     done,
+                                                     copy_to_host,
+                                                     is_cpu_buffers);
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
+            return e;
         }
         case allgatherv_scaleout_algo::ring: {
-            auto ev = allgatherv_scaleout_sycl_ring(
-                q, send_buf, send_count, recv_buf, recv_counts, dtype, comm, deps, original_deps, tune_attr, done);
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_begin(
+                "allgatherv_scaleout_sycl_ring", "send_size", send_count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
+            auto ev = allgatherv_scaleout_sycl_ring(q,
+                                                    send_buf,
+                                                    send_count,
+                                                    recv_buf,
+                                                    recv_counts,
+                                                    offsets,
+                                                    dtype,
+                                                    comm,
+                                                    deps,
+                                                    original_deps,
+                                                    tune_attr,
+                                                    done);
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
             return ccl::event::create_from_native(ev);
         }
     }

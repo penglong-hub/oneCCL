@@ -95,6 +95,7 @@ inline sycl::event allgatherv_ring_nonblocking(sycl::queue& q,
                                                size_t send_count,
                                                void* recv_buf,
                                                const ccl::vector_class<size_t>& recv_counts,
+                                               std::vector<size_t>& offsets,
                                                ccl::datatype dtype,
                                                ccl_comm* comm,
                                                const ccl::vector_class<ccl::event>& deps,
@@ -112,10 +113,12 @@ inline sycl::event allgatherv_ring_nonblocking(sycl::queue& q,
 
     size_t send_size = send_count * ccl_dtype.size();
     // calculate recv counts offsets
-    std::vector<size_t> offsets(world);
-    offsets[0] = 0;
-    for (int rank_idx = 1; rank_idx < world; rank_idx++) {
-        offsets[rank_idx] = offsets[rank_idx - 1] + recv_counts[rank_idx - 1] * ccl_dtype.size();
+    if (offsets.empty()) {
+        offsets.resize(world);
+        offsets[0] = 0;
+        for (int rank_idx = 1; rank_idx < world; rank_idx++) {
+            offsets[rank_idx] = offsets[rank_idx - 1] + recv_counts[rank_idx - 1] * ccl_dtype.size();
+        }
     }
 
     bool in_place = ccl::is_allgatherv_inplace(
@@ -215,6 +218,7 @@ inline sycl::event allgatherv_scaleout_sycl_ring(sycl::queue& q,
                                                  size_t send_count,
                                                  void* recv_buf,
                                                  const ccl::vector_class<size_t>& recv_counts,
+                                                 std::vector<size_t>& offsets,
                                                  ccl::datatype dtype,
                                                  ccl_comm* comm,
                                                  const ccl::vector_class<ccl::event>& deps,
@@ -227,8 +231,18 @@ inline sycl::event allgatherv_scaleout_sycl_ring(sycl::queue& q,
                 q, send_buf, send_count, recv_buf, recv_counts, dtype, comm, deps, done);
         }
         else {
-            return allgatherv_ring_nonblocking<T>(
-                q, send_buf, send_count, recv_buf, recv_counts, dtype, comm, deps, original_deps, tune_attr, done);
+            return allgatherv_ring_nonblocking<T>(q,
+                                                  send_buf,
+                                                  send_count,
+                                                  recv_buf,
+                                                  recv_counts,
+                                                  offsets,
+                                                  dtype,
+                                                  comm,
+                                                  deps,
+                                                  original_deps,
+                                                  tune_attr,
+                                                  done);
         }
     };
 

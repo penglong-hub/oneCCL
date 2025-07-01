@@ -9,7 +9,8 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
                                         size_t send_count,
                                         void* recv_buf,
                                         const ccl::vector_class<size_t>& recv_counts,
-                                        const ccl::vector_class<size_t>& offsets,
+                                        size_t orig_count,
+                                        size_t offset,
                                         ccl::datatype dtype,
                                         ccl_comm* comm,
                                         ccl_stream* global_stream,
@@ -64,7 +65,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
             int r = (i + even_comm->rank()) % even_comm->size();
             // TODO: make sure that get_node_rank() (or get_global_rank()) return the ABSOLUTE (i.e. MPI_COMM_WORLD) rank in the node
             const int global_rank = even_comm->get_node_rank(r);
-            const size_t offset_bytes = !offsets.empty() ? offsets[global_rank] : send_count * global_rank * dsize;
+            const size_t offset_bytes = offset + orig_count * global_rank * dsize;
 
             void* src = (char*)sycl_ptrs.xelink_ptrs_rd[r];
             void* local = (char*)recv_buf + offset_bytes;
@@ -92,7 +93,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
     else {
         LOG_DEBUG("allgatherv large copy engine write");
         const int my_global_rank = node_comm->rank();
-        const size_t my_offset_bytes = send_count * my_global_rank * dsize;
+        const size_t my_offset_bytes = orig_count * my_global_rank * dsize;
 
         // TODO: can we delete this barrier
         sycl::event barrier_event0 = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
@@ -113,8 +114,7 @@ ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
             std::vector<sycl::event> cp_events2(even_comm->size());
             for (int i = 0; i < even_comm->size(); i++) {
                 const int global_rank = even_comm->get_node_rank(i);
-                const size_t offset_bytes =
-                    !offsets.empty() ? offsets[global_rank] : send_count * global_rank * dsize;
+                const size_t offset_bytes = offset + orig_count * global_rank * dsize;
 
                 void* src = (char*)recv_buf + offset_bytes;
                 void* dst = (char*)sycl_ptrs.mdfi_ptr_wr + offset_bytes;
@@ -138,7 +138,8 @@ ccl::event allgatherv_large_impl_ipc(const void* send_buf,
                                      size_t send_count,
                                      void* recv_buf,
                                      const ccl::vector_class<size_t>& recv_counts,
-                                     const ccl::vector_class<size_t>& offsets,
+                                     size_t orig_count,
+                                     size_t offset,
                                      ccl::datatype dtype,
                                      ccl_comm* comm,
                                      ccl_stream* global_stream,
@@ -161,7 +162,7 @@ ccl::event allgatherv_large_impl_ipc(const void* send_buf,
     for (int i = 0; i < even_comm->size(); i++) {
         // offsets for read_write kernel
         const int global_rank = even_comm->get_node_rank(i);
-        const size_t offset_bytes = !offsets.empty() ? offsets[global_rank] : send_count * global_rank * dsize;
+        const size_t offset_bytes = offset + orig_count * global_rank * dsize;
         local_peer_even_ptrs[i] = (char*)sycl_ptrs.xelink_ptrs_rd[i];
         local_local_ptrs[i] = (char*)recv_buf + offset_bytes;
         local_peer_pair_ptrs[i] = (char*)sycl_ptrs.mdfi_ptr_wr + offset_bytes;
@@ -195,7 +196,8 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
                                      size_t send_count,
                                      void* recv_buf,
                                      const ccl::vector_class<size_t>& recv_counts,
-                                     const ccl::vector_class<size_t>& offsets,
+                                     size_t orig_count,
+                                     size_t offset,
                                      ccl::datatype dtype,
                                      ccl_comm* comm,
                                      ccl_stream* global_stream,
@@ -260,7 +262,8 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
         // offset on send buffer
         const size_t my_offset_count_send = chunk_count * nc;
         // offset on recv buffer
-        const size_t my_offset_count = send_count * comm_rank + my_offset_count_send;
+        // TODO: remove my_offset_count var, bc it is not used
+        //const size_t my_offset_count = offset + orig_count * comm_rank + my_offset_count_send;
         // offset on tmp buffer
         const size_t my_offset_count_tmp = chunk_count * comm_rank;
 
@@ -274,8 +277,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
             // offsets for read_write kernel
             int global_rank = comm->is_multi_thread_instance() ? i * pair_comm->size() + pair_comm->rank()
                                                                : even_comm->get_node_rank(i);
-            const size_t offset_bytes = !offsets.empty() ? offsets[global_rank] + chunk_count * nc * dsize
-                                                         : (send_count * global_rank + chunk_count * nc) * dsize;
+            const size_t offset_bytes = offset + (orig_count * global_rank + chunk_count * nc) * dsize;
             const size_t offset_bytes_tmp = chunk_count * global_rank * dsize;
 
             // xelink and mdfi ptrs are the tmp buffers in the other ranks
@@ -289,9 +291,7 @@ ccl::event allgatherv_large_impl_tmp(const void* send_buf,
             if (global_rank % pair_comm_size == 0) {
                 global_rank_neighbor = global_rank_neighbor + 1;
             }
-            const size_t offset_bytes_c = !offsets.empty()
-                                              ? offsets[global_rank_neighbor] + chunk_count * nc * dsize
-                                              : (send_count * global_rank_neighbor + chunk_count * nc) * dsize;
+            const size_t offset_bytes_c = offset + (orig_count * global_rank_neighbor + chunk_count * nc) * dsize;
             const size_t offset_bytes_c_tmp = chunk_count * global_rank_neighbor * dsize;
             recv_buf_dst_ptrs[i] = (char*)recv_buf + offset_bytes_c;
             tmp_buf_src_ptrs[i] = (char*)tmp_buf_use + offset_bytes_c_tmp;
@@ -463,7 +463,8 @@ ccl::event allgatherv_large_impl(const void* send_buf,
                                  size_t send_count,
                                  void* recv_buf,
                                  const ccl::vector_class<size_t>& recv_counts,
-                                 const ccl::vector_class<size_t>& offsets,
+                                 size_t orig_count,
+                                 size_t offset,
                                  ccl::datatype dtype,
                                  ccl_comm* comm,
                                  ccl_stream* global_stream,
@@ -482,16 +483,43 @@ ccl::event allgatherv_large_impl(const void* send_buf,
     ccl::event e;
     // TODO: copy engines currently does not support tmp buf
     if (ccl::global_data::env().sycl_copy_engine) {
-        e = allgatherv_large_impl_ipc_ce<T>(
-            send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, sycl_ptrs, deps);
+        e = allgatherv_large_impl_ipc_ce<T>(send_buf,
+                                            send_count,
+                                            recv_buf,
+                                            recv_counts,
+                                            orig_count,
+                                            offset,
+                                            dtype,
+                                            comm,
+                                            global_stream,
+                                            sycl_ptrs,
+                                            deps);
     }
     else if (!is_tmp_used) {
-        e = allgatherv_large_impl_ipc<T, N, vec_size_use>(
-            send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, sycl_ptrs, deps);
+        e = allgatherv_large_impl_ipc<T, N, vec_size_use>(send_buf,
+                                                          send_count,
+                                                          recv_buf,
+                                                          recv_counts,
+                                                          orig_count,
+                                                          offset,
+                                                          dtype,
+                                                          comm,
+                                                          global_stream,
+                                                          sycl_ptrs,
+                                                          deps);
     }
     else {
-        e = allgatherv_large_impl_tmp<T, N, vec_size_use>(
-            send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, sycl_ptrs, deps);
+        e = allgatherv_large_impl_tmp<T, N, vec_size_use>(send_buf,
+                                                          send_count,
+                                                          recv_buf,
+                                                          recv_counts,
+                                                          orig_count,
+                                                          offset,
+                                                          dtype,
+                                                          comm,
+                                                          global_stream,
+                                                          sycl_ptrs,
+                                                          deps);
     }
     return e;
 }

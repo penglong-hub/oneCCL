@@ -116,7 +116,8 @@ ccl::event allgatherv_small_impl(const void* send_buf,
                                  size_t send_count,
                                  void* recv_buf,
                                  const ccl::vector_class<size_t>& recv_counts,
-                                 const ccl::vector_class<size_t>& offsets,
+                                 size_t orig_count,
+                                 size_t offset,
                                  ccl::datatype dtype,
                                  ccl_comm* comm,
                                  ccl_stream* global_stream,
@@ -196,7 +197,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
         std::array<void*, MAX_NODE_RANKS> out_ptrs;
         // TODO: is it better to only pass recv_buf to the kernel and do this calculation there
         for (int i = 0; i < comm_size; i++) {
-            out_ptrs[i] = !offsets.empty() ? (char*)recv_buf + offsets[i] : (char*)recv_buf + i * count * dsize;
+            out_ptrs[i] = (char*)recv_buf + orig_count * i * dsize + offset;
         }
 
         ccl_kernel_barrier_data kernel_barrier_data = get_kernel_barrier_data(comm).inc_slot();
