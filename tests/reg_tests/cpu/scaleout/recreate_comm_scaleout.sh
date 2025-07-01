@@ -1,7 +1,7 @@
 #!/bin/bash
 
 SCRIPT_DIR=$(cd $(dirname "${BASH_SOURCE}") && pwd -P)
-ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
+ROOT_DIR="$(dirname "${SCRIPT_DIR}")/../"
 BASENAME="$(basename $0 .sh)"
 TEST_LOG="${BASENAME}.log"
 BINFILE=${BASENAME}
