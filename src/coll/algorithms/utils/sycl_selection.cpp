@@ -93,7 +93,8 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     RETURN_FALSE_IF(!is_dtype_supported, "Data type is not supported");
     RETURN_FALSE_IF(is_oversubscription, "Oversubscription is not allowed");
 
-    if (param.ctype != ccl_coll_allreduce && param.ctype != ccl_coll_allgatherv) {
+    if (param.ctype != ccl_coll_allreduce && param.ctype != ccl_coll_allgatherv &&
+        param.ctype != ccl_coll_reduce_scatter) {
         RETURN_FALSE_IF(!param.comm->get_topo_manager().has_p2p_access(),
                         "no p2p access between devices");
     }
