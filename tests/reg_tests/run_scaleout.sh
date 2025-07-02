@@ -298,7 +298,7 @@ run_tests() {
 
         if [[ ${MODE} = "cpu" ]]
         then
-            test_dirs="${test_dirs} cpu cpu/pt2pt"
+            test_dirs="${test_dirs} cpu cpu/pt2pt cpu/scaleout"
         fi
 
         if [[ ${MODE} = "gpu" ]]
@@ -307,7 +307,7 @@ run_tests() {
             then
                 test_dirs="sycl/inference"
             else
-                test_dirs="${test_dirs} sycl sycl/pt2pt"
+                test_dirs="${test_dirs} sycl sycl/pt2pt sycl/scaleout"
             fi
         fi
 

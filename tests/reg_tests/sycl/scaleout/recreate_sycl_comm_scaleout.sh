@@ -1,10 +1,9 @@
 #!/bin/bash
 
 SCRIPT_DIR=$(cd $(dirname "${BASH_SOURCE}") && pwd -P)
-ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
+ROOT_DIR="$(dirname "${SCRIPT_DIR}")/../"
 BASENAME="$(basename $0 .sh)"
 TEST_LOG="${BASENAME}.log"
-BINFILE="${BASENAME/_scaleout/}" 
 
 source ${ROOT_DIR}/utils.sh
 
@@ -27,7 +26,7 @@ do
                 cmd+=" FI_PROVIDER=${prov}"
                 cmd+=" CCL_ALLREDUCE=${algo}"
                 cmd+=" mpiexec -l -n ${proc_count} -ppn 2"
-                cmd+=" ${SCRIPT_DIR}/${BINFILE} > ${TEST_LOG} 2>&1"
+                cmd+=" ${SCRIPT_DIR}/../recreate_sycl_comm > ${TEST_LOG} 2>&1"
                 run_cmd "${cmd}"
                 check_log ${TEST_LOG}
             done
@@ -35,5 +34,5 @@ do
     done
 done
 
-rm ${BINFILE} ${TEST_LOG}
+rm ${TEST_LOG}
 echo "Pass"
