@@ -130,7 +130,7 @@ do
                                 cmd+=" CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport CCL_SYCL_ESIMD=$esimd_mode"
                                 if [ "$N" == "2" ]
                                 then
-                                    cmd+=" ZES_ENABLE_SYSMAN=1 ZE_AFFINITY_MASK=${affinity_mask}"
+                                    cmd+=" ZE_AFFINITY_MASK=${affinity_mask}"
                                 fi
                                 if [ "$N" == "4" ] && [ "$affinity_mask" == "0,2" ]
                                 then

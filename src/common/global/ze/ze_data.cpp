@@ -28,8 +28,8 @@ device_info::device_info(ze_device_handle_t dev, uint32_t parent_idx)
 global_data_desc::global_data_desc() {
     LOG_INFO("initializing level-zero");
 
-    ZE_CALL(zeInit, (ZE_INIT_FLAG_GPU_ONLY));
     ZE_CALL(zesInit, (ZE_INIT_FLAG_GPU_ONLY));
+    ZE_CALL(zeInit, (ZE_INIT_FLAG_GPU_ONLY));
 
     uint32_t driver_count{};
     ZE_CALL(zeDriverGet, (&driver_count, nullptr));

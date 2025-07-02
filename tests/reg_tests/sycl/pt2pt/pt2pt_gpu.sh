@@ -129,7 +129,7 @@ ze_affinity_mask_modes="0,1 0,2"
 for read_mode in ${read_modes}; do
     for ze_affinity_mask_mode in ${ze_affinity_mask_modes}; do
 
-        cmd="ZES_ENABLE_SYSMAN=1 CCL_ATL_TRANSPORT=mpi"
+        cmd="CCL_ATL_TRANSPORT=mpi"
         if [ "$read_mode" = "0" ] && [ "$ze_affinity_mask_mode" = "0,1" ]; then
             cmd+=" CCL_LOG_LEVEL=debug"
         fi
