@@ -85,6 +85,7 @@ struct topo_ze_port_info {
 using ze_rank_info_vec_t = typename std::vector<topo_ze_rank_info>;
 std::string to_string(const ze_rank_info_vec_t& ze_rank_info_vec,
                       const host_info_vec_t& host_info_vec);
+zes_device_handle_t from_ze_to_zes_handle(ze_device_handle_t ze_device);
 
 using p2p_matrix_t = typename std::vector<std::vector<bool>>;
 using fabric_conn_matrix_t = typename std::vector<std::vector<bool>>;

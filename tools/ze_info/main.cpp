@@ -1,8 +1,11 @@
 #include <array>
+#include <cassert>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <level_zero/ze_api.h>
 #include <level_zero/zes_api.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string>
 #include <sstream>
@@ -51,6 +54,34 @@ std::vector<std::string> device_alloc_capabilities_rw;
 std::vector<std::string> device_alloc_capabilities_atomic;
 std::vector<std::string> device_alloc_capabilities_concurrent;
 std::vector<std::string> device_alloc_capabilities_concurrent_atomic;
+
+zes_device_handle_t from_ze_to_zes_handle(ze_device_handle_t ze_device) {
+    ze_device_properties_t deviceProps{ ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES };
+    zeCall(zeDeviceGetProperties(ze_device, &deviceProps));
+
+    zes_uuid_t uuid{};
+    std::memcpy(uuid.id, deviceProps.uuid.id, ZE_MAX_DEVICE_UUID_SIZE);
+
+    uint32_t driverCount = 0;
+    zeCall(zesDriverGet(&driverCount, nullptr));
+    assert(driverCount > 0 && "No Sysman drivers found");
+
+    std::vector<zes_driver_handle_t> allDrivers(driverCount);
+    zeCall(zesDriverGet(&driverCount, allDrivers.data()));
+
+    zes_device_handle_t sysmanDevice = nullptr;
+    for (auto& drv : allDrivers) {
+        ze_bool_t onSubdevice = false;
+        uint32_t subdeviceId = 0;
+        ze_result_t res =
+            zesDriverGetDeviceByUuidExp(drv, uuid, &sysmanDevice, &onSubdevice, &subdeviceId);
+        if (res == ZE_RESULT_SUCCESS && sysmanDevice) {
+            break;
+        }
+    }
+    assert(sysmanDevice && "Failed to map ZE device to ZES handle");
+    return sysmanDevice;
+}
 
 std::string human_bytes(size_t bytes) {
     constexpr std::array<const char*, 5> suffix{ "B", "KB", "MB", "GB", "TB" };
@@ -329,6 +360,7 @@ int main(int argc, char* argv[]) {
     parse_options(argc, argv);
 
     zeCall(zeInit(0));
+    zeCall(zesInit(0));
 
     uint32_t drivers_count = 0;
     zeCall(zeDriverGet(&drivers_count, nullptr));
@@ -349,6 +381,10 @@ int main(int argc, char* argv[]) {
             device_ids.push_back(std::to_string(device_idx));
             get_device_info(devices[device_idx]);
 
+            zes_device_handle_t sysman_device = from_ze_to_zes_handle(devices[device_idx]);
+            zes_device_properties_t sysman_props{ ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES };
+            zeCall(zesDeviceGetProperties(sysman_device, &sysman_props));
+
             uint32_t subdevices_count = 0;
             zeCall(zeDeviceGetSubDevices(devices[device_idx], &subdevices_count, nullptr));
             if (subdevices_count > 0 && !options.show_root_device_only) {
@@ -360,6 +396,13 @@ int main(int argc, char* argv[]) {
                     device_ids.push_back(std::to_string(device_idx) + ":" +
                                          std::to_string(subdevice_idx));
                     get_device_info(subdevices[subdevice_idx]);
+
+                    zes_device_handle_t sysman_subdevice =
+                        from_ze_to_zes_handle(subdevices[subdevice_idx]);
+                    zes_device_properties_t sysman_sub_props{
+                        ZES_STRUCTURE_TYPE_DEVICE_PROPERTIES
+                    };
+                    zeCall(zesDeviceGetProperties(sysman_subdevice, &sysman_sub_props));
                 }
             }
             std::cout << "device #" << device_idx << ": " << device_names[total_device_idx]
