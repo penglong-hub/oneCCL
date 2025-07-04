@@ -92,6 +92,24 @@ void run_regular_tests() {
         run_test_scenario(test_broadcast, 10, 1);
         run_test_scenario(test_broadcast, 2, 10);
 
+        // check if internal state is properly managed
+        // internal state: offset buf indices
+        run_test_scenario(test_allreduce, 1, 1);
+        run_test_scenario(test_reduce_scatter, 1, 1);
+        run_test_scenario(test_allgather, 1, 1);
+        run_test_scenario(test_alltoall, 1, 1);
+        run_test_scenario(test_broadcast, 1, 1);
+        run_test_scenario(test_allreduce, 2, 2);
+        run_test_scenario(test_reduce_scatter, 2, 2);
+        run_test_scenario(test_allgather, 2, 2);
+        run_test_scenario(test_alltoall, 2, 2);
+        run_test_scenario(test_broadcast, 2, 2);
+        run_test_scenario(test_allreduce, 1, 1);
+        run_test_scenario(test_reduce_scatter, 1, 1);
+        run_test_scenario(test_allgather, 1, 1);
+        run_test_scenario(test_alltoall, 1, 1);
+        run_test_scenario(test_broadcast, 1, 1);
+
         msg_size *= 4;
     }
 }
