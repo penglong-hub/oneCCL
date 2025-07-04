@@ -192,12 +192,17 @@ public:
     // use largest threshold among all the small buffers algorithms
     static constexpr size_t buf_size = 2097152;
 
-    void set_tmp_buf_idx(int* ptr) {
+    void set_tmp_buf_idx(int* ptr, int* secondary_ptr) {
         tmp_bufs_gpu_index = ptr;
+        tmp_bufs_gpu_secondary_index = secondary_ptr;
     }
 
     int *get_tmp_buf_idx() {
         return tmp_bufs_gpu_index;
+    }
+
+    int *get_tmp_buf_secondary_idx() {
+        return tmp_bufs_gpu_secondary_index;
     }
 
     void set_tmp_buf(void* ptr, int idx) {
@@ -249,7 +254,7 @@ public:
 private:
     void* tmp_bufs[buf_count];
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs[buf_count];
-    int *tmp_bufs_gpu_index;
+    int *tmp_bufs_gpu_index, *tmp_bufs_gpu_secondary_index;
     void* tmp_bufs_gpu[buf_count];
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs_gpu[buf_count];
 
@@ -376,8 +381,8 @@ public:
         return m_tmp_buf.get_all_tmp_bufs_gpu(is_next);
     }
 
-    void set_tmp_buf_idx(int* ptr) {
-        m_tmp_buf.set_tmp_buf_idx(ptr);
+    void set_tmp_buf_idx(int* ptr, int* secondary_ptr) {
+        m_tmp_buf.set_tmp_buf_idx(ptr, secondary_ptr);
     }
 
     int *get_tmp_buf_idx() {
@@ -735,8 +740,8 @@ public:
         return comm_impl->get_all_tmp_bufs_gpu(is_next);
     }
 
-    void set_tmp_buf_idx(int* ptr) {
-        comm_impl->set_tmp_buf_idx(ptr);
+    void set_tmp_buf_idx(int* ptr, int* secondary_ptr) {
+        comm_impl->set_tmp_buf_idx(ptr, secondary_ptr);
     }
 
     int *get_tmp_buf_idx() {
