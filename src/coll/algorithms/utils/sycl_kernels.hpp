@@ -190,7 +190,7 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
     constexpr size_t wg_size = 32;
     constexpr size_t sg_size = 32;
     const size_t bytes = dsize*count;
-    bool upsize = = false // ccl::global_data::env().sycl_kernel_memcpy_upsize;
+    bool upsize = ccl::global_data::env().sycl_kernel_memcpy_upsize;
     if (upsize) {
         auto ptr_to_datasize = [](const void* ptr) {
             const size_t mod8 = reinterpret_cast<uintptr_t>(ptr) % 8;
