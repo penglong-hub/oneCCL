@@ -284,7 +284,8 @@ ccl::event allgatherv_small_impl(const void* send_buf,
         kernel_event = gather_invoke.template operator()<vec_size, 32, 1, 1>(dep_events);
     }
     else if (count * dsize <= sec_3) {
-        constexpr int vec_size = get_num_elements<T, 32>();
+        constexpr int vec_bytes = (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) ? 16 : 32;
+        constexpr int vec_size = get_num_elements<T, vec_bytes>();
         // <vec_size, sub_group_size, use_local_barrier, use_global_barrier>
         kernel_event = gather_invoke.template operator()<vec_size, 16, 1, 1>(dep_events);
     }

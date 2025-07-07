@@ -456,6 +456,8 @@ ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
                 "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
 #endif
             break;
+        case ccl::datatype::int8: e = lambda.template operator()<int8_t, NE, NP>(); break;
+        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t, NE, NP>(); break;
         case ccl::datatype::float32: e = lambda.template operator()<float, NE, NP>(); break;
         case ccl::datatype::float64: e = lambda.template operator()<double, NE, NP>(); break;
         case ccl::datatype::int32: e = lambda.template operator()<int, NE, NP>(); break;
@@ -519,6 +521,8 @@ sycl::event invoke_scaleout(L lambda, ccl::datatype dtype) {
                 "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
 #endif
             break;
+        case ccl::datatype::int8: e = lambda.template operator()<int8_t>(); break;
+        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t>(); break;
         case ccl::datatype::float32: e = lambda.template operator()<float>(); break;
         case ccl::datatype::float64: e = lambda.template operator()<double>(); break;
         case ccl::datatype::int32: e = lambda.template operator()<int>(); break;
