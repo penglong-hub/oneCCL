@@ -81,10 +81,6 @@ typedef struct ze_lib_ops {
     decltype(zeDeviceGetMemoryAccessProperties) *zeDeviceGetMemoryAccessProperties;
     decltype(zeDeviceGetMemoryProperties) *zeDeviceGetMemoryProperties;
     decltype(zeDeviceGetSubDevices) *zeDeviceGetSubDevices;
-    decltype(zesInit) *zesInit;
-    decltype(zesDriverGet) *zesDriverGet;
-    decltype(zesDeviceGet) *zesDeviceGet;
-    decltype(zesDriverGetDeviceByUuidExp) *zesDriverGetDeviceByUuidExp;
     decltype(zesDevicePciGetProperties) *zesDevicePciGetProperties;
     decltype(zesDeviceEnumFabricPorts) *zesDeviceEnumFabricPorts;
     decltype(zesFabricPortGetConfig) *zesFabricPortGetConfig;
@@ -170,10 +166,6 @@ static std::vector<std::string> ze_fn_names = {
     "zeDeviceGetMemoryAccessProperties",
     "zeDeviceGetMemoryProperties",
     "zeDeviceGetSubDevices",
-    "zesInit",
-    "zesDriverGet",
-    "zesDeviceGet",
-    "zesDriverGetDeviceByUuidExp",
     "zesDevicePciGetProperties",
     "zesDeviceEnumFabricPorts",
     "zesFabricPortGetConfig",
@@ -263,10 +255,6 @@ extern ccl::ze_lib_ops_t ze_lib_ops;
 #define zeDeviceGetMemoryAccessProperties ccl::ze_lib_ops.zeDeviceGetMemoryAccessProperties
 #define zeDeviceGetMemoryProperties       ccl::ze_lib_ops.zeDeviceGetMemoryProperties
 #define zeDeviceGetSubDevices             ccl::ze_lib_ops.zeDeviceGetSubDevices
-#define zesInit                           ccl::ze_lib_ops.zesInit
-#define zesDriverGet                      ccl::ze_lib_ops.zesDriverGet
-#define zesDeviceGet                      ccl::ze_lib_ops.zesDeviceGet
-#define zesDriverGetDeviceByUuidExp       ccl::ze_lib_ops.zesDriverGetDeviceByUuidExp
 #define zesDevicePciGetProperties         ccl::ze_lib_ops.zesDevicePciGetProperties
 #define zesDeviceEnumFabricPorts          ccl::ze_lib_ops.zesDeviceEnumFabricPorts
 #define zesFabricPortGetConfig            ccl::ze_lib_ops.zesFabricPortGetConfig
