@@ -230,7 +230,7 @@ void ze_handle_exchange_entry::fill_payload(payload_t& payload, size_t buf_idx) 
     }
     ssize_t remote_device_id{ ccl::utils::invalid_device_id };
     if ((remote_device && !ccl::ze::get_device_global_id(remote_device, &remote_device_id)) ||
-        (!remote_device && ccl::global_data::env().enable_ze_cache_get_ipc_handles != 1)) {
+        (!remote_device && ccl::global_data::env().enable_ze_cache_get_ipc_handles != 0)) {
         CCL_THROW("unable to get global id for device\n");
     }
 
