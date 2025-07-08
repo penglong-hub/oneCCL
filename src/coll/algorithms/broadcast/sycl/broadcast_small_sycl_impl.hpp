@@ -66,6 +66,7 @@ ccl::event broadcast_small_impl(const void* send_buf,
     auto [local_tmp_buf, remote_ptrs] =
         is_recording ? node_comm->get_all_tmp_bufs_gpu(true) : node_comm->get_all_tmp_bufs(true);
     int *tmp_buf_idx = node_comm->get_tmp_buf_idx();
+    int *tmp_buf_secondary_idx = node_comm->get_tmp_buf_secondary_idx();
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event kernel_event;
@@ -93,6 +94,9 @@ ccl::event broadcast_small_impl(const void* send_buf,
                         for (size_t rem_idx = 0; rem_idx < remote_ptrs.size(); ++rem_idx) {
                             remote_ptrs_cpy[rem_idx] = static_cast<void*>(static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
                         }
+                        if (it.get_global_linear_id() == 0) {
+                            *tmp_buf_secondary_idx = *tmp_buf_idx;
+                        }
                     }
                     broadcast<T, N, VS, use_block>(send_buf, remote_ptrs_cpy, count, it);
                     if (is_recording && it.get_global_linear_id() == 0) {
@@ -115,7 +119,6 @@ ccl::event broadcast_small_impl(const void* send_buf,
         if (comm_rank != root || !inplace) {
             sycl::event memcpy_event;
             if (is_recording) {
-                // TODO index is incorrect !
                 // other collectives:
                 // 1. memcpy
                 // 2. read
@@ -126,11 +129,11 @@ ccl::event broadcast_small_impl(const void* send_buf,
                 // 2. barrier
                 // 3. increase
                 // 4. memcpy <- index is incorrect
-                memcpy_event = kernel_memcpy(q, send_buf, local_tmp_buf, tmp_buf_idx, count, dsize, dep_events);
+                memcpy_event = kernel_memcpy(q, local_tmp_buf, recv_buf, tmp_buf_secondary_idx, nullptr, count, dsize, dep_events);
             } else {
                 memcpy_event = q.submit([=](sycl::handler &h) {
                     h.depends_on(dep_events);
-                    h.memcpy(local_tmp_buf, send_buf, dsize * count);
+                    h.memcpy(recv_buf, local_tmp_buf, dsize * count);
                 });
             }
             end_event = memcpy_event;

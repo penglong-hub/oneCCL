@@ -216,7 +216,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
         void *local_tmp_buf_cpy = local_tmp_buf;
         sycl::event memcpy_event;
         if (is_recording) {
-            memcpy_event = kernel_memcpy(q, send_buf, local_tmp_buf, tmp_buf_idx, count, dsize, dep_events);
+            memcpy_event = kernel_memcpy(q, send_buf, local_tmp_buf, nullptr, tmp_buf_idx, count, dsize, dep_events);
         } else {
             memcpy_event = q.submit([=](sycl::handler &h) {
                 h.depends_on(dep_events);

@@ -389,6 +389,10 @@ public:
         return m_tmp_buf.get_tmp_buf_idx();
     }
 
+    int *get_tmp_buf_secondary_idx() {
+        return m_tmp_buf.get_tmp_buf_secondary_idx();
+    }
+
     void set_tmp_buf(void* ptr, int idx) {
         m_tmp_buf.set_tmp_buf(ptr, idx);
     }
@@ -746,6 +750,10 @@ public:
 
     int *get_tmp_buf_idx() {
         return comm_impl->get_tmp_buf_idx();
+    }
+
+    int *get_tmp_buf_secondary_idx() {
+        return comm_impl->get_tmp_buf_secondary_idx();
     }
 
     void set_tmp_buf(void* ptr, int idx) {

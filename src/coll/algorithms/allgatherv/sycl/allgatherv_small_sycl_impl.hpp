@@ -210,18 +210,16 @@ ccl::event allgatherv_small_impl(const void* send_buf,
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                     auto local_tmp_buf_cpy = local_tmp_buf;
                     auto remote_ptrs_cpy = remote_ptrs;
-                    auto out_ptrs_cpy = out_ptrs;
                     if (is_recording) {
                         size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
                         local_tmp_buf_cpy = static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
                         for (size_t rem_idx = 0; rem_idx < remote_ptrs.size(); ++rem_idx) {
                             remote_ptrs_cpy[rem_idx] = static_cast<void*>(static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
-                            out_ptrs_cpy[rem_idx] = static_cast<void*>(static_cast<uint8_t*>(out_ptrs_cpy[rem_idx]) + offset_bytes);
                         }
                     }
                     gather<T, N, VS, use_block, LB, GB>(send_buf,
                                                         local_tmp_buf_cpy,
-                                                        out_ptrs_cpy,
+                                                        out_ptrs,
                                                         remote_ptrs_cpy,
                                                         kernel_barrier_data,
                                                         comm_barrier_data,
@@ -244,7 +242,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
     auto memcpy_gather = [=, &q]<int VS>() {
         sycl::event memcpy_event;
         if (is_recording) {
-            memcpy_event = kernel_memcpy(q, send_buf, local_tmp_buf, tmp_buf_idx, send_count, dsize, dep_events);
+            memcpy_event = kernel_memcpy(q, send_buf, local_tmp_buf, nullptr, tmp_buf_idx, send_count, dsize, dep_events);
         } else {
             memcpy_event = q.submit([=](sycl::handler &h) {
                 h.depends_on(dep_events);
