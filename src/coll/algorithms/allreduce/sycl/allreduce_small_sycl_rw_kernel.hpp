@@ -1,10 +1,11 @@
-template <typename T, int N, int read_all>
-inline void reduce_kernel(void *recv,
+#pragma once
+
+template <typename T, typename ReduceOp, int N, int read_all>
+inline void reduce_small_base_kernel(void *recv,
                           std::array<void *, MAX_NODE_RANKS> in,
                           std::array<void *, MAX_NODE_RANKS> out,
                           size_t idx,
-                          ccl::reduction reduction
-                         );
+                          const ReduceOp& reduction);
 
 // copy data from src to dst
 template <typename T, int vec_size, int M>
@@ -28,6 +29,7 @@ void inline copy_data(void *dst, const void *src, const size_t count, const sycl
 }
 
 template <typename T,
+          typename ReduceOp,
           int N,
           int vec_size,
           int use_block,
@@ -35,7 +37,7 @@ template <typename T,
           int use_global_barrier,
           int read_all,
           int M>
-void inline reduce_sum_general(const void *send,
+void inline reduce_base_general(const void *send,
                                void *recv,
                                void *tmp,
                                std::array<void *, MAX_NODE_RANKS> in,
@@ -45,7 +47,7 @@ void inline reduce_sum_general(const void *send,
                                const size_t count_cp,
                                const size_t count_red,
                                const sycl::nd_item<1> it,
-                               ccl::reduction reduction) {
+                               const ReduceOp& reduction) {
     const size_t idx = it.get_global_linear_id();
     using AT = sycl::vec<T, vec_size>;
 
@@ -71,12 +73,12 @@ void inline reduce_sum_general(const void *send,
 
     // reduce data from all ranks
     if (idx < packed_count) {
-        reduce_kernel<AT, N, read_all>(recv, in, out, idx, reduction);
+        reduce_small_base_kernel<AT, ReduceOp, N, read_all>(recv, in, out, idx, reduction);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count_red) {
-            reduce_kernel<T, N, read_all>(recv, in, out, new_idx, reduction);
+            reduce_small_base_kernel<T, ReduceOp, N, read_all>(recv, in, out, new_idx, reduction);
         }
     }
 }

@@ -326,7 +326,7 @@ static sycl::event rearrange(sycl::queue& q,
                 }
             }
         };
-        e = invoke_scaleout(lambda, dtype);
+        e = invoke_scaleout_collective(lambda, dtype);
     }
     else {
         // multiple sycl kernels

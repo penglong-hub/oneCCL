@@ -6,7 +6,7 @@
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_impl.hpp"
 #include "coll/algorithms/allgatherv/sycl/allgatherv_large_sycl_impl.hpp"
 
-template <typename T, int N, int vec_size>
+template <typename T, typename ReduceOp, int N, int vec_size>
 ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                           void *recv_buf,
                                           size_t count,
@@ -24,6 +24,8 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int node_comm_size = node_comm->size();
+
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
 
     CCL_THROW_IF_NOT(
         node_comm->size() == N,
@@ -78,7 +80,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                reduce_sum<T, N, vec_size, 1, 0, 0, 0>(nullptr,
+                reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0, 0>(nullptr,
                                                        nullptr,
                                                        nullptr,
                                                        src_ptrs,
@@ -87,7 +89,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                                        dummy_cbd,
                                                        count_use,
                                                        it,
-                                                       reduction);
+                                                       reduction_op);
             });
     });
     barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -108,7 +110,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
     return ccl::event::create_from_native(barrier_event);
 }
 
-template <typename T, int N, int vec_size>
+template <typename T, typename ReduceOp, int N, int vec_size>
 ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                           void *recv_buf,
                                           size_t count,
@@ -130,6 +132,8 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
     CCL_THROW_IF_NOT(
         node_comm->size() == N,
         "SYCL allreduce read write algo implemented for single plane or single GPU cases");
+
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
 
     std::array<void *, MAX_NODE_RANKS> l_src_ptrs, l_dst_ptrs;
     void *src_tmp_ptr = get_tmp_buf(1, comm);
@@ -209,7 +213,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                    reduce_sum<T, N, vec_size, 1, 0, 0, 0>(nullptr,
+                    reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0, 0>(nullptr,
                                                            nullptr,
                                                            nullptr,
                                                            l_src_ptrs,
@@ -218,7 +222,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                                            dummy_cbd,
                                                            count_use,
                                                            it,
-                                                           reduction);
+                                                           reduction_op);
                 });
         });
         barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -251,7 +255,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
 
 // NE is the number of ranks in even_comm and
 // NP is the number of ranks in pair_comm
-template <typename T, int NE, int NP, bool use_full_vector>
+template <typename T, typename ReduceOp, int NE, int NP, bool use_full_vector>
 ccl::event allreduce_large_impl(const void *send_buf,
                                 void *recv_buf,
                                 size_t count,
@@ -277,6 +281,14 @@ ccl::event allreduce_large_impl(const void *send_buf,
     const int even_comm_size = even_comm->size();
     const int node_comm_size = node_comm->size();
 
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
+
+    LOG_DEBUG("allreduce_large_impl called: ",
+                "count: ",
+                count,
+                ", reduction operation: ",
+                int(reduction));
+
     const bool is_multi_tile = pair_comm_size > 1;
     const bool is_multi_gpu = even_comm_size > 1;
     const bool is_single_plane = !is_multi_tile && is_multi_gpu;
@@ -293,7 +305,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
             // For more than 2 ranks, the performance of RW algo with TMP buffer
             // is slightly worse than pipelined implementation
             if (is_single_gpu) {
-                return allreduce_large_read_write_tmp<T, NP, vec_size>(send_buf,
+                return allreduce_large_read_write_tmp<T, ReduceOp, NP, vec_size>(send_buf,
                                                                        recv_buf,
                                                                        count,
                                                                        dtype,
@@ -305,7 +317,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                        false);
             }
             if (is_single_plane) {
-                return allreduce_large_read_write_tmp<T, NE, vec_size>(send_buf,
+                return allreduce_large_read_write_tmp<T, ReduceOp, NE, vec_size>(send_buf,
                                                                        recv_buf,
                                                                        count,
                                                                        dtype,
@@ -319,7 +331,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
         }
         if (!is_use_tmp) {
             if (is_single_gpu) {
-                return allreduce_large_read_write_ipc<T, NP, vec_size>(send_buf,
+                return allreduce_large_read_write_ipc<T, ReduceOp, NP, vec_size>(send_buf,
                                                                        recv_buf,
                                                                        count,
                                                                        dtype,
@@ -331,7 +343,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                        false);
             }
             if (is_single_plane) {
-                return allreduce_large_read_write_ipc<T, NE, vec_size>(send_buf,
+                return allreduce_large_read_write_ipc<T, ReduceOp, NE, vec_size>(send_buf,
                                                                        recv_buf,
                                                                        count,
                                                                        dtype,
@@ -533,17 +545,17 @@ ccl::event allreduce_large_impl(const void *send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                    read_reduce_write<T, N, vec_size>(l_mdfi_send_ptrs,
+                    read_reduce_write_general<T, ReduceOp, N, vec_size>(l_mdfi_send_ptrs,
                                                       l_send_ptrs,
                                                       l_xelink_work_wr_ptrs,
                                                       is_multi_tile,
                                                       data_count,
                                                       it,
-                                                      reduction);
+                                                      reduction_op);
 
                     // <typename T, int N, int vec_size, int use_block, int use_local_barrier, int use_global_barrier, int read_all>
                     if (nc > 0) {
-                        reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
+                        reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0>(nullptr,
                                                             l_reduce_sum_dst_prev,
                                                             nullptr,
                                                             l_work_ptrs_prev,
@@ -552,7 +564,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                             dummy_cbd,
                                                             data_count_prev,
                                                             it,
-                                                            reduction);
+                                                            reduction_op);
                     }
 
                     if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
@@ -564,7 +576,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                         // TODO: change this node_comm allreduce to reduce on last rank
                         // and then as part of read_write kernel, perform the allgather
                         // so as to make it work with scaleout
-                        reduce_sum<T, N * NP, vec_size, 1, 0, 0>(nullptr,
+                        reduce_small_base<T, ReduceOp, N * NP, vec_size, 1, 0, 0>(nullptr,
                                                                  l_recv_ptr,
                                                                  nullptr,
                                                                  l_node_send_ptrs,
@@ -573,7 +585,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                  dummy_cbd,
                                                                  rem_count,
                                                                  it,
-                                                                 reduction);
+                                                                 reduction_op);
                     }
                 });
         });
@@ -653,7 +665,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                        reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
+                        reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0>(nullptr,
                                                             l_reduce_sum_dst,
                                                             nullptr,
                                                             l_work_ptrs,
@@ -662,7 +674,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                             dummy_cbd,
                                                             data_count,
                                                             it,
-                                                            reduction);
+                                                            reduction_op);
                     });
             });
             // when tmp_buf used, perform chunked allgatherv

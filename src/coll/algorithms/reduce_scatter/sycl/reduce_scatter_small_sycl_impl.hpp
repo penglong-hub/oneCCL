@@ -7,7 +7,7 @@
 
 // NE is the number of ranks in even_comm and
 // NP is the number of ranks in pair_comm
-template <typename T, int NE, int NP>
+template <typename T, typename ReduceOp, int NE, int NP>
 ccl::event reduce_scatter_small_impl(const void* send_buf,
                                      void* recv_buf,
                                      size_t recv_count,
@@ -26,6 +26,8 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
+
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
 
     const size_t count = recv_count;
     // calculate the total count of data to be reduced and copied to tmp buffer,
@@ -121,7 +123,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                     static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
                             }
                         }
-                        reduce_sum<T, N, VS, use_block, LB, GB, 1, N>(send_buf,
+                        reduce_small_base<T, ReduceOp, N, VS, use_block, LB, GB, 1, N>(send_buf,
                                                                       recv_buf,
                                                                       local_tmp_buf_cpy,
                                                                       remote_ptrs_offset_cpy,
@@ -130,7 +132,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                                                       comm_barrier_data,
                                                                       count,
                                                                       it,
-                                                                      reduction);
+                                                                      reduction_op);
                         if (is_recording && it.get_global_linear_id() == 0) {
                             *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                         }
@@ -157,7 +159,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                     static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
                             }
                         }
-                        reduce_sum_general<T, N, vec_size, use_block, LB, GB, 1, N>(send_buf,
+                        reduce_base_general<T, ReduceOp, N, vec_size, use_block, LB, GB, 1, N>(send_buf,
                                                                                     recv_buf,
                                                                                     local_tmp_buf_cpy,
                                                                                     remote_ptrs_offset_cpy,
@@ -167,7 +169,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                                                                     copy_count,
                                                                                     reduce_count,
                                                                                     it,
-                                                                                    reduction);
+                                                                                    reduction_op);
                         if (is_recording && it.get_global_linear_id() == 0) {
                             *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                         }

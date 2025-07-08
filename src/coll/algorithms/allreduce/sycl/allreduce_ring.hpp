@@ -11,7 +11,7 @@
 namespace ccl {
 namespace v1 {
 
-template <typename T>
+template <typename T, typename ReduceOp>
 inline sycl::event allreduce_ring_blocking(sycl::queue &q,
                                            const void *send_buf,
                                            void *recv_buf,
@@ -29,7 +29,7 @@ inline sycl::event allreduce_ring_blocking(sycl::queue &q,
     const size_t last_block_count = main_block_count + count % world;
 
     void *recv_local_buf = (char *)recv_buf + rank * main_block_count * ccl_dtype.size();
-    sycl::event rs_event = reduce_scatter_ring_blocking_impl<T>(
+    sycl::event rs_event = reduce_scatter_ring_blocking_impl<T, ReduceOp>(
         q, send_buf, recv_local_buf, count, dtype, reduction, comm, deps, done);
 
     ccl::event rs_ccl_event = ccl::event::create_from_native(rs_event);
@@ -48,7 +48,7 @@ inline sycl::event allreduce_ring_blocking(sycl::queue &q,
     return ag_event;
 }
 
-template <typename T>
+template <typename T, typename ReduceOp>
 inline sycl::event allreduce_ring_nonblocking(sycl::queue &q,
                                               const void *send_buf,
                                               void *recv_buf,
@@ -70,7 +70,7 @@ inline sycl::event allreduce_ring_nonblocking(sycl::queue &q,
     void *recv_local_buf = (char *)recv_buf + rank * main_block_count * ccl_dtype.size();
     sycl_reduce_scatter_tune_attr rs_tune_attr = { reduce_scatter_scaleout_algo::ring,
                                                    tune_attr.pipeline_chunk_size };
-    sycl::event rs_event = reduce_scatter_ring_nonblocking_impl<T>(q,
+    sycl::event rs_event = reduce_scatter_ring_nonblocking_impl<T, ReduceOp>(q,
                                                                    send_buf,
                                                                    recv_local_buf,
                                                                    count,
@@ -120,13 +120,13 @@ inline sycl::event allreduce_scaleout_sycl_ring(sycl::queue &q,
                                                 bool original_deps,
                                                 sycl_allreduce_tune_attr tune_attr,
                                                 bool &done) {
-    auto lambda = [&]<typename T>() {
+    auto lambda = [&]<typename T, typename ReduceOp>() {
         if (ccl::global_data::env().enable_op_sync) {
-            return allreduce_ring_blocking<T>(
+            return allreduce_ring_blocking<T, ReduceOp>(
                 q, send_buf, recv_buf, count, dtype, reduction, comm, deps, done);
         }
         else {
-            return allreduce_ring_nonblocking<T>(q,
+            return allreduce_ring_nonblocking<T, ReduceOp>(q,
                                                  send_buf,
                                                  recv_buf,
                                                  count,
@@ -140,7 +140,7 @@ inline sycl::event allreduce_scaleout_sycl_ring(sycl::queue &q,
         }
     };
 
-    return invoke_scaleout(lambda, dtype);
+    return invoke_scaleout_collective(lambda, dtype, reduction);
 }
 
 } // namespace v1

@@ -228,25 +228,73 @@ struct prod_op {
     }
 };
 
-template <typename T>
-inline T reduction_operation(const T &a, const T &b, ccl::reduction reduction) {
-    switch (reduction) {
-        // average uses the result of sum in another kernel
-        case ccl::reduction::sum:
-        case ccl::reduction::avg:
-            return sum_op()(a, b);
-        case ccl::reduction::min:
-            return min_op()(a, b);
-        case ccl::reduction::max:
-            return max_op()(a, b);
-        case ccl::reduction::prod:
-            return prod_op()(a, b);
-        // suppress compiler warnings for unused cases
-        case ccl::reduction::custom:
-        case ccl::reduction::none:
-        default:
-            return a; // unsupported operation, return first operand
+// avg_op is the same as sum_op, but we will handle averaging separately
+// in the reduce_average function, so we can keep it simple here
+struct avg_op {
+    template <typename T>
+    T operator()(const T& a, const T& b) const {
+        return a + b;
     }
+};
+
+template <typename ScalarType>
+struct sum_post_div_op {
+    const ScalarType scalar;
+
+    static constexpr bool has_pre_operation = false;
+    static constexpr bool has_post_operation = true;
+
+    template <typename T>
+    T operator()(const T& a, const T& b) const {
+        return a + b;
+    }
+
+    template <typename T>
+    T post_operation(const T& a) const {
+        return a / scalar;
+    }
+};
+
+template <typename ScalarType>
+struct pre_mul_sum_op {
+    const ScalarType scalar;
+
+    static constexpr bool has_pre_operation = true;
+    static constexpr bool has_post_operation = false;
+
+    template <typename T>
+    T pre_operation(const T& a) const {
+        return a * scalar;
+    }
+
+    template <typename T>
+    T operator()(const T& a, const T& b) const {
+        return a + b;
+    }
+};
+
+template <typename T, typename ReduceOp>
+inline T apply_reduction(const ReduceOp& reduction_op, const T& a, const T& b) {
+    return reduction_op(a, b);
+}
+
+template <typename T, typename ReduceOp>
+inline ReduceOp make_reduction_operation(ccl::reduction op) {
+    if constexpr (std::is_same_v<ReduceOp, sum_op> ||
+                  std::is_same_v<ReduceOp, prod_op> ||
+                  std::is_same_v<ReduceOp, min_op> ||
+                  std::is_same_v<ReduceOp, max_op> ||
+                  std::is_same_v<ReduceOp, avg_op>) {
+        return ReduceOp{};
+    }
+    // For custom reduction, we need to use scalar_mul_sum_op with a scalar value
+    else if constexpr (std::is_same_v<ReduceOp, pre_mul_sum_op<T>>) {
+        // Obtain the scalar value from the communicator (or other place)
+        // T scalar_value = comm->get_scalar_value(op);
+        // TODO: replace 1 with the actual scalar value
+        return pre_mul_sum_op<T>{1};
+    }
+    throw std::invalid_argument("Unsupported reduction operation type");
 }
 
 template <typename T>
@@ -254,26 +302,26 @@ inline void reduce_average_kernel(void *buf, const size_t n, size_t idx) {
     ((T *)buf)[idx] /= n;
 }
 
-template <typename T, int vec_size>
+template <typename T, int VS>
 inline void reduce_average(void *reduce_buf,
                            const size_t count,
                            const size_t average_divisor,
                            const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
-    const size_t packed_count = count / vec_size;
+    const size_t packed_count = count / VS;
     if (idx < packed_count) {
-        using AT = sycl::vec<T, vec_size>;
+        using AT = sycl::vec<T, VS>;
         reduce_average_kernel<AT>(reduce_buf, average_divisor, idx);
     }
     else {
-        const size_t new_idx = vec_size * packed_count + idx - packed_count;
+        const size_t new_idx = VS * packed_count + idx - packed_count;
         if (new_idx < count) {
             reduce_average_kernel<T>(reduce_buf, average_divisor, new_idx);
         }
     }
 }
 
-template <typename T, int vec_size, int SGS>
+template <typename T, int VS, int SGS>
 inline sycl::event reduce_average_invoke(sycl::queue &q,
                                          void *reduce_buf,
                                          const size_t reduce_count,
@@ -281,12 +329,12 @@ inline sycl::event reduce_average_invoke(sycl::queue &q,
                                          const std::vector<sycl::event> &dep_events) {
     constexpr int wg_size = SGS;
     constexpr int sg_size = SGS;
-    int kernel_threads = reduce_count / vec_size + reduce_count % vec_size;
+    int kernel_threads = reduce_count / VS + reduce_count % VS;
     int kernel_size = (kernel_threads + wg_size - 1) / wg_size * wg_size;
     sycl::event e = q.submit([=](sycl::handler &h) {
         h.depends_on(dep_events);
         h.parallel_for(sycl::nd_range<1>(kernel_size, wg_size), [=](sycl::nd_item<1> it) {
-            reduce_average<T, vec_size>(reduce_buf, reduce_count, average_divisor, it);
+            reduce_average<T, VS>(reduce_buf, reduce_count, average_divisor, it);
         });
     });
     return e;
@@ -412,51 +460,49 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
     }
 }
 
-template <typename T>
-inline void reduce_pair_kernel(const void *in1_, const void *in2_, void *out_, size_t idx, ccl::reduction reduction) {
-    T *i1 = (T *)in1_;
-    T *i2 = (T *)in2_;
-    T *out = (T *)out_;
-    out[idx] = reduction_operation<T>(i1[idx], i2[idx], reduction);
+template <typename T, typename ReduceOp>
+inline void reduce_pair_kernel(const void *in1_, const void *in2_, void *out_, size_t idx, const ReduceOp& reduction_op) {
+    T *i1 = (T *)in1_; T *i2 = (T *)in2_; T *out = (T *)out_;
+    out[idx] = apply_reduction(reduction_op, i1[idx], i2[idx]);
 }
 
 // Generic reduction kernel for two input buffers, used in scale-out path
-template <typename T, int vec_size>
+template <typename T, typename ReduceOp, int VS>
 inline void reduce_pair(const void *in1,
                         const void *in2,
                         void *out,
                         const size_t count,
                         const sycl::nd_item<1> it,
-                        ccl::reduction reduction) {
+                        const ReduceOp& reduction_op) {
     const size_t idx = it.get_global_linear_id();
-    using AT = sycl::vec<T, vec_size>;
-    const size_t packed_count = count / vec_size;
+    using AT = sycl::vec<T, VS>;
+    const size_t packed_count = count / VS;
     if (idx < packed_count) {
-        reduce_pair_kernel<AT>(in1, in2, out, idx, reduction);
+        reduce_pair_kernel<AT, ReduceOp>(in1, in2, out, idx, reduction_op);
     }
     else {
-        const size_t new_idx = vec_size * packed_count + idx - packed_count;
+        const size_t new_idx = VS * packed_count + idx - packed_count;
         if (new_idx < count) {
-            reduce_pair_kernel<T>(in1, in2, out, new_idx, reduction);
+            reduce_pair_kernel<T, ReduceOp>(in1, in2, out, new_idx, reduction_op);
         }
     }
 }
 
-template <typename T, int vec_size, int SGS>
+template <typename T, typename ReduceOp, int VS, int SGS>
 inline sycl::event reduce_pair_invoke(sycl::queue &q,
                                         void *in1,
                                         void *in2,
                                         void *out,
                                         size_t reduce_count,
-                                        ccl::reduction reduction,
+                                        const ReduceOp& reduction_op,
                                         const std::vector<sycl::event> &dep_events) {
     constexpr int wg_size = SGS, sg_size = SGS;
-    const size_t kernel_threads = reduce_count / vec_size + reduce_count % vec_size;
+    const size_t kernel_threads = reduce_count / VS + reduce_count % VS;
     const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
     return q.submit([=](sycl::handler &h) {
         h.depends_on(dep_events);
         h.parallel_for(sycl::nd_range<1>(kernel_size, wg_size), [=](sycl::nd_item<1> it) {
-            reduce_pair<T, vec_size>(in1, in2, out, reduce_count, it, reduction);
+            reduce_pair<T, ReduceOp, VS>(in1, in2, out, reduce_count, it, reduction_op);
         });
     });
 }

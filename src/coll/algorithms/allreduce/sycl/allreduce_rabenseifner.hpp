@@ -6,7 +6,7 @@
 namespace ccl {
 namespace v1 {
 
-template <typename T>
+template <typename T, typename ReduceOp>
 sycl::event allreduce_sycl_rabenseifner_blocking(sycl::queue &q,
                                                  const void *send_buf,
                                                  void *recv_buf,
@@ -23,6 +23,7 @@ sycl::event allreduce_sycl_rabenseifner_blocking(sycl::queue &q,
     int rank = comm->rank();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
 
     int pow2 = comm->pof2();
     if (count < pow2) {
@@ -91,13 +92,13 @@ sycl::event allreduce_sycl_rabenseifner_blocking(sycl::queue &q,
             bool use_full_vector = can_use_full_vector(tmp_buf, recv_buf, 1, 4);
             if (use_full_vector) {
                 constexpr int vec_size = get_num_elements<T, 8, true>();
-                sycl_e = reduce_pair_invoke<T, vec_size, 16>(
-                    q, tmp_buf, recv_buf, recv_buf, count, reduction, { sycl_e });
+                sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 16>(
+                    q, tmp_buf, recv_buf, recv_buf, count, reduction_op, { sycl_e });
             }
             else {
                 constexpr int vec_size = get_num_elements<T, 8, false>();
-                sycl_e = reduce_pair_invoke<T, vec_size, 64>(
-                    q, tmp_buf, recv_buf, recv_buf, count, reduction, { sycl_e });
+                sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 64>(
+                    q, tmp_buf, recv_buf, recv_buf, count, reduction_op, { sycl_e });
             }
             sycl_e.wait();
             newrank = rank / 2;
@@ -161,13 +162,13 @@ sycl::event allreduce_sycl_rabenseifner_blocking(sycl::queue &q,
             bool use_full_vector = can_use_full_vector(tbuf, rbuf, 4, 4);
             if (use_full_vector) {
                 constexpr int vec_size = get_num_elements<T, 8, true>();
-                sycl_e = reduce_pair_invoke<T, vec_size, 16>(
-                    q, tbuf, rbuf, rbuf, recv_cnt, reduction, { sycl_e });
+                sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 16>(
+                    q, tbuf, rbuf, rbuf, recv_cnt, reduction_op, { sycl_e });
             }
             else {
                 constexpr int vec_size = get_num_elements<T, 8, false>();
-                sycl_e = reduce_pair_invoke<T, vec_size, 64>(
-                    q, tbuf, rbuf, rbuf, recv_cnt, reduction, { sycl_e });
+                sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 64>(
+                    q, tbuf, rbuf, rbuf, recv_cnt, reduction_op, { sycl_e });
             }
             sycl_e.wait();
 
@@ -251,7 +252,7 @@ sycl::event allreduce_sycl_rabenseifner_blocking(sycl::queue &q,
     return sycl_e;
 }
 
-template <typename T>
+template <typename T, typename ReduceOp>
 sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
                                                     const void *send_buf,
                                                     void *recv_buf,
@@ -270,6 +271,7 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
     int rank = comm->rank();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
 
     // tuning parameters
     size_t pipeline_chunk_size = tune_attr.pipeline_chunk_size;
@@ -340,13 +342,13 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
             bool use_full_vector = can_use_full_vector(tmp_buf, recv_buf, 1, 4);
             if (use_full_vector) {
                 constexpr int vec_size = get_num_elements<T, 8, true>();
-                sycl_e = reduce_pair_invoke<T, vec_size, 16>(
-                    q, tmp_buf, recv_buf, recv_buf, count, reduction, { sycl_e });
+                sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 16>(
+                    q, tmp_buf, recv_buf, recv_buf, count, reduction_op, { sycl_e });
             }
             else {
                 constexpr int vec_size = get_num_elements<T, 8, false>();
-                sycl_e = reduce_pair_invoke<T, vec_size, 64>(
-                    q, tmp_buf, recv_buf, recv_buf, count, reduction, { sycl_e });
+                sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 64>(
+                    q, tmp_buf, recv_buf, recv_buf, count, reduction_op, { sycl_e });
             }
             newrank = rank / 2;
         }
@@ -440,13 +442,13 @@ sycl::event allreduce_sycl_rabenseifner_nonblocking(sycl::queue &q,
             bool use_full_vector = can_use_full_vector(tbuf, rbuf, 4, 4);
             if (use_full_vector) {
                 constexpr int vec_size = get_num_elements<T, 8, true>();
-                sycl_e = reduce_pair_invoke<T, vec_size, 16>(
-                    q_worker, tbuf, rbuf, rbuf, recv_cnt, reduction, { sycl_e });
+                sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 16>(
+                    q_worker, tbuf, rbuf, rbuf, recv_cnt, reduction_op, { sycl_e });
             }
             else {
                 constexpr int vec_size = get_num_elements<T, 8, false>();
-                sycl_e = reduce_pair_invoke<T, vec_size, 64>(
-                    q_worker, tbuf, rbuf, rbuf, recv_cnt, reduction, { sycl_e });
+                sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 64>(
+                    q_worker, tbuf, rbuf, rbuf, recv_cnt, reduction_op, { sycl_e });
             }
             dep_events.clear();
             dep_events.push_back(std::move(sycl_e));
@@ -568,13 +570,13 @@ inline sycl::event allreduce_scaleout_sycl_rabenseifner(sycl::queue &q,
                                                         bool original_deps,
                                                         sycl_allreduce_tune_attr tune_attr,
                                                         bool &done) {
-    auto lambda = [&]<typename T>() {
+    auto lambda = [&]<typename T, typename ReduceOp>() {
         if (ccl::global_data::env().enable_op_sync) {
-            return allreduce_sycl_rabenseifner_blocking<T>(
+            return allreduce_sycl_rabenseifner_blocking<T, ReduceOp>(
                 q, send_buf, recv_buf, count, dtype, reduction, comm, deps, done);
         }
         else {
-            return allreduce_sycl_rabenseifner_nonblocking<T>(q,
+            return allreduce_sycl_rabenseifner_nonblocking<T, ReduceOp>(q,
                                                               send_buf,
                                                               recv_buf,
                                                               count,
@@ -588,7 +590,7 @@ inline sycl::event allreduce_scaleout_sycl_rabenseifner(sycl::queue &q,
         }
     };
 
-    return invoke_scaleout(lambda, dtype);
+    return invoke_scaleout_collective(lambda, dtype, reduction);
 }
 
 } // namespace v1

@@ -4,19 +4,19 @@
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/allreduce/sycl/allreduce_small_sycl_impl.hpp"
 
-template <typename T, int N>
-void inline read_reduce_write_kernel(std::array<void *, MAX_GPUS> pair_ptrs,
+template <typename T, typename ReduceOp, int N>
+inline void read_reduce_write_general_kernel(std::array<void *, MAX_GPUS> pair_ptrs,
                                      std::array<void *, MAX_GPUS> local_ptrs,
                                      std::array<void *, MAX_GPUS> even_ptrs,
                                      const bool is_multi_tile,
                                      size_t idx,
-                                     ccl::reduction reduction) {
+                                     const ReduceOp& reduction) {
     if (is_multi_tile) {
 #pragma unroll
         for (int i = 0; i < N; i++) {
             const T pair_val = ((T *)pair_ptrs[i])[idx];
             const T local_val = ((T *)local_ptrs[i])[idx];
-            const T red_val = reduction_operation<T>(pair_val, local_val, reduction);
+            const T red_val = apply_reduction<T, ReduceOp>(reduction, pair_val, local_val);
             ((T *)even_ptrs[i])[idx] = red_val;
         }
     }
@@ -28,35 +28,35 @@ void inline read_reduce_write_kernel(std::array<void *, MAX_GPUS> pair_ptrs,
     }
 }
 
-template <typename T, int N, int vec_size>
-void inline read_reduce_write(std::array<void *, MAX_GPUS> pair_ptrs,
+template <typename T, typename ReduceOp, int N, int vec_size>
+inline void read_reduce_write_general(std::array<void *, MAX_GPUS> pair_ptrs,
                               std::array<void *, MAX_GPUS> local_ptrs,
                               std::array<void *, MAX_GPUS> even_ptrs,
                               const bool is_multi_tile,
                               const size_t count,
                               const sycl::nd_item<1> it,
-                              ccl::reduction reduction) {
+                              const ReduceOp& reduction) {
     const size_t idx = it.get_global_linear_id();
 
     const size_t packed_count = count / vec_size;
 
     if (idx < packed_count) {
         using AT = sycl::vec<T, vec_size>;
-        read_reduce_write_kernel<AT, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, idx, reduction);
+        read_reduce_write_general_kernel<AT, ReduceOp, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, idx, reduction);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            read_reduce_write_kernel<T, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, new_idx, reduction);
+            read_reduce_write_general_kernel<T, ReduceOp, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, new_idx, reduction);
         }
     }
 }
 
-template <typename T, int N, int vec_size>
+template <typename T, typename ReduceOp, int N, int vec_size>
 sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> send_bufs,
                                              void *recv_buf,
                                              size_t count,
-                                             ccl::reduction reduction,
+                                             const ReduceOp& reduction,
                                              std::shared_ptr<ccl_comm> comm,
                                              sycl::queue &q,
                                              std::vector<sycl::event> deps,
@@ -77,7 +77,7 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                reduce_sum<T, N, vec_size, 1, 0, 0>(
+                reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0>(
                     nullptr, recv_ptr, nullptr, src_ptrs, src_ptrs, dummy_kbd, dummy_cbd, count, it, reduction);
             });
     });
@@ -96,7 +96,7 @@ inline size_t get_alignment_offset(std::array<void *, MAX_NODE_RANKS> ptrs, int 
     return align_offset;
 }
 
-template <typename T, int N, int vec_size>
+template <typename T, typename ReduceOp, int N, int vec_size>
 ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
                                          void *recv_buf,
                                          size_t recv_count,
@@ -114,6 +114,8 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
     const int node_comm_size = node_comm->size();
     CCL_THROW_IF_NOT(node_comm->size() == N,
                      "SYCL reduce_scatter read algo is only implemented for single GPU case");
+
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
 
     const int rank = node_comm->rank();
     const size_t offset_rank = rank * recv_count * dsize;
@@ -142,16 +144,16 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
 
     // perform kernel on the peeled first unaligned small chunk
     if (offset_byte != 0) {
-        dep_event = reduce_scatter_large_read_invoke<T, N, 1>(
-            src_ptrs, recv_buf, offset_count, reduction, node_comm, q, { barrier_event });
+        dep_event = reduce_scatter_large_read_invoke<T, ReduceOp, N, 1>(
+            src_ptrs, recv_buf, offset_count, reduction_op, node_comm, q, { barrier_event });
     }
     else {
         dep_event = barrier_event;
     }
 
     // perform kernel on the aligned large chunk
-    work_event = reduce_scatter_large_read_invoke<T, N, vec_size>(
-        src_ptrs, recv_buf, recv_count - offset_count, reduction, node_comm, q, { dep_event }, offset_byte);
+    work_event = reduce_scatter_large_read_invoke<T, ReduceOp, N, vec_size>(
+        src_ptrs, recv_buf, recv_count - offset_count, reduction_op, node_comm, q, { dep_event }, offset_byte);
 
     work_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
 
@@ -176,7 +178,7 @@ ccl::event reduce_scatter_large_read_ipc(const void *send_buf,
 
 // NE is the number of ranks in even_comm and
 // NP is the number of ranks in pair_comm
-template <typename T, int NE, int NP, bool use_full_vector>
+template <typename T, typename ReduceOp, int NE, int NP, bool use_full_vector>
 ccl::event reduce_scatter_large_impl(const void *send_buf,
                                      void *recv_buf,
                                      size_t recv_count,
@@ -201,6 +203,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     const int even_comm_size = even_comm->size();
     const int node_comm_size = node_comm->size();
 
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
+
     constexpr int pipeline_size = 2;
 
     const bool is_multi_tile = pair_comm_size > 1;
@@ -211,7 +215,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
     if (is_single_gpu && !is_tmp_used) {
         constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
-        return reduce_scatter_large_read_ipc<T, NP, vec_size>(
+        return reduce_scatter_large_read_ipc<T, ReduceOp, NP, vec_size>(
             send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);
     }
 
@@ -354,11 +358,11 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                    read_reduce_write<T, N, vec_size>(
-                        l_mdfi_send_ptrs, l_send_ptrs, l_xelink_work_ptrs, is_multi_tile, data_count, it, reduction);
+                    read_reduce_write_general<T, ReduceOp, N, vec_size>(
+                        l_mdfi_send_ptrs, l_send_ptrs, l_xelink_work_ptrs, is_multi_tile, data_count, it, reduction_op);
 
                     if (nc > 0 && is_multi_gpu) {
-                        reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
+                        reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0>(nullptr,
                                                             l_recv_ptr_prev,
                                                             nullptr,
                                                             l_work_ptrs_prev,
@@ -367,7 +371,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             dummy_cbd,
                                                             data_count_prev,
                                                             it,
-                                                            reduction);
+                                                            reduction_op);
                     }
 
                     if (is_tmp_used && nc < num_chunks - 1 && is_multi_tile) {
@@ -400,7 +404,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                        reduce_sum<T, N, vec_size, 1, 0, 0>(nullptr,
+                        reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0>(nullptr,
                                                             l_recv_ptr,
                                                             nullptr,
                                                             l_work_ptrs,
@@ -409,7 +413,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                             dummy_cbd,
                                                             data_count,
                                                             it,
-                                                            reduction);
+                                                            reduction_op);
                     });
             });
         }

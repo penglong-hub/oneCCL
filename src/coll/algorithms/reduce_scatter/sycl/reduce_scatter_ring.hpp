@@ -12,7 +12,7 @@ namespace v1 {
 //#define PRINT_TIMING
 
 // blocking algorithm calls MPI GPU pipelining directly
-template <typename T>
+template <typename T, typename ReduceOp>
 inline sycl::event reduce_scatter_ring_blocking_impl(sycl::queue &q,
                                                      const void *send_buf,
                                                      void *recv_buf,
@@ -29,6 +29,7 @@ inline sycl::event reduce_scatter_ring_blocking_impl(sycl::queue &q,
     done = true;
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
 
     // prepare ring block counts/sizes
     size_t main_block_count = count / world;
@@ -127,13 +128,13 @@ inline sycl::event reduce_scatter_ring_blocking_impl(sycl::queue &q,
             (uintptr_t)out_ptr % 4 == 0;
         if (use_full_vector) {
             constexpr int vec_size = get_num_elements<T, 8, true>();
-            sycl_e = reduce_pair_invoke<T, vec_size, 16>(
-                q, send_offset_ptr, recv_ptr, out_ptr, recv_block_count, reduction, {});
+            sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 16>(
+                q, send_offset_ptr, recv_ptr, out_ptr, recv_block_count, reduction_op, {});
         }
         else {
             constexpr int vec_size = get_num_elements<T, 8, false>();
-            sycl_e = reduce_pair_invoke<T, vec_size, 64>(
-                q, send_offset_ptr, recv_ptr, out_ptr, recv_block_count, reduction, {});
+            sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 64>(
+                q, send_offset_ptr, recv_ptr, out_ptr, recv_block_count, reduction_op, {});
         }
         sycl_e.wait();
 
@@ -172,7 +173,7 @@ inline sycl::event reduce_scatter_ring_blocking_impl(sycl::queue &q,
 }
 
 // blocking algorithm calls MPI GPU pipelining directly
-template <typename T>
+template <typename T, typename ReduceOp>
 inline sycl::event reduce_scatter_ring_blocking(sycl::queue &q,
                                                 const void *send_buf,
                                                 void *recv_buf,
@@ -183,11 +184,11 @@ inline sycl::event reduce_scatter_ring_blocking(sycl::queue &q,
                                                 const vector_class<event> &deps,
                                                 bool &done) {
     size_t total_count = recv_count * comm->size();
-    return reduce_scatter_ring_blocking_impl<T>(
+    return reduce_scatter_ring_blocking_impl<T, ReduceOp>(
         q, send_buf, recv_buf, total_count, dtype, reduction, comm, deps, done);
 }
 
-template <typename T>
+template <typename T, typename ReduceOp>
 inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
                                                         const void *send_buf,
                                                         void *recv_buf,
@@ -204,6 +205,7 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
     int rank = comm->rank();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
 
     // tuning parameters
     size_t pipeline_chunk_size = tune_attr.pipeline_chunk_size;
@@ -321,13 +323,13 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
             (uintptr_t)out_ptr % 4 == 0;
         if (use_full_vector) {
             constexpr int vec_size = get_num_elements<T, 8, true>();
-            sycl_e = reduce_pair_invoke<T, vec_size, 16>(
-                q_worker, send_offset_ptr, recv_ptr, out_ptr, recv_block_count, reduction, { sendrecv_e });
+            sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 16>(
+                q_worker, send_offset_ptr, recv_ptr, out_ptr, recv_block_count, reduction_op, { sendrecv_e });
         }
         else {
             constexpr int vec_size = get_num_elements<T, 8, false>();
-            sycl_e = reduce_pair_invoke<T, vec_size, 64>(
-                q_worker, send_offset_ptr, recv_ptr, out_ptr, recv_block_count, reduction, { sendrecv_e });
+            sycl_e = reduce_pair_invoke<T, ReduceOp, vec_size, 64>(
+                q_worker, send_offset_ptr, recv_ptr, out_ptr, recv_block_count, reduction_op, { sendrecv_e });
         }
 
         dep_events.clear();
@@ -364,7 +366,7 @@ inline sycl::event reduce_scatter_ring_nonblocking_impl(sycl::queue &q,
     return sycl_e;
 }
 
-template <typename T>
+template <typename T, typename ReduceOp>
 inline sycl::event reduce_scatter_ring_nonblocking(sycl::queue &q,
                                                    const void *send_buf,
                                                    void *recv_buf,
@@ -378,7 +380,7 @@ inline sycl::event reduce_scatter_ring_nonblocking(sycl::queue &q,
                                                    bool &done) {
     size_t total_count = recv_count * comm->size();
 
-    return reduce_scatter_ring_nonblocking_impl<T>(
+    return reduce_scatter_ring_nonblocking_impl<T, ReduceOp>(
         q, send_buf, recv_buf, total_count, dtype, reduction, comm, deps, original_deps, tune_attr, done);
 }
 
@@ -393,18 +395,18 @@ inline sycl::event reduce_scatter_ring(sycl::queue &q,
                                        bool original_deps,
                                        sycl_reduce_scatter_tune_attr &tune_attr,
                                        bool &done) {
-    auto lambda = [&]<typename T>() {
+    auto lambda = [&]<typename T, typename ReduceOp>() {
         if (!ccl::global_data::env().enable_op_sync) {
-            return reduce_scatter_ring_nonblocking<T>(
+            return reduce_scatter_ring_nonblocking<T, ReduceOp>(
                 q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, original_deps, tune_attr, done);
         }
         else {
-            return reduce_scatter_ring_blocking<T>(
+            return reduce_scatter_ring_blocking<T, ReduceOp>(
                 q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, done);
         }
     };
 
-    return invoke_scaleout(lambda, dtype);
+    return invoke_scaleout_collective(lambda, dtype, reduction);
 }
 
 } // namespace v1

@@ -846,7 +846,7 @@ sycl::event sycl_average(sycl::queue &q,
                 q, reduce_buf, reduce_count, total_ranks, dep_events);
         }
     };
-    return invoke_scaleout(lambda, dtype);
+    return invoke_scaleout_collective(lambda, dtype);
 }
 
 sycl::event pt2pt_pre_sync(sycl::queue &q,

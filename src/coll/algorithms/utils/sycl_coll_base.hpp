@@ -436,14 +436,58 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
         std::move(comm), handle_index, local_ptr, sched, q, dummy_copy, to_cache);
 }
 
+// Invokers used in scale-up code
+
+// Type trait to check if Lambda can be called as <T, ReductionOp, NE, NP>
+template <typename Lambda, typename T, typename ReduceOp, int NE, int NP>
+constexpr auto is_reduction_callable(int) -> decltype(
+    std::declval<Lambda>().template operator()<T, ReduceOp, NE, NP>(), std::true_type{}) { return {}; }
+template <typename Lambda, typename T, typename ReduceOp, int NE, int NP>
+constexpr std::false_type is_reduction_callable(...) { return {}; }
+
+template <typename T, typename ReduceOp, int NE, int NP, typename L>
+ccl::event invoke_collective_with_reduction(L lambda) {
+    // all reduction collectives (allreduce, reduce, etc.)
+   return lambda.template operator()<T, ReduceOp, NE, NP>();
+}
+
+template <typename T, int NE, int NP, typename L>
+ccl::event invoke_collective_without_reduction(L lambda) {
+    // all non-reduction collectives (allgather, alltoall, etc.)
+    return lambda.template operator()<T, NE, NP>();
+}
+
+template <typename T, int NE, int NP, typename L>
+ccl::event invoke_collective_reduction(L lambda, ccl::reduction reduction) {
+    // unified dispatch for all reduction collectives (allreduce, reduce, etc.)
+    // sum_op is just for compile time deduction
+    if constexpr (decltype(is_reduction_callable<L, T, sum_op, NE, NP>(0))::value) {
+        ccl::event e;
+        switch (reduction) {
+            case ccl::reduction::sum: e = invoke_collective_with_reduction<T, sum_op, NE, NP>(lambda); break;
+            case ccl::reduction::prod: e = invoke_collective_with_reduction<T, prod_op, NE, NP>(lambda); break;
+            case ccl::reduction::min: e = invoke_collective_with_reduction<T, min_op, NE, NP>(lambda); break;
+            case ccl::reduction::max: e = invoke_collective_with_reduction<T, max_op, NE, NP>(lambda); break;
+            case ccl::reduction::avg: e = invoke_collective_with_reduction<T, avg_op, NE, NP>(lambda); break;
+            case ccl::reduction::custom:
+            case ccl::reduction::none:
+            default: CCL_THROW("unsupported operator"); break;
+        }
+        return e;
+    } else {
+        // all non-reduction collectives (allgather, alltoall, etc.)
+        return invoke_collective_without_reduction<T, NE, NP>(lambda);
+    }
+}
+
 template <int NE, int NP, typename L>
-ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
+ccl::event invoke_collective_type(L lambda, ccl::datatype dtype, ccl::reduction reduction) {
     ccl::event e;
     switch (dtype) {
-        case ccl::datatype::int16: e = lambda.template operator()<short, NE, NP>(); break;
+        case ccl::datatype::int16: e = invoke_collective_reduction<short, NE, NP>(lambda, reduction); break;
         case ccl::datatype::float16:
 #ifdef CCL_SYCL_VEC_SUPPORT_FP16
-            e = lambda.template operator()<sycl::half, NE, NP>();
+            e = invoke_collective_reduction<sycl::half, NE, NP>(lambda, reduction);
 #else
             CCL_THROW(
                 "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
@@ -451,64 +495,108 @@ ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
             break;
         case ccl::datatype::bfloat16:
 #ifdef CCL_SYCL_VEC_SUPPORT_BF16
-            e = lambda.template operator()<sycl::ext::oneapi::bfloat16, NE, NP>();
+            e = invoke_collective_reduction<sycl::ext::oneapi::bfloat16, NE, NP>(lambda, reduction);
 #else
             CCL_THROW(
                 "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
 #endif
             break;
-        case ccl::datatype::int8: e = lambda.template operator()<int8_t, NE, NP>(); break;
-        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t, NE, NP>(); break;
-        case ccl::datatype::float32: e = lambda.template operator()<float, NE, NP>(); break;
-        case ccl::datatype::float64: e = lambda.template operator()<double, NE, NP>(); break;
-        case ccl::datatype::int32: e = lambda.template operator()<int, NE, NP>(); break;
-        case ccl::datatype::int64: e = lambda.template operator()<int64_t, NE, NP>(); break;
-        case ccl::datatype::uint64: e = lambda.template operator()<uint64_t, NE, NP>(); break;
-        case ccl::datatype::uint32: e = lambda.template operator()<uint32_t, NE, NP>(); break;
+        case ccl::datatype::int8: e = invoke_collective_reduction<int8_t, NE, NP>(lambda, reduction); break;
+        case ccl::datatype::uint8: e = invoke_collective_reduction<uint8_t, NE, NP>(lambda, reduction); break;
+        case ccl::datatype::float32: e = invoke_collective_reduction<float, NE, NP>(lambda, reduction); break;
+        case ccl::datatype::float64: e = invoke_collective_reduction<double, NE, NP>(lambda, reduction); break;
+        case ccl::datatype::int32: e = invoke_collective_reduction<int, NE, NP>(lambda, reduction); break;
+        case ccl::datatype::int64: e = invoke_collective_reduction<int64_t, NE, NP>(lambda, reduction); break;
+        case ccl::datatype::uint64: e = invoke_collective_reduction<uint64_t, NE, NP>(lambda, reduction); break;
+        case ccl::datatype::uint32: e = invoke_collective_reduction<uint32_t, NE, NP>(lambda, reduction); break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
     }
     return e;
 }
 
 template <int NP, typename L>
-ccl::event invoke_collective_size(L lambda, int even_comm_size, ccl::datatype dtype) {
+ccl::event invoke_collective_size(L lambda, int even_comm_size, ccl::datatype dtype, ccl::reduction reduction) {
     ccl::event e;
     switch (even_comm_size) {
-        case 1: e = invoke_collective_type<1, NP>(lambda, dtype); break;
-        case 2: e = invoke_collective_type<2, NP>(lambda, dtype); break;
-        case 3: e = invoke_collective_type<3, NP>(lambda, dtype); break;
-        case 4: e = invoke_collective_type<4, NP>(lambda, dtype); break;
-        case 5: e = invoke_collective_type<5, NP>(lambda, dtype); break;
-        case 6: e = invoke_collective_type<6, NP>(lambda, dtype); break;
-        case 7: e = invoke_collective_type<7, NP>(lambda, dtype); break;
-        case 8: e = invoke_collective_type<8, NP>(lambda, dtype); break;
+        case 1: e = invoke_collective_type<1, NP>(lambda, dtype, reduction); break;
+        case 2: e = invoke_collective_type<2, NP>(lambda, dtype, reduction); break;
+        case 3: e = invoke_collective_type<3, NP>(lambda, dtype, reduction); break;
+        case 4: e = invoke_collective_type<4, NP>(lambda, dtype, reduction); break;
+        case 5: e = invoke_collective_type<5, NP>(lambda, dtype, reduction); break;
+        case 6: e = invoke_collective_type<6, NP>(lambda, dtype, reduction); break;
+        case 7: e = invoke_collective_type<7, NP>(lambda, dtype, reduction); break;
+        case 8: e = invoke_collective_type<8, NP>(lambda, dtype, reduction); break;
         default: CCL_THROW("unsupported even_comm size ", even_comm_size); break;
     }
     return e;
 }
 
 template <typename L>
-ccl::event invoke_collective(L lambda, ccl_comm *global_comm, ccl::datatype dtype) {
+ccl::event invoke_collective(L lambda, ccl_comm *global_comm, ccl::datatype dtype, ccl::reduction reduction = ccl::reduction::none) {
     std::shared_ptr<ccl_comm> pair_comm = global_comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = global_comm->get_even_comm();
 
     ccl::event e;
     switch (pair_comm->size()) {
-        case 1: e = invoke_collective_size<1>(lambda, even_comm->size(), dtype); break;
-        case 2: e = invoke_collective_size<2>(lambda, even_comm->size(), dtype); break;
+        case 1: e = invoke_collective_size<1>(lambda, even_comm->size(), dtype, reduction); break;
+        case 2: e = invoke_collective_size<2>(lambda, even_comm->size(), dtype, reduction); break;
         default: CCL_THROW("unsupported pair_comm size ", pair_comm->size()); break;
     }
     return e;
 }
 
+// Invokers used in scale-out code
+
+// Type trait to check if Lambda can be called as <T, ReductionOp>
+template <typename Lambda, typename T, typename ReduceOp>
+constexpr auto is_scaleout_reduction_callable(int) -> decltype(
+    std::declval<Lambda>().template operator()<T, ReduceOp>(), std::true_type{}) { return {}; }
+template <typename Lambda, typename T, typename ReduceOp>
+constexpr std::false_type is_scaleout_reduction_callable(...) { return {}; }
+
+template <typename T, typename ReduceOp, typename L>
+sycl::event invoke_scaleout_collective_with_reduction(L lambda) {
+    // all reduction collectives (allreduce, reduce, etc.)
+   return lambda.template operator()<T, ReduceOp>();
+}
+
+template <typename T, typename L>
+sycl::event invoke_scaleout_collective_without_reduction(L lambda) {
+    // all non-reduction collectives (allgather, alltoall, etc.)
+    return lambda.template operator()<T>();
+}
+
+template <typename T, typename L>
+sycl::event invoke_scaleout_collective_reduction(L lambda, ccl::reduction reduction) {
+    // unified dispatch for all reduction collectives (allreduce, reduce, etc.)
+    // sum_op is just for compile time deduction
+    if constexpr (decltype(is_scaleout_reduction_callable<L, T, sum_op>(0))::value) {
+        sycl::event e;
+        switch (reduction) {
+            case ccl::reduction::sum: e = invoke_scaleout_collective_with_reduction<T, sum_op>(lambda); break;
+            case ccl::reduction::prod: e = invoke_scaleout_collective_with_reduction<T, prod_op>(lambda); break;
+            case ccl::reduction::min: e = invoke_scaleout_collective_with_reduction<T, min_op>(lambda); break;
+            case ccl::reduction::max: e = invoke_scaleout_collective_with_reduction<T, max_op>(lambda); break;
+            case ccl::reduction::avg: e = invoke_scaleout_collective_with_reduction<T, avg_op>(lambda); break;
+            case ccl::reduction::custom:
+            case ccl::reduction::none:
+            default: CCL_THROW("unsupported operator"); break;
+        }
+        return e;
+    } else {
+        // all non-reduction collectives (allgather, alltoall, etc.)
+        return invoke_scaleout_collective_without_reduction<T>(lambda);
+    }
+}
+
 template <typename L>
-sycl::event invoke_scaleout(L lambda, ccl::datatype dtype) {
+sycl::event invoke_scaleout_collective(L lambda, ccl::datatype dtype, ccl::reduction reduction = ccl::reduction::none) {
     sycl::event e;
     switch (dtype) {
-        case ccl::datatype::int16: e = lambda.template operator()<short>(); break;
+        case ccl::datatype::int16: e = invoke_scaleout_collective_reduction<short>(lambda, reduction); break;
         case ccl::datatype::float16:
 #ifdef CCL_SYCL_VEC_SUPPORT_FP16
-            e = lambda.template operator()<sycl::half>();
+            e = invoke_scaleout_collective_reduction<sycl::half>(lambda, reduction);
 #else
             CCL_THROW(
                 "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
@@ -516,21 +604,89 @@ sycl::event invoke_scaleout(L lambda, ccl::datatype dtype) {
             break;
         case ccl::datatype::bfloat16:
 #ifdef CCL_SYCL_VEC_SUPPORT_BF16
-            e = lambda.template operator()<sycl::ext::oneapi::bfloat16>();
+            e = invoke_scaleout_collective_reduction<sycl::ext::oneapi::bfloat16>(lambda, reduction);
 #else
             CCL_THROW(
                 "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
 #endif
             break;
-        case ccl::datatype::int8: e = lambda.template operator()<int8_t>(); break;
-        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t>(); break;
-        case ccl::datatype::float32: e = lambda.template operator()<float>(); break;
-        case ccl::datatype::float64: e = lambda.template operator()<double>(); break;
-        case ccl::datatype::int32: e = lambda.template operator()<int>(); break;
-        case ccl::datatype::uint32: e = lambda.template operator()<uint32_t>(); break;
-        case ccl::datatype::int64: e = lambda.template operator()<int64_t>(); break;
-        case ccl::datatype::uint64: e = lambda.template operator()<uint64_t>(); break;
+        case ccl::datatype::int8: e = invoke_scaleout_collective_reduction<int8_t>(lambda, reduction); break;
+        case ccl::datatype::uint8: e = invoke_scaleout_collective_reduction<uint8_t>(lambda, reduction); break;
+        case ccl::datatype::float32: e = invoke_scaleout_collective_reduction<float>(lambda, reduction); break;
+        case ccl::datatype::float64: e = invoke_scaleout_collective_reduction<double>(lambda, reduction); break;
+        case ccl::datatype::int32: e = invoke_scaleout_collective_reduction<int>(lambda, reduction); break;
+        case ccl::datatype::int64: e = invoke_scaleout_collective_reduction<int64_t>(lambda, reduction); break;
+        case ccl::datatype::uint64: e = invoke_scaleout_collective_reduction<uint64_t>(lambda, reduction); break;
+        case ccl::datatype::uint32: e = invoke_scaleout_collective_reduction<uint32_t>(lambda, reduction); break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
+    }
+    return e;
+}
+
+// call by ESIMD kernel
+template <size_t align, typename L>
+auto invoke_esimd_function(L lambda, int world) {
+    switch (world) {
+        case 2: lambda.template operator()<2, align>(); break;
+        case 4: lambda.template operator()<4, align>(); break;
+        case 6: lambda.template operator()<6, align>(); break;
+        case 8: lambda.template operator()<8, align>(); break;
+        case 10: lambda.template operator()<10, align>(); break;
+        case 12: lambda.template operator()<12, align>(); break;
+        case 14: lambda.template operator()<14, align>(); break;
+        case 16: lambda.template operator()<16, align>(); break;
+        default: break;
+    }
+}
+
+// PCIe LL256 algorithms
+template <int NRanks, template <typename, int> class Proto, typename L>
+sycl::event invoke_pcie_type(L lambda, ccl::datatype dtype) {
+    sycl::event e;
+    switch (dtype) {
+        case ccl::datatype::int8: e = lambda.template operator()<int8_t, NRanks, Proto>(); break;
+        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t, NRanks, Proto>(); break;
+        case ccl::datatype::int16: e = lambda.template operator()<short, NRanks, Proto>(); break;
+        case ccl::datatype::float16:
+#ifdef CCL_SYCL_VEC_SUPPORT_FP16
+            e = lambda.template operator()<sycl::half, NRanks, Proto>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
+#endif
+            break;
+        case ccl::datatype::bfloat16:
+#ifdef CCL_SYCL_VEC_SUPPORT_BF16
+            e = lambda.template operator()<sycl::ext::oneapi::bfloat16, NRanks, Proto>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
+#endif
+            break;
+        case ccl::datatype::float32: e = lambda.template operator()<float, NRanks, Proto>(); break;
+        case ccl::datatype::int32: e = lambda.template operator()<int, NRanks, Proto>(); break;
+        case ccl::datatype::uint32:
+            e = lambda.template operator()<uint32_t, NRanks, Proto>();
+            break;
+        case ccl::datatype::int64: e = lambda.template operator()<int64_t, NRanks, Proto>(); break;
+        case ccl::datatype::uint64:
+            e = lambda.template operator()<uint64_t, NRanks, Proto>();
+            break;
+        case ccl::datatype::float64: e = lambda.template operator()<double, NRanks, Proto>(); break;
+        default: CCL_THROW("unsupported datatype ", dtype); break;
+    }
+    return e;
+}
+
+template <template <typename, int> class Proto, typename L>
+sycl::event invoke_pcie(L lambda, ccl_comm *comm, ccl::datatype dtype) {
+    sycl::event e;
+    switch (comm->size()) {
+        case 1: e = invoke_pcie_type<1, Proto>(lambda, dtype); break;
+        case 2: e = invoke_pcie_type<2, Proto>(lambda, dtype); break;
+        case 4: e = invoke_pcie_type<4, Proto>(lambda, dtype); break;
+        case 8: e = invoke_pcie_type<8, Proto>(lambda, dtype); break;
+        default: CCL_THROW("unsupported comm size ", comm->size()); break;
     }
     return e;
 }
@@ -641,74 +797,6 @@ inline sycl::event submit_wait_on_events(sycl::queue q, const std::vector<sycl::
             h.single_task([]() {});
         });
     }
-}
-
-// call by ESIMD kernel
-template <size_t align, typename L>
-auto invoke_esimd_function(L lambda, int world) {
-    switch (world) {
-        case 2: lambda.template operator()<2, align>(); break;
-        case 4: lambda.template operator()<4, align>(); break;
-        case 6: lambda.template operator()<6, align>(); break;
-        case 8: lambda.template operator()<8, align>(); break;
-        case 10: lambda.template operator()<10, align>(); break;
-        case 12: lambda.template operator()<12, align>(); break;
-        case 14: lambda.template operator()<14, align>(); break;
-        case 16: lambda.template operator()<16, align>(); break;
-        default: break;
-    }
-}
-
-// PCIe LL256 algorithms
-template <int NRanks, template <typename, int> class Proto, typename L>
-sycl::event invoke_pcie_type(L lambda, ccl::datatype dtype) {
-    sycl::event e;
-    switch (dtype) {
-        case ccl::datatype::int8: e = lambda.template operator()<int8_t, NRanks, Proto>(); break;
-        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t, NRanks, Proto>(); break;
-        case ccl::datatype::int16: e = lambda.template operator()<short, NRanks, Proto>(); break;
-        case ccl::datatype::float16:
-#ifdef CCL_SYCL_VEC_SUPPORT_FP16
-            e = lambda.template operator()<sycl::half, NRanks, Proto>();
-#else
-            CCL_THROW(
-                "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
-#endif
-            break;
-        case ccl::datatype::bfloat16:
-#ifdef CCL_SYCL_VEC_SUPPORT_BF16
-            e = lambda.template operator()<sycl::ext::oneapi::bfloat16, NRanks, Proto>();
-#else
-            CCL_THROW(
-                "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
-#endif
-            break;
-        case ccl::datatype::float32: e = lambda.template operator()<float, NRanks, Proto>(); break;
-        case ccl::datatype::int32: e = lambda.template operator()<int, NRanks, Proto>(); break;
-        case ccl::datatype::uint32:
-            e = lambda.template operator()<uint32_t, NRanks, Proto>();
-            break;
-        case ccl::datatype::int64: e = lambda.template operator()<int64_t, NRanks, Proto>(); break;
-        case ccl::datatype::uint64:
-            e = lambda.template operator()<uint64_t, NRanks, Proto>();
-            break;
-        case ccl::datatype::float64: e = lambda.template operator()<double, NRanks, Proto>(); break;
-        default: CCL_THROW("unsupported datatype ", dtype); break;
-    }
-    return e;
-}
-
-template <template <typename, int> class Proto, typename L>
-sycl::event invoke_pcie(L lambda, ccl_comm *comm, ccl::datatype dtype) {
-    sycl::event e;
-    switch (comm->size()) {
-        case 1: e = invoke_pcie_type<1, Proto>(lambda, dtype); break;
-        case 2: e = invoke_pcie_type<2, Proto>(lambda, dtype); break;
-        case 4: e = invoke_pcie_type<4, Proto>(lambda, dtype); break;
-        case 8: e = invoke_pcie_type<8, Proto>(lambda, dtype); break;
-        default: CCL_THROW("unsupported comm size ", comm->size()); break;
-    }
-    return e;
 }
 
 // helper function to check NAN or INF numbers in the input buffer
