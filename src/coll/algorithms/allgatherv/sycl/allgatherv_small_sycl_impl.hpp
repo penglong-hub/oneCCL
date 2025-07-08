@@ -162,7 +162,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
 
     auto [local_tmp_buf, remote_ptrs] =
         is_recording ? node_comm->get_all_tmp_bufs_gpu(true) : node_comm->get_all_tmp_bufs(true);
-    int *tmp_buf_idx = node_comm->get_tmp_buf_idx();
+    int* tmp_buf_idx = node_comm->get_tmp_buf_idx();
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event kernel_event;
@@ -212,9 +212,11 @@ ccl::event allgatherv_small_impl(const void* send_buf,
                     auto remote_ptrs_cpy = remote_ptrs;
                     if (is_recording) {
                         size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
-                        local_tmp_buf_cpy = static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
+                        local_tmp_buf_cpy =
+                            static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
                         for (size_t rem_idx = 0; rem_idx < remote_ptrs.size(); ++rem_idx) {
-                            remote_ptrs_cpy[rem_idx] = static_cast<void*>(static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
+                            remote_ptrs_cpy[rem_idx] =
+                                static_cast<void*>(static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
                         }
                     }
                     gather<T, N, VS, use_block, LB, GB>(send_buf,
@@ -242,14 +244,15 @@ ccl::event allgatherv_small_impl(const void* send_buf,
     auto memcpy_gather = [=, &q]<int VS>() {
         sycl::event memcpy_event;
         if (is_recording) {
-            memcpy_event = kernel_memcpy(q, send_buf, local_tmp_buf, nullptr, tmp_buf_idx, send_count, dsize, dep_events);
-        } else {
-            memcpy_event = q.submit([=](sycl::handler &h) {
+            memcpy_event =
+                kernel_memcpy(q, send_buf, local_tmp_buf, nullptr, tmp_buf_idx, send_count, dsize, dep_events);
+        }
+        else {
+            memcpy_event = q.submit([=](sycl::handler& h) {
                 h.depends_on(dep_events);
                 h.memcpy(local_tmp_buf, send_buf, dsize * send_count);
             });
         }
-
 
         sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier);
 

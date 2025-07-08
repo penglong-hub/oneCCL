@@ -309,14 +309,14 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
         }
 
-        int* tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q);
-        int* tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q);
+        int *tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q);
+        int *tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q);
         q.submit([=](sycl::handler &h) {
-            h.single_task([=]() {
-                *tmp_bufs_gpu_index = 0;
-                *tmp_bufs_gpu_secondary_index = 0;
-            });
-        }).wait();
+             h.single_task([=]() {
+                 *tmp_bufs_gpu_index = 0;
+                 *tmp_bufs_gpu_secondary_index = 0;
+             });
+         }).wait();
         node_comm->set_tmp_buf_idx(tmp_bufs_gpu_index, tmp_bufs_gpu_secondary_index);
 
         for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
@@ -540,14 +540,14 @@ void coll_initExt(ccl_comm *comm,
             comm_large_tmp_bufs.tmp_bufs[i] = thread_tmp_bufs[i];
         }
 
-        int* tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q);
-        int* tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q);
+        int *tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q);
+        int *tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q);
         q.submit([=](sycl::handler &h) {
-            h.single_task([=]() {
-                *tmp_bufs_gpu_index = 0;
-                *tmp_bufs_gpu_secondary_index = 0; 
-            });
-        }).wait();
+             h.single_task([=]() {
+                 *tmp_bufs_gpu_index = 0;
+                 *tmp_bufs_gpu_secondary_index = 0;
+             });
+         }).wait();
         node_comm->set_tmp_buf_idx(tmp_bufs_gpu_index, tmp_bufs_gpu_secondary_index);
 
         // set up temp buf to be used for small collectives

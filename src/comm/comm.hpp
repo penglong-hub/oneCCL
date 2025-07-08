@@ -197,11 +197,11 @@ public:
         tmp_bufs_gpu_secondary_index = secondary_ptr;
     }
 
-    int *get_tmp_buf_idx() {
+    int* get_tmp_buf_idx() {
         return tmp_bufs_gpu_index;
     }
 
-    int *get_tmp_buf_secondary_idx() {
+    int* get_tmp_buf_secondary_idx() {
         return tmp_bufs_gpu_secondary_index;
     }
 
@@ -385,11 +385,11 @@ public:
         m_tmp_buf.set_tmp_buf_idx(ptr, secondary_ptr);
     }
 
-    int *get_tmp_buf_idx() {
+    int* get_tmp_buf_idx() {
         return m_tmp_buf.get_tmp_buf_idx();
     }
 
-    int *get_tmp_buf_secondary_idx() {
+    int* get_tmp_buf_secondary_idx() {
         return m_tmp_buf.get_tmp_buf_secondary_idx();
     }
 
@@ -748,11 +748,11 @@ public:
         comm_impl->set_tmp_buf_idx(ptr, secondary_ptr);
     }
 
-    int *get_tmp_buf_idx() {
+    int* get_tmp_buf_idx() {
         return comm_impl->get_tmp_buf_idx();
     }
 
-    int *get_tmp_buf_secondary_idx() {
+    int* get_tmp_buf_secondary_idx() {
         return comm_impl->get_tmp_buf_secondary_idx();
     }
 
