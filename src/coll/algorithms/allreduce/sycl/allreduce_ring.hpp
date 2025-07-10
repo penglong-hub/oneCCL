@@ -71,16 +71,16 @@ inline sycl::event allreduce_ring_nonblocking(sycl::queue &q,
     sycl_reduce_scatter_tune_attr rs_tune_attr = { reduce_scatter_scaleout_algo::ring,
                                                    tune_attr.pipeline_chunk_size };
     sycl::event rs_event = reduce_scatter_ring_nonblocking_impl<T, ReduceOp>(q,
-                                                                   send_buf,
-                                                                   recv_local_buf,
-                                                                   count,
-                                                                   dtype,
-                                                                   reduction,
-                                                                   comm,
-                                                                   deps,
-                                                                   original_deps,
-                                                                   rs_tune_attr,
-                                                                   done);
+                                                                             send_buf,
+                                                                             recv_local_buf,
+                                                                             count,
+                                                                             dtype,
+                                                                             reduction,
+                                                                             comm,
+                                                                             deps,
+                                                                             original_deps,
+                                                                             rs_tune_attr,
+                                                                             done);
 
     ccl::event rs_ccl_event = ccl::event::create_from_native(rs_event);
     std::vector<ccl::event> vector_events;
@@ -127,16 +127,16 @@ inline sycl::event allreduce_scaleout_sycl_ring(sycl::queue &q,
         }
         else {
             return allreduce_ring_nonblocking<T, ReduceOp>(q,
-                                                 send_buf,
-                                                 recv_buf,
-                                                 count,
-                                                 dtype,
-                                                 reduction,
-                                                 comm,
-                                                 deps,
-                                                 original_deps,
-                                                 tune_attr,
-                                                 done);
+                                                           send_buf,
+                                                           recv_buf,
+                                                           count,
+                                                           dtype,
+                                                           reduction,
+                                                           comm,
+                                                           deps,
+                                                           original_deps,
+                                                           tune_attr,
+                                                           done);
         }
     };
 

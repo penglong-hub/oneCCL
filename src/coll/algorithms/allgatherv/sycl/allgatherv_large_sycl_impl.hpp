@@ -4,50 +4,6 @@
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 
-template <typename T, int N>
-void inline read_write_kernel(std::array<void*, MAX_GPUS> even_ptrs,
-                              std::array<void*, MAX_GPUS> local_ptrs,
-                              std::array<void*, MAX_GPUS> pair_ptrs,
-                              const bool is_multi_tile,
-                              const size_t idx) {
-#pragma unroll
-    for (int i = 0; i < N; i++) {
-        const T val = ((T*)even_ptrs[i])[idx];
-        if (is_multi_tile) {
-            ((T*)pair_ptrs[i])[idx] = val;
-        }
-        ((T*)local_ptrs[i])[idx] = val;
-    }
-}
-
-template <typename T, int N, int vec_size>
-void inline read_write(std::array<void*, MAX_GPUS> even_ptrs,
-                       std::array<void*, MAX_GPUS> local_ptrs,
-                       std::array<void*, MAX_GPUS> pair_ptrs,
-                       const bool is_multi_tile,
-                       const size_t count,
-                       const sycl::nd_item<1> it) {
-    const size_t idx = it.get_global_linear_id();
-    const size_t packed_count = count / vec_size;
-
-    sycl::sub_group sg = it.get_sub_group();
-    const size_t sgSize = sg.get_local_range()[0];
-
-    int base = (idx / sgSize) * sgSize * vec_size;
-    const long rem_elem_count = count - base;
-
-    if (idx < packed_count) {
-        using AT = sycl::vec<T, vec_size>;
-        read_write_kernel<AT, N>(even_ptrs, local_ptrs, pair_ptrs, is_multi_tile, idx);
-    }
-    else {
-        const size_t new_idx = idx + (vec_size - 1) * packed_count;
-        if (new_idx < count) {
-            read_write_kernel<T, N>(even_ptrs, local_ptrs, pair_ptrs, is_multi_tile, new_idx);
-        }
-    }
-}
-
 template <typename T>
 ccl::event allgatherv_large_impl_ipc_ce(const void* send_buf,
                                         size_t send_count,

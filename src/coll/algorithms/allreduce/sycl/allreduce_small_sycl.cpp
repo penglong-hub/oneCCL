@@ -71,6 +71,7 @@ ccl::event run_allreduce_small(ccl::datatype dtype,
 }
 
 #include "coll/algorithms/allreduce/sycl/allreduce_small_sycl_impl.hpp"
+
 ccl::event allreduce_small(const void *send_buf,
                            void *recv_buf,
                            size_t count,

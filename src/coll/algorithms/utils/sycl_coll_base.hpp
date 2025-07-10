@@ -20,7 +20,6 @@
 #include "ccl_api_functions_generators.hpp"
 #include "common/global/global.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
-#include "coll/algorithms/utils/sycl_kernels.hpp"
 
 // TODO: timers can re used, but place in more general place
 class timer {
@@ -438,17 +437,26 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
 
 // Invokers used in scale-up code
 
+// forward declarations of reduction operations
+struct sum_op;
+struct any_op;
+
 // Type trait to check if Lambda can be called as <T, ReductionOp, NE, NP>
 template <typename Lambda, typename T, typename ReduceOp, int NE, int NP>
-constexpr auto is_reduction_callable(int) -> decltype(
-    std::declval<Lambda>().template operator()<T, ReduceOp, NE, NP>(), std::true_type{}) { return {}; }
+constexpr auto is_reduction_callable(int)
+    -> decltype(std::declval<Lambda>().template operator()<T, ReduceOp, NE, NP>(),
+                std::true_type{}) {
+    return {};
+}
 template <typename Lambda, typename T, typename ReduceOp, int NE, int NP>
-constexpr std::false_type is_reduction_callable(...) { return {}; }
+constexpr std::false_type is_reduction_callable(...) {
+    return {};
+}
 
 template <typename T, typename ReduceOp, int NE, int NP, typename L>
 ccl::event invoke_collective_with_reduction(L lambda) {
     // all reduction collectives (allreduce, reduce, etc.)
-   return lambda.template operator()<T, ReduceOp, NE, NP>();
+    return lambda.template operator()<T, ReduceOp, NE, NP>();
 }
 
 template <typename T, int NE, int NP, typename L>
@@ -463,18 +471,18 @@ ccl::event invoke_collective_reduction(L lambda, ccl::reduction reduction) {
     // sum_op is just for compile time deduction
     if constexpr (decltype(is_reduction_callable<L, T, sum_op, NE, NP>(0))::value) {
         ccl::event e;
-        switch (reduction) {
-            case ccl::reduction::sum: e = invoke_collective_with_reduction<T, sum_op, NE, NP>(lambda); break;
-            case ccl::reduction::prod: e = invoke_collective_with_reduction<T, prod_op, NE, NP>(lambda); break;
-            case ccl::reduction::min: e = invoke_collective_with_reduction<T, min_op, NE, NP>(lambda); break;
-            case ccl::reduction::max: e = invoke_collective_with_reduction<T, max_op, NE, NP>(lambda); break;
-            case ccl::reduction::avg: e = invoke_collective_with_reduction<T, avg_op, NE, NP>(lambda); break;
-            case ccl::reduction::custom:
-            case ccl::reduction::none:
-            default: CCL_THROW("unsupported operator"); break;
+        if (reduction == ccl::reduction::none || reduction == ccl::reduction::custom) {
+            CCL_THROW("none and custom reductions are not supported for SYCL collectives");
+        }
+        if (reduction == ccl::reduction::sum) {
+            e = invoke_collective_with_reduction<T, sum_op, NE, NP>(lambda);
+        }
+        else {
+            e = invoke_collective_with_reduction<T, any_op, NE, NP>(lambda);
         }
         return e;
-    } else {
+    }
+    else {
         // all non-reduction collectives (allgather, alltoall, etc.)
         return invoke_collective_without_reduction<T, NE, NP>(lambda);
     }
@@ -484,7 +492,9 @@ template <int NE, int NP, typename L>
 ccl::event invoke_collective_type(L lambda, ccl::datatype dtype, ccl::reduction reduction) {
     ccl::event e;
     switch (dtype) {
-        case ccl::datatype::int16: e = invoke_collective_reduction<short, NE, NP>(lambda, reduction); break;
+        case ccl::datatype::int16:
+            e = invoke_collective_reduction<short, NE, NP>(lambda, reduction);
+            break;
         case ccl::datatype::float16:
 #ifdef CCL_SYCL_VEC_SUPPORT_FP16
             e = invoke_collective_reduction<sycl::half, NE, NP>(lambda, reduction);
@@ -501,21 +511,40 @@ ccl::event invoke_collective_type(L lambda, ccl::datatype dtype, ccl::reduction 
                 "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
 #endif
             break;
-        case ccl::datatype::int8: e = invoke_collective_reduction<int8_t, NE, NP>(lambda, reduction); break;
-        case ccl::datatype::uint8: e = invoke_collective_reduction<uint8_t, NE, NP>(lambda, reduction); break;
-        case ccl::datatype::float32: e = invoke_collective_reduction<float, NE, NP>(lambda, reduction); break;
-        case ccl::datatype::float64: e = invoke_collective_reduction<double, NE, NP>(lambda, reduction); break;
-        case ccl::datatype::int32: e = invoke_collective_reduction<int, NE, NP>(lambda, reduction); break;
-        case ccl::datatype::int64: e = invoke_collective_reduction<int64_t, NE, NP>(lambda, reduction); break;
-        case ccl::datatype::uint64: e = invoke_collective_reduction<uint64_t, NE, NP>(lambda, reduction); break;
-        case ccl::datatype::uint32: e = invoke_collective_reduction<uint32_t, NE, NP>(lambda, reduction); break;
+        case ccl::datatype::int8:
+            e = invoke_collective_reduction<int8_t, NE, NP>(lambda, reduction);
+            break;
+        case ccl::datatype::uint8:
+            e = invoke_collective_reduction<uint8_t, NE, NP>(lambda, reduction);
+            break;
+        case ccl::datatype::float32:
+            e = invoke_collective_reduction<float, NE, NP>(lambda, reduction);
+            break;
+        case ccl::datatype::float64:
+            e = invoke_collective_reduction<double, NE, NP>(lambda, reduction);
+            break;
+        case ccl::datatype::int32:
+            e = invoke_collective_reduction<int, NE, NP>(lambda, reduction);
+            break;
+        case ccl::datatype::int64:
+            e = invoke_collective_reduction<int64_t, NE, NP>(lambda, reduction);
+            break;
+        case ccl::datatype::uint64:
+            e = invoke_collective_reduction<uint64_t, NE, NP>(lambda, reduction);
+            break;
+        case ccl::datatype::uint32:
+            e = invoke_collective_reduction<uint32_t, NE, NP>(lambda, reduction);
+            break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
     }
     return e;
 }
 
 template <int NP, typename L>
-ccl::event invoke_collective_size(L lambda, int even_comm_size, ccl::datatype dtype, ccl::reduction reduction) {
+ccl::event invoke_collective_size(L lambda,
+                                  int even_comm_size,
+                                  ccl::datatype dtype,
+                                  ccl::reduction reduction) {
     ccl::event e;
     switch (even_comm_size) {
         case 1: e = invoke_collective_type<1, NP>(lambda, dtype, reduction); break;
@@ -532,7 +561,10 @@ ccl::event invoke_collective_size(L lambda, int even_comm_size, ccl::datatype dt
 }
 
 template <typename L>
-ccl::event invoke_collective(L lambda, ccl_comm *global_comm, ccl::datatype dtype, ccl::reduction reduction = ccl::reduction::none) {
+ccl::event invoke_collective(L lambda,
+                             ccl_comm *global_comm,
+                             ccl::datatype dtype,
+                             ccl::reduction reduction = ccl::reduction::none) {
     std::shared_ptr<ccl_comm> pair_comm = global_comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = global_comm->get_even_comm();
 
@@ -549,15 +581,19 @@ ccl::event invoke_collective(L lambda, ccl_comm *global_comm, ccl::datatype dtyp
 
 // Type trait to check if Lambda can be called as <T, ReductionOp>
 template <typename Lambda, typename T, typename ReduceOp>
-constexpr auto is_scaleout_reduction_callable(int) -> decltype(
-    std::declval<Lambda>().template operator()<T, ReduceOp>(), std::true_type{}) { return {}; }
+constexpr auto is_scaleout_reduction_callable(int)
+    -> decltype(std::declval<Lambda>().template operator()<T, ReduceOp>(), std::true_type{}) {
+    return {};
+}
 template <typename Lambda, typename T, typename ReduceOp>
-constexpr std::false_type is_scaleout_reduction_callable(...) { return {}; }
+constexpr std::false_type is_scaleout_reduction_callable(...) {
+    return {};
+}
 
 template <typename T, typename ReduceOp, typename L>
 sycl::event invoke_scaleout_collective_with_reduction(L lambda) {
     // all reduction collectives (allreduce, reduce, etc.)
-   return lambda.template operator()<T, ReduceOp>();
+    return lambda.template operator()<T, ReduceOp>();
 }
 
 template <typename T, typename L>
@@ -572,28 +608,32 @@ sycl::event invoke_scaleout_collective_reduction(L lambda, ccl::reduction reduct
     // sum_op is just for compile time deduction
     if constexpr (decltype(is_scaleout_reduction_callable<L, T, sum_op>(0))::value) {
         sycl::event e;
-        switch (reduction) {
-            case ccl::reduction::sum: e = invoke_scaleout_collective_with_reduction<T, sum_op>(lambda); break;
-            case ccl::reduction::prod: e = invoke_scaleout_collective_with_reduction<T, prod_op>(lambda); break;
-            case ccl::reduction::min: e = invoke_scaleout_collective_with_reduction<T, min_op>(lambda); break;
-            case ccl::reduction::max: e = invoke_scaleout_collective_with_reduction<T, max_op>(lambda); break;
-            case ccl::reduction::avg: e = invoke_scaleout_collective_with_reduction<T, avg_op>(lambda); break;
-            case ccl::reduction::custom:
-            case ccl::reduction::none:
-            default: CCL_THROW("unsupported operator"); break;
+        if (reduction == ccl::reduction::none || reduction == ccl::reduction::custom) {
+            CCL_THROW("none and custom reductions are not supported for SYCL collectives");
+        }
+        if (reduction == ccl::reduction::sum) {
+            e = invoke_scaleout_collective_with_reduction<T, sum_op>(lambda);
+        }
+        else {
+            e = invoke_scaleout_collective_with_reduction<T, any_op>(lambda);
         }
         return e;
-    } else {
+    }
+    else {
         // all non-reduction collectives (allgather, alltoall, etc.)
         return invoke_scaleout_collective_without_reduction<T>(lambda);
     }
 }
 
 template <typename L>
-sycl::event invoke_scaleout_collective(L lambda, ccl::datatype dtype, ccl::reduction reduction = ccl::reduction::none) {
+sycl::event invoke_scaleout_collective(L lambda,
+                                       ccl::datatype dtype,
+                                       ccl::reduction reduction = ccl::reduction::none) {
     sycl::event e;
     switch (dtype) {
-        case ccl::datatype::int16: e = invoke_scaleout_collective_reduction<short>(lambda, reduction); break;
+        case ccl::datatype::int16:
+            e = invoke_scaleout_collective_reduction<short>(lambda, reduction);
+            break;
         case ccl::datatype::float16:
 #ifdef CCL_SYCL_VEC_SUPPORT_FP16
             e = invoke_scaleout_collective_reduction<sycl::half>(lambda, reduction);
@@ -604,20 +644,37 @@ sycl::event invoke_scaleout_collective(L lambda, ccl::datatype dtype, ccl::reduc
             break;
         case ccl::datatype::bfloat16:
 #ifdef CCL_SYCL_VEC_SUPPORT_BF16
-            e = invoke_scaleout_collective_reduction<sycl::ext::oneapi::bfloat16>(lambda, reduction);
+            e = invoke_scaleout_collective_reduction<sycl::ext::oneapi::bfloat16>(lambda,
+                                                                                  reduction);
 #else
             CCL_THROW(
                 "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
 #endif
             break;
-        case ccl::datatype::int8: e = invoke_scaleout_collective_reduction<int8_t>(lambda, reduction); break;
-        case ccl::datatype::uint8: e = invoke_scaleout_collective_reduction<uint8_t>(lambda, reduction); break;
-        case ccl::datatype::float32: e = invoke_scaleout_collective_reduction<float>(lambda, reduction); break;
-        case ccl::datatype::float64: e = invoke_scaleout_collective_reduction<double>(lambda, reduction); break;
-        case ccl::datatype::int32: e = invoke_scaleout_collective_reduction<int>(lambda, reduction); break;
-        case ccl::datatype::int64: e = invoke_scaleout_collective_reduction<int64_t>(lambda, reduction); break;
-        case ccl::datatype::uint64: e = invoke_scaleout_collective_reduction<uint64_t>(lambda, reduction); break;
-        case ccl::datatype::uint32: e = invoke_scaleout_collective_reduction<uint32_t>(lambda, reduction); break;
+        case ccl::datatype::int8:
+            e = invoke_scaleout_collective_reduction<int8_t>(lambda, reduction);
+            break;
+        case ccl::datatype::uint8:
+            e = invoke_scaleout_collective_reduction<uint8_t>(lambda, reduction);
+            break;
+        case ccl::datatype::float32:
+            e = invoke_scaleout_collective_reduction<float>(lambda, reduction);
+            break;
+        case ccl::datatype::float64:
+            e = invoke_scaleout_collective_reduction<double>(lambda, reduction);
+            break;
+        case ccl::datatype::int32:
+            e = invoke_scaleout_collective_reduction<int>(lambda, reduction);
+            break;
+        case ccl::datatype::int64:
+            e = invoke_scaleout_collective_reduction<int64_t>(lambda, reduction);
+            break;
+        case ccl::datatype::uint64:
+            e = invoke_scaleout_collective_reduction<uint64_t>(lambda, reduction);
+            break;
+        case ccl::datatype::uint32:
+            e = invoke_scaleout_collective_reduction<uint32_t>(lambda, reduction);
+            break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
     }
     return e;

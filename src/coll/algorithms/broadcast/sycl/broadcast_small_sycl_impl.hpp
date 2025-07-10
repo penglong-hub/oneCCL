@@ -4,7 +4,6 @@
 #include "common/global/global.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
-#include "coll/algorithms/allreduce/sycl/allreduce_small_sycl_rw_kernel.hpp"
 
 template <typename T, int N>
 inline void broadcast_kernel(const void* in, std::array<void*, MAX_NODE_RANKS> out, size_t idx) {

@@ -160,15 +160,15 @@ ccl::event reduce_scatter_large(const void *send_buf,
     auto lambda = [&]<typename T, typename ReduceOp, int NE, int NP>() {
         if (use_full_vector) {
             return reduce_scatter_large_impl<T, ReduceOp, NE, NP, true>(send_buf,
-                                                                      recv_buf,
-                                                                      recv_count,
-                                                                      dtype,
-                                                                      reduction,
-                                                                      comm,
-                                                                      global_stream,
-                                                                      sycl_ptrs,
-                                                                      deps,
-                                                                      is_tmp_used);
+                                                                        recv_buf,
+                                                                        recv_count,
+                                                                        dtype,
+                                                                        reduction,
+                                                                        comm,
+                                                                        global_stream,
+                                                                        sycl_ptrs,
+                                                                        deps,
+                                                                        is_tmp_used);
         }
         else {
             return reduce_scatter_large_impl<T, ReduceOp, NE, NP, false>(send_buf,

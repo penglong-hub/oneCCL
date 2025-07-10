@@ -577,16 +577,16 @@ inline sycl::event allreduce_scaleout_sycl_rabenseifner(sycl::queue &q,
         }
         else {
             return allreduce_sycl_rabenseifner_nonblocking<T, ReduceOp>(q,
-                                                              send_buf,
-                                                              recv_buf,
-                                                              count,
-                                                              dtype,
-                                                              reduction,
-                                                              comm,
-                                                              deps,
-                                                              original_deps,
-                                                              tune_attr,
-                                                              done);
+                                                                        send_buf,
+                                                                        recv_buf,
+                                                                        count,
+                                                                        dtype,
+                                                                        reduction,
+                                                                        comm,
+                                                                        deps,
+                                                                        original_deps,
+                                                                        tune_attr,
+                                                                        done);
         }
     };
 

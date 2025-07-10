@@ -334,13 +334,13 @@ int max_reduction(queue &q,
 }
 
 int prod_reduction(queue &q,
-                  ccl::communicator &comm,
-                  ccl::stream &stream,
-                  buf_allocator<int> &allocator,
-                  sycl::usm::alloc usm_alloc_type,
-                  int size,
-                  int rank,
-                  size_t count) {
+                   ccl::communicator &comm,
+                   ccl::stream &stream,
+                   buf_allocator<int> &allocator,
+                   sycl::usm::alloc usm_alloc_type,
+                   int size,
+                   int rank,
+                   size_t count) {
     /* create buffers */
     auto send_buf = allocator.allocate(count, usm_alloc_type);
     auto recv_buf = allocator.allocate(count, usm_alloc_type);
@@ -525,7 +525,6 @@ int main(int argc, char *argv[]) {
     }
     if (ret == -1)
         return -1;
-
 
     return 0;
 }

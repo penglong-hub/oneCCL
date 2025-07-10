@@ -2,6 +2,7 @@
 #include "comm/comm.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/algorithms/utils/sycl_kernels.hpp"
 
 // sync_ptrs is used for counting in local kernel_barrier
 static ccl_kernel_barrier_data kernel_barrier_data;

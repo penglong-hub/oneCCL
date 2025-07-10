@@ -2,61 +2,13 @@
 #include "oneapi/ccl.hpp"
 #include "common/global/global.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
-#include "coll/algorithms/allreduce/sycl/allreduce_small_sycl_impl.hpp"
-
-template <typename T, typename ReduceOp, int N>
-inline void read_reduce_write_general_kernel(std::array<void *, MAX_GPUS> pair_ptrs,
-                                     std::array<void *, MAX_GPUS> local_ptrs,
-                                     std::array<void *, MAX_GPUS> even_ptrs,
-                                     const bool is_multi_tile,
-                                     size_t idx,
-                                     const ReduceOp& reduction) {
-    if (is_multi_tile) {
-#pragma unroll
-        for (int i = 0; i < N; i++) {
-            const T pair_val = ((T *)pair_ptrs[i])[idx];
-            const T local_val = ((T *)local_ptrs[i])[idx];
-            const T red_val = apply_reduction<T, ReduceOp>(reduction, pair_val, local_val);
-            ((T *)even_ptrs[i])[idx] = red_val;
-        }
-    }
-    else {
-#pragma unroll
-        for (int i = 0; i < N; i++) {
-            ((T *)even_ptrs[i])[idx] = ((T *)local_ptrs[i])[idx];
-        }
-    }
-}
-
-template <typename T, typename ReduceOp, int N, int vec_size>
-inline void read_reduce_write_general(std::array<void *, MAX_GPUS> pair_ptrs,
-                              std::array<void *, MAX_GPUS> local_ptrs,
-                              std::array<void *, MAX_GPUS> even_ptrs,
-                              const bool is_multi_tile,
-                              const size_t count,
-                              const sycl::nd_item<1> it,
-                              const ReduceOp& reduction) {
-    const size_t idx = it.get_global_linear_id();
-
-    const size_t packed_count = count / vec_size;
-
-    if (idx < packed_count) {
-        using AT = sycl::vec<T, vec_size>;
-        read_reduce_write_general_kernel<AT, ReduceOp, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, idx, reduction);
-    }
-    else {
-        const size_t new_idx = idx + (vec_size - 1) * packed_count;
-        if (new_idx < count) {
-            read_reduce_write_general_kernel<T, ReduceOp, N>(pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, new_idx, reduction);
-        }
-    }
-}
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
 
 template <typename T, typename ReduceOp, int N, int vec_size>
 sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> send_bufs,
                                              void *recv_buf,
                                              size_t count,
-                                             const ReduceOp& reduction,
+                                             const ReduceOp &reduction,
                                              std::shared_ptr<ccl_comm> comm,
                                              sycl::queue &q,
                                              std::vector<sycl::event> deps,
@@ -77,7 +29,7 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0>(
+                reduce_base<T, ReduceOp, N, vec_size, 1, 0, 0>(
                     nullptr, recv_ptr, nullptr, src_ptrs, src_ptrs, dummy_kbd, dummy_cbd, count, it, reduction);
             });
     });
@@ -203,8 +155,6 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     const int even_comm_size = even_comm->size();
     const int node_comm_size = node_comm->size();
 
-    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
-
     constexpr int pipeline_size = 2;
 
     const bool is_multi_tile = pair_comm_size > 1;
@@ -223,6 +173,9 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
     if (comm->is_multi_thread_instance() == true) {
         pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
     }
+
+    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
+
     std::array<void *, MAX_GPUS> l_mdfi_send_ptrs, l_xelink_work_ptrs, l_send_ptrs;
     std::array<void *, MAX_GPUS> l_cp_src_ptrs, l_cp_dst_ptrs, l_cp_src_ptrs_next, l_cp_dst_ptrs_next;
     std::array<void *, MAX_NODE_RANKS> l_work_ptrs, l_work_ptrs_prev;
@@ -358,20 +311,25 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                    read_reduce_write_general<T, ReduceOp, N, vec_size>(
-                        l_mdfi_send_ptrs, l_send_ptrs, l_xelink_work_ptrs, is_multi_tile, data_count, it, reduction_op);
+                    read_reduce_write_base<T, ReduceOp, N, vec_size>(l_mdfi_send_ptrs,
+                                                                     l_send_ptrs,
+                                                                     l_xelink_work_ptrs,
+                                                                     is_multi_tile,
+                                                                     data_count,
+                                                                     it,
+                                                                     reduction_op);
 
                     if (nc > 0 && is_multi_gpu) {
-                        reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0>(nullptr,
-                                                            l_recv_ptr_prev,
-                                                            nullptr,
-                                                            l_work_ptrs_prev,
-                                                            l_work_ptrs_prev,
-                                                            dummy_kbd,
-                                                            dummy_cbd,
-                                                            data_count_prev,
-                                                            it,
-                                                            reduction_op);
+                        reduce_base<T, ReduceOp, N, vec_size, 1, 0, 0>(nullptr,
+                                                                       l_recv_ptr_prev,
+                                                                       nullptr,
+                                                                       l_work_ptrs_prev,
+                                                                       l_work_ptrs_prev,
+                                                                       dummy_kbd,
+                                                                       dummy_cbd,
+                                                                       data_count_prev,
+                                                                       it,
+                                                                       reduction_op);
                     }
 
                     if (is_tmp_used && nc < num_chunks - 1 && is_multi_tile) {
@@ -404,16 +362,16 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                        reduce_small_base<T, ReduceOp, N, vec_size, 1, 0, 0>(nullptr,
-                                                            l_recv_ptr,
-                                                            nullptr,
-                                                            l_work_ptrs,
-                                                            l_work_ptrs,
-                                                            dummy_kbd,
-                                                            dummy_cbd,
-                                                            data_count,
-                                                            it,
-                                                            reduction_op);
+                        reduce_base<T, ReduceOp, N, vec_size, 1, 0, 0>(nullptr,
+                                                                       l_recv_ptr,
+                                                                       nullptr,
+                                                                       l_work_ptrs,
+                                                                       l_work_ptrs,
+                                                                       dummy_kbd,
+                                                                       dummy_cbd,
+                                                                       data_count,
+                                                                       it,
+                                                                       reduction_op);
                     });
             });
         }
