@@ -262,8 +262,23 @@ public:
     }
 
     inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft) {
-        if (workLeft <= 0)
+        if (workLeft <= 0) {
+            // threads without work paticipate in exactly same number of
+            // barrier as those threads with actual work
+            sbarrier_signal_compat(p2p);
+            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+                sbarrier_wait_compat(p2p);
+                sbarrier_signal_compat(p2p);
+            }
+            sbarrier_wait_compat(p2p);
+            sbarrier_signal_compat(p2p);
+            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+                sbarrier_wait_compat(p2p);
+                sbarrier_signal_compat(p2p);
+            }
+            sbarrier_wait_compat(p2p);
             return;
+        }
 
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
@@ -306,8 +321,15 @@ public:
     }
 
     inline void runAllgather(size_t inputOffset, size_t tStep, ssize_t workLeft) {
-        if (workLeft <= 0)
+        if (workLeft <= 0) {
+            sbarrier_signal_compat(p2p);
+            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+                sbarrier_wait_compat(p2p);
+                sbarrier_signal_compat(p2p);
+            }
+            sbarrier_wait_compat(p2p);
             return;
+        }
 
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
@@ -349,8 +371,15 @@ public:
     }
 
     inline void runReduceScatter(size_t inputOffset, size_t tStep, ssize_t workLeft) {
-        if (workLeft <= 0)
+        if (workLeft <= 0) {
+            sbarrier_signal_compat(p2p);
+            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+                sbarrier_wait_compat(p2p);
+                sbarrier_signal_compat(p2p);
+            }
+            sbarrier_wait_compat(p2p);
             return;
+        }
 
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
