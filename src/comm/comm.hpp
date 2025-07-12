@@ -888,7 +888,6 @@ public:
             counter = counter & mask | 0x8000;
         }
         else if (type == pattern_type::send || type == pattern_type::recv) {
-            CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
             counter = pattern_counter[peer_rank];
             int src_rank = type == pattern_type::send ? comm_rank : peer_rank;
             counter = counter & mask | src_rank << (16 - 1 - pof2);
@@ -905,7 +904,6 @@ public:
             pattern_counter[ARC_MAX_NUM] = counter;
         }
         else if (type == pattern_type::send || type == pattern_type::recv) {
-            CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
             pattern_counter[peer_rank] = counter;
         }
     }
