@@ -389,7 +389,7 @@ ccl::event arc_allreduce(const void *src,
                          ccl::reduction reduction,
                          ccl_comm *comm,
                          ccl_stream *global_stream) {
-    coll_init(comm, global_stream);
+    //    coll_init(comm, global_stream);
 
     auto e = arc_ll256_allreduce(src, dst, count, dtype, reduction, comm, global_stream);
 

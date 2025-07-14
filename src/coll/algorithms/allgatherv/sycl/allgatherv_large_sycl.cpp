@@ -87,14 +87,14 @@ ccl::event allgatherv_large(const void* send_buf,
         delete exchange_entry;
         delete sched;
 
-        coll_init(comm, global_stream);
+        //        coll_init(comm, global_stream);
     }
     else {
         if (comm->is_multi_thread_instance() == true) {
             coll_initExt(comm, ccl::global_data::get().shared_data->hash_table, global_stream);
         }
         else {
-            coll_init(comm, global_stream);
+            //            coll_init(comm, global_stream);
         }
 
         sycl_ptrs.xelink_ptrs_rd = get_remote_even_tmp_buf(0, comm);

@@ -152,14 +152,14 @@ ccl::event allreduce_large(const void *send_buf,
         delete exchange_entry;
         delete sched;
 
-        coll_init(comm, global_stream);
+        //coll_init(comm, global_stream);
     }
     else {
         if (comm->is_multi_thread_instance() == true) {
             coll_initExt(comm, ccl::global_data::get().shared_data->hash_table, global_stream);
         }
         else {
-            coll_init(comm, global_stream);
+            //coll_init(comm, global_stream);
         }
 
         // 0 index is used for tmp work buffer and

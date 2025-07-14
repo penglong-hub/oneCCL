@@ -26,7 +26,7 @@ ccl::event alltoall_large(const void* send_buf,
     }
     else {
         LOG_DEBUG("invoking alltoall_large");
-        coll_init(comm, global_stream);
+        //        coll_init(comm, global_stream);
     }
 
     auto lambda = [&]<typename T, int NE, int NP>() {

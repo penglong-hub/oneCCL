@@ -922,3 +922,5 @@ private:
     ccl_sched_id_t next_sched_id_external{};
 
 }; // class ccl_comm
+
+void coll_init(ccl_comm* comm, ccl_stream* stream);
