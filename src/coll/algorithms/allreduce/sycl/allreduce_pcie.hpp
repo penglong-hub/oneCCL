@@ -18,6 +18,7 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
     constexpr static int wireCapacity = Super::wireCapacity;
 
     AllReduce(T* input,
+              T* output,
               size_t nelems,
               int rank,
               uint32_t seqNo,
@@ -26,16 +27,18 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
               T* const peerBuf0[],
               T* const peerBuf1[],
               bool p2p)
-            : Transmit<T, NRanks, Proto, SubGroupSize>(input,
-                                                       scatterBuf,
-                                                       gatherBuf,
-                                                       peerBuf0,
-                                                       peerBuf1,
-                                                       calcWorkSize(input, nelems * sizeof(T)),
-                                                       rank,
-                                                       seqNo,
-                                                       p2p),
-              workSize(calcWorkSize(input, nelems * sizeof(T))) {}
+            : Transmit<T, NRanks, Proto, SubGroupSize>(
+                  input,
+                  output,
+                  scatterBuf,
+                  gatherBuf,
+                  peerBuf0,
+                  peerBuf1,
+                  calcWorkSize(input, output, nelems * sizeof(T)),
+                  rank,
+                  seqNo,
+                  p2p),
+              workSize(calcWorkSize(input, output, nelems * sizeof(T))) {}
 
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
     static int stage2Verify(T* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
@@ -66,6 +69,7 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
     }
 
     static sycl::event launch(T* input,
+                              T* output,
                               T* ipcbuf0,
                               T* ipcbuf1,
                               T* const peerbuf0[],
@@ -77,7 +81,8 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
                               bool p2p,
                               bool& done) {
         sycl::event e;
-        AllReduce offload(input, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
+        AllReduce offload(
+            input, output, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
         if (offload.workSize == 0) {
             done = false;
             return e;
@@ -119,9 +124,9 @@ struct AllReduce : public Transmit<T, NRanks, Proto, SubGroupSize> {
 
 private:
     // TODO: buffer plan and start point calc
-    static size_t calcWorkSize(T* input, size_t size) {
+    static size_t calcWorkSize(T* input, T* output, size_t size) {
         // Input must be message size align
-        if ((uintptr_t)input % sizeof(message_t) != 0)
+        if ((uintptr_t)input % sizeof(message_t) != 0 || (uintptr_t)output % sizeof(message_t) != 0)
             throw std::logic_error("We only support aligned pointer for now");
 
         auto nChunks = NRanks;

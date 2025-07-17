@@ -228,6 +228,7 @@ public:
     size_t sycl_reduce_scatter_medium_threshold;
     size_t sycl_reduce_scatter_scaleout_threshold;
     std::string sycl_reduce_scatter_scaleout_algo;
+    size_t sycl_reduce_scatter_ll_threshold;
 
     bool sycl_allgatherv_tmp_buf;
     size_t sycl_allgatherv_small_threshold;

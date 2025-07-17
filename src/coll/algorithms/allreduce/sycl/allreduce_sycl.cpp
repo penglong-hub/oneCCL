@@ -66,12 +66,19 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
             return e;
         }
         if (!ccl::global_data::env().sycl_enable_arc_allreduce) {
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_begin(
+                "allreduce_ll_ring", "send_size", count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
             LOG_DEBUG("invoking allreduce LL256 kernel allreduce_ll_ring, count:",
                       count,
                       " datatype: ",
                       dtype);
             e = allreduce_ll_ring(
                 send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream, done);
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
             if (done) {
                 LOG_DEBUG("invoking allreduce LL256 kernel, count:",
                           count,
@@ -90,10 +97,16 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
             done = false;
             return e;
         }
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_begin("arc_allreduce", "send_size", count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
         LOG_DEBUG(
             "invoking allreduce LL256 kernel arc_allreduce, count:", count, " datatype: ", dtype);
         e = arc_allreduce(send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
         LOG_DEBUG("invoking allreduce LL256 kernel, count:", count, " datatype: ", dtype, " done");
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
         return e;
     }
 

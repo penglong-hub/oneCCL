@@ -659,6 +659,8 @@ template <int NRanks, template <typename, int> class Proto, typename L>
 sycl::event invoke_pcie_type(L lambda, ccl::datatype dtype) {
     sycl::event e;
     switch (dtype) {
+        case ccl::datatype::int8: e = lambda.template operator()<int8_t, NRanks, Proto>(); break;
+        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t, NRanks, Proto>(); break;
         case ccl::datatype::int16: e = lambda.template operator()<short, NRanks, Proto>(); break;
         case ccl::datatype::float16:
 #ifdef CCL_SYCL_VEC_SUPPORT_FP16

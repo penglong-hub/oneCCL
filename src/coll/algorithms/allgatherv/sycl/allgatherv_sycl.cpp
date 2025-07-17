@@ -62,10 +62,20 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
             done = false;
             return e;
         }
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_begin("allgatherv_ll_ring", "send_size", send_count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
         LOG_DEBUG("invoking allgatherv LL256 kernel, send_count:", send_count, " datatype: ", dtype);
         e = allgatherv_ll_ring(
             send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, deps, done);
-        LOG_DEBUG("invoking allgatherv LL256 kernel, count:", send_count, " datatype: ", dtype, " done");
+        LOG_DEBUG("invoking allgatherv LL256 kernel, send_count:",
+                  send_count,
+                  " datatype: ",
+                  dtype,
+                  done ? " done" : " not done, fallback");
+#ifdef CCL_ENABLE_ITT
+        ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
         return e;
     }
 

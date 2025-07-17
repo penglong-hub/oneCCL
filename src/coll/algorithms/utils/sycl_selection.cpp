@@ -84,8 +84,9 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
          param.dtype.idx() == ccl::datatype::float64 || param.dtype.idx() == ccl::datatype::int32 ||
          param.dtype.idx() == ccl::datatype::uint32 || param.dtype.idx() == ccl::datatype::int64 ||
          param.dtype.idx() == ccl::datatype::uint64 ||
-         (param.dtype.idx() == ccl::datatype::uint8 &&
-          (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send)));
+         ((param.dtype.idx() == ccl::datatype::uint8 || param.dtype.idx() == ccl::datatype::int8) &&
+          (param.ctype == ccl_coll_recv || param.ctype == ccl_coll_send ||
+           is_arc_card(ccl::ze::get_device_family(param.stream->get_ze_device())))));
 
     // Common conditions for all collective operations
     RETURN_FALSE_IF(!ccl::global_data::env().enable_sycl_kernels, "SYCL kernels are not enabled");
@@ -93,7 +94,8 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
     RETURN_FALSE_IF(!is_dtype_supported, "Data type is not supported");
     RETURN_FALSE_IF(is_oversubscription, "Oversubscription is not allowed");
 
-    if (param.ctype != ccl_coll_allreduce && param.ctype != ccl_coll_allgatherv) {
+    if (param.ctype != ccl_coll_allreduce && param.ctype != ccl_coll_allgatherv &&
+        param.ctype != ccl_coll_reduce_scatter) {
         RETURN_FALSE_IF(!param.comm->get_topo_manager().has_p2p_access(),
                         "no p2p access between devices");
     }
