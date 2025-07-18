@@ -80,6 +80,7 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
             LOG_DEBUG("invoking small reduce_scatter: recv_count:", recv_count, " datatype: ", dtype);
             e = reduce_scatter_small(
                 send_buf, recv_buf, recv_count, 0 /* rem_count */, dtype, reduction, comm, global_stream, deps);
+            LOG_DEBUG("invoking small reduce_scatter: recv_count:", recv_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
@@ -92,6 +93,7 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
             LOG_DEBUG("invoking large reduce_scatter: recv_count:", recv_count, " datatype: ", dtype);
             e = reduce_scatter_large(
                 send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, deps, coll_attr);
+            LOG_DEBUG("invoking large reduce_scatter: recv_count:", recv_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
@@ -114,7 +116,7 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
                   recv_count,
                   " datatype: ",
                   dtype,
-                  "done");
+                  " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
@@ -130,6 +132,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects medium kernel: count:", recv_count, " datatype: ", dtype);
         e = run_reduce_scatter_medium(dtype, q, send_buf, recv_buf, recv_count, reduction, deps, done);
+        LOG_DEBUG(
+            "|CCL_SYCL| reduce_scatter selects medium kernel: count:", recv_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
@@ -142,6 +146,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects large kernel: count:", recv_count, " datatype: ", dtype);
         e = run_reduce_scatter_large(dtype, q, send_buf, recv_buf, recv_count, reduction, deps, done);
+        LOG_DEBUG(
+            "|CCL_SYCL| reduce_scatter selects large kernel: count:", recv_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
