@@ -120,9 +120,35 @@ std::vector<sycl::event> alltoall_memcpy_read(
     return events;
 }
 
+// use copy engine and rank scatter
+template <size_t vec_size, typename DataType>
+std::vector<sycl::event> alltoall_vec_write_aligned_with_ce(
+    sycl::queue &queue,
+    const std::shared_ptr<ccl_comm> node_comm,
+    const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
+    std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
+    const size_t per_rank_count,
+    const size_t rank,
+    const size_t comm_size,
+    sycl::event &dep) {
+    sycl::event e;
+    for (int i = 0; i < comm_size; i++) {
+        // scatter the ranks
+        int peer = (rank + i) % comm_size;
+        e = queue.submit([=](sycl::handler &h) {
+            h.depends_on(dep);
+            h.memcpy(&recv_bufs[peer][rank * per_rank_count],
+                     &send_bufs[rank][peer * per_rank_count],
+                     per_rank_count * sizeof(DataType));
+        });
+    }
+    return { e };
+}
+
 template <size_t vec_size, typename DataType>
 std::vector<sycl::event> alltoall_vec_write_aligned(
     sycl::queue &queue,
+    const std::shared_ptr<ccl_comm> node_comm,
     const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
     std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
     const size_t per_rank_count,
@@ -131,7 +157,13 @@ std::vector<sycl::event> alltoall_vec_write_aligned(
     sycl::event &dep) {
     CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
 
-    return { queue.submit([&](sycl::handler &cgh) {
+    bool is_arc = is_arc_card(ccl::global_data::get().ze_data->devices[0].family);
+    // for BMG on PCIe systems
+    if (is_arc) {
+        return alltoall_vec_write_aligned_with_ce<vec_size, DataType>(
+            queue, node_comm, send_bufs, recv_bufs, per_rank_count, rank, comm_size, dep);
+    }
+    sycl::event e = queue.submit([&](sycl::handler &cgh) {
         cgh.depends_on(dep);
         // start and end are properly aligned, the internals are a multiple of sycl_vec size
         // therefore, there is no remainder to handle
@@ -139,26 +171,28 @@ std::vector<sycl::event> alltoall_vec_write_aligned(
             sycl::range<1>(per_rank_count / vec_size), [=](sycl::id<1> idx) {
                 size_t start_idx = idx * vec_size;
 #pragma unroll
-                for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
-                    sycl::vec<DataType, vec_size> data =
-                        *static_cast<sycl::vec<DataType, vec_size> *>(
-                            (void *)&send_bufs[rank][buffer_index * per_rank_count + start_idx]);
-                    *(sycl::vec<DataType, vec_size> *)static_cast<void *>(
-                        &recv_bufs[buffer_index][rank * per_rank_count + start_idx]) = data;
-                }
-            });
-    }) };
+            for (size_t i = 0; i < comm_size; ++i) {
+                // scatter the ranks
+                int peer = (rank + i) % comm_size;
+                sycl::vec<DataType, vec_size> data = *static_cast<sycl::vec<DataType, vec_size> *>(
+                    (void *)&send_bufs[rank][peer * per_rank_count + start_idx]);
+                *(sycl::vec<DataType, vec_size> *)static_cast<void *>(
+                    &recv_bufs[peer][rank * per_rank_count + start_idx]) = data;
+            }
+        });
+    });
+    return { e };
 }
 
 template <size_t vec_size, typename DataType>
-std::vector<sycl::event> alltoall_vec_read_aligned(
-    sycl::queue &queue,
-    const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
-    std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
-    size_t per_rank_count,
-    size_t rank,
-    const size_t comm_size,
-    sycl::event &dep) {
+std::vector<sycl::event> alltoall_vec_read_aligned(sycl::queue &queue,
+                                                   const std::shared_ptr<ccl_comm> node_comm,
+                                                   const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
+                                                   std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
+                                                   size_t per_rank_count,
+                                                   size_t rank,
+                                                   const size_t comm_size,
+                                                   sycl::event &dep) {
     CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
 
     return { queue.submit([&](sycl::handler &cgh) {
@@ -259,6 +293,7 @@ bool check_all_aligned(std::array<size_t, MAX_NODE_RANKS> &peel_front_count,
 
 template <size_t vec_size, typename DataType>
 std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
+                                            const std::shared_ptr<ccl_comm> node_comm,
                                             const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
                                             std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
                                             const size_t per_rank_count,
@@ -295,7 +330,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
         // aligned data, no reason to peel
         // fallback to simpler implementation for performance reasons
         return alltoall_vec_write_aligned<vec_size, DataType>(
-            queue, send_bufs, recv_bufs, per_rank_count, rank, comm_size, dep);
+            queue, node_comm, send_bufs, recv_bufs, per_rank_count, rank, comm_size, dep);
     }
 
     size_t aligned_loop_count = per_rank_count / vec_size;
@@ -468,6 +503,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
 
 template <size_t vec_size, typename DataType>
 std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
+                                           const std::shared_ptr<ccl_comm> node_comm,
                                            const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
                                            std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
                                            const size_t per_rank_count,
@@ -504,7 +540,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
         // aligned data, no reason to peel
         // fallback to simpler implementation for performance reasons
         return alltoall_vec_read_aligned<vec_size, DataType>(
-            queue, send_bufs, recv_bufs, per_rank_count, rank, comm_size, dep);
+            queue, node_comm, send_bufs, recv_bufs, per_rank_count, rank, comm_size, dep);
     }
 
     size_t aligned_loop_count = per_rank_count / vec_size;
@@ -682,6 +718,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
 template <size_t vec_size, typename DataType>
 std::vector<sycl::event> alltoall_large_vec_size_impl(
     sycl::queue &queue,
+    const std::shared_ptr<ccl_comm> node_comm,
     const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
     std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
     const size_t count,
@@ -692,11 +729,11 @@ std::vector<sycl::event> alltoall_large_vec_size_impl(
     switch (ccl::global_data::env().sycl_alltoall_protocol) {
         case ccl_sycl_alltoall_protocol::read: {
             return alltoall_vec_read<vec_size>(
-                queue, send_bufs, recv_bufs, count, rank, comm_size, dep, is_multi_thread);
+                queue, node_comm, send_bufs, recv_bufs, count, rank, comm_size, dep, is_multi_thread);
         }
         case ccl_sycl_alltoall_protocol::write: {
             return alltoall_vec_write<vec_size>(
-                queue, send_bufs, recv_bufs, count, rank, comm_size, dep, is_multi_thread);
+                queue, node_comm, send_bufs, recv_bufs, count, rank, comm_size, dep, is_multi_thread);
         }
         default: {
             CCL_THROW("unknown alltoall protocol type");
@@ -770,6 +807,7 @@ ccl::event alltoall_large_impl(const void *send_buf,
 
     std::vector<sycl::event> kernel_events =
         alltoall_large_vec_size_impl<vec_size>(q,
+                                               node_comm,
                                                send_pointers,
                                                recv_pointers,
                                                count,
