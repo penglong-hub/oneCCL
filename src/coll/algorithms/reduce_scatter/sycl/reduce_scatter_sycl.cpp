@@ -385,8 +385,17 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
     if (node_comm->size() == 1) {
         sycl_reduce_scatter_tune_attr scaleout_tune_attr = reduce_scatter_select_tune_attr(
             recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
-        ev = reduce_scatter_scaleout_sycl(
-            q, send_buf, recv_buf, recv_count, dtype, reduction, comm, deps, true, scaleout_tune_attr, done);
+        ev = reduce_scatter_scaleout_sycl(q,
+                                          send_buf,
+                                          recv_buf,
+                                          recv_count,
+                                          dtype,
+                                          ccl::reduction::sum,
+                                          comm,
+                                          deps,
+                                          true,
+                                          scaleout_tune_attr,
+                                          done);
 
         if (reduction == ccl::reduction::avg) {
             // set dependencies
