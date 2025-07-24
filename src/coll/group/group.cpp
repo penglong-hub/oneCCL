@@ -14,7 +14,7 @@ std::mutex group_impl::group_mutex;
 
 void group_impl::start() {
     std::lock_guard<std::mutex> lock(group_mutex);
-    LOG_INFO("group operation is started");
+    LOG_DEBUG("group operation is started");
     operation_storage.clear();
     is_group_active = true;
     ccl::enable_direct_fallback_for_pt2pt();
@@ -71,7 +71,7 @@ void group_impl::end() {
 #endif // CCL_ENABLE_SYCL
     }
     ccl::restore_pt2pt_fallback_table();
-    LOG_INFO("group operation is ended");
+    LOG_DEBUG("group operation is ended");
     is_group_active = false;
     operation_storage.clear();
 }
