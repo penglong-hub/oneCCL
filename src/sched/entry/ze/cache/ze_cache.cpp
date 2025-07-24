@@ -329,7 +329,7 @@ void mem_handle_cache::make_clean(size_t limit) {
         cache_list.pop_back();
         if (!limit_warning_printed && limit != 0) {
             LOG_WARN(
-                "mem handle cache limit is reached: mem_handle_cache size: ",
+                "Receiver cache limit is reached: mem_handle_cache size: ",
                 cache.size(),
                 ", limit: ",
                 limit,
@@ -528,6 +528,16 @@ void ipc_handle_cache::push(ze_context_handle_t context,
     static std::atomic<size_t> global_handle_id = 0;
 
     while (cache.size() >= (size_t)global_data::env().ze_cache_get_ipc_handles_threshold) {
+        LOG_WARN(
+            "Sender cache limit is reached: cache size: ",
+            cache.size(),
+            ", limit: ",
+            global_data::env().ze_cache_get_ipc_handles_threshold,
+            ", it will clear older elements from the cache."
+            " The app can crash in a L0 call due to a L0 issue. There are three possible work-arounds:"
+            "\n1) Run with \"export ZE_ENABLE_TRACING_LAYER=1\". This may have a performance impact."
+            "\n2) Increase the cache size 'CCL_ZE_CACHE_GET_IPC_HANDLES_THRESHOLD=value'. The application may run out of memory."
+            "\n3) Run with \"export CCL_ZE_CLOSE_IPC_WA=1\". This may leak L0 internal graph objects");
         auto lru_key = lru_order.back();
         auto lru_iter = cache.find(lru_key);
 
