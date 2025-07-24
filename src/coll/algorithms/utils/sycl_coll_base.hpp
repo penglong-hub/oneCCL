@@ -601,6 +601,10 @@ sycl::event invoke_pcie(L lambda, ccl_comm *comm, ccl::datatype dtype) {
         case 2: e = invoke_pcie_type<2, Proto>(lambda, dtype); break;
         case 4: e = invoke_pcie_type<4, Proto>(lambda, dtype); break;
         case 8: e = invoke_pcie_type<8, Proto>(lambda, dtype); break;
+        case 10: e = invoke_pcie_type<10, Proto>(lambda, dtype); break;
+        case 12: e = invoke_pcie_type<12, Proto>(lambda, dtype); break;
+        case 14: e = invoke_pcie_type<14, Proto>(lambda, dtype); break;
+        case 16: e = invoke_pcie_type<16, Proto>(lambda, dtype); break;
         default: CCL_THROW("unsupported comm size ", comm->size()); break;
     }
     return e;
