@@ -25,7 +25,7 @@ ccl::event reduce_scatter_rt_ring(const void *src,
     size_t dt_sz = ccl_dtype.size();
 
     bool p2p = node_comm->get_topo_manager().has_p2p_access();
-    uint32_t pattern = comm->get_rt_pattern();
+    uint32_t pattern = comm->get_rt_pattern(pattern_type::collective, -1);
 
     auto lambda = [&]<typename T, int NRanks, template <typename, int> class Proto>() {
         T *peerbuf0[NRanks];

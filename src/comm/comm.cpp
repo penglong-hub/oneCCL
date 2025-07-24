@@ -147,6 +147,11 @@ void ccl_comm::init(int comm_id,
     if (comm_rank == 0) {
         LOG_DEBUG(to_string_ext());
     }
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    for (int i = 0; i < ARC_MAX_NUM + 1; i++)
+        pattern_counter[i] = 0xa770;
+#endif
 }
 
 ccl_comm::ccl_comm(int comm_id,
