@@ -278,6 +278,11 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             get_kernel_barrier_data(comm).set_sync_ptrs(sync_ptrs);
 
             //set up temp buf to be used for large collectives
+            // WA : use smaller tmp buffer for client GPUs
+            if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device())) &&
+                ccl::global_data::env().sycl_tmp_buf_size == 3 * 128 * 1024 * 1024) {
+                ccl::global_data::env().sycl_tmp_buf_size = 3 * 16 * 1024 * 1024;
+            }
             const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
             const size_t tmp_buf_size_per_rank_orig =
                 tmp_buf_size / ccl::global_data::get().get_local_proc_count();
@@ -517,6 +522,11 @@ void coll_initExt(ccl_comm *comm,
             get_kernel_barrier_data(comm).set_sync_ptrs(sync_ptrs);
 
             //set up temp buf to be used for large collectives
+            // WA : use smaller tmp buffer for client GPUs
+            if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device())) &&
+                ccl::global_data::env().sycl_tmp_buf_size == 3 * 128 * 1024 * 1024) {
+                ccl::global_data::env().sycl_tmp_buf_size = 3 * 16 * 1024 * 1024;
+            }
             const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
             const size_t tmp_buf_size_per_rank_orig =
                 tmp_buf_size / comm->size(); //ccl::global_data::get().get_local_proc_count();
