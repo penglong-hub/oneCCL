@@ -214,14 +214,10 @@ bool ccl_sched_base::check_pt2pt_pre_post_copy_support(const ccl_coll_param& par
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
 void ccl_sched_base::sched_complete_hook() {
-    if (!coll_attr.to_cache) {
-        /* don't wait sched dtor to clear memory */
-        clear_memory();
-    }
-    else {
-        /* just reset without destroy */
-        reset_memory_state();
-    }
+    /*
+     * just reset without destroying
+     */
+    reset_memory_state();
 
 #ifdef CCL_ENABLE_ZE
     for (auto& ze_entry : ze_entries) {
