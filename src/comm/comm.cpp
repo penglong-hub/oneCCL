@@ -165,7 +165,7 @@ void ccl_comm::init(int comm_id,
     for (int i = 0; i < ARC_MAX_NUM + 1; i++)
         pattern_counter[i] = 0xa770;
 
-    if (device_ptr != NULL) {
+    if (ccl::global_data::env().enable_sycl_kernels && device_ptr != NULL) {
         sycl::queue q(device_ptr->get_native());
         if (q.get_context().get_backend() == sycl::backend::ext_oneapi_level_zero) {
             ccl::stream op_stream = ccl::create_stream(q);

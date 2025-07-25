@@ -19,8 +19,6 @@ ccl::event allreduce_ll_ring(const void *src,
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
 
-    //    coll_init(comm, global_stream);
-
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     size_t dt_sz = ccl_dtype.size();
 

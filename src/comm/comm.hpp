@@ -924,3 +924,6 @@ private:
 }; // class ccl_comm
 
 void coll_init(ccl_comm* comm, ccl_stream* stream);
+void coll_initExt(ccl_comm* comm,
+                  std::unordered_map<int, std::unordered_map<int, std::vector<void*>>>& hash_table,
+                  ccl_stream* global_stream);
