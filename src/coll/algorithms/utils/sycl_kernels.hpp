@@ -211,7 +211,6 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
                     return 1;
             }
         };
-        size_t tmp_buf_idx = *recv_buf_idx_ptr;
         auto kernel_memcpy_captured_typed =
             [&q, &dep_events, recv_buf, send_buf_idx_ptr, recv_buf_idx_ptr]<typename Type>(
                 const Type *send_buf, size_t bytes) {
