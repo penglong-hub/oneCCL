@@ -14,6 +14,7 @@
 #include "internal_types.hpp"
 // TODO: think about the right place
 #include "MT/shared_resource.hpp"
+#include "coll/reduction/reduction.hpp"
 
 #include <memory>
 #include <thread>
@@ -23,6 +24,7 @@ class ccl_executor;
 class ccl_sched_cache;
 class ccl_parallelizer;
 class ccl_fusion_manager;
+class ccl_reduction_type_storage;
 
 template <ccl_coll_type... registered_types_id>
 class ccl_algorithm_selector_wrapper;
@@ -77,6 +79,7 @@ public:
     std::unique_ptr<profile::timestamp_manager> timestamp_manager;
     std::unique_ptr<shared_resources> shared_data;
     std::unordered_map<int, std::unordered_map<int, std::vector<void*>>> hash_table;
+    std::unique_ptr<ccl_reduction_type_storage> redtype_storage;
 
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
     std::unique_ptr<ze::global_data_desc> ze_data;

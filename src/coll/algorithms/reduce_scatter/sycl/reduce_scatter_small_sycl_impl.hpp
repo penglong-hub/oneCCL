@@ -27,6 +27,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
     const int comm_rank = node_comm->rank();
 
     ccl_reduction_data reduction_op = make_reduction_operation(reduction);
+    const bool reduce_has_pre_operation = ccl_reduction_type_storage::is_custom(reduction);
 
     const size_t count = recv_count;
     // calculate the total count of data to be reduced and copied to tmp buffer,
@@ -129,9 +130,9 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                                                        remote_ptrs_offset_cpy,
                                                                        kernel_barrier_data,
                                                                        comm_barrier_data,
+                                                                       reduction_op,
                                                                        count,
-                                                                       it,
-                                                                       reduction_op);
+                                                                       it);
                         if (is_recording && it.get_global_linear_id() == 0) {
                             *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                         }
@@ -165,10 +166,10 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                                                                      remote_ptrs_offset_cpy,
                                                                                      kernel_barrier_data,
                                                                                      comm_barrier_data,
+                                                                                     reduction_op,
                                                                                      copy_count,
                                                                                      reduce_count,
-                                                                                     it,
-                                                                                     reduction_op);
+                                                                                     it);
                         if (is_recording && it.get_global_linear_id() == 0) {
                             *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                         }
@@ -178,7 +179,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
         return local_event;
     };
 
-    // three phases of allgather: local copy to tmp, comm_barrier, reduce
+    // three phases of reduce-scatter: local copy to tmp, comm_barrier, reduce
     // VS : vec_size
     auto memcpy_reduce_sum = [=, &q]<int VS>() {
         sycl::event memcpy_event;
@@ -192,6 +193,13 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                 h.depends_on(dep_events);
                 h.memcpy(local_tmp_buf, send_buf, dsize * copy_count);
             });
+        }
+
+        if (reduce_has_pre_operation) {
+            // first applying pre-operation on each copied data element,
+            // supports recording path
+            memcpy_event = pre_operation_invoke<T, VS, 32>(
+                q, local_tmp_buf, copy_count, is_recording, tmp_buf_idx, reduction_op, { memcpy_event });
         }
 
         sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier);
@@ -209,7 +217,9 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
     // also when user asks to remove the synchronization within kernel
     // run them as separate kernels since single kernel algorithm
     // will require the threads to synchronize between phases
-    if (use_cpu_barrier || !use_kernel_sync || is_recording) {
+    // user-defined reductions: for custom reduction operation it is required,
+    // to modify input buffer first before doing the reduction itself, use 3 step implementation.
+    if (use_cpu_barrier || !use_kernel_sync || is_recording || reduce_has_pre_operation) {
         if (use_full_vector) {
             constexpr int vec_size = get_num_elements<T, 8>();
             kernel_event = memcpy_reduce_sum.template operator()<vec_size>();

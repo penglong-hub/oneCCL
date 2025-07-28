@@ -1,5 +1,6 @@
 #include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/reduction/reduction.hpp"
 #include "common/log/log.hpp"
 
 bool can_use_sycl_kernels(const ccl_selector_param& param) {
@@ -109,10 +110,14 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         ccl::global_data::env().allreduce_algo_raw,
                         " not supported");
         RETURN_FALSE_IF(
-            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg &&
-                param.reduction != ccl::reduction::min && param.reduction != ccl::reduction::max &&
-                param.reduction != ccl::reduction::prod,
-            "Allreduce supports only sum/avg/min/max/prod reduction operations");
+            param.reduction == ccl::reduction::custom,
+            "allreduce supports only sum/min/max/prod/avg and user-defined reduction operations");
+        if (!is_single_node) {
+            // TODO: enable ring, rabenseifner and direct scale-out collectives
+            RETURN_FALSE_IF(
+                ccl_reduction_type_storage::is_custom(param.reduction),
+                "user-defined reduction operations are not supported for scale-out path");
+        }
     }
 
     // Conditions specific to allgather
@@ -202,10 +207,13 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         ccl::global_data::env().reduce_scatter_algo_raw,
                         " not supported");
         RETURN_FALSE_IF(
-            param.reduction != ccl::reduction::sum && param.reduction != ccl::reduction::avg &&
-                param.reduction != ccl::reduction::min && param.reduction != ccl::reduction::max &&
-                param.reduction != ccl::reduction::prod,
-            "Reduce_scatter supports only sum/avg/min/max/prod reduction operations");
+            param.reduction == ccl::reduction::custom,
+            "reduce_scatter supports only sum/min/max/prod/avg and user-defined reduction operations");
+        if (!is_single_node) {
+            RETURN_FALSE_IF(
+                ccl_reduction_type_storage::is_custom(param.reduction),
+                "user-defined reduction operations are not supported for scale-out path");
+        }
     }
 
     if (!ccl::global_data::env().disable_ze_port_check) {

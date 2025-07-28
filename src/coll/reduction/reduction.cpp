@@ -1,0 +1,74 @@
+#include "coll/reduction/reduction.hpp"
+#include "common/global/global.hpp"
+#include "comm/comm.hpp"
+
+ccl_reduction_type_storage::~ccl_reduction_type_storage() {
+    // Free all user-defined reductions
+    custom_table.clear();
+}
+
+int ccl_reduction_type_storage::create(ccl_reduction_data redop) {
+    std::lock_guard<ccl_redtype_lock_t> lock{ guard };
+
+    int new_index = current_index++;
+    CCL_THROW_IF_NOT(new_index < (static_cast<int>(ccl::reduction::max_ops) -
+                                  static_cast<int>(ccl::reduction::predefined_ops)),
+                     "reduction type index exceeds maximum allowed value");
+
+    // Only add if not already present
+    if (custom_table.find(new_index) == custom_table.end()) {
+        // Use new_index as key, store the custom reduction operation
+        custom_table[new_index] = redop;
+    }
+    return new_index;
+}
+
+void ccl_reduction_type_storage::free(int idx) {
+    std::lock_guard<ccl_redtype_lock_t> lock{ guard };
+    // Remove the custom reduction type from the table
+    auto it = custom_table.find(idx);
+    if (it != custom_table.end()) {
+        custom_table.erase(it);
+    }
+}
+
+const ccl_reduction_data& ccl_reduction_type_storage::get(ccl::reduction rtype) const {
+    // convert ccl::reduction enum to storage index
+    int index_to_find = ccl_reduction_type_storage::type_to_idx(rtype);
+    // look up the custom reduction operation
+    auto it = custom_table.find(index_to_find);
+    if (it != custom_table.end()) {
+        return it->second;
+    }
+    CCL_THROW("custom reduction type not found in storage");
+}
+
+void reduction_create_pre_mul_sum_impl(ccl::reduction* rtype,
+                                       void* scalar,
+                                       ccl::datatype dtype,
+                                       ccl::scalar_residence_type residence) {
+    // Register new reduction type
+    ccl_reduction_data user_reduction;
+    user_reduction.op_type = ccl_reduction_type_internal::ccl_pre_mul_sum;
+    if (residence == ccl::scalar_residence_type::scalar_device) {
+        user_reduction.scalar_arg_is_ptr = true; // scalar is a pointer to the value
+        user_reduction.scalar_arg = reinterpret_cast<uint64_t>(scalar);
+    }
+    else {
+        int dtype_size = ccl::global_data::get().dtypes->get(dtype).size();
+        user_reduction.scalar_arg_is_ptr = false; // scalar is a value
+        std::memcpy(&user_reduction.scalar_arg, scalar, dtype_size);
+    }
+
+    int custom_index = ccl::global_data::get().redtype_storage->create(user_reduction);
+    // Convert registered index to ccl::reduction enum
+    *rtype = ccl_reduction_type_storage::idx_to_type(custom_index);
+}
+
+void reduction_destroy_impl(ccl::reduction rtype) {
+    CCL_THROW_IF_NOT(ccl_reduction_type_storage::is_custom(rtype),
+                     "cannot destroy built-in reduction type");
+    // erase the custom reduction type from the storage
+    int index_to_free = ccl_reduction_type_storage::type_to_idx(rtype);
+    ccl::global_data::get().redtype_storage->free(index_to_free);
+}
