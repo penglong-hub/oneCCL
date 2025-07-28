@@ -313,7 +313,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         int *tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q);
 
         auto t = q.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
-        q.memset(tmp_bufs_gpu_secondary_index , 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
+        q.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
 
         node_comm->set_tmp_buf_idx(tmp_bufs_gpu_index, tmp_bufs_gpu_secondary_index);
 
@@ -542,7 +542,7 @@ void coll_initExt(ccl_comm *comm,
         int *tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q);
 
         auto t = q.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
-        q.memset(tmp_bufs_gpu_secondary_index , 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
+        q.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
 
         node_comm->set_tmp_buf_idx(tmp_bufs_gpu_index, tmp_bufs_gpu_secondary_index);
 
