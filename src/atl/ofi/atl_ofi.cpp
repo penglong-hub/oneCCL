@@ -67,6 +67,8 @@ atl_status_t atl_ofi::init(int* argc,
     coord.global_count = pmi->get_size();
     coord.global_idx = pmi->get_rank();
 
+    ccl_logger::set_global_idx(coord.global_idx);
+
     ret = atl_ofi_get_local_proc_coord(coord, pmi);
     if (ret) {
         LOG_ERROR("atl_ofi_get_local_proc_coord error");
