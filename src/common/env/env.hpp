@@ -253,6 +253,7 @@ public:
     bool sycl_esimd;
     bool sycl_full_vector;
     bool sycl_force_recording_path;
+    bool sycl_kernel_memcpy_upsize;
     size_t sycl_tmp_buf_size;
     size_t sycl_scaleout_host_buf_size;
     size_t sycl_scaleout_device_buf_size;
