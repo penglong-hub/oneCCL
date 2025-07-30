@@ -111,7 +111,12 @@ run_case() {
                 #The reason for that is the port filter being not precise enough
                 #when OFI is used.
                 cnt=$( cat "${TEST_LOG}" | grep "no ports detected" | wc -l )
-                if [ $cnt -eq 0 ]
+
+		#it seems like GPUs on orpre-smc compute nodes don't have 
+		#that inconsistency problem. In that case the check should
+		#use the regular pattern
+		smc_host=$( hostname | grep "ss[1-2]" | wc -l )
+                if [ $cnt -eq 0 ] && [ $smc_host -eq 0 ]
                 then
                     inter_colors="0 1 1 0"
                 fi
