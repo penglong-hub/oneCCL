@@ -13,5 +13,5 @@
 #include "coll/algorithms/utils/protocol/proto_rt64_128.hpp"
 
 #include "ring_transmit.hpp"
-
+#include "twoshots_transmit.hpp"
 extern uint32_t pattern_counter;

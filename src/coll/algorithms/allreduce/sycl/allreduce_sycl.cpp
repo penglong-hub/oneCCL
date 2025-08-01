@@ -7,6 +7,8 @@
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.hpp"
 #include "coll/algorithms/broadcast/sycl/broadcast_sycl.hpp"
 #include "allreduce_ring_ll256.hpp"
+#include "coll/algorithms/utils/transmit/ring_transmit.hpp"
+#include "coll/algorithms/utils/transmit/twoshots_transmit.hpp"
 #endif // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 
 namespace ccl {
@@ -78,18 +80,36 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
             size_t send_offset = 0;
             for (size_t iter = 0; iter < nchunks; iter++) {
                 size_t pack_count = (iter < nchunks - 1) ? max_pack_count : count - send_offset;
-                LOG_DEBUG("invoking allreduce LL256 kernel allreduce_ll_ring, count:",
-                          pack_count,
+                LOG_DEBUG("invoking allreduce LL256 kernel allreduce, count:",
+                          count,
                           " datatype: ",
-                          dtype);
-                e = allreduce_ll_ring((char*)send_buf + send_offset * dsize,
-                                      (char*)recv_buf + send_offset * dsize,
-                                      pack_count,
-                                      dtype,
-                                      reduction,
-                                      global_comm,
-                                      global_stream,
-                                      done);
+                          dtype,
+                          " algo: ",
+                          ccl::global_data::env().sycl_allreduce_ll_algo);
+                if (ccl::global_data::env().sycl_allreduce_ll_algo == "ring") {
+                    e = allreduce_ll<RingTransmit>((char*)send_buf + send_offset * dsize,
+                                                   (char*)recv_buf + send_offset * dsize,
+                                                   pack_count,
+                                                   dtype,
+                                                   reduction,
+                                                   global_comm,
+                                                   global_stream,
+                                                   done);
+                }
+                else if (ccl::global_data::env().sycl_allreduce_ll_algo == "twoshots") {
+                    e = allreduce_ll<TwoShotsTransmit>((char*)send_buf + send_offset * dsize,
+                                                       (char*)recv_buf + send_offset * dsize,
+                                                       pack_count,
+                                                       dtype,
+                                                       reduction,
+                                                       global_comm,
+                                                       global_stream,
+                                                       done);
+                }
+                else {
+                    LOG_ERROR("CCL_SYCL_ALLREDUCE_LL can only be ring or twoshots");
+                    done = false;
+                }
                 if (!done)
                     break;
                 send_offset += pack_count;

@@ -5,14 +5,15 @@
 #include "coll/algorithms/allreduce/sycl/allreduce_pcie.hpp"
 #endif // CCL_ENABLE_SYCL
 
-ccl::event allreduce_ll_ring(const void *src,
-                             void *dst,
-                             size_t count,
-                             ccl::datatype dtype,
-                             ccl::reduction reduction,
-                             ccl_comm *comm,
-                             ccl_stream *global_stream,
-                             bool &done) {
+template <template <typename, template <typename, int> class, int> class Transmit>
+ccl::event allreduce_ll(const void *src,
+                        void *dst,
+                        size_t count,
+                        ccl::datatype dtype,
+                        ccl::reduction reduction,
+                        ccl_comm *comm,
+                        ccl_stream *global_stream,
+                        bool &done) {
     sycl::event sycl_e;
     sycl::queue q = global_stream->get_native_stream();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
@@ -54,20 +55,20 @@ ccl::event allreduce_ll_ring(const void *src,
             ipcbuf0 = (T *)local_tmp_buf;
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
-        sycl::event e = AllReduce<T, Proto, RingTransmit>::launch(NRanks,
-                                                                  (T *)src,
-                                                                  (T *)dst,
-                                                                  ipcbuf0,
-                                                                  ipcbuf1,
-                                                                  peerbuf0,
-                                                                  peerbuf1,
-                                                                  count,
-                                                                  comm_rank,
-                                                                  pattern,
-                                                                  q,
-                                                                  node_comm,
-                                                                  p2p,
-                                                                  done);
+        sycl::event e = AllReduce<T, Proto, Transmit>::launch(NRanks,
+                                                              (T *)src,
+                                                              (T *)dst,
+                                                              ipcbuf0,
+                                                              ipcbuf1,
+                                                              peerbuf0,
+                                                              peerbuf1,
+                                                              count,
+                                                              comm_rank,
+                                                              pattern,
+                                                              q,
+                                                              node_comm,
+                                                              p2p,
+                                                              done);
         return e;
     };
 
@@ -102,3 +103,21 @@ ccl::event allreduce_ll_ring(const void *src,
     }
     return ccl::event::create_from_native(sycl_e);
 }
+
+template ccl::event allreduce_ll<RingTransmit>(const void *,
+                                               void *,
+                                               size_t,
+                                               ccl::datatype,
+                                               ccl::reduction,
+                                               ccl_comm *,
+                                               ccl_stream *,
+                                               bool &);
+
+template ccl::event allreduce_ll<TwoShotsTransmit>(const void *,
+                                                   void *,
+                                                   size_t,
+                                                   ccl::datatype,
+                                                   ccl::reduction,
+                                                   ccl_comm *,
+                                                   ccl_stream *,
+                                                   bool &);
