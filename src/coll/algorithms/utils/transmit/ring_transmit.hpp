@@ -4,22 +4,6 @@
 // For those do not have sub-group level independent forward progress
 // or PCIE connection without switch (remote polling).
 //
-//
-// When split barrier is not supported, signal become null,
-// wait will be both signal and wait.
-static inline void sbarrier_signal_compat(bool p2p) {
-#if defined(CCL_SYCL_ENABLE_ARCB) && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-    if (!p2p)
-        sbarrier_signal();
-#endif
-}
-
-static inline void sbarrier_wait_compat(bool p2p) {
-#if defined(CCL_SYCL_ENABLE_ARCB) && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-    if (!p2p)
-        sbarrier_wait();
-#endif
-}
 
 template <typename T, template <typename, int> class Proto, int SubGroupSize = 16>
 class RingTransmit {
@@ -94,173 +78,22 @@ public:
         localGatherSink = reinterpret_cast<ringPtr>((uintptr_t)gatherBuf);
     }
 
-    inline void send(int wireId,
-                     int peer,
-                     size_t offset,
-                     uint32_t flag,
-                     uint32_t slot,
-                     ssize_t nelems) {
-        message_t v;
-        auto* ptr = ingress + peer * workElems + offset;
-        ProtoT::loadInput(v, ptr, nelems);
-
-        ProtoT::shuffleData(v);
-        ProtoT::insertFlags(v, flag);
-
-        ProtoT::sendMessages(scatterSink[peer][slot][wireId], v);
-        sbarrier_signal_compat(p2p);
-    }
-
-    inline void loadRecvReduceSend(int wireId,
-                                   int peer,
-                                   size_t offset,
-                                   uint32_t flag,
-                                   uint32_t slot,
-                                   ssize_t nelems) {
-        message_t v;
-        message_t messages;
-
-        auto* ptr = ingress + peer * workElems + offset;
-        ProtoT::loadInput(v, ptr, nelems);
-
-        bool retry;
-        sbarrier_wait_compat(p2p);
-        do {
-            retry = false;
-            retry |= ProtoT::recvMessages(messages, localScatterSink[peer][slot][wireId], flag);
-        } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
-
-        ProtoT::shuffleData(v);
-        ProtoT::accumMessages(v, messages);
-        ProtoT::insertFlags(v, flag);
-
-        ProtoT::sendMessages(scatterSink[peer][slot][wireId], v);
-        sbarrier_signal_compat(p2p);
-    }
-
-    inline void loadRecvReduceSendWrtback(int wireId,
-                                          int peer,
-                                          size_t offset,
-                                          uint32_t flag,
-                                          uint32_t slot,
-                                          ssize_t nelems) {
-        message_t v;
-        message_t messages;
-
-        auto* ptr = ingress + peer * workElems + offset;
-        ProtoT::loadInput(v, ptr, nelems);
-
-        bool retry;
-        sbarrier_wait_compat(p2p);
-        do {
-            retry = false;
-            retry |= ProtoT::recvMessages(messages, localScatterSink[peer][slot][wireId], flag);
-        } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
-
-        ProtoT::shuffleData(v);
-        ProtoT::accumMessages(v, messages);
-
-        ProtoT::insertFlags(v, flag);
-        ProtoT::sendMessages(gatherSink[peer][slot][wireId], v);
-        sbarrier_signal_compat(p2p);
-
-        ProtoT::restoreData(v);
-
-        ptr = egress + peer * workElems + offset;
-        ProtoT::storeOutput(ptr, v, nelems);
-    }
-
-    inline void recvSendWrtback(int wireId,
-                                int peer,
-                                size_t offset,
-                                uint32_t flag,
-                                uint32_t slot,
-                                ssize_t nelems) {
-        message_t v;
-
-        bool retry;
-        sbarrier_wait_compat(p2p);
-        do {
-            retry = false;
-            retry |= ProtoT::recvMessages(v, localGatherSink[peer][slot][wireId], flag);
-        } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
-
-        ProtoT::insertFlags(v, flag);
-        ProtoT::sendMessages(gatherSink[peer][slot][wireId], v);
-        sbarrier_signal_compat(p2p);
-
-        ProtoT::restoreData(v);
-
-        auto* ptr = egress + peer * workElems + offset;
-        ProtoT::storeOutput(ptr, v, nelems);
-    }
-
-    inline void recvWrtback(int wireId,
-                            int peer,
-                            size_t offset,
-                            uint32_t flag,
-                            uint32_t slot,
-                            ssize_t nelems) {
-        message_t v;
-
-        sbarrier_wait_compat(p2p);
-        bool retry;
-        do {
-            retry = false;
-            retry |= ProtoT::recvMessages(v, localGatherSink[peer][slot][wireId], flag);
-        } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
-
-        ProtoT::restoreData(v);
-
-        auto* ptr = egress + peer * workElems + offset;
-        ProtoT::storeOutput(ptr, v, nelems);
-    }
-
-    inline void loadRecvReduceWrtback(int wireId,
-                                      int peer,
-                                      size_t offset,
-                                      uint32_t flag,
-                                      uint32_t slot,
-                                      ssize_t nelems) {
-        message_t v;
-        message_t messages;
-
-        auto* ptr = ingress + peer * workElems + offset;
-        ProtoT::loadInput(v, ptr, nelems);
-
-        bool retry;
-        sbarrier_wait_compat(p2p);
-        do {
-            retry = false;
-            retry |= ProtoT::recvMessages(messages, localScatterSink[peer][slot][wireId], flag);
-        } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
-
-        ProtoT::shuffleData(v);
-        ProtoT::accumMessages(v, messages);
-
-        ProtoT::insertFlags(v, flag);
-        ProtoT::restoreData(v);
-
-        ptr = egress + offset;
-        ProtoT::storeOutput(ptr, v, nelems);
-    }
-
     inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft) {
         if (workLeft <= 0) {
             // threads without work paticipate in exactly same number of
             // barrier as those threads with actual work
-            sbarrier_signal_compat(p2p);
+            ProtoT::sbarrier_signal_compat(p2p);
             for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                sbarrier_wait_compat(p2p);
-                sbarrier_signal_compat(p2p);
+                ProtoT::sbarrier_wait_compat(p2p);
+                ProtoT::sbarrier_signal_compat(p2p);
             }
-            sbarrier_wait_compat(p2p);
-            sbarrier_signal_compat(p2p);
+            ProtoT::sbarrier_wait_compat(p2p);
+            ProtoT::sbarrier_signal_compat(p2p);
             for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                sbarrier_wait_compat(p2p);
-                sbarrier_signal_compat(p2p);
+                ProtoT::sbarrier_wait_compat(p2p);
+                ProtoT::sbarrier_signal_compat(p2p);
             }
-            sbarrier_wait_compat(p2p);
+            ProtoT::sbarrier_wait_compat(p2p);
             return;
         }
 
@@ -276,42 +109,91 @@ public:
         int peer = (rank + p_idx) % NRanks;
 
         // Step 0
-        send(wireId, peer, offset, flag, slot, nelems);
+        ProtoT::send(ingress,
+                     scatterSink[peer][slot][wireId],
+                     wireId,
+                     peer,
+                     workElems,
+                     offset,
+                     flag,
+                     slot,
+                     nelems,
+                     p2p);
 
         // Step 1 to N-1
 #pragma unroll
         for (int i = 1; i < NRanks - 1; ++i) {
             p_idx = (p_idx - 1) % NRanks;
             peer = (rank + p_idx) % NRanks;
-            loadRecvReduceSend(wireId, peer, offset, flag, slot, nelems);
+            ProtoT::loadRecvReduceSend(ingress,
+                                       localScatterSink[peer][slot][wireId],
+                                       scatterSink[peer][slot][wireId],
+                                       wireId,
+                                       peer,
+                                       workElems,
+                                       offset,
+                                       flag,
+                                       slot,
+                                       nelems,
+                                       p2p);
         }
 
         // Step N
         p_idx = (p_idx - 1) % NRanks;
         peer = (rank + p_idx) % NRanks;
-        loadRecvReduceSendWrtback(wireId, peer, offset, flag, slot, nelems);
+        ProtoT::loadRecvReduceSendWrtback(ingress,
+                                          localScatterSink[peer][slot][wireId],
+                                          gatherSink[peer][slot][wireId],
+                                          egress,
+                                          wireId,
+                                          peer,
+                                          workElems,
+                                          offset,
+                                          flag,
+                                          slot,
+                                          nelems,
+                                          p2p);
 
         // write back
 #pragma unroll
         for (uint32_t i = 1; i < NRanks - 1; ++i) {
             p_idx = (p_idx - 1) % NRanks; // 0
             peer = (rank + p_idx) % NRanks;
-            recvSendWrtback(wireId, peer, offset, flag, slot, nelems);
+            ProtoT::recvSendWrtback(localGatherSink[peer][slot][wireId],
+                                    gatherSink[peer][slot][wireId],
+                                    egress,
+                                    wireId,
+                                    peer,
+                                    workElems,
+                                    offset,
+                                    flag,
+                                    slot,
+                                    nelems,
+                                    p2p);
         }
 
         p_idx = (p_idx - 1) % NRanks;
         peer = (rank + p_idx) % NRanks;
-        recvWrtback(wireId, peer, offset, flag, slot, nelems);
+        ProtoT::recvWrtback(localGatherSink[peer][slot][wireId],
+                            egress,
+                            wireId,
+                            peer,
+                            workElems,
+                            offset,
+                            flag,
+                            slot,
+                            nelems,
+                            p2p);
     }
 
     inline void runAllgather(size_t inputOffset, size_t tStep, ssize_t workLeft) {
         if (workLeft <= 0) {
-            sbarrier_signal_compat(p2p);
+            ProtoT::sbarrier_signal_compat(p2p);
             for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                sbarrier_wait_compat(p2p);
-                sbarrier_signal_compat(p2p);
+                ProtoT::sbarrier_wait_compat(p2p);
+                ProtoT::sbarrier_signal_compat(p2p);
             }
-            sbarrier_wait_compat(p2p);
+            ProtoT::sbarrier_wait_compat(p2p);
             return;
         }
 
@@ -339,29 +221,48 @@ public:
         ProtoT::insertFlags(v, flag);
         ProtoT::sendMessages(gatherSink[peer][slot][wireId], v);
 
-        sbarrier_signal_compat(p2p);
+        ProtoT::sbarrier_signal_compat(p2p);
 
 #pragma unroll
         for (uint32_t i = 1; i < NRanks - 1; ++i) {
             p_idx = (p_idx - 1) % NRanks; // 0
             peer = (rank + p_idx) % NRanks;
-            recvSendWrtback(wireId, peer, inputOffInType, flag, slot, nelems);
+            ProtoT::recvSendWrtback(localGatherSink[peer][slot][wireId],
+                                    gatherSink[peer][slot][wireId],
+                                    egress,
+                                    wireId,
+                                    peer,
+                                    workElems,
+                                    inputOffInType,
+                                    flag,
+                                    slot,
+                                    nelems,
+                                    p2p);
         }
 
         p_idx = (p_idx - 1) % NRanks;
         peer = (rank + p_idx) % NRanks;
 
-        recvWrtback(wireId, peer, inputOffInType, flag, slot, nelems);
+        ProtoT::recvWrtback(localGatherSink[peer][slot][wireId],
+                            egress,
+                            wireId,
+                            peer,
+                            workElems,
+                            inputOffInType,
+                            flag,
+                            slot,
+                            nelems,
+                            p2p);
     }
 
     inline void runReduceScatter(size_t inputOffset, size_t tStep, ssize_t workLeft) {
         if (workLeft <= 0) {
-            sbarrier_signal_compat(p2p);
+            ProtoT::sbarrier_signal_compat(p2p);
             for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                sbarrier_wait_compat(p2p);
-                sbarrier_signal_compat(p2p);
+                ProtoT::sbarrier_wait_compat(p2p);
+                ProtoT::sbarrier_signal_compat(p2p);
             }
-            sbarrier_wait_compat(p2p);
+            ProtoT::sbarrier_wait_compat(p2p);
             return;
         }
 
@@ -377,20 +278,50 @@ public:
         int peer = (rank + p_idx + NRanks) % NRanks;
 
         // Step 0
-        send(wireId, peer, offset, flag, slot, nelems);
+        ProtoT::send(ingress,
+                     scatterSink[peer][slot][wireId],
+                     wireId,
+                     peer,
+                     workElems,
+                     offset,
+                     flag,
+                     slot,
+                     nelems,
+                     p2p);
 
         // Step 1 to N-1
 #pragma unroll
         for (int i = 1; i < NRanks - 1; ++i) {
             p_idx = (p_idx - 1) % NRanks;
             peer = (rank + p_idx) % NRanks;
-            loadRecvReduceSend(wireId, peer, offset, flag, slot, nelems);
+            ProtoT::loadRecvReduceSend(ingress,
+                                       localScatterSink[peer][slot][wireId],
+                                       scatterSink[peer][slot][wireId],
+                                       wireId,
+                                       peer,
+                                       workElems,
+                                       offset,
+                                       flag,
+                                       slot,
+                                       nelems,
+                                       p2p);
         }
 
         // Step N
         p_idx = (p_idx - 1) % NRanks;
         peer = (rank + p_idx) % NRanks;
-        loadRecvReduceWrtback(wireId, peer, offset, flag, slot, nelems);
+        ProtoT::loadRecvReduceSendWrtback(ingress,
+                                          localScatterSink[peer][slot][wireId],
+                                          gatherSink[peer][slot][wireId],
+                                          egress,
+                                          wireId,
+                                          peer,
+                                          workElems,
+                                          offset,
+                                          flag,
+                                          slot,
+                                          nelems,
+                                          p2p);
     }
 
 protected:
