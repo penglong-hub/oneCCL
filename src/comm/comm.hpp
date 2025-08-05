@@ -25,6 +25,7 @@
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 #include "common/global/ze/ze_fd_manager.hpp"
 #include "sched/entry/ze/ze_primitives.hpp"
+#include "sched/entry/ze/ze_handle_exchange_entry.hpp"
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 #include "types_generator_defines.hpp"
 #include "topology/topo_manager.hpp"
@@ -691,6 +692,11 @@ public:
             return fd_manager;
         }
     }
+    void set_handle_exchange_data(std::shared_ptr<ze_handle_exchange_entry> handle_exchange_entry,
+                                  std::shared_ptr<ccl_sched> handle_exchange_sched) {
+        this->handle_exchange_entry = handle_exchange_entry;
+        this->handle_exchange_sched = handle_exchange_sched;
+    }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     std::shared_ptr<ccl_comm_env> get_env() const {
@@ -860,6 +866,10 @@ private:
     std::shared_ptr<ccl_comm> node_comm;
     std::shared_ptr<ccl_comm> even_comm;
     std::shared_ptr<ccl_comm> pair_comm;
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    std::shared_ptr<ze_handle_exchange_entry> handle_exchange_entry;
+    std::shared_ptr<ccl_sched> handle_exchange_sched;
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     // these fields are duplicate with the ones in ccl_internal_comm
     // but having them here allows to get them without going

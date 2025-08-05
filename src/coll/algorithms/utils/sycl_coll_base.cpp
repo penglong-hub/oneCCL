@@ -463,8 +463,9 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             q_worker.wait();
 
-            delete exchange_entry;
-            delete sched;
+            comm->set_handle_exchange_data(
+                std::shared_ptr<ze_handle_exchange_entry>(exchange_entry),
+                std::shared_ptr<ccl_sched>(sched));
 
 #ifdef CCL_ENABLE_UMF
         }
