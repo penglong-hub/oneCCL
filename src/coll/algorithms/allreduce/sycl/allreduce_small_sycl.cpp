@@ -89,10 +89,10 @@ ccl::event allreduce_small(const void *send_buf,
         coll_init(comm, global_stream);
     }
 
-    auto lambda = [&]<typename T, typename ReduceOp, int NE, int NP>() {
-        return allreduce_small_impl<T, ReduceOp, NE, NP>(
+    auto lambda = [&]<typename T, int NE, int NP>() {
+        return allreduce_small_impl<T, NE, NP>(
             send_buf, recv_buf, count, dtype, reduction, comm, global_stream, deps);
     };
 
-    return invoke_collective(lambda, comm, dtype, reduction);
+    return invoke_collective(lambda, comm, dtype);
 }

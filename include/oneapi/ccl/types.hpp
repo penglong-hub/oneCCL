@@ -28,8 +28,8 @@ enum class reduction : int {
     prod,
     min,
     max,
-    custom,
     avg,
+    custom,
     none,
 };
 

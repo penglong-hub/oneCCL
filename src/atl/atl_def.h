@@ -136,8 +136,8 @@ typedef enum {
     ATL_REDUCTION_PROD,
     ATL_REDUCTION_MIN,
     ATL_REDUCTION_MAX,
-    ATL_REDUCTION_CUSTOM,
     ATL_REDUCTION_AVG,
+    ATL_REDUCTION_CUSTOM
 } atl_reduction_t;
 
 typedef enum { ATL_MNIC_NONE, ATL_MNIC_LOCAL, ATL_MNIC_GLOBAL } atl_mnic_t;

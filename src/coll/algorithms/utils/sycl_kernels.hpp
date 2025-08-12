@@ -153,195 +153,6 @@ inline void comm_barrier(ccl_comm_barrier_data barrier_data,
     }
 }
 
-// reduction operations supporting different data types
-
-// Trait for bfloat16
-template <typename T>
-struct is_sycl_bfloat16 : std::false_type {};
-template <>
-struct is_sycl_bfloat16<sycl::ext::oneapi::bfloat16> : std::true_type {};
-template <typename T>
-constexpr bool is_sycl_bfloat16_v = is_sycl_bfloat16<T>::value;
-
-// Trait for floating-point types (float, double, half, bfloat16)
-template <typename T>
-struct is_sycl_floating_point
-        : std::integral_constant<bool,
-                                 std::is_floating_point_v<T> || std::is_same_v<T, sycl::half> ||
-                                     std::is_same_v<T, sycl::ext::oneapi::bfloat16>> {};
-template <typename T>
-constexpr bool is_sycl_floating_point_v = is_sycl_floating_point<T>::value;
-
-// Trait for integer types, excluding bfloat16
-template <typename T>
-constexpr bool is_sycl_integer_v = std::is_integral_v<T> && !is_sycl_bfloat16_v<T>;
-
-struct max_op {
-    template <typename T>
-    T operator()(const T &a, const T &b) const {
-        if constexpr (is_sycl_bfloat16_v<T>) {
-            // Use sycl::ext::oneapi::experimental::fmax for bfloat16
-            return sycl::ext::oneapi::experimental::fmax(a, b);
-        }
-        else if constexpr (is_sycl_floating_point_v<T>) {
-            // Use sycl::fmax for all other floating-point types
-            return sycl::fmax(a, b);
-        }
-        else if constexpr (is_sycl_integer_v<T>) {
-            // Use sycl::max for integer types
-            return sycl::max(a, b);
-        }
-        else if constexpr (sycl::detail::is_vec_v<T> || sycl::detail::is_marray_v<T>) {
-            // Recursively apply max_op elementwise for vectors and marrays
-            T result;
-            for (size_t i = 0; i < a.size(); ++i)
-                result[i] = (*this)(a[i], b[i]);
-            return result;
-        }
-        else {
-            // Fallback
-            return a < b ? b : a;
-        }
-    }
-};
-
-struct min_op {
-    template <typename T>
-    T operator()(const T &a, const T &b) const {
-        if constexpr (is_sycl_bfloat16_v<T>) {
-            // Use sycl::ext::oneapi::experimental::fmin for bfloat16
-            return sycl::ext::oneapi::experimental::fmin(a, b);
-        }
-        else if constexpr (is_sycl_floating_point_v<T>) {
-            // Use sycl::fmin for all other floating-point types
-            return sycl::fmin(a, b);
-        }
-        else if constexpr (is_sycl_integer_v<T>) {
-            // Use sycl::min for integer types
-            return sycl::min(a, b);
-        }
-        else if constexpr (sycl::detail::is_vec_v<T> || sycl::detail::is_marray_v<T>) {
-            // Recursively apply min_op elementwise for vectors and marrays
-            T result;
-            for (size_t i = 0; i < a.size(); ++i)
-                result[i] = (*this)(a[i], b[i]);
-            return result;
-        }
-        else {
-            // Fallback
-            return a < b ? a : b;
-        }
-    }
-};
-
-// sum_op and prod_op can remain as before (just use + and *)
-struct sum_op {
-    template <typename T>
-    T operator()(const T &a, const T &b) const {
-        return a + b;
-    }
-};
-
-struct prod_op {
-    template <typename T>
-    T operator()(const T &a, const T &b) const {
-        return a * b;
-    }
-};
-
-// avg_op is the same as sum_op, but we will handle averaging separately
-// in the reduce_average function, so we can keep it simple here
-struct avg_op {
-    template <typename T>
-    T operator()(const T &a, const T &b) const {
-        return a + b;
-    }
-};
-
-struct any_op {
-    ccl::reduction type;
-
-    template <typename T>
-    T operator()(const T &a, const T &b) const {
-        switch (type) {
-            // average uses the result of sum in another kernel
-            case ccl::reduction::avg: return sum_op()(a, b);
-            case ccl::reduction::min: return min_op()(a, b);
-            case ccl::reduction::max: return max_op()(a, b);
-            case ccl::reduction::prod: return prod_op()(a, b);
-            // suppress compiler warnings for unused cases
-            case ccl::reduction::custom:
-            case ccl::reduction::none:
-            default: return a; // unsupported operation, return first operand
-        }
-    }
-};
-
-template <typename T, typename ReduceOp>
-inline T apply_reduction(const ReduceOp &reduction_op, const T &a, const T &b) {
-    return reduction_op(a, b);
-}
-
-template <typename T, typename ReduceOp>
-inline ReduceOp make_reduction_operation(ccl::reduction op) {
-    if constexpr (std::is_same_v<ReduceOp, sum_op>) {
-        return ReduceOp{};
-    }
-    else {
-        if (op == ccl::reduction::none || op == ccl::reduction::custom) {
-            CCL_THROW("Unsupported reduction operation type: none or custom");
-        }
-        ReduceOp reduction_op;
-        reduction_op.type = op;
-        return reduction_op;
-    }
-}
-
-// different reusable kernels implementation used in SYCL collectives
-
-template <typename T>
-inline void reduce_average_kernel(void *buf, const size_t n, size_t idx) {
-    ((T *)buf)[idx] /= n;
-}
-
-template <typename T, int VS>
-inline void reduce_average(void *reduce_buf,
-                           const size_t count,
-                           const size_t average_divisor,
-                           const sycl::nd_item<1> it) {
-    const size_t idx = it.get_global_linear_id();
-    const size_t packed_count = count / VS;
-    if (idx < packed_count) {
-        using AT = sycl::vec<T, VS>;
-        reduce_average_kernel<AT>(reduce_buf, average_divisor, idx);
-    }
-    else {
-        const size_t new_idx = VS * packed_count + idx - packed_count;
-        if (new_idx < count) {
-            reduce_average_kernel<T>(reduce_buf, average_divisor, new_idx);
-        }
-    }
-}
-
-template <typename T, int VS, int SGS>
-inline sycl::event reduce_average_invoke(sycl::queue &q,
-                                         void *reduce_buf,
-                                         const size_t reduce_count,
-                                         const size_t average_divisor,
-                                         const std::vector<sycl::event> &dep_events) {
-    constexpr int wg_size = SGS;
-    constexpr int sg_size = SGS;
-    int kernel_threads = reduce_count / VS + reduce_count % VS;
-    int kernel_size = (kernel_threads + wg_size - 1) / wg_size * wg_size;
-    sycl::event e = q.submit([=](sycl::handler &h) {
-        h.depends_on(dep_events);
-        h.parallel_for(sycl::nd_range<1>(kernel_size, wg_size), [=](sycl::nd_item<1> it) {
-            reduce_average<T, VS>(reduce_buf, reduce_count, average_divisor, it);
-        });
-    });
-    return e;
-}
-
 static inline sycl::event kernel_memcpy(sycl::queue &q,
                                         const void *send_buf,
                                         void *recv_buf,
@@ -462,47 +273,256 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
     }
 }
 
+// reduction operations supporting different data types
+
+// Trait for bfloat16
+template <typename T>
+struct is_sycl_bfloat16 : std::false_type {};
+template <>
+struct is_sycl_bfloat16<sycl::ext::oneapi::bfloat16> : std::true_type {};
+template <typename T>
+constexpr bool is_sycl_bfloat16_v = is_sycl_bfloat16<T>::value;
+
+// Trait for floating-point types (float, double, half, bfloat16)
+template <typename T>
+struct is_sycl_floating_point
+        : std::integral_constant<bool,
+                                 std::is_floating_point_v<T> || std::is_same_v<T, sycl::half> ||
+                                     std::is_same_v<T, sycl::ext::oneapi::bfloat16>> {};
+template <typename T>
+constexpr bool is_sycl_floating_point_v = is_sycl_floating_point<T>::value;
+
+// Trait for integer types, excluding bfloat16
+template <typename T>
+constexpr bool is_sycl_integer_v = std::is_integral_v<T> && !is_sycl_bfloat16_v<T>;
+
+struct max_op {
+    template <typename T>
+    T operator()(const T &a, const T &b) const {
+        if constexpr (is_sycl_bfloat16_v<T>) {
+            // Use sycl::ext::oneapi::experimental::fmax for bfloat16
+            return sycl::ext::oneapi::experimental::fmax(a, b);
+        }
+        else if constexpr (is_sycl_floating_point_v<T>) {
+            // Use sycl::fmax for all other floating-point types
+            return sycl::fmax(a, b);
+        }
+        else if constexpr (is_sycl_integer_v<T>) {
+            // Use sycl::max for integer types
+            return sycl::max(a, b);
+        }
+        else if constexpr (sycl::detail::is_vec_v<T> || sycl::detail::is_marray_v<T>) {
+            // Recursively apply max_op elementwise for vectors and marrays
+            T result;
+            for (size_t i = 0; i < a.size(); ++i)
+                result[i] = (*this)(a[i], b[i]);
+            return result;
+        }
+        else {
+            // Fallback
+            return a < b ? b : a;
+        }
+    }
+};
+
+struct min_op {
+    template <typename T>
+    T operator()(const T &a, const T &b) const {
+        if constexpr (is_sycl_bfloat16_v<T>) {
+            // Use sycl::ext::oneapi::experimental::fmin for bfloat16
+            return sycl::ext::oneapi::experimental::fmin(a, b);
+        }
+        else if constexpr (is_sycl_floating_point_v<T>) {
+            // Use sycl::fmin for all other floating-point types
+            return sycl::fmin(a, b);
+        }
+        else if constexpr (is_sycl_integer_v<T>) {
+            // Use sycl::min for integer types
+            return sycl::min(a, b);
+        }
+        else if constexpr (sycl::detail::is_vec_v<T> || sycl::detail::is_marray_v<T>) {
+            // Recursively apply min_op elementwise for vectors and marrays
+            T result;
+            for (size_t i = 0; i < a.size(); ++i)
+                result[i] = (*this)(a[i], b[i]);
+            return result;
+        }
+        else {
+            // Fallback
+            return a < b ? a : b;
+        }
+    }
+};
+
+// sum_op and prod_op can remain as before (just use + and *)
+struct sum_op {
+    template <typename T>
+    T operator()(const T &a, const T &b) const {
+        return a + b;
+    }
+};
+
+struct prod_op {
+    template <typename T>
+    T operator()(const T &a, const T &b) const {
+        return a * b;
+    }
+};
+
+// avg_op is the same as sum_op, but we will handle averaging separately
+// in the reduce_average function, so we can keep it simple here
+struct avg_op {
+    template <typename T>
+    T operator()(const T &a, const T &b) const {
+        return a + b;
+    }
+};
+
+struct ccl_reduction_data {
+    ccl::reduction op_type{};
+};
+
+struct any_op {
+    template <typename T>
+    T operator()(const ccl_reduction_data &reduction, const T &a, const T &b) const {
+        if (reduction.op_type == ccl::reduction::min) {
+            return min_op()(a, b);
+        }
+        else if (reduction.op_type == ccl::reduction::max) {
+            return max_op()(a, b);
+        }
+        else if (reduction.op_type == ccl::reduction::prod) {
+            return prod_op()(a, b);
+        }
+        else if (reduction.op_type == ccl::reduction::avg) {
+            return avg_op()(a, b);
+        }
+        else {
+            /* ccl::reduction::custom, ccl::reduction::none, or unknown */
+            return a;
+        }
+    }
+};
+
+template <typename T, typename ReduceOp>
+inline T apply_reduction(const ccl_reduction_data &reduction, const T &a, const T &b) {
+    if constexpr (std::is_same_v<ReduceOp, sum_op>) {
+        return sum_op()(a, b);
+    }
+    else {
+        return ReduceOp()(reduction, a, b);
+    }
+}
+
+inline ccl_reduction_data make_reduction_operation(ccl::reduction op) {
+    if (op == ccl::reduction::none || op == ccl::reduction::custom) {
+        CCL_THROW("Unsupported reduction operation type: none or custom");
+    }
+    return ccl_reduction_data{ op };
+}
+
+/* different reusable kernels implementation used in SYCL collectives */
+
+template <typename T>
+inline void reduce_average_kernel(void *buf, const size_t n, size_t idx) {
+    ((T *)buf)[idx] /= n;
+}
+
+template <typename T, int VS>
+inline void reduce_average(void *reduce_buf,
+                           const size_t count,
+                           const size_t average_divisor,
+                           const sycl::nd_item<1> it) {
+    const size_t idx = it.get_global_linear_id();
+    const size_t packed_count = count / VS;
+    if (idx < packed_count) {
+        using AT = sycl::vec<T, VS>;
+        reduce_average_kernel<AT>(reduce_buf, average_divisor, idx);
+    }
+    else {
+        const size_t new_idx = VS * packed_count + idx - packed_count;
+        if (new_idx < count) {
+            reduce_average_kernel<T>(reduce_buf, average_divisor, new_idx);
+        }
+    }
+}
+
+template <typename T, int VS, int SGS>
+inline sycl::event reduce_average_invoke(sycl::queue &q,
+                                         void *reduce_buf,
+                                         const size_t reduce_count,
+                                         const size_t average_divisor,
+                                         const std::vector<sycl::event> &dep_events) {
+    constexpr int wg_size = SGS;
+    constexpr int sg_size = SGS;
+    int kernel_threads = reduce_count / VS + reduce_count % VS;
+    int kernel_size = (kernel_threads + wg_size - 1) / wg_size * wg_size;
+    sycl::event e = q.submit([=](sycl::handler &h) {
+        h.depends_on(dep_events);
+        h.parallel_for(sycl::nd_range<1>(kernel_size, wg_size), [=](sycl::nd_item<1> it) {
+            reduce_average<T, VS>(reduce_buf, reduce_count, average_divisor, it);
+        });
+    });
+    return e;
+}
+
+/* REDUCE PAIR (2 BUFFERS) KERNEL*/
+
 template <typename T, typename ReduceOp>
 inline void reduce_pair_kernel(const void *in1_,
                                const void *in2_,
                                void *out_,
                                size_t idx,
-                               const ReduceOp &reduction_op) {
+                               const ccl_reduction_data reduction) {
     T *i1 = (T *)in1_;
     T *i2 = (T *)in2_;
     T *out = (T *)out_;
-    out[idx] = apply_reduction(reduction_op, i1[idx], i2[idx]);
+    out[idx] = apply_reduction<T, ReduceOp>(reduction, i1[idx], i2[idx]);
+}
+
+template <typename T>
+inline void reduce_pair_dispatch(const void *in1,
+                                 const void *in2,
+                                 void *out,
+                                 size_t idx,
+                                 const ccl_reduction_data reduction) {
+    if (reduction.op_type == ccl::reduction::sum) {
+        reduce_pair_kernel<T, sum_op>(in1, in2, out, idx, reduction);
+    }
+    else {
+        reduce_pair_kernel<T, any_op>(in1, in2, out, idx, reduction);
+    }
 }
 
 // Generic reduction kernel for two input buffers, used in scale-out path
-template <typename T, typename ReduceOp, int VS>
+template <typename T, int VS>
 inline void reduce_pair(const void *in1,
                         const void *in2,
                         void *out,
                         const size_t count,
                         const sycl::nd_item<1> it,
-                        const ReduceOp &reduction_op) {
+                        const ccl_reduction_data reduction) {
     const size_t idx = it.get_global_linear_id();
     using AT = sycl::vec<T, VS>;
     const size_t packed_count = count / VS;
     if (idx < packed_count) {
-        reduce_pair_kernel<AT, ReduceOp>(in1, in2, out, idx, reduction_op);
+        reduce_pair_dispatch<AT>(in1, in2, out, idx, reduction);
     }
     else {
         const size_t new_idx = VS * packed_count + idx - packed_count;
         if (new_idx < count) {
-            reduce_pair_kernel<T, ReduceOp>(in1, in2, out, new_idx, reduction_op);
+            reduce_pair_dispatch<T>(in1, in2, out, new_idx, reduction);
         }
     }
 }
 
-template <typename T, typename ReduceOp, int VS, int SGS>
+template <typename T, int VS, int SGS>
 inline sycl::event reduce_pair_invoke(sycl::queue &q,
                                       void *in1,
                                       void *in2,
                                       void *out,
                                       size_t reduce_count,
-                                      const ReduceOp &reduction_op,
+                                      const ccl_reduction_data reduction,
                                       const std::vector<sycl::event> &dep_events) {
     constexpr int wg_size = SGS, sg_size = SGS;
     const size_t kernel_threads = reduce_count / VS + reduce_count % VS;
@@ -510,20 +530,22 @@ inline sycl::event reduce_pair_invoke(sycl::queue &q,
     return q.submit([=](sycl::handler &h) {
         h.depends_on(dep_events);
         h.parallel_for(sycl::nd_range<1>(kernel_size, wg_size), [=](sycl::nd_item<1> it) {
-            reduce_pair<T, ReduceOp, VS>(in1, in2, out, reduce_count, it, reduction_op);
+            reduce_pair<T, VS>(in1, in2, out, reduce_count, it, reduction);
         });
     });
 }
+
+/* REDUCE KERNEL */
 
 template <typename T, typename ReduceOp, int N, int read_all>
 inline void reduce_base_kernel(void *recv,
                                std::array<void *, MAX_NODE_RANKS> in,
                                std::array<void *, MAX_NODE_RANKS> out,
                                size_t idx,
-                               const ReduceOp &reduction) {
+                               const ccl_reduction_data reduction) {
     T tmp_arr[N];
     // copy from remote to local array
-    T accum = ((T *)in[0])[idx];
+    T reduce_val = ((T *)in[0])[idx];
 #pragma unroll
     for (int i = 1; i < N; i++) {
         tmp_arr[i] = ((T *)in[i])[idx];
@@ -531,24 +553,37 @@ inline void reduce_base_kernel(void *recv,
 
     // reduce from local array
     for (int i = 1; i < N; i++) {
-        accum = apply_reduction<T, ReduceOp>(reduction, accum, tmp_arr[i]);
+        reduce_val = apply_reduction<T, ReduceOp>(reduction, reduce_val, tmp_arr[i]);
     }
 
     // write to local recv buffer
     if (read_all) {
-        ((T *)recv)[idx] = accum;
+        ((T *)recv)[idx] = reduce_val;
     }
     // write back to remote tmp buffers
     else {
 #pragma unroll
         for (int i = 0; i < N; i++) {
-            ((T *)out[i])[idx] = accum;
+            ((T *)out[i])[idx] = reduce_val;
         }
     }
 }
 
+template <typename T, int N, int read_all>
+inline void reduce_base_dispatch(void *recv,
+                                 std::array<void *, MAX_NODE_RANKS> in,
+                                 std::array<void *, MAX_NODE_RANKS> out,
+                                 size_t idx,
+                                 const ccl_reduction_data reduction) {
+    if (reduction.op_type == ccl::reduction::sum) {
+        reduce_base_kernel<T, sum_op, N, read_all>(recv, in, out, idx, reduction);
+    }
+    else {
+        reduce_base_kernel<T, any_op, N, read_all>(recv, in, out, idx, reduction);
+    }
+}
+
 template <typename T,
-          typename ReduceOp,
           int N,
           int vec_size,
           int use_block,
@@ -566,7 +601,7 @@ inline void reduce_base(const void *send,
                         const ccl_comm_barrier_data comm_barrier_data,
                         const size_t count,
                         const sycl::nd_item<1> it,
-                        const ReduceOp &reduction) {
+                        const ccl_reduction_data reduction) {
     const size_t idx = it.get_global_linear_id();
 
     const size_t packed_count = count / vec_size;
@@ -600,18 +635,19 @@ inline void reduce_base(const void *send,
     }
 
     if (use_block && idx < packed_count) {
-        reduce_base_kernel<AT, ReduceOp, N, read_all>(recv, in, out, idx, reduction);
+        reduce_base_dispatch<AT, N, read_all>(recv, in, out, idx, reduction);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            reduce_base_kernel<T, ReduceOp, N, read_all>(recv, in, out, new_idx, reduction);
+            reduce_base_dispatch<T, N, read_all>(recv, in, out, new_idx, reduction);
         }
     }
 }
 
+/* REDUCE GENERAL KERNEL */
+
 template <typename T,
-          typename ReduceOp,
           int N,
           int vec_size,
           int use_block,
@@ -629,7 +665,7 @@ inline void reduce_base_general(const void *send,
                                 const size_t count_cp,
                                 const size_t count_red,
                                 const sycl::nd_item<1> it,
-                                const ReduceOp &reduction) {
+                                const ccl_reduction_data reduction) {
     const size_t idx = it.get_global_linear_id();
     using AT = sycl::vec<T, vec_size>;
 
@@ -655,30 +691,31 @@ inline void reduce_base_general(const void *send,
 
     // reduce data from all ranks
     if (idx < packed_count) {
-        reduce_base_kernel<AT, ReduceOp, N, read_all>(recv, in, out, idx, reduction);
+        reduce_base_dispatch<AT, N, read_all>(recv, in, out, idx, reduction);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count_red) {
-            reduce_base_kernel<T, ReduceOp, N, read_all>(recv, in, out, new_idx, reduction);
+            reduce_base_dispatch<T, N, read_all>(recv, in, out, new_idx, reduction);
         }
     }
 }
 
+/* READ-REDUCE-WRITE KERNEL*/
+
 template <typename T, typename ReduceOp, int N>
-inline void read_reduce_write_base_kernel(std::array<void *, MAX_GPUS> pair_ptrs,
-                                          std::array<void *, MAX_GPUS> local_ptrs,
-                                          std::array<void *, MAX_GPUS> even_ptrs,
-                                          const bool is_multi_tile,
-                                          size_t idx,
-                                          const ReduceOp &reduction) {
+inline void read_reduce_write_kernel(std::array<void *, MAX_GPUS> pair_ptrs,
+                                     std::array<void *, MAX_GPUS> local_ptrs,
+                                     std::array<void *, MAX_GPUS> even_ptrs,
+                                     const bool is_multi_tile,
+                                     size_t idx,
+                                     const ccl_reduction_data reduction) {
     if (is_multi_tile) {
 #pragma unroll
         for (int i = 0; i < N; i++) {
             const T pair_val = ((T *)pair_ptrs[i])[idx];
             const T local_val = ((T *)local_ptrs[i])[idx];
-            const T red_val = apply_reduction<T, ReduceOp>(reduction, pair_val, local_val);
-            ((T *)even_ptrs[i])[idx] = red_val;
+            ((T *)even_ptrs[i])[idx] = apply_reduction<T, ReduceOp>(reduction, pair_val, local_val);
         }
     }
     else {
@@ -689,31 +726,50 @@ inline void read_reduce_write_base_kernel(std::array<void *, MAX_GPUS> pair_ptrs
     }
 }
 
-template <typename T, typename ReduceOp, int N, int vec_size>
-inline void read_reduce_write_base(std::array<void *, MAX_GPUS> pair_ptrs,
-                                   std::array<void *, MAX_GPUS> local_ptrs,
-                                   std::array<void *, MAX_GPUS> even_ptrs,
-                                   const bool is_multi_tile,
-                                   const size_t count,
-                                   const sycl::nd_item<1> it,
-                                   const ReduceOp &reduction) {
+template <typename T, int N>
+inline void read_reduce_write_dispatch(std::array<void *, MAX_GPUS> pair_ptrs,
+                                       std::array<void *, MAX_GPUS> local_ptrs,
+                                       std::array<void *, MAX_GPUS> even_ptrs,
+                                       const bool is_multi_tile,
+                                       size_t idx,
+                                       const ccl_reduction_data reduction) {
+    if (reduction.op_type == ccl::reduction::sum) {
+        read_reduce_write_kernel<T, sum_op, N>(
+            pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, idx, reduction);
+    }
+    else {
+        read_reduce_write_kernel<T, any_op, N>(
+            pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, idx, reduction);
+    }
+}
+
+template <typename T, int N, int vec_size>
+inline void read_reduce_write(std::array<void *, MAX_GPUS> pair_ptrs,
+                              std::array<void *, MAX_GPUS> local_ptrs,
+                              std::array<void *, MAX_GPUS> even_ptrs,
+                              const bool is_multi_tile,
+                              const size_t count,
+                              const sycl::nd_item<1> it,
+                              const ccl_reduction_data reduction) {
     const size_t idx = it.get_global_linear_id();
 
     const size_t packed_count = count / vec_size;
 
     if (idx < packed_count) {
         using AT = sycl::vec<T, vec_size>;
-        read_reduce_write_base_kernel<AT, ReduceOp, N>(
+        read_reduce_write_dispatch<AT, N>(
             pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, idx, reduction);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            read_reduce_write_base_kernel<T, ReduceOp, N>(
+            read_reduce_write_dispatch<T, N>(
                 pair_ptrs, local_ptrs, even_ptrs, is_multi_tile, new_idx, reduction);
         }
     }
 }
+
+/* READ-WRITE KERNEL*/
 
 template <typename T, int N>
 inline void read_write_kernel(std::array<void *, MAX_GPUS> even_ptrs,

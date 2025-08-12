@@ -218,10 +218,8 @@ int min_reduction(queue &q,
 
     /* open recv_buf and check its correctness on the device side */
     sycl::buffer<int> check_buf(count);
-    sycl::buffer<int> res_check_buf(count);
     q.submit([&](auto &h) {
         sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
-        sycl::accessor res_check_buf_acc(res_check_buf, h, sycl::write_only);
         h.parallel_for(count, [=](auto id) {
             if (recv_buf[id] != static_cast<int>(id + 1)) {
                 check_buf_acc[id] = -1;
@@ -229,7 +227,6 @@ int min_reduction(queue &q,
             else {
                 check_buf_acc[id] = 0;
             }
-            res_check_buf_acc[id] = recv_buf[id];
         });
     });
 
@@ -239,10 +236,8 @@ int min_reduction(queue &q,
     /* print out the result of the test on the host side */
     {
         sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
-        sycl::host_accessor res_check_buf_acc(res_check_buf, sycl::read_only);
         size_t i;
         for (i = 0; i < count; i++) {
-            // std::cout << "rank[" << rank << "] " << i << " " << res_check_buf_acc[i] << "\n";
             if (check_buf_acc[i] == -1) {
                 std::cout << "FAILED\n";
                 break;
@@ -295,10 +290,8 @@ int max_reduction(queue &q,
 
     /* open recv_buf and check its correctness on the device side */
     sycl::buffer<int> check_buf(count);
-    sycl::buffer<int> res_check_buf(count);
     q.submit([&](auto &h) {
         sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
-        sycl::accessor res_check_buf_acc(res_check_buf, h, sycl::write_only);
         h.parallel_for(count, [=](auto id) {
             if (recv_buf[id] != static_cast<int>(size + id)) {
                 check_buf_acc[id] = -1;
@@ -306,7 +299,6 @@ int max_reduction(queue &q,
             else {
                 check_buf_acc[id] = 0;
             }
-            res_check_buf_acc[id] = recv_buf[id];
         });
     });
 
@@ -316,10 +308,8 @@ int max_reduction(queue &q,
     /* print out the result of the test on the host side */
     {
         sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
-        sycl::host_accessor res_check_buf_acc(res_check_buf, sycl::read_only);
         size_t i;
         for (i = 0; i < count; i++) {
-            // std::cout << "rank[" << rank << "] " << i << " " << res_check_buf_acc[i] << "\n";
             if (check_buf_acc[i] == -1) {
                 std::cout << "FAILED\n";
                 break;
@@ -372,10 +362,8 @@ int prod_reduction(queue &q,
 
     /* open recv_buf and check its correctness on the device side */
     sycl::buffer<int> check_buf(count);
-    sycl::buffer<int> res_check_buf(count);
     q.submit([&](auto &h) {
         sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
-        sycl::accessor res_check_buf_acc(res_check_buf, h, sycl::write_only);
         h.parallel_for(count, [=](auto id) {
             auto combination = [](int size, int id) -> int {
                 int result = 1;
@@ -391,7 +379,6 @@ int prod_reduction(queue &q,
             else {
                 check_buf_acc[id] = 0;
             }
-            res_check_buf_acc[id] = recv_buf[id];
         });
     });
 
@@ -402,10 +389,8 @@ int prod_reduction(queue &q,
 
     {
         sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
-        sycl::host_accessor res_check_buf_acc(res_check_buf, sycl::read_only);
         size_t i;
         for (i = 0; i < count; i++) {
-            // std::cout << "rank[" << rank << "] " << i << " " << res_check_buf_acc[i] << "\n";
             if (check_buf_acc[i] == -1) {
                 std::cout << "FAILED\n";
                 break;
@@ -478,31 +463,35 @@ int main(int argc, char *argv[]) {
     /* create stream */
     auto stream = ccl::create_stream(q);
 
+    /* check skip conditions */
+    bool skip_case = false;
+    const char *esimd_env = std::getenv("CCL_SYCL_ESIMD");
+    if (esimd_env && std::string(esimd_env) == "1") {
+        skip_case = true;
+    }
+
     /* run examples */
     int ret = 0;
 
-    std::cout << "PROD operation" << std::endl;
-    ret = prod_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
-    if (ret == -1)
-        return -1;
-
-    std::cout << "MIN operation" << std::endl;
-    ret = min_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
-    if (ret == -1)
-        return -1;
-
-    std::cout << "MAX operation" << std::endl;
-    ret = max_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
-    if (ret == -1)
-        return -1;
-
-    std::cout << "SUM operation" << std::endl;
     ret = sum_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
     if (ret == -1)
         return -1;
 
+    if (!skip_case) {
+        ret = prod_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
+        if (ret == -1)
+            return -1;
+
+        ret = min_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
+        if (ret == -1)
+            return -1;
+
+        ret = max_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
+        if (ret == -1)
+            return -1;
+    }
+
     try {
-        std::cout << "AVG operation" << std::endl;
         ret = average_reduction(q, comm, stream, allocator, usm_alloc_type, size, rank, count);
     }
     catch (ccl::exception &e) {
@@ -511,7 +500,7 @@ int main(int argc, char *argv[]) {
         if (exception_msg.find(check_msg) != std::string::npos) {
             std::cout << "SKIP: average operation is not supported for the scheduler path."
                       << std::endl;
-            return 0;
+            ret = 0;
         }
         else {
             std::cout << e.what() << std::endl;

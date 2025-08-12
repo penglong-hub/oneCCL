@@ -171,16 +171,16 @@ ccl::event allreduce_large(const void *send_buf,
         }
     }
 
-    auto lambda = [&]<typename T, typename ReduceOp, int NE, int NP>() {
+    auto lambda = [&]<typename T, int NE, int NP>() {
         if (use_full_vector) {
-            return allreduce_large_impl<T, ReduceOp, NE, NP, true>(
+            return allreduce_large_impl<T, NE, NP, true>(
                 send_buf, recv_buf, count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);
         }
         else {
-            return allreduce_large_impl<T, ReduceOp, NE, NP, false>(
+            return allreduce_large_impl<T, NE, NP, false>(
                 send_buf, recv_buf, count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);
         }
     };
 
-    return invoke_collective(lambda, comm, dtype, reduction);
+    return invoke_collective(lambda, comm, dtype);
 }

@@ -8,7 +8,7 @@
 
 // NE is the number of ranks in even_comm and
 // NP is the number of ranks in pair_comm
-template <typename T, typename ReduceOp, int NE, int NP>
+template <typename T, int NE, int NP>
 ccl::event allreduce_small_impl(const void *send_buf,
                                 void *recv_buf,
                                 size_t count,
@@ -25,7 +25,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
 
-    ReduceOp reduction_op = make_reduction_operation<T, ReduceOp>(reduction);
+    ccl_reduction_data reduction_op = make_reduction_operation(reduction);
 
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
@@ -105,17 +105,16 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                 static_cast<uint8_t *>(remote_ptrs[rem_idx]) + offset_bytes);
                         }
                     }
-                    reduce_base<T, ReduceOp, N, VS, use_block, LB, GB, 1, 1, AT>(
-                        send_buf,
-                        recv_buf,
-                        local_tmp_buf,
-                        remote_ptrs,
-                        remote_ptrs,
-                        kernel_barrier_data,
-                        comm_barrier_data,
-                        count,
-                        it,
-                        reduction_op);
+                    reduce_base<T, N, VS, use_block, LB, GB, 1, 1, AT>(send_buf,
+                                                                       recv_buf,
+                                                                       local_tmp_buf_cpy,
+                                                                       remote_ptrs_cpy,
+                                                                       remote_ptrs_cpy,
+                                                                       kernel_barrier_data,
+                                                                       comm_barrier_data,
+                                                                       count,
+                                                                       it,
+                                                                       reduction_op);
                     if (is_recording && it.get_global_linear_id() == 0) {
                         *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                     }
@@ -253,18 +252,17 @@ ccl::event allreduce_small_impl(const void *send_buf,
                     sycl::nd_range<1>(kernel_size, wg_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                         // <vec_size, use_block, use_local_barrier, use_global_barrier, read_all, multiplier>
-                        reduce_base_general<T, ReduceOp, N, vec_size, 1, 1, 1, 0, N>(
-                            send_buf,
-                            recv_buf,
-                            local_tmp_buf,
-                            remote_ptrs_rank,
-                            remote_ptrs_rank,
-                            kernel_barrier_data,
-                            comm_barrier_data,
-                            count,
-                            count_per_rank,
-                            it,
-                            reduction_op);
+                        reduce_base_general<T, N, vec_size, 1, 1, 1, 0, N>(send_buf,
+                                                                           recv_buf,
+                                                                           local_tmp_buf,
+                                                                           remote_ptrs_rank,
+                                                                           remote_ptrs_rank,
+                                                                           kernel_barrier_data,
+                                                                           comm_barrier_data,
+                                                                           count,
+                                                                           count_per_rank,
+                                                                           it,
+                                                                           reduction_op);
                     });
             });
 
