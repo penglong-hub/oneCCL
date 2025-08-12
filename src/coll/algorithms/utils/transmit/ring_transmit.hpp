@@ -35,12 +35,12 @@ public:
                  int rank,
                  uint32_t seqNo, // Serve as flag for checking
                  bool p2p)
-            : NRanks(nranks),
+            : nRanks(nranks),
               workElems(workSize / sizeof(T)),
               rank(rank),
               seqNo(seqNo),
               p2p(p2p) {
-        auto next = (rank + 1) % NRanks;
+        auto next = (rank + 1) % nRanks;
         ingress = input;
         egress = input;
 
@@ -62,12 +62,12 @@ public:
                  int rank,
                  uint32_t seqNo, // Serve as flag for checking
                  bool p2p)
-            : NRanks(nranks),
+            : nRanks(nranks),
               workElems(workSize / sizeof(T)),
               rank(rank),
               seqNo(seqNo),
               p2p(p2p) {
-        auto next = (rank + 1) % NRanks;
+        auto next = (rank + 1) % nRanks;
         ingress = input;
         egress = output;
 
@@ -83,13 +83,13 @@ public:
             // threads without work paticipate in exactly same number of
             // barrier as those threads with actual work
             ProtoT::sbarrier_signal_compat(p2p);
-            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+            for (uint32_t i = 1; i < nRanks - 1; ++i) {
                 ProtoT::sbarrier_wait_compat(p2p);
                 ProtoT::sbarrier_signal_compat(p2p);
             }
             ProtoT::sbarrier_wait_compat(p2p);
             ProtoT::sbarrier_signal_compat(p2p);
-            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+            for (uint32_t i = 1; i < nRanks - 1; ++i) {
                 ProtoT::sbarrier_wait_compat(p2p);
                 ProtoT::sbarrier_signal_compat(p2p);
             }
@@ -106,7 +106,7 @@ public:
         auto nelems = workLeft / sizeof(T);
 
         uint32_t p_idx = 0;
-        int peer = (rank + p_idx) % NRanks;
+        int peer = (rank + p_idx) % nRanks;
 
         // Step 0
         ProtoT::send(ingress,
@@ -122,9 +122,9 @@ public:
 
         // Step 1 to N-1
 #pragma unroll
-        for (int i = 1; i < NRanks - 1; ++i) {
-            p_idx = (p_idx - 1) % NRanks;
-            peer = (rank + p_idx) % NRanks;
+        for (int i = 1; i < nRanks - 1; ++i) {
+            p_idx = (p_idx + nRanks - 1) % nRanks;
+            peer = (rank + p_idx) % nRanks;
             ProtoT::loadRecvReduceSend(ingress,
                                        localScatterSink[peer][slot][wireId],
                                        scatterSink[peer][slot][wireId],
@@ -139,8 +139,8 @@ public:
         }
 
         // Step N
-        p_idx = (p_idx - 1) % NRanks;
-        peer = (rank + p_idx) % NRanks;
+        p_idx = (p_idx + nRanks - 1) % nRanks;
+        peer = (rank + p_idx) % nRanks;
         ProtoT::loadRecvReduceSendWrtback(ingress,
                                           localScatterSink[peer][slot][wireId],
                                           gatherSink[peer][slot][wireId],
@@ -156,9 +156,9 @@ public:
 
         // write back
 #pragma unroll
-        for (uint32_t i = 1; i < NRanks - 1; ++i) {
-            p_idx = (p_idx - 1) % NRanks; // 0
-            peer = (rank + p_idx) % NRanks;
+        for (uint32_t i = 1; i < nRanks - 1; ++i) {
+            p_idx = (p_idx + nRanks - 1) % nRanks; // 0
+            peer = (rank + p_idx) % nRanks;
             ProtoT::recvSendWrtback(localGatherSink[peer][slot][wireId],
                                     gatherSink[peer][slot][wireId],
                                     egress,
@@ -172,8 +172,8 @@ public:
                                     p2p);
         }
 
-        p_idx = (p_idx - 1) % NRanks;
-        peer = (rank + p_idx) % NRanks;
+        p_idx = (p_idx + nRanks - 1) % nRanks;
+        peer = (rank + p_idx) % nRanks;
         ProtoT::recvWrtback(localGatherSink[peer][slot][wireId],
                             egress,
                             wireId,
@@ -189,7 +189,7 @@ public:
     inline void runAllgather(size_t inputOffset, size_t tStep, ssize_t workLeft) {
         if (workLeft <= 0) {
             ProtoT::sbarrier_signal_compat(p2p);
-            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+            for (uint32_t i = 1; i < nRanks - 1; ++i) {
                 ProtoT::sbarrier_wait_compat(p2p);
                 ProtoT::sbarrier_signal_compat(p2p);
             }
@@ -208,7 +208,7 @@ public:
         message_t v;
 
         uint32_t p_idx = 0;
-        int peer = (rank + p_idx) % NRanks;
+        int peer = (rank + p_idx) % nRanks;
 
         auto* ptr = ingress + inputOffInType;
         auto* o_ptr = egress + peer * workElems + inputOffInType;
@@ -224,9 +224,9 @@ public:
         ProtoT::sbarrier_signal_compat(p2p);
 
 #pragma unroll
-        for (uint32_t i = 1; i < NRanks - 1; ++i) {
-            p_idx = (p_idx - 1) % NRanks; // 0
-            peer = (rank + p_idx) % NRanks;
+        for (uint32_t i = 1; i < nRanks - 1; ++i) {
+            p_idx = (p_idx + nRanks - 1) % nRanks; // 0
+            peer = (rank + p_idx) % nRanks;
             ProtoT::recvSendWrtback(localGatherSink[peer][slot][wireId],
                                     gatherSink[peer][slot][wireId],
                                     egress,
@@ -240,8 +240,8 @@ public:
                                     p2p);
         }
 
-        p_idx = (p_idx - 1) % NRanks;
-        peer = (rank + p_idx) % NRanks;
+        p_idx = (p_idx + nRanks - 1) % nRanks;
+        peer = (rank + p_idx) % nRanks;
 
         ProtoT::recvWrtback(localGatherSink[peer][slot][wireId],
                             egress,
@@ -258,7 +258,7 @@ public:
     inline void runReduceScatter(size_t inputOffset, size_t tStep, ssize_t workLeft) {
         if (workLeft <= 0) {
             ProtoT::sbarrier_signal_compat(p2p);
-            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+            for (uint32_t i = 1; i < nRanks - 1; ++i) {
                 ProtoT::sbarrier_wait_compat(p2p);
                 ProtoT::sbarrier_signal_compat(p2p);
             }
@@ -275,7 +275,7 @@ public:
         auto nelems = workLeft / sizeof(T);
 
         uint32_t p_idx = -1;
-        int peer = (rank + p_idx + NRanks) % NRanks;
+        int peer = (rank + nRanks + p_idx) % nRanks;
 
         // Step 0
         ProtoT::send(ingress,
@@ -291,9 +291,9 @@ public:
 
         // Step 1 to N-1
 #pragma unroll
-        for (int i = 1; i < NRanks - 1; ++i) {
-            p_idx = (p_idx - 1) % NRanks;
-            peer = (rank + p_idx) % NRanks;
+        for (int i = 1; i < nRanks - 1; ++i) {
+            p_idx = (p_idx + nRanks - 1) % nRanks;
+            peer = (rank + p_idx) % nRanks;
             ProtoT::loadRecvReduceSend(ingress,
                                        localScatterSink[peer][slot][wireId],
                                        scatterSink[peer][slot][wireId],
@@ -308,8 +308,8 @@ public:
         }
 
         // Step N
-        p_idx = (p_idx - 1) % NRanks;
-        peer = (rank + p_idx) % NRanks;
+        p_idx = (p_idx + nRanks - 1) % nRanks;
+        peer = (rank + p_idx) % nRanks;
         ProtoT::loadRecvReduceWrtback(ingress,
                                       localScatterSink[peer][slot][wireId],
                                       egress,
@@ -384,7 +384,7 @@ protected:
     T* ingress;
     T* egress;
 
-    int NRanks;
+    int nRanks;
     ssize_t workElems;
     int rank;
     uint32_t seqNo;
