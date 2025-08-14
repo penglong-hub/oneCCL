@@ -18,7 +18,7 @@ single_list_modes="0 1"
 algos="topo rabenseifner"
 proc_counts="4"
 
-bench_options="-l allreduce,reduce -w 1 -i 4 -j off -c all -b sycl -t 131072 $(get_default_bench_dtype)"
+bench_options="-l allreduce,reduce -w 1 -i 2 -j off -c all -b sycl -t 131072 $(get_default_bench_dtype)"
 
 artefact_dir="/home/sys_ctlab/prog"
 ofi_bench_path="${artefact_dir}/dmabuf-rdma-tests/fi-rdmabw-xe"

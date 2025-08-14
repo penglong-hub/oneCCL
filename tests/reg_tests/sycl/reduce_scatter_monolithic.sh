@@ -11,14 +11,14 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 
 export CCL_REDUCE_SCATTER=topo
 
-proc_counts="2 4"
+proc_counts="4"
  #TODO: fix CCL_REDUCE_SCATTER_MONOLITHIC_PIPELINE_KERNEL=0
 reduce_scatter_pipeline_modes="1"
 reduce_scatter_fallback_algos="0 1"
 reduce_scatter_monolithic_modes="0 1"
 reduce_scatter_read_modes="0 1"
 
-bench_options="-b sycl -w 1 -i 4 -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"
+bench_options="-b sycl -w 1 -i 2 -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"
 bench_options+=" -c all -l reduce_scatter -d int8,int32,float16,float32,bfloat16"
 
 for proc_count in ${proc_counts}

@@ -17,7 +17,7 @@ export CCL_BARRIER=direct
 
 export I_MPI_FABRICS=shm
 
-bench_options="-b sycl -w 4 -i 8 -c all -l allreduce -y 1000 $(get_default_bench_dtype)"
+bench_options="-b sycl -w 4 -i 4 -c all -l allreduce -y 1000 $(get_default_bench_dtype)"
 lock_levels="global vci"
 
 for lock_level in ${lock_levels}

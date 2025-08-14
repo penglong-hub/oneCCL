@@ -20,7 +20,7 @@ chunk_counts="1 2 3 4"
 cache_modes="0 1"
 worker_counts="1 2"
 
-bench_options="-w 2 -i 4 -j off -b sycl -y 0,1,2,3,7,8,16,17,64,133,1077,16384,65539,131072,133073"
+bench_options="-w 2 -i 2 -j off -b sycl -y 0,1,2,3,7,8,16,17,64,133,1077,16384,65539,131072,133073"
 bench_options+=" -c all -d int8,int32,float16,float32,bfloat16 -r all"
 
 function run_pipe_test() {

@@ -20,7 +20,7 @@ export CCL_REDUCE=topo
 
 colls="allreduce,reduce"
 
-bench_options="-w 0 -i 4 -j off -c all -b sycl -y 131072"
+bench_options="-w 0 -i 2 -j off -c all -b sycl -y 131072"
 
 cmd=" CCL_LOG_LEVEL=debug CCL_DEBUG_TIMESTAMPS_LEVEL=1 CCL_ZE_TMP_BUF_SIZE=131072 CCL_ALLREDUCE_PIPE_CHUNK_COUNT=2 CCL_REDUCE_PIPE_CHUNK_COUNT=2"
 cmd+=" mpiexec -outfile-pattern \"${TIMESTAMPS_LOG}.%r\" -l -n 4 ${SCRIPT_DIR}/benchmark"

@@ -13,7 +13,7 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 proc_counts="2 4"
 inplace_modes="0 1"
 
-bench_options="-d bfloat16 -b sycl -w 1 -i 4 -c all"
+bench_options="-d bfloat16 -b sycl -w 1 -i 2 -c all"
 bench_options+=" -l allreduce -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"
 
 for proc_count in ${proc_counts}

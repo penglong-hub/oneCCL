@@ -103,7 +103,6 @@ exec_names=`ls sycl_*_inorder`
 sizes="28 36 1020 1028 262140 262148 3145724 3145732 16777212 16777220"
 counts="0,1,2,4,7,8,16,17,32,64,128,133,256,1077,16384,16387,262140,262148,3145724,3145732,16777212,16777220"
 places="0 1"
-esimd_modes="0 1"
 #TODO enable 0 back in single_node_algos
 single_node_algos="1"
 # single GPU, single PLANE
@@ -119,29 +118,26 @@ do
             do
                 for size in ${sizes}
                 do
-                    for esimd_mode in ${esimd_modes}
+                    for single_node_algo in ${single_node_algos}
                     do
-                        for single_node_algo in ${single_node_algos}
+                        for affinity_mask in ${affinity_masks}
                         do
-                            for affinity_mask in ${affinity_masks}
-                            do
-                                TEST_LOG="${exec_name}_transport_${transport}_N_${N}.log"
-                                cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf"
-                                cmd+=" CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport CCL_SYCL_ESIMD=$esimd_mode"
-                                if [ "$N" == "2" ]
-                                then
-                                    cmd+=" ZES_ENABLE_SYSMAN=1 ZE_AFFINITY_MASK=${affinity_mask}"
-                                fi
-                                if [ "$N" == "4" ] && [ "$affinity_mask" == "0,2" ]
-                                then
-                                    continue
-                                fi
-                                cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device --queue_type in_order --count $size > ${TEST_LOG} 2>&1"
-                                echo "${cmd}"
-                                run_cmd_no_exit "${cmd}"
-                                check_log_and_print ${TEST_LOG}
-                                test $? -eq 1 && cat ${TEST_LOG}
-                            done
+                            TEST_LOG="${exec_name}_transport_${transport}_N_${N}.log"
+                            cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf"
+                            cmd+=" CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_ATL_TRANSPORT=$transport"
+                            if [ "$N" == "2" ]
+                            then
+                                cmd+=" ZES_ENABLE_SYSMAN=1 ZE_AFFINITY_MASK=${affinity_mask}"
+                            fi
+                            if [ "$N" == "4" ] && [ "$affinity_mask" == "0,2" ]
+                            then
+                                continue
+                            fi
+                            cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./$exec_name gpu device --queue_type in_order --count $size > ${TEST_LOG} 2>&1"
+                            echo "${cmd}"
+                            run_cmd_no_exit "${cmd}"
+                            check_log_and_print ${TEST_LOG}
+                            test $? -eq 1 && cat ${TEST_LOG}
                         done
                     done
                 done
@@ -149,35 +145,29 @@ do
 
             for place in ${places}
             do
-                for esimd_mode in ${esimd_modes}
+                for single_node_algo in ${single_node_algos}
                 do
-                    for single_node_algo in ${single_node_algos}
-                    do
-                        colls="allgather,allgatherv,allreduce,broadcast"
-                        if [ "$place" == "0" ]
-                        then
-                            colls+=",bcast"
-                        fi
-                        colls+=",reduce_scatter"
+                    colls="allgather,allgatherv,allreduce,broadcast"
+                    if [ "$place" == "0" ]
+                    then
+                        colls+=",bcast"
+                    fi
+                    colls+=",reduce_scatter"
 
-                        dtypes="bfloat16,float32"
-                        if [ "$esimd_mode" == "0" ]
-                        then
-                            dtypes+=",float64"
-                        fi
+                    dtypes="bfloat16,float32"
+                    dtypes+=",float64"
 
-                        TEST_LOG="benchmark_transport_${transport}_N_${N}.log"
-                        cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf"
-                        cmd+=" CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_SYCL_BROADCAST_TMP_BUF=$tmp_buf"
-                        cmd+=" CCL_ATL_TRANSPORT=$transport CCL_SYCL_ESIMD=$esimd_mode"
-                        cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./benchmark"
-                        cmd+=" --check last --backend sycl --coll $colls -y $counts --buf_count 1"
-                        cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d $dtypes -q $place > ${TEST_LOG} 2>&1"
-                        echo "${cmd}"
-                        run_cmd_no_exit "${cmd}"
-                        check_log_and_print ${TEST_LOG}
-                        test $? -eq 1 && cat ${TEST_LOG}
-                    done
+                    TEST_LOG="benchmark_transport_${transport}_N_${N}.log"
+                    cmd="CCL_ENABLE_SYCL_KERNELS=1 CCL_SYCL_ALLREDUCE_TMP_BUF=$tmp_buf CCL_SYCL_REDUCE_SCATTER_TMP_BUF=$tmp_buf"
+                    cmd+=" CCL_SYCL_ALLGATHERV_TMP_BUF=$tmp_buf CCL_SYCL_BROADCAST_TMP_BUF=$tmp_buf"
+                    cmd+=" CCL_ATL_TRANSPORT=$transport"
+                    cmd+=" CCL_SYCL_SINGLE_NODE_ALGORITHM=$single_node_algo mpiexec.hydra -n $N -ppn $N -l ./benchmark"
+                    cmd+=" --check last --backend sycl --coll $colls -y $counts --buf_count 1"
+                    cmd+=" --iters 8 --sycl_mem_type usm --sycl_usm_type device -e in_order -d $dtypes -q $place > ${TEST_LOG} 2>&1"
+                    echo "${cmd}"
+                    run_cmd_no_exit "${cmd}"
+                    check_log_and_print ${TEST_LOG}
+                    test $? -eq 1 && cat ${TEST_LOG}
                 done
             done
         done

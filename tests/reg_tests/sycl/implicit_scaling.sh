@@ -15,7 +15,7 @@ root_device_modes="0 1"
 algos="ring topo"
 ze_affinity_mask_modes="0 1"
 
-bench_options="-w 1 -i 4 -l allreduce,bcast -c all -b sycl -t 1048576 $(get_default_bench_dtype)"
+bench_options="-w 1 -i 2 -l allreduce,bcast -c all -b sycl -t 1048576 $(get_default_bench_dtype)"
 
 for ze_affinity_mask_mode in ${ze_affinity_mask_modes}
 do

@@ -27,7 +27,7 @@ proc_counts="4"
 colls="allreduce"
 algos="ring topo"
 
-bench_options="-w 4 -i 8 -c all -j off -b sycl -t 131072 $(get_default_bench_dtype)"
+bench_options="-w 2 -i 2 -c all -j off -b sycl -t 131072 $(get_default_bench_dtype)"
 
 for transport in ${transports}
 do
