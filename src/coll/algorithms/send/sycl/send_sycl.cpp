@@ -169,7 +169,7 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
 
     // publish local pointer if needed
     g_shared_res.do_ipc_exchangeExt(comm,
-                                    g_shared_res.hash_table,
+                                    g_shared_res.pt2pt_hash_table,
                                     global_stream,
                                     { const_cast<void*>(send_buf) },
                                     comm->global_current_id,
@@ -182,7 +182,7 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
     // Now we safely get the receiver pointer
     using arr_t = std::array<char*, 1>;
     arr_t remote_ptrs = g_shared_res.get_ipc_ptrsExt<char, 1>(node_comm,
-                                                              g_shared_res.hash_table,
+                                                              g_shared_res.pt2pt_hash_table,
                                                               /*comm_index=*/0,
                                                               /*handle_index=*/0,
                                                               const_cast<void*>(send_buf),
