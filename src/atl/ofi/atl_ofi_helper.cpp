@@ -1202,7 +1202,13 @@ atl_status_t atl_ofi_prov_init(atl_ofi_ctx_t& ctx,
 
     if (info->domain_attr->max_ep_tx_ctx > 1) {
         ATL_OFI_CALL(fi_scalable_ep(prov->domain, info, &prov->sep, nullptr), ret, goto err);
-        ATL_OFI_CALL(fi_scalable_ep_bind(prov->sep, &prov->av->fid, 0), ret, goto err);
+        if (prov->sep && prov->av) {
+            ATL_OFI_CALL(fi_scalable_ep_bind(prov->sep, &prov->av->fid, 0), ret, goto err);
+        } else {
+            LOG_ERROR("Invalid sep or av pointer");
+            ret = -1;
+            goto err;
+        }
     }
 
     prov->eps = (atl_ofi_prov_ep_t*)calloc(1, sizeof(atl_ofi_prov_ep_t) * ctx.ep_count);
