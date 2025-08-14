@@ -1199,7 +1199,7 @@ atl_status_t atl_ofi_prov_init(atl_ofi_ctx_t& ctx,
     av_attr.rx_ctx_bits = prov->rx_ctx_bits = (int)ceil(log2(prov->info->ep_attr->rx_ctx_cnt));
 
     ATL_OFI_CALL(fi_av_open(prov->domain, &av_attr, &prov->av, nullptr), ret, goto err);
-    
+
     if (!prov->av) {
         LOG_ERROR("fi_av_open succeeded but prov->av is null");
         ret = -1;
@@ -1210,7 +1210,8 @@ atl_status_t atl_ofi_prov_init(atl_ofi_ctx_t& ctx,
         ATL_OFI_CALL(fi_scalable_ep(prov->domain, info, &prov->sep, nullptr), ret, goto err);
         if (prov->sep && prov->av) {
             ATL_OFI_CALL(fi_scalable_ep_bind(prov->sep, &prov->av->fid, 0), ret, goto err);
-        } else {
+        }
+        else {
             LOG_ERROR("Invalid sep or av pointer");
             ret = -1;
             goto err;

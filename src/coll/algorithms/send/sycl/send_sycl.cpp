@@ -72,10 +72,9 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
     while (!exchange_entry->is_completed()) {
         exchange_entry->update();
     }
-    
-    comm->set_handle_exchange_data(
-        std::shared_ptr<ze_handle_exchange_entry>(exchange_entry),
-        std::shared_ptr<ccl_sched>(sched));
+
+    comm->set_handle_exchange_data(std::shared_ptr<ze_handle_exchange_entry>(exchange_entry),
+                                   std::shared_ptr<ccl_sched>(sched));
 
     ccl::event ret_evt;
     auto sycl_deps = get_sycl_events(deps);

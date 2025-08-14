@@ -84,7 +84,7 @@ bool allgatherv(const std::shared_ptr<atl_base_comm>& comm,
                                                offsets.data(),
                                                req);
         CCL_THROW_IF_NOT(status == ATL_STATUS_SUCCESS, "allgatherv failed with status: ", status);
-        
+
         if (sync) {
             status = comm->wait(0 /* ep_idx */, req);
             CCL_THROW_IF_NOT(status == ATL_STATUS_SUCCESS, "wait failed with status: ", status);

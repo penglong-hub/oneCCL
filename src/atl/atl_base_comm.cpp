@@ -91,7 +91,7 @@ int atl_base_comm::create_comm_id() {
                                      offsets.data(),
                                      req);
     CCL_THROW_IF_NOT(status == ATL_STATUS_SUCCESS, "allgatherv failed with status: ", status);
-    
+
     status = wait(0, req);
     CCL_THROW_IF_NOT(status == ATL_STATUS_SUCCESS, "wait failed with status: ", status);
 

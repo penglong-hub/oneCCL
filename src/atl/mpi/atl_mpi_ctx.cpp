@@ -692,10 +692,6 @@ atl_status_t atl_mpi_ctx::check_impi_env(const atl_attr_t& attr) {
 
     if (!getenv("ONEAPI_ROOT") && !getenv("I_MPI_ROOT")) {
         atl_mpi_lib_type_t type = ATL_MPI_LIB_IMPI;
-        if (type >= MPI_LIB_INFO_MAX_COUNT || type < 0) {
-            LOG_ERROR("Invalid MPI library type: ", type);
-            return ATL_STATUS_FAILURE;
-        }
         const auto& lib_info = mpi_lib_infos[type];
         LOG_ERROR("CCL/MPI uses ",
                   lib_info.version_prefix_1 ? lib_info.version_prefix_1 : "unknown",
@@ -777,8 +773,11 @@ std::string atl_mpi_ctx::to_string() {
     std::stringstream ss;
     ss << "{\n"
        << "  is_external_init: " << is_external_init << "\n"
-       << "  mpi_lib_attr.type: " << (mpi_lib_attr.type < MPI_LIB_INFO_MAX_COUNT && mpi_lib_attr.type >= 0 
-                                     ? mpi_lib_infos[mpi_lib_attr.type].name : "unknown") << "\n"
+       << "  mpi_lib_attr.type: "
+       << (mpi_lib_attr.type < MPI_LIB_INFO_MAX_COUNT && mpi_lib_attr.type >= 0
+               ? mpi_lib_infos[mpi_lib_attr.type].name
+               : "unknown")
+       << "\n"
        << "  mpi_lib_attr.hmem: " << mpi_lib_attr.hmem << "\n"
        << "  extra_ep: " << extra_ep << "\n"
        << "  mnic_type: " << ::to_string(mnic_type) << "\n";

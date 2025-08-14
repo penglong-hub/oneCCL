@@ -12,7 +12,7 @@ ccl::status ccl_base_thread::start(int cpu_affinity, int mem_affinity) {
     pthread_attr_t attr;
     int err = pthread_attr_init(&attr);
     CCL_THROW_IF_NOT(err == 0, "pthread_attr_init failed with error: ", err);
-    
+
     cpu_set_t cpuset;
     __CPU_ZERO_S(sizeof(cpu_set_t), &cpuset);
     __CPU_SET_S(cpu_affinity, sizeof(cpu_set_t), &cpuset);
