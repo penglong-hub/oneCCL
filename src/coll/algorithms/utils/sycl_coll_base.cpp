@@ -291,8 +291,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                               RingTransmit<int, Rt64_128_PCIE>::ringSize +
                           2097152 - 1) /
                          2097152 * 2097152);
-                LOG_DEBUG("Allocate LL ring buffer size: ",
-                          ccl::global_data::env().sycl_tmp_buf_size);
+                LOG_DEBUG("Allocate LL ring buffer of size: ", ccl::global_data::env().sycl_tmp_buf_size);
             }
             const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
             const size_t tmp_buf_size_per_rank_orig =
