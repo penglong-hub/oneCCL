@@ -770,6 +770,8 @@ sycl::event sycl_average(sycl::queue &q,
                          ccl::datatype dtype,
                          std::vector<sycl::event> &dep_events);
 
+bool check_mpi_supports_rdma();
+
 sycl::event pt2pt_pre_sync(sycl::queue &q,
                            const std::vector<sycl::event> &deps,
                            ccl_comm *comm,
