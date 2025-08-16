@@ -64,10 +64,11 @@ int main(int argc, char *argv[]) {
     std::vector<size_t> send_counts(size, 0);
     std::vector<size_t> recv_counts(size, 0);
     size_t total_send_counts = 0;
+    size_t send_count = 4096;
     for (size_t i = 0; i < send_counts.size(); i++) {
         if (is_activate(rank) && is_activate(i)) {
-            send_counts[i] = 1;
-            total_send_counts += 1;
+            send_counts[i] = send_count;
+            total_send_counts += send_count;
         }
     }
 
@@ -130,8 +131,9 @@ int main(int argc, char *argv[]) {
 
     if (is_activate(rank)) {
         for (i = 0; i < total_receive_counts; i++) {
-            int foreign_rankp1 = i + 1;
-            int value = foreign_rankp1 * foreign_rankp1 + rank;
+            int foreign_rankp1 = i / send_count + 1;
+            int foreign_indexp1 = i % send_count + rank * send_count;
+            int value = foreign_rankp1 * foreign_rankp1 + foreign_indexp1;
             if (recv_buf_host[i] != value) {
                 std::cout << "FAILED\n";
                 break;
