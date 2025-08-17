@@ -234,7 +234,7 @@ int main(int argc, char *argv[]) {
         if (exception_msg.find(check_msg) != std::string::npos) {
             std::cout << "SKIP: average operation is not supported for the scheduler path."
                       << std::endl;
-            return 0;
+            ret = 0;
         }
         else {
             std::cout << e.what() << std::endl;

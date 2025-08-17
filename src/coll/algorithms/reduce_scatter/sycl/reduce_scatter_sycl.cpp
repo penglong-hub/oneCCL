@@ -326,7 +326,7 @@ static sycl::event rearrange(sycl::queue& q,
                 }
             }
         };
-        e = invoke_scaleout(lambda, dtype);
+        e = invoke_scaleout_collective(lambda, dtype);
     }
     else {
         // multiple sycl kernels
@@ -381,21 +381,19 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         return ev;
     }
 
+    // for the scale-out case, use sum reduction to calculate the total sum,
+    // then submit average kernel
+    ccl::reduction rs_reduction = reduction;
+    if (reduction == ccl::reduction::avg) {
+        rs_reduction = ccl::reduction::sum;
+    }
+
     // only do scale-out or small message sizes
     if (node_comm->size() == 1) {
         sycl_reduce_scatter_tune_attr scaleout_tune_attr = reduce_scatter_select_tune_attr(
             recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
-        ev = reduce_scatter_scaleout_sycl(q,
-                                          send_buf,
-                                          recv_buf,
-                                          recv_count,
-                                          dtype,
-                                          ccl::reduction::sum,
-                                          comm,
-                                          deps,
-                                          true,
-                                          scaleout_tune_attr,
-                                          done);
+        ev = reduce_scatter_scaleout_sycl(
+            q, send_buf, recv_buf, recv_count, dtype, rs_reduction, comm, deps, true, scaleout_tune_attr, done);
 
         if (reduction == ccl::reduction::avg) {
             // set dependencies
@@ -482,7 +480,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                              scaleup_buf,
                                              scaleup_recv_count,
                                              dtype,
-                                             ccl::reduction::sum,
+                                             rs_reduction,
                                              node_comm.get(),
                                              global_stream,
                                              evs,
@@ -518,7 +516,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                           scaleout_recv_buf,
                                           pack_count,
                                           dtype,
-                                          ccl::reduction::sum,
+                                          rs_reduction,
                                           r2r_comm.get(),
                                           evs,
                                           false,

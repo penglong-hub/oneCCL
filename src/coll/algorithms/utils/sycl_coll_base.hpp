@@ -20,7 +20,6 @@
 #include "ccl_api_functions_generators.hpp"
 #include "common/global/global.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
-#include "coll/algorithms/utils/sycl_kernels.hpp"
 
 // TODO: timers can re used, but place in more general place
 class timer {
@@ -436,6 +435,8 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
         std::move(comm), handle_index, local_ptr, sched, q, dummy_copy, to_cache);
 }
 
+/* Invokers used in scale-up code */
+
 template <int NE, int NP, typename L>
 ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
     ccl::event e;
@@ -501,8 +502,10 @@ ccl::event invoke_collective(L lambda, ccl_comm *global_comm, ccl::datatype dtyp
     return e;
 }
 
+/* Invokers used in scale-out code */
+
 template <typename L>
-sycl::event invoke_scaleout(L lambda, ccl::datatype dtype) {
+sycl::event invoke_scaleout_collective(L lambda, ccl::datatype dtype) {
     sycl::event e;
     switch (dtype) {
         case ccl::datatype::int16: e = lambda.template operator()<short>(); break;
@@ -531,6 +534,74 @@ sycl::event invoke_scaleout(L lambda, ccl::datatype dtype) {
         case ccl::datatype::int64: e = lambda.template operator()<int64_t>(); break;
         case ccl::datatype::uint64: e = lambda.template operator()<uint64_t>(); break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
+    }
+    return e;
+}
+
+// call by ESIMD kernel
+template <size_t align, typename L>
+auto invoke_esimd_function(L lambda, int world) {
+    switch (world) {
+        case 2: lambda.template operator()<2, align>(); break;
+        case 4: lambda.template operator()<4, align>(); break;
+        case 6: lambda.template operator()<6, align>(); break;
+        case 8: lambda.template operator()<8, align>(); break;
+        case 10: lambda.template operator()<10, align>(); break;
+        case 12: lambda.template operator()<12, align>(); break;
+        case 14: lambda.template operator()<14, align>(); break;
+        case 16: lambda.template operator()<16, align>(); break;
+        default: break;
+    }
+}
+
+// PCIe LL256 algorithms
+template <int NRanks, template <typename, int> class Proto, typename L>
+sycl::event invoke_pcie_type(L lambda, ccl::datatype dtype) {
+    sycl::event e;
+    switch (dtype) {
+        case ccl::datatype::int8: e = lambda.template operator()<int8_t, NRanks, Proto>(); break;
+        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t, NRanks, Proto>(); break;
+        case ccl::datatype::int16: e = lambda.template operator()<short, NRanks, Proto>(); break;
+        case ccl::datatype::float16:
+#ifdef CCL_SYCL_VEC_SUPPORT_FP16
+            e = lambda.template operator()<sycl::half, NRanks, Proto>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
+#endif
+            break;
+        case ccl::datatype::bfloat16:
+#ifdef CCL_SYCL_VEC_SUPPORT_BF16
+            e = lambda.template operator()<sycl::ext::oneapi::bfloat16, NRanks, Proto>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
+#endif
+            break;
+        case ccl::datatype::float32: e = lambda.template operator()<float, NRanks, Proto>(); break;
+        case ccl::datatype::int32: e = lambda.template operator()<int, NRanks, Proto>(); break;
+        case ccl::datatype::uint32:
+            e = lambda.template operator()<uint32_t, NRanks, Proto>();
+            break;
+        case ccl::datatype::int64: e = lambda.template operator()<int64_t, NRanks, Proto>(); break;
+        case ccl::datatype::uint64:
+            e = lambda.template operator()<uint64_t, NRanks, Proto>();
+            break;
+        case ccl::datatype::float64: e = lambda.template operator()<double, NRanks, Proto>(); break;
+        default: CCL_THROW("unsupported datatype ", dtype); break;
+    }
+    return e;
+}
+
+template <template <typename, int> class Proto, typename L>
+sycl::event invoke_pcie(L lambda, ccl_comm *comm, ccl::datatype dtype) {
+    sycl::event e;
+    switch (comm->size()) {
+        case 1: e = invoke_pcie_type<1, Proto>(lambda, dtype); break;
+        case 2: e = invoke_pcie_type<2, Proto>(lambda, dtype); break;
+        case 4: e = invoke_pcie_type<4, Proto>(lambda, dtype); break;
+        case 8: e = invoke_pcie_type<8, Proto>(lambda, dtype); break;
+        default: CCL_THROW("unsupported comm size ", comm->size()); break;
     }
     return e;
 }
@@ -641,74 +712,6 @@ inline sycl::event submit_wait_on_events(sycl::queue q, const std::vector<sycl::
             h.single_task([]() {});
         });
     }
-}
-
-// call by ESIMD kernel
-template <size_t align, typename L>
-auto invoke_esimd_function(L lambda, int world) {
-    switch (world) {
-        case 2: lambda.template operator()<2, align>(); break;
-        case 4: lambda.template operator()<4, align>(); break;
-        case 6: lambda.template operator()<6, align>(); break;
-        case 8: lambda.template operator()<8, align>(); break;
-        case 10: lambda.template operator()<10, align>(); break;
-        case 12: lambda.template operator()<12, align>(); break;
-        case 14: lambda.template operator()<14, align>(); break;
-        case 16: lambda.template operator()<16, align>(); break;
-        default: break;
-    }
-}
-
-// PCIe LL256 algorithms
-template <int NRanks, template <typename, int> class Proto, typename L>
-sycl::event invoke_pcie_type(L lambda, ccl::datatype dtype) {
-    sycl::event e;
-    switch (dtype) {
-        case ccl::datatype::int8: e = lambda.template operator()<int8_t, NRanks, Proto>(); break;
-        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t, NRanks, Proto>(); break;
-        case ccl::datatype::int16: e = lambda.template operator()<short, NRanks, Proto>(); break;
-        case ccl::datatype::float16:
-#ifdef CCL_SYCL_VEC_SUPPORT_FP16
-            e = lambda.template operator()<sycl::half, NRanks, Proto>();
-#else
-            CCL_THROW(
-                "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
-#endif
-            break;
-        case ccl::datatype::bfloat16:
-#ifdef CCL_SYCL_VEC_SUPPORT_BF16
-            e = lambda.template operator()<sycl::ext::oneapi::bfloat16, NRanks, Proto>();
-#else
-            CCL_THROW(
-                "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
-#endif
-            break;
-        case ccl::datatype::float32: e = lambda.template operator()<float, NRanks, Proto>(); break;
-        case ccl::datatype::int32: e = lambda.template operator()<int, NRanks, Proto>(); break;
-        case ccl::datatype::uint32:
-            e = lambda.template operator()<uint32_t, NRanks, Proto>();
-            break;
-        case ccl::datatype::int64: e = lambda.template operator()<int64_t, NRanks, Proto>(); break;
-        case ccl::datatype::uint64:
-            e = lambda.template operator()<uint64_t, NRanks, Proto>();
-            break;
-        case ccl::datatype::float64: e = lambda.template operator()<double, NRanks, Proto>(); break;
-        default: CCL_THROW("unsupported datatype ", dtype); break;
-    }
-    return e;
-}
-
-template <template <typename, int> class Proto, typename L>
-sycl::event invoke_pcie(L lambda, ccl_comm *comm, ccl::datatype dtype) {
-    sycl::event e;
-    switch (comm->size()) {
-        case 1: e = invoke_pcie_type<1, Proto>(lambda, dtype); break;
-        case 2: e = invoke_pcie_type<2, Proto>(lambda, dtype); break;
-        case 4: e = invoke_pcie_type<4, Proto>(lambda, dtype); break;
-        case 8: e = invoke_pcie_type<8, Proto>(lambda, dtype); break;
-        default: CCL_THROW("unsupported comm size ", comm->size()); break;
-    }
-    return e;
 }
 
 // helper function to check NAN or INF numbers in the input buffer

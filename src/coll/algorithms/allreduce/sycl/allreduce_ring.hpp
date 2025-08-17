@@ -140,7 +140,7 @@ inline sycl::event allreduce_scaleout_sycl_ring(sycl::queue &q,
         }
     };
 
-    return invoke_scaleout(lambda, dtype);
+    return invoke_scaleout_collective(lambda, dtype);
 }
 
 } // namespace v1
