@@ -591,7 +591,8 @@ atl_status_t atl_mpi_ctx::set_base_env(const atl_attr_t& attr) {
 
 atl_status_t atl_mpi_ctx::set_impi_env(const atl_attr_t& attr, const atl_mpi_lib_attr_t& lib_attr) {
     char ep_count_str[MPI_MAX_INFO_VAL] = { 0 };
-    snprintf(ep_count_str, MPI_MAX_INFO_VAL, "%zu", get_ep_count(attr));
+    size_t ep_count = get_ep_count(attr);
+    snprintf(ep_count_str, MPI_MAX_INFO_VAL, "%zu", ep_count);
 
     if (attr.in.ep_count)
         setenv("I_MPI_OFI_ISEND_INJECT_THRESHOLD", "0", 0);
@@ -609,9 +610,26 @@ atl_status_t atl_mpi_ctx::set_impi_env(const atl_attr_t& attr, const atl_mpi_lib
     }
 #endif // CCL_ENABLE_SYCL
 
-    setenv("I_MPI_THREAD_SPLIT", "1", 0);
+    if (ep_count > 1) {
+        setenv("I_MPI_THREAD_SPLIT", "1", 0);
+        if (strcmp(getenv("I_MPI_THREAD_SPLIT"), "1") != 0) {
+            LOG_WARN_ROOT(
+                "I_MPI_THREAD_SPLIT should be unset or set to '1' when using multiple ccl workers");
+        }
+    }
 #ifdef CCL_ENABLE_OMP
-    if (getenv("OMP_NUM_THREADS") != NULL) {
+    const char* omp_num_threads_str = getenv("OMP_NUM_THREADS");
+    if (omp_num_threads_str != NULL) {
+        errno = 0;
+        int omp_num_threads = strtol(omp_num_threads_str, NULL, 10);
+        CCL_THROW_IF_NOT(errno == 0, "parsing OMP_NUM_THREADS failed [", omp_num_threads_str, "]");
+        if (omp_num_threads > 1) {
+            setenv("I_MPI_THREAD_SPLIT", "1", 0);
+            if (strcmp(getenv("I_MPI_THREAD_SPLIT"), "1") != 0) {
+                LOG_WARN_ROOT(
+                    "I_MPI_THREAD_SPLIT should be unset or set to '1' when using multiple openmp threads");
+            }
+        }
         setenv("I_MPI_THREAD_RUNTIME", "openmp", 0);
         if (strcmp(getenv("I_MPI_THREAD_RUNTIME"), "openmp") != 0) {
             LOG_WARN_ROOT(
@@ -623,6 +641,7 @@ atl_status_t atl_mpi_ctx::set_impi_env(const atl_attr_t& attr, const atl_mpi_lib
             LOG_WARN_ROOT(
                 "I_MPI_THREAD_LOCK_LEVEL must be unset or set to 'vci' to achieve optimal performance");
         }
+        // IMPI will set I_MPI_THREAD_MAX itself when using openmp
     }
     // disable omp collectives when OMP_NUM_THREADS is not specified
     else {
