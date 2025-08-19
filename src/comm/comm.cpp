@@ -171,6 +171,7 @@ void ccl_comm::init(int comm_id,
             ccl::stream op_stream = ccl::create_stream(q);
             ccl::impl_dispatch disp;
             ccl_stream* cclstream = get_stream_ptr(disp(op_stream));
+            LOG_DEBUG("invoking multi-process path");
             coll_init(this, cclstream);
         }
     }

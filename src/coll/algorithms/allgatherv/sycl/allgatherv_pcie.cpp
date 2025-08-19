@@ -29,6 +29,10 @@ ccl::event allgatherv_ll_ring(sycl::queue &q,
     bool p2p = node_comm->get_topo_manager().has_p2p_access();
     uint32_t pattern = comm->get_rt_pattern(pattern_type::collective, -1);
 
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
+
     auto lambda = [&]<typename T, template <typename, int> class Proto>(int NRanks) {
         T *peerbuf0[NRanks];
         T *peerbuf1[NRanks];
@@ -63,6 +67,10 @@ ccl::event allgatherv_ll_ring(sycl::queue &q,
     else {
         // simple ring with LL256
         sycl_e = invoke_pcie_type<Rt64_128_PCIE>(lambda, comm_size, dtype);
+    }
+
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
     }
 
     return ccl::event::create_from_native(sycl_e);

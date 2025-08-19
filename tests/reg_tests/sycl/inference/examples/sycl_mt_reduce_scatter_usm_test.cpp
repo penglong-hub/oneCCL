@@ -270,10 +270,15 @@ int main(int argc, char* argv[]) {
     };
 
     if (task_name == "single_group") {
-        // e.g. one group with threads [0,1,2,3]
-        std::vector<std::vector<int>> thread_groups{ std::vector<int>{ 0, 1, 2, 3 } };
-        std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss{ ccl::create_main_kvs() };
+        std::vector<std::vector<int>> thread_groups;
+        // Create a single group containing all thread indices
+        std::vector<int> group;
+        for (int i = 0; i < threads_num; ++i) {
+            group.push_back(i);
+        }
+        thread_groups.push_back(group);
 
+        std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss = { ccl::create_main_kvs() };
         execute_task(thread_groups, kvss);
     }
     else if (task_name == "two_group") {
