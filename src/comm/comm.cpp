@@ -133,7 +133,9 @@ void ccl_comm::init(int comm_id,
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
         // init of fd manager is based on node comm,
         // it initializes for every creation of comm in multi comms case
-        init_ipc_exchange_mode(node_comm);
+        if (node_comm) {
+            init_ipc_exchange_mode(node_comm);
+        }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     }
     else {
@@ -248,7 +250,11 @@ ccl_comm* ccl_comm::create(int size,
 
 void ccl_comm::create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm) {
     r2r_comm = std::shared_ptr<ccl_comm>(create_subcomm(atl_comm->get_r2r_color()));
-    node_comm = std::shared_ptr<ccl_comm>(create_subcomm(topo_manager.get_host_idx()));
+
+    ccl_comm* node_comm_ptr = create_subcomm(topo_manager.get_host_idx());
+    CCL_THROW_IF_NOT(node_comm_ptr, "Failed to create node communicator");
+    node_comm = std::shared_ptr<ccl_comm>(node_comm_ptr);
+
     even_comm = std::shared_ptr<ccl_comm>(
         create_subcomm(topo_manager.get_inter_card_color(atl_comm->get_rank())));
     pair_comm = std::shared_ptr<ccl_comm>(create_subcomm(

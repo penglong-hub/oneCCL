@@ -183,10 +183,11 @@ public:
 
         if (is_sender) {
             // sender path: create & broadcast
-            std::unique_lock<std::mutex> lk(entry.m);
-            entry.id = next_op_id.fetch_add(1, std::memory_order_relaxed);
-            entry.ready = true;
-            lk.unlock();
+            {
+                std::unique_lock<std::mutex> lk(entry.m);
+                entry.id = next_op_id.fetch_add(1, std::memory_order_relaxed);
+                entry.ready = true;
+            } // lock is automatically released here
             entry.cv.notify_one(); // wake exactly one waiting receiver
             return entry.id;
         }

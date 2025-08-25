@@ -692,15 +692,16 @@ atl_status_t atl_mpi_ctx::check_impi_env(const atl_attr_t& attr) {
 
     if (!getenv("ONEAPI_ROOT") && !getenv("I_MPI_ROOT")) {
         atl_mpi_lib_type_t type = ATL_MPI_LIB_IMPI;
+        const auto& lib_info = mpi_lib_infos[type];
         LOG_ERROR("CCL/MPI uses ",
-                  mpi_lib_infos[type].version_prefix_1,
+                  lib_info.version_prefix_1 ? lib_info.version_prefix_1 : "unknown",
                   " but neither I_MPI_ROOT nor ONEAPI_ROOT is set. ",
                   "Please source ",
-                  mpi_lib_infos[type].kind_value,
+                  lib_info.kind_value ? lib_info.kind_value : "unknown",
                   " version of ",
-                  mpi_lib_infos[type].version_prefix_1,
+                  lib_info.version_prefix_1 ? lib_info.version_prefix_1 : "unknown",
                   " (",
-                  mpi_lib_infos[type].min_version_value,
+                  lib_info.min_version_value,
                   " or higher version).");
         return ATL_STATUS_FAILURE;
     }
@@ -772,7 +773,11 @@ std::string atl_mpi_ctx::to_string() {
     std::stringstream ss;
     ss << "{\n"
        << "  is_external_init: " << is_external_init << "\n"
-       << "  mpi_lib_attr.type: " << mpi_lib_infos[mpi_lib_attr.type].name << "\n"
+       << "  mpi_lib_attr.type: "
+       << (mpi_lib_attr.type < MPI_LIB_INFO_MAX_COUNT && mpi_lib_attr.type >= 0
+               ? mpi_lib_infos[mpi_lib_attr.type].name
+               : "unknown")
+       << "\n"
        << "  mpi_lib_attr.hmem: " << mpi_lib_attr.hmem << "\n"
        << "  extra_ep: " << extra_ep << "\n"
        << "  mnic_type: " << ::to_string(mnic_type) << "\n";
