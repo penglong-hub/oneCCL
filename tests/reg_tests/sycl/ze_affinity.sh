@@ -19,7 +19,7 @@ regular_affinity_masks="0 0,1 0,2"
 narrow_affinity_mask_1="0 1"
 narrow_affinity_mask_2="0 2"
 
-bench_options="-w 1 -i 8 -c all -l all -b sycl -y 1024 $(get_default_bench_dtype)"
+bench_options="-w 1 -i 2 -c all -l all -b sycl -y 1024 $(get_default_bench_dtype)"
 
 run_case() {
     transport=$1

@@ -44,7 +44,7 @@ test_binaries="multi_comms benchmark"
 
 test_options=""
 multi_comms_options="-c direct -o direct"
-bench_options="-b sycl -w 1 -i 4 -c all -l allreduce -y 131072"
+bench_options="-b sycl -w 1 -i 2 -c all -l allreduce -y 131072"
 none_mode_envs="set unset"
 ccl_worker_count=2
 

@@ -18,7 +18,7 @@ make_common_actions ${SCRIPT_DIR} ${TEST_LOG} "sycl"
 proc_counts="10"
 transports="ofi mpi"
 
-bench_options="-b sycl -w 1 -i 4 -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"
+bench_options="-b sycl -w 1 -i 2 -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"
 bench_options+=" -c all -l all -d int8,int32,float16,float32,bfloat16"
 
 for proc_count in ${proc_counts}

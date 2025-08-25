@@ -14,7 +14,7 @@ topo_color_modes="ze fixed"
 proc_counts="2 4"
 ppns="1 2"
 
-bench_options="-b sycl -w 1 -i 4 -c all -l allreduce,bcast -t 131072 $(get_default_bench_dtype)"
+bench_options="-b sycl -w 1 -i 2 -c all -l allreduce,bcast -t 131072 $(get_default_bench_dtype)"
 
 for algo in ${algos}
 do

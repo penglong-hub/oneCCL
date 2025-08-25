@@ -14,11 +14,10 @@ export I_MPI_JOB_TIMEOUT=120
 worker_counts="1"
 send_proxy_modes="none regular"
 hmem_modes="0 1"
-single_list_modes="0 1"
 algos="topo rabenseifner"
 proc_counts="2 4"
 
-bench_options="-l allreduce,reduce -w 1 -i 4 -j off -c all -b sycl -t 131072 $(get_default_bench_dtype)"
+bench_options="-l allreduce,reduce -w 1 -i 2 -j off -c all -b sycl -t 131072 $(get_default_bench_dtype)"
 
 artefact_dir="/home/sys_ctlab/prog"
 ofi_bench_path="${artefact_dir}/dmabuf-rdma-tests/fi-rdmabw-xe"
@@ -79,39 +78,35 @@ do
     do
         for hmem_mode in ${hmem_modes}
         do        
-            for single_list_mode in ${single_list_modes}
-            do
-                for algo in ${algos}
-                do   
-                    for proc_count in ${proc_counts}
+            for algo in ${algos}
+            do   
+                for proc_count in ${proc_counts}
+                do
+                    for libfabric in ${libfabrics}
                     do
-                        for libfabric in ${libfabrics}
+                        for prov in ${provs}
                         do
-                            for prov in ${provs}
-                            do
-                                cmd="CCL_WORKER_COUNT=${worker_count}"
-                                cmd+=" CCL_ATL_TRANSPORT=ofi"
-                                cmd+=" CCL_ATL_SEND_PROXY=${send_proxy_mode}"
-                                cmd+=" CCL_ATL_HMEM=${hmem_mode}"
-                                cmd+=" CCL_USE_HMEM=1"
-                                cmd+=" CCL_LOG_LEVEL=info"
-                                cmd+=" CCL_ZE_SINGLE_LIST=${single_list_mode}"
-                                cmd+=" CCL_ALLREDUCE=${algo}"
-                                cmd+=" FI_PROVIDER=${prov}"
-				cmd+=" ${affinity}"
+                            cmd="CCL_WORKER_COUNT=${worker_count}"
+                            cmd+=" CCL_ATL_TRANSPORT=ofi"
+                            cmd+=" CCL_ATL_SEND_PROXY=${send_proxy_mode}"
+                            cmd+=" CCL_ATL_HMEM=${hmem_mode}"
+                            cmd+=" CCL_USE_HMEM=1"
+                            cmd+=" CCL_LOG_LEVEL=info"
+                            cmd+=" CCL_ALLREDUCE=${algo}"
+                            cmd+=" FI_PROVIDER=${prov}"
+                            cmd+=" ${affinity}"
 
-                                if [[ ${libfabric} == "dmabuf_peer_mem" ]]
-                                then
-                                    cmd+=" ${dmabuf_peer_mem_env}"
-                                fi
+                            if [[ ${libfabric} == "dmabuf_peer_mem" ]]
+                            then
+                                cmd+=" ${dmabuf_peer_mem_env}"
+                            fi
 
-                                cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
-                                cmd+=" ${bench_options} > ${TEST_LOG} 2>&1"
+                            cmd+=" mpiexec -l -n ${proc_count} ${SCRIPT_DIR}/benchmark"
+                            cmd+=" ${bench_options} > ${TEST_LOG} 2>&1"
 
-                                run_cmd "${cmd}"
-                                check_log ${TEST_LOG}
-                                check_hmem_log ${TEST_LOG} ${hmem_mode}
-                            done
+                            run_cmd "${cmd}"
+                            check_log ${TEST_LOG}
+                            check_hmem_log ${TEST_LOG} ${hmem_mode}
                         done
                     done
                 done

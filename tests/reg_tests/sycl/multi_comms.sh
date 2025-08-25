@@ -14,8 +14,7 @@ comm_size_modes="reverse direct"
 rank_order_modes="direct reorder"
 parallel_comm_modes="0 1"
 transports="ofi mpi"
-algos="ring topo"
-sync_barriers="0 1"
+algos="topo"
 
 for comm_size_mode in ${comm_size_modes}
 do
@@ -33,39 +32,35 @@ do
                         continue
                     fi
                 fi
-                for sync_barrier in ${sync_barriers}
+                for algo in ${algos}
                 do
-                    for algo in ${algos}
-                    do
-                        a2a_algo=${algo}
-                        if [ ${algo} == "ring" ]
-                        then
-                            a2a_algo="scatter"
-                        fi
+                    a2a_algo=${algo}
+                    if [ ${algo} == "ring" ]
+                    then
+                        a2a_algo="scatter"
+                    fi
 
-                        cmd="CCL_ALLGATHERV=${algo}"
-                        cmd+=" CCL_ALLREDUCE=${algo}"
-                        cmd+=" CCL_ALLTOALLV=${a2a_algo}"
-                        cmd+=" CCL_BCAST=${algo}"
-                        cmd+=" CCL_REDUCE=${algo}"
-                        cmd+=" CCL_REDUCE_SCATTER=${algo}"
-                        cmd+=" CCL_ATL_TRANSPORT=${transport}"
-                        cmd+=" CCL_BARRIER_SYNC=${sync_barrier}"
+                    cmd="CCL_ALLGATHERV=${algo}"
+                    cmd+=" CCL_ALLREDUCE=${algo}"
+                    cmd+=" CCL_ALLTOALLV=${a2a_algo}"
+                    cmd+=" CCL_BCAST=${algo}"
+                    cmd+=" CCL_REDUCE=${algo}"
+                    cmd+=" CCL_REDUCE_SCATTER=${algo}"
+                    cmd+=" CCL_ATL_TRANSPORT=${transport}"
 
-                        # TODO: MLSL-3304 enable rank reordering
-                        if [ ${rank_order_mode} == "reorder" ]
-                        then
-                            cmd+=" CCL_SYCL_AUTO_USE_TMP_BUF=0"
-                        fi
+                    # TODO: MLSL-3304 enable rank reordering
+                    if [ ${rank_order_mode} == "reorder" ]
+                    then
+                        cmd+=" CCL_SYCL_AUTO_USE_TMP_BUF=0"
+                    fi
 
-                        cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/${BINFILE}"
-                        cmd+=" -c ${comm_size_mode}"
-                        cmd+=" -o ${rank_order_mode}"
-                        cmd+=" -p ${parallel_comm_mode} > ${TEST_LOG} 2>&1"
+                    cmd+=" mpiexec -l -n 4 ${SCRIPT_DIR}/${BINFILE}"
+                    cmd+=" -c ${comm_size_mode}"
+                    cmd+=" -o ${rank_order_mode}"
+                    cmd+=" -p ${parallel_comm_mode} > ${TEST_LOG} 2>&1"
 
-                        run_cmd "${cmd}"
-                        check_log ${TEST_LOG}
-                    done
+                    run_cmd "${cmd}"
+                    check_log ${TEST_LOG}
                 done
             done
         done

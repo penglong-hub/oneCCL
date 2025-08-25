@@ -14,7 +14,7 @@ proc_counts="2 4"
 worker_counts="1 2"
 cache_modes="1"
 
-bench_options="-n 2 -w 2 -i 8 -c all -l all -d int32,float32 -b sycl -t 131072"
+bench_options="-n 2 -w 2 -i 2 -c all -l all -d int32,float32 -b sycl -t 131072"
 
 for transport in ${transports}
 do

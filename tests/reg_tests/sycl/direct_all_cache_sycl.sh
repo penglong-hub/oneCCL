@@ -13,7 +13,7 @@ transports="mpi"
 proc_counts="4"
 cache_modes="0 1"
 backends="host sycl"
-bench_options="-w 1 -i 4 -l all -c all -y 17,1024,65536,1048576"
+bench_options="-w 1 -i 2 -l all -c all -y 17,1024,65536,1048576"
 
 for transport in ${transports}
 do

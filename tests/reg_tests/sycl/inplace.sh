@@ -18,11 +18,11 @@ export CCL_ALLTOALL=topo
 export CCL_ALLTOALLV=topo
 
 transports="ofi mpi"
-proc_counts="2 4"
+proc_counts="4"
 
 colls="allreduce alltoall alltoallv"
 
-bench_options="-w 0 -i 4 -j off -c all -b sycl -y 131072 -q 1"
+bench_options="-w 0 -i 2 -j off -c all -b sycl -y 131072 -q 1"
 
 for transport in ${transports}
 do

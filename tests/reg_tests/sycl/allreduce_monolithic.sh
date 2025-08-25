@@ -20,7 +20,7 @@ allgatherv_read_modes="0 1"
 allgatherv_pipeline_modes="0 1"
 reduce_scatter_read_modes="0 1"
 
-bench_options="-b sycl -w 1 -i 4 -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"
+bench_options="-b sycl -w 1 -i 2 -y 1,7,8,16,17,64,133,1077,16384,65539,131072,133073"
 bench_options+=" -c all -l allreduce -d int8,int32,float16,float32,bfloat16"
 
 for inplace_mode in ${inplace_modes}

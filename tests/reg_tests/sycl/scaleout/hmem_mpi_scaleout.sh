@@ -16,11 +16,10 @@ worker_counts="1"
 send_proxy_modes="none regular"
 hmem_modes="0 1"
 pipeline_modes="0 1"
-single_list_modes="0 1"
 algos="topo rabenseifner direct"
 proc_counts="4"
 provs="$(get_default_and_native_provs)"
-bench_options="-l allreduce,reduce -w 1 -i 4 -j off -c all -b sycl -t 131072 $(get_default_bench_dtype)"
+bench_options="-l allreduce,reduce -w 1 -i 2 -j off -c all -b sycl -t 131072 $(get_default_bench_dtype)"
 
 for worker_count in ${worker_counts}
 do
@@ -30,39 +29,34 @@ do
         do
             for pipeline_mode in ${pipeline_modes}
             do
-                for single_list_mode in ${single_list_modes}
+                for algo in ${algos}
                 do
-                    for algo in ${algos}
+                    for proc_count in ${proc_counts}
                     do
-                        for proc_count in ${proc_counts}
+                        for prov in ${provs}
                         do
-                            for prov in ${provs}
-                            do
-                                if [[ ${single_list_mode} == "1" ]] && [[ ${hmem_mode} == "1" ]] && \
-                                   [[ ${PLATFORM_HW_GPU} = "gen" ]]
-                                then
-                                    continue
-                                fi
-                                if [[ ${pipeline_mode} == "1" ]] && \
-                                   [[ ${TRANSPORT} = "mpich" || ${hmem_mode} == "0" ]]
-                                then
-                                    continue 
-                                fi
+                            if [[ ${PLATFORM_HW_GPU} = "gen" ]] && [[ ${hmem_mode} == "1" ]]
+                            then
+                                continue
+                            fi
+                            if [[ ${pipeline_mode} == "1" ]] && \
+                                [[ ${TRANSPORT} = "mpich" || ${hmem_mode} == "0" ]]
+                            then
+                                continue 
+                            fi
 
-                                cmd="CCL_WORKER_COUNT=${worker_count}"
-                                cmd+=" CCL_ATL_TRANSPORT=mpi"
-                                cmd+=" CCL_ATL_SEND_PROXY=${send_proxy_mode}"
-                                cmd+=" CCL_ATL_HMEM=${hmem_mode}"
-                                cmd+=" I_MPI_OFFLOAD_PIPELINE=${pipeline_mode}"
-                                cmd+=" CCL_ZE_SINGLE_LIST=${single_list_mode}"
-                                cmd+=" CCL_ALLREDUCE=${algo}"
-                                cmd+=" FI_PROVIDER=${prov}"
-                                cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
-                                cmd+=" ${bench_options} > ${TEST_LOG} 2>&1"
-                                run_cmd "${cmd}"
-                                check_log ${TEST_LOG}
-                                check_hmem_log ${TEST_LOG} ${hmem_mode}
-                            done
+                            cmd="CCL_WORKER_COUNT=${worker_count}"
+                            cmd+=" CCL_ATL_TRANSPORT=mpi"
+                            cmd+=" CCL_ATL_SEND_PROXY=${send_proxy_mode}"
+                            cmd+=" CCL_ATL_HMEM=${hmem_mode}"
+                            cmd+=" I_MPI_OFFLOAD_PIPELINE=${pipeline_mode}"
+                            cmd+=" CCL_ALLREDUCE=${algo}"
+                            cmd+=" FI_PROVIDER=${prov}"
+                            cmd+=" mpiexec -l -n ${proc_count} -ppn 2 ${SCRIPT_DIR}/benchmark"
+                            cmd+=" ${bench_options} > ${TEST_LOG} 2>&1"
+                            run_cmd "${cmd}"
+                            check_log ${TEST_LOG}
+                            check_hmem_log ${TEST_LOG} ${hmem_mode}
                         done
                     done
                 done

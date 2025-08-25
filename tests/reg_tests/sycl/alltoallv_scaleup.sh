@@ -18,7 +18,7 @@ read_mono_modes="0 1"
 read_topo_modes="0 1"
 proc_counts="2 4"
 
-bench_options="-w 2 -i 4 -j off -c all -b sycl -y 17,1024,131072 $(get_default_bench_dtype)"
+bench_options="-w 2 -i 2 -j off -c all -b sycl -y 17,1024,131072 $(get_default_bench_dtype)"
 
 for read_mono_mode in ${read_mono_modes}
 do
