@@ -256,6 +256,7 @@ public:
     size_t sycl_broadcast_scaleout_threshold;
     size_t sycl_allgatherv_chunking_threshold;
 
+    std::string sycl_alltoall_scaleout_algo;
     bool sycl_enable_arc_alltoall_ll;
     bool sycl_alltoall_tmp_buf;
     size_t sycl_alltoall_ll_threshold;
