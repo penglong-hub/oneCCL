@@ -557,7 +557,7 @@ inline void reduce_base_kernel(void *recv,
     }
 
     // write to local recv buffer
-    if (read_all) {
+    if constexpr (read_all) {
         ((T *)recv)[idx] = reduce_val;
     }
     // write back to remote tmp buffers
