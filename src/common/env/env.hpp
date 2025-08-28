@@ -241,6 +241,8 @@ public:
     size_t sycl_broadcast_small_threshold;
     size_t sycl_broadcast_scaleout_threshold;
 
+    bool sycl_enable_arc_alltoall_ll;
+
     bool enable_sycl_kernels;
 
     bool sycl_ccl_barrier;
