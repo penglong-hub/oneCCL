@@ -9,12 +9,13 @@ const int num_chunk_buffs = ccl_scaleout_pipeline_bufs::num_chunk_buffs;
 // calculate the total number of chunks for pipeline
 void pipe_prep(size_t min_msg_count,
                size_t max_msg_count,
-               int dsize,
+               size_t dsize,
                size_t pipeline_chunk_size,
                size_t& nchunks) {
-    int align = std::max(4, dsize);
+    size_t align = std::max<size_t>(4, dsize);
+
     min_msg_count = (min_msg_count * dsize + align - 1) / align;
-    max_msg_count = (max_msg_count * dsize + align - 1) / align;
+
     size_t max_pipeline_chunk_count = pipeline_chunk_size / align;
     size_t min_nchunks = (min_msg_count + max_pipeline_chunk_count - 1) / max_pipeline_chunk_count;
     size_t max_nchunks = (max_msg_count + max_pipeline_chunk_count - 1) / max_pipeline_chunk_count;
@@ -23,13 +24,14 @@ void pipe_prep(size_t min_msg_count,
 
 static void calculate_chunk_sizes(size_t total_send_size,
                                   size_t total_recv_size,
-                                  int dsize,
+                                  size_t dsize,
                                   size_t nchunks,
                                   size_t& send_chunk_size,
                                   size_t& recv_chunk_size) {
     send_chunk_size = (total_send_size + nchunks - 1) / nchunks;
     recv_chunk_size = (total_recv_size + nchunks - 1) / nchunks;
-    int align = std::max(4, dsize);
+    size_t align = std::max<size_t>(4, dsize);
+
     send_chunk_size = (send_chunk_size + align - 1) / align * align;
     recv_chunk_size = (recv_chunk_size + align - 1) / align * align;
     // validation
