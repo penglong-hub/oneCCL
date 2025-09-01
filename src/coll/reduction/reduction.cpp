@@ -3,36 +3,40 @@
 #include "comm/comm.hpp"
 
 ccl_reduction_type_storage::~ccl_reduction_type_storage() {
-    // Free all user-defined reductions
+    // free all user-defined reductions
     custom_table.clear();
 }
 
 int ccl_reduction_type_storage::create(ccl_reduction_data redop) {
     std::lock_guard<ccl_redtype_lock_t> lock{ guard };
 
-    int new_index = current_index++;
-    CCL_THROW_IF_NOT(new_index < (static_cast<int>(ccl::reduction::max_ops) -
-                                  static_cast<int>(ccl::reduction::predefined_ops)),
-                     "reduction type index exceeds maximum allowed value");
+    const int start_index = 1;
+    const int max_index = static_cast<int>(ccl::reduction::max_ops) -
+                          static_cast<int>(ccl::reduction::predefined_ops);
 
-    // Only add if not already present
-    if (custom_table.find(new_index) == custom_table.end()) {
-        // Use new_index as key, store the custom reduction operation
-        custom_table[new_index] = redop;
+    // if table is not full, find the lowest available index
+    if (static_cast<int>(custom_table.size()) < max_index) {
+        for (int idx = start_index; idx <= max_index; ++idx) {
+            if (custom_table.find(idx) == custom_table.end()) {
+                custom_table[idx] = redop;
+                return idx;
+            }
+        }
     }
-    return new_index;
+    CCL_THROW("no available slot for new custom reduction type");
 }
 
 void ccl_reduction_type_storage::free(int idx) {
     std::lock_guard<ccl_redtype_lock_t> lock{ guard };
-    // Remove the custom reduction type from the table
+    // remove the custom reduction type from the table
     auto it = custom_table.find(idx);
     if (it != custom_table.end()) {
         custom_table.erase(it);
     }
 }
 
-const ccl_reduction_data& ccl_reduction_type_storage::get(ccl::reduction rtype) const {
+const ccl_reduction_data& ccl_reduction_type_storage::get(ccl::reduction rtype) {
+    std::lock_guard<ccl_redtype_lock_t> lock{ guard };
     // convert ccl::reduction enum to storage index
     int index_to_find = ccl_reduction_type_storage::type_to_idx(rtype);
     // look up the custom reduction operation
@@ -40,14 +44,15 @@ const ccl_reduction_data& ccl_reduction_type_storage::get(ccl::reduction rtype) 
     if (it != custom_table.end()) {
         return it->second;
     }
-    CCL_THROW("custom reduction type not found in storage");
+    CCL_THROW(
+        "user-defined reduction type with index ", index_to_find, " not found in the storage");
 }
 
 void reduction_create_pre_mul_sum_impl(ccl::reduction* rtype,
                                        void* scalar,
                                        ccl::datatype dtype,
                                        ccl::scalar_residence_type residence) {
-    // Register new reduction type
+    // register new reduction type
     ccl_reduction_data user_reduction;
     user_reduction.op_type = ccl_reduction_type_internal::ccl_pre_mul_sum;
     if (residence == ccl::scalar_residence_type::scalar_device) {
@@ -61,7 +66,7 @@ void reduction_create_pre_mul_sum_impl(ccl::reduction* rtype,
     }
 
     int custom_index = ccl::global_data::get().redtype_storage->create(user_reduction);
-    // Convert registered index to ccl::reduction enum
+    // convert registered index to ccl::reduction enum
     *rtype = ccl_reduction_type_storage::idx_to_type(custom_index);
 }
 

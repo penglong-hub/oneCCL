@@ -43,11 +43,11 @@ enum class reduction : int {
  */
 enum class scalar_residence_type : int {
     /* scalar_device: The scalar is in device-visible memory and will be
-   * dereferenced while the collective is running. */
+     * dereferenced while the collective is running. */
     scalar_device = 0,
 
     /* scalar_host_immediate: The scalar is in host-visible memory and will be
-   * dereferenced and stored before collective call. */
+     * dereferenced and stored before collective call. */
     scalar_host_immediate = 1
 };
 

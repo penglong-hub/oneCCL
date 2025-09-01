@@ -51,7 +51,7 @@ public:
     }
 
     // get stored value/scalar from custom reduction type
-    const ccl_reduction_data& get(ccl::reduction idx) const;
+    const ccl_reduction_data& get(ccl::reduction idx);
     // check if the reduction type is user-defined
     static bool is_custom(ccl::reduction idx) {
         CCL_THROW_IF_NOT(idx < ccl::reduction::max_ops, "reduction type is not a valid enum");
@@ -79,7 +79,6 @@ public:
 
     ccl_redtype_lock_t guard{};
     ccl_redtype_table_t custom_table{};
-    int current_index{ 1 };
 };
 
 /* implementation of public API (user-defined reductions) */

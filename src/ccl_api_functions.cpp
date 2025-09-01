@@ -116,13 +116,12 @@ void reduction_create_pre_mul_sum(reduction* rtype,
                                   datatype dtype,
                                   scalar_residence_type residence,
                                   const communicator& comm) {
-    ccl::detail::environment::instance();
-    reduction_create_pre_mul_sum_impl(rtype, scalar, dtype, residence);
+    ccl::detail::environment::instance().reduction_create_pre_mul_sum(
+        rtype, scalar, dtype, residence, comm);
 }
 
 void reduction_destroy(reduction rtype, const communicator& comm) {
-    ccl::detail::environment::instance();
-    reduction_destroy_impl(rtype);
+    ccl::detail::environment::instance().reduction_destroy(rtype, comm);
 }
 
 /******************** GROUP CALLS ********************/
