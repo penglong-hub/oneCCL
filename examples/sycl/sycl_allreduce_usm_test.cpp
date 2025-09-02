@@ -4,32 +4,8 @@ using namespace std;
 using namespace sycl;
 
 /*
- * Example for user-defined reduction operation:
- *
- * Problem setup:
- *   - Each rank r has a buffer entry:      B[i] = (r + 1) + i
- *   - Before the Allreduce, each buffer value is multiplied by a scalar:
- *       scalar per rank: scalar = rank + 1 (allocated on USM device memory)
- *       send_value = scalar * B[i] = (r + 1) * [(r + 1) + i] = (r + 1)^2 + i * (r + 1)
- *
- * The Allreduce with sum operation computes, for each index i:
- *   - The sum of contributions from all ranks:
- *
- * For each buffer index i, the reduced sum is:
- *   result[i] = (sum of squares of (r + 1) over all ranks)
- *               + i * (sum of (r + 1) over all ranks)
- *
- * More explicitly:
- *   result[i] = [ (r + 1)^2 summed over r = 0 to N - 1 ]
- *               + i * [ (r + 1) summed over r = 0 to N - 1 ]
- *
- * Using the standard summation formulas:
- *   - Sum of squares: 1^2 + 2^2 + ... + N^2 = N * (N + 1) * (2N + 1) / 6
- *   - Sum of natural numbers: 1 + 2 + ... + N = N * (N + 1) / 2
- *
- * So, the final expected result at each index i is:
- *   result[i] = N * (N + 1) * (2N + 1) / 6 + i * N * (N + 1) / 2
- * where N is the total number of ranks.
+ * Example for user-defined reduction operation.
+ * Final result is compared with a regular sum operation.
  */
 int custom_sum_reduction(queue &q,
                          ccl::communicator &comm,
@@ -43,30 +19,23 @@ int custom_sum_reduction(queue &q,
     auto send_buf = allocator.allocate(count, usm_alloc_type);
     auto recv_buf = allocator.allocate(count, usm_alloc_type);
 
-    /* open buffers and modify them on the device side */
+    /* create reference buffers */
+    auto send_buf_ref = allocator.allocate(count, usm_alloc_type);
+    auto recv_buf_ref = allocator.allocate(count, usm_alloc_type);
+
+    /* create custom device side scalar multiplier */
+    int scalar_value = rank + 1;
+    auto custom_scalar = allocator.allocate(1, usm_alloc_type);
+
+    /* open buffers (user and reference) and modify them on the device side */
     auto e = q.submit([&](auto &h) {
         h.parallel_for(count, [=](auto id) {
             send_buf[id] = rank + 1 + id;
             recv_buf[id] = -1;
-        });
-    });
 
-    /* create custom scalar multiplier */
-    int scalar_value = rank + 1;
-    auto custom_scalar = allocator.allocate(1, usm_alloc_type);
-
-    /* calculate expected checksum */
-    int sum_squares = (size * (size + 1) * (2 * size + 1)) / 6;
-    int sum_linear = (size * (size + 1)) / 2;
-
-    /* calculate expected values */
-    sycl::buffer<int> expected_buf(count);
-    e = q.submit([&](auto &h) {
-        h.depends_on(e);
-
-        sycl::accessor expected_buf_acc(expected_buf, h, sycl::write_only);
-        h.parallel_for(count, [=](auto id) {
-            expected_buf_acc[id] = sum_squares + id * sum_linear;
+            /* reference values multiplied by local scalar */
+            send_buf_ref[id] = send_buf[id] * scalar_value;
+            recv_buf_ref[id] = recv_buf[id];
         });
     });
 
@@ -91,8 +60,20 @@ int custom_sum_reduction(queue &q,
     vector<ccl::event> deps;
     deps.push_back(ccl::create_event(e));
 
-    /* invoke allreduce */
+    /* invoke reference allreduce with sum reduction */
     auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
+    ccl::allreduce(send_buf_ref,
+                   recv_buf_ref,
+                   count,
+                   ccl::datatype::int32,
+                   ccl::reduction::sum,
+                   comm,
+                   stream,
+                   attr,
+                   deps)
+        .wait();
+
+    /* invoke allreduce with user-defined reduction */
     ccl::allreduce(
         send_buf, recv_buf, count, ccl::datatype::int32, custom_op, comm, stream, attr, deps)
         .wait();
@@ -100,18 +81,21 @@ int custom_sum_reduction(queue &q,
     /* open recv_buf and check its correctness on the device side */
     sycl::buffer<int> check_buf(count);
     sycl::buffer<int> result_buf(count);
+    sycl::buffer<int> expected_buf(count);
     q.submit([&](auto &h) {
         sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
         sycl::accessor result_buf_acc(result_buf, h, sycl::write_only);
-        sycl::accessor expected_buf_acc(expected_buf, h, sycl::read_only);
+        sycl::accessor expected_buf_acc(expected_buf, h, sycl::write_only);
         h.parallel_for(count, [=](auto id) {
-            if (recv_buf[id] != expected_buf_acc[id]) {
+            if (recv_buf[id] != recv_buf_ref[id]) {
                 check_buf_acc[id] = -1;
             }
             else {
                 check_buf_acc[id] = 0;
             }
+            /* debug info */
             result_buf_acc[id] = recv_buf[id];
+            expected_buf_acc[id] = recv_buf_ref[id];
         });
     });
 

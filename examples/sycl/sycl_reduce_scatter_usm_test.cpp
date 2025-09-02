@@ -4,13 +4,8 @@ using namespace std;
 using namespace sycl;
 
 /*
- * Example for user-defined reduction operation:
- * - Each rank's send buffer is of size count * N
- * - Buffer values: sendbuf[i] = scalar * (rank + 1 + i)
- * - Scalar per rank: scalar = rank + 1
- * - After reduce_scatter, each rank receives count values (its chunk)
- * - Each chunk value at index j (local): expected = sum_squares + (rank * count + j) * sum_linear
- *   sum_squares = N(N+1)(2N+1)/6, sum_linear = N(N+1)/2, N = num ranks
+ * Example for user-defined reduction operation.
+ * Final result is compared with a regular sum operation.
  */
 int custom_sum_reduction(queue &q,
                          ccl::communicator &comm,
@@ -24,25 +19,23 @@ int custom_sum_reduction(queue &q,
     auto send_buf = allocator.allocate(count * size, usm_alloc_type);
     auto recv_buf = allocator.allocate(count, usm_alloc_type);
 
-    /* create custom scalar multiplier */
-    int scalar_value = rank + 1; // 2
+    /* create reference buffers */
+    auto send_buf_ref = allocator.allocate(count * size, usm_alloc_type);
+    auto recv_buf_ref = allocator.allocate(count, usm_alloc_type);
+
+    /* create custom scalar multiplier on the host */
+    int scalar_value = rank + 1;
     int *custom_scalar = &scalar_value;
-
-    /* calculate expected checksum */
-    int sum_squares = (size * (size + 1) * (2 * size + 1)) / 6;
-    int sum_linear = (size * (size + 1)) / 2;
-
-    sycl::buffer<int> expected_buf(count);
-    sycl::buffer<int> check_buf(count);
 
     /* open buffers and modify them on the device side */
     auto e = q.submit([&](auto &h) {
-        sycl::accessor expected_buf_acc(expected_buf, h, sycl::write_only);
         h.parallel_for(count, [=](auto id) {
             recv_buf[id] = -1;
-            expected_buf_acc[id] = sum_squares + (rank * count + id) * sum_linear;
+            recv_buf_ref[id] = recv_buf[id];
             for (int i = 0; i < size; i++) {
-                send_buf[i * count + id] = rank + 1 + (i * count + id);
+                send_buf[i * count + id] = rank + 1;
+                /* reference values multiplied by local scalar */
+                send_buf_ref[i * count + id] = send_buf[i * count + id] * scalar_value;
             }
         });
     });
@@ -59,26 +52,42 @@ int custom_sum_reduction(queue &q,
     vector<ccl::event> deps;
     deps.push_back(ccl::create_event(e));
 
-    /* invoke reduce_scatter */
+    /* invoke reference reduce_scatter with sum reduction */
     auto attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
+    ccl::reduce_scatter(send_buf_ref,
+                        recv_buf_ref,
+                        count,
+                        ccl::datatype::int32,
+                        ccl::reduction::sum,
+                        comm,
+                        stream,
+                        attr,
+                        deps)
+        .wait();
+
+    /* invoke reduce_scatter with user-defined reduction */
     ccl::reduce_scatter(
         send_buf, recv_buf, count, ccl::datatype::int32, custom_op, comm, stream, attr, deps)
         .wait();
 
     /* open recv_buf and check its correctness on the device side */
+    sycl::buffer<int> expected_buf(count);
+    sycl::buffer<int> check_buf(count);
     sycl::buffer<int> result_buf(count);
     q.submit([&](auto &h) {
-        sycl::accessor expected_buf_acc(expected_buf, h, sycl::read_only);
+        sycl::accessor expected_buf_acc(expected_buf, h, sycl::write_only);
         sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
         sycl::accessor result_buf_acc(result_buf, h, sycl::write_only);
         h.parallel_for(count, [=](auto id) {
-            if (recv_buf[id] != expected_buf_acc[id]) {
+            if (recv_buf[id] != recv_buf_ref[id]) {
                 check_buf_acc[id] = -1;
             }
             else {
                 check_buf_acc[id] = 0;
             }
+            /* debug info */
             result_buf_acc[id] = recv_buf[id];
+            expected_buf_acc[id] = recv_buf_ref[id];
         });
     });
 
