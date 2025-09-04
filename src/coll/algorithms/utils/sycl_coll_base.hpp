@@ -261,7 +261,7 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
 
 void pipe_prep(size_t min_msg_count,
                size_t max_msg_count,
-               int dsize,
+               size_t dsize,
                size_t pipeline_chunk_size,
                size_t &nchunks);
 
