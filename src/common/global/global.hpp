@@ -67,6 +67,7 @@ public:
     void reset_resize_dependent_objects();
 
     std::unique_ptr<ccl_datatype_storage> dtypes;
+    std::unique_ptr<ccl_reduction_type_storage> redtype_storage;
     std::unique_ptr<ccl_executor> executor;
     std::unique_ptr<ccl_sched_cache> sched_cache;
     std::unique_ptr<ccl::recycle_storage> recycle_storage;
@@ -79,7 +80,6 @@ public:
     std::unique_ptr<profile::timestamp_manager> timestamp_manager;
     std::unique_ptr<shared_resources> shared_data;
     std::unordered_map<int, std::unordered_map<int, std::vector<void*>>> hash_table;
-    std::unique_ptr<ccl_reduction_type_storage> redtype_storage;
 
 #if defined(CCL_ENABLE_ZE) && defined(CCL_ENABLE_SYCL)
     std::unique_ptr<ze::global_data_desc> ze_data;
