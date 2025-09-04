@@ -85,9 +85,9 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                                         dst_ptrs,
                                                         dummy_kbd,
                                                         dummy_cbd,
+                                                        reduction_op,
                                                         count_use,
-                                                        it,
-                                                        reduction_op);
+                                                        it);
             });
     });
     barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -218,9 +218,9 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                                             l_dst_ptrs,
                                                             dummy_kbd,
                                                             dummy_cbd,
+                                                            reduction_op,
                                                             count_use,
-                                                            it,
-                                                            reduction_op);
+                                                            it);
                 });
         });
         barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -262,13 +262,14 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                 ccl_comm *comm,
                                 ccl_stream *global_stream,
                                 sycl_ptrs_type &sycl_ptrs,
-                                const ccl::vector_class<ccl::event> &deps) {
+                                const ccl::vector_class<ccl::event> &deps,
+                                const bool use_tmp) {
     constexpr int N = NE;
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
     sycl::queue q_use = q;
-    const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
+    const bool is_use_tmp = use_tmp; // ccl::global_data::env().sycl_allreduce_tmp_buf;
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
 
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
@@ -289,11 +290,13 @@ ccl::event allreduce_large_impl(const void *send_buf,
     const bool is_multi_gpu = even_comm_size > 1;
     const bool is_single_plane = !is_multi_tile && is_multi_gpu;
     const bool is_single_gpu = is_multi_tile && !is_multi_gpu;
-    const bool is_use_rw_opt = is_single_gpu || is_single_plane;
+    // TODO: custom reduction can be supported in rw-optimization tmp path
+    const bool is_use_rw_opt =
+        (is_single_gpu || is_single_plane) && !ccl_reduction_type_storage::is_custom(reduction);
 
     constexpr int pipeline_size = 2;
     constexpr int vec_size = get_num_elements<T, 8, use_full_vector>();
-    const size_t work_group_size = 16;
+    constexpr int work_group_size = 16;
 
     // single plane/gpu case optimizations
     if (is_use_rw_opt) {
@@ -359,6 +362,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
     }
 
     ccl_reduction_data reduction_op = make_reduction_operation(reduction);
+    const bool reduce_has_pre_operation = ccl_reduction_type_storage::is_custom(reduction);
 
     std::array<void *, MAX_GPUS> l_mdfi_send_ptrs, l_xelink_work_wr_ptrs, l_send_ptrs,
         l_send_ptrs_rem;
@@ -487,12 +491,32 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                        // copy first chunk from send buf to tmp buf
-                        copy_data<T, N, vec_size>(
-                            l_send_cp_dst_ptrs, l_send_cp_src_ptrs, data_count, it);
-                        // copy the tail unaligned data from send buf to tmp buf's next offset
-                        copy_data<T, 1, vec_size>(
-                            l_send_ptrs_rem, l_send_buf_pack_ptr, rem_count, it);
+                        if (!reduce_has_pre_operation) {
+                            // copy first chunk from send buf to tmp buf
+                            copy_data<T, N, vec_size>(
+                                l_send_cp_dst_ptrs, l_send_cp_src_ptrs, data_count, it);
+                            // copy the tail unaligned data from send buf to tmp buf's next offset
+                            copy_data<T, 1, vec_size>(
+                                l_send_ptrs_rem, l_send_buf_pack_ptr, rem_count, it);
+                        }
+                        else {
+                            // copy first chunk from send buf to tmp buf
+                            // apply user defined pre-operation on each copied data element
+                            copy_and_modify_data<T, vec_size>(l_send_cp_dst_ptrs,
+                                                              l_send_cp_src_ptrs,
+                                                              even_comm_size,
+                                                              data_count,
+                                                              reduction_op,
+                                                              it);
+                            // copy the tail unaligned data from send buf to tmp buf's next offset
+                            // apply user defined pre-operation on each copied data element
+                            copy_and_modify_data<T, vec_size>(l_send_ptrs_rem,
+                                                              l_send_buf_pack_ptr,
+                                                              1 /* comm_size */,
+                                                              rem_count,
+                                                              reduction_op,
+                                                              it);
+                        }
                     });
             });
         }
@@ -503,6 +527,11 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 h.memcpy(
                     l_send_ptrs_rem[0], (char *)send_buf + pack_count * dsize, rem_count * dsize);
             });
+            if (reduce_has_pre_operation) {
+                // apply user defined pre-operation on each copied data element
+                work_event = pre_operation_invoke<T, vec_size, work_group_size>(
+                    q, l_send_ptrs_rem[0], rem_count, false, nullptr, reduction_op, { work_event });
+            }
         }
 
         std::vector<sycl::event> barrier_deps;
@@ -546,10 +575,10 @@ ccl::event allreduce_large_impl(const void *send_buf,
                     read_reduce_write<T, N, vec_size>(l_mdfi_send_ptrs,
                                                       l_send_ptrs,
                                                       l_xelink_work_wr_ptrs,
+                                                      reduction_op,
                                                       is_multi_tile,
                                                       data_count,
-                                                      it,
-                                                      reduction_op);
+                                                      it);
 
                     // <typename T, int N, int vec_size, int use_block, int use_local_barrier, int use_global_barrier, int read_all>
                     if (nc > 0) {
@@ -560,14 +589,28 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                              l_work_ptrs_prev,
                                                              dummy_kbd,
                                                              dummy_cbd,
+                                                             reduction_op,
                                                              data_count_prev,
-                                                             it,
-                                                             reduction_op);
+                                                             it);
                     }
 
                     if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
-                        copy_data<T, N, vec_size>(
-                            l_send_cp_dst_ptrs_next, l_send_cp_src_ptrs_next, data_count_next, it);
+                        // copy next chunk from send buf to tmp buf
+                        if (!reduce_has_pre_operation) {
+                            copy_data<T, N, vec_size>(l_send_cp_dst_ptrs_next,
+                                                      l_send_cp_src_ptrs_next,
+                                                      data_count_next,
+                                                      it);
+                        }
+                        else {
+                            // apply user defined pre-operation on each copied data element
+                            copy_and_modify_data<T, vec_size>(l_send_cp_dst_ptrs_next,
+                                                              l_send_cp_src_ptrs_next,
+                                                              even_comm_size,
+                                                              data_count_next,
+                                                              reduction_op,
+                                                              it);
+                        }
                     }
 
                     if (nc == 0 && rem_count != 0) {
@@ -581,9 +624,9 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                                   l_node_send_ptrs,
                                                                   dummy_kbd,
                                                                   dummy_cbd,
+                                                                  reduction_op,
                                                                   rem_count,
-                                                                  it,
-                                                                  reduction_op);
+                                                                  it);
                     }
                 });
         });
@@ -670,9 +713,9 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                                              l_work_ptrs,
                                                              dummy_kbd,
                                                              dummy_cbd,
+                                                             reduction_op,
                                                              data_count,
-                                                             it,
-                                                             reduction_op);
+                                                             it);
                     });
             });
             // when tmp_buf used, perform chunked allgatherv

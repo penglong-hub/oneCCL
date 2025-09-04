@@ -5,6 +5,7 @@
 #include "common/global/global.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/reduction/reduction.hpp"
 
 // NE is the number of ranks in even_comm and
 // NP is the number of ranks in pair_comm
@@ -26,6 +27,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
 
     ccl_reduction_data reduction_op = make_reduction_operation(reduction);
+    const bool reduce_has_pre_operation = ccl_reduction_type_storage::is_custom(reduction);
 
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
@@ -112,9 +114,9 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                                                        remote_ptrs_cpy,
                                                                        kernel_barrier_data,
                                                                        comm_barrier_data,
+                                                                       reduction_op,
                                                                        count,
-                                                                       it,
-                                                                       reduction_op);
+                                                                       it);
                     if (is_recording && it.get_global_linear_id() == 0) {
                         *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                     }
@@ -139,6 +141,13 @@ ccl::event allreduce_small_impl(const void *send_buf,
             });
         }
 
+        if (reduce_has_pre_operation) {
+            // first applying pre-operation on each copied data element,
+            // supports recording path
+            memcpy_event = pre_operation_invoke<T, VS, 32>(
+                q, local_tmp_buf, count, is_recording, tmp_buf_idx, reduction_op, { memcpy_event });
+        }
+
         sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier);
 
         sycl::event local_event =
@@ -150,13 +159,16 @@ ccl::event allreduce_small_impl(const void *send_buf,
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
     }
+
     // run the three phases of collective as separate kernels.
     // when cpu barrier is enabled we cannot use single gpu kernel
     // since control has to go to cpu and perform the barrier.
     // also when user asks to remove the synchronization within kernel
     // run them as separate kernels since single kernel algorithm
     // will require the threads to synchronize between phases
-    if (use_cpu_barrier || !use_kernel_sync || is_recording) {
+    // user-defined reductions: for custom reduction operation it is required,
+    // to modify input buffer first before doing the reduction itself, use 3 step implementation.
+    if (use_cpu_barrier || !use_kernel_sync || is_recording || reduce_has_pre_operation) {
         // TODO: use cpu_barrier option with read_write kernel
         if (use_full_vector) {
             constexpr int vec_size = get_num_elements<T, 8>();
@@ -259,10 +271,10 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                                                            remote_ptrs_rank,
                                                                            kernel_barrier_data,
                                                                            comm_barrier_data,
+                                                                           reduction_op,
                                                                            count,
                                                                            count_per_rank,
-                                                                           it,
-                                                                           reduction_op);
+                                                                           it);
                     });
             });
 

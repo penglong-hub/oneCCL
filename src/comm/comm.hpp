@@ -818,6 +818,7 @@ public:
     atl_req_t& get_pipeline_recv_req() {
         return comm_impl->get_pipeline_recv_req();
     }
+
     bool is_multi_thread_instance() {
         return enable_multi_thread_instance;
     }
