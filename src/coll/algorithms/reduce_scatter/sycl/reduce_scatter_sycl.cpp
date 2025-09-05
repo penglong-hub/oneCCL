@@ -242,11 +242,6 @@ static sycl::event transpose(sycl::queue& q,
                              std::vector<sycl::event>& dep_events) {
     sycl::event e;
 
-    // nothing to do
-    if (nodes == 1 || ppn == 1) {
-        return e;
-    }
-
 /* almost same performance */
 #define USE_OOO_QUEUE 0
 #if USE_OOO_QUEUE
@@ -356,7 +351,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                           ccl_stream* global_stream,
                                           const vector_class<event>& deps,
                                           bool& done) {
-    event ev;
+    ccl::event ev;
     sycl::event e;
     done = true;
 
@@ -388,37 +383,9 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         rs_reduction = ccl::reduction::sum;
     }
 
-    // only do scale-out or small message sizes
-    if (node_comm->size() == 1) {
-        sycl_reduce_scatter_tune_attr scaleout_tune_attr = reduce_scatter_select_tune_attr(
-            recv_count * ccl_dtype.size() * r2r_comm->size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
-        ev = reduce_scatter_scaleout_sycl(
-            q, send_buf, recv_buf, recv_count, dtype, rs_reduction, comm, deps, true, scaleout_tune_attr, done);
-
-        if (reduction == ccl::reduction::avg) {
-            // set dependencies
-            std::vector<sycl::event> avg_deps_evs;
-            avg_deps_evs.push_back(ev.get_native());
-            // average divisor
-            int total_ranks = comm->size();
-            LOG_DEBUG(
-                "reduce_scatter_sycl calculate average on recv_count: ", recv_count, ", ranks: ", total_ranks);
-
-            sycl::event reduce_event = sycl_average(q, recv_buf, recv_count, total_ranks, dtype, avg_deps_evs);
-            ev = ccl::event::create_from_native(reduce_event);
-        }
-        return ev;
-    }
-
     bool __attribute__((unused)) in_place = (recv_buf == (char*)send_buf + recv_count * rank * ccl_dtype.size());
 
-#ifdef PRINT_TIMING
-    q.wait();
-    cpu_timer<1> ctimer;
-#endif // PRINT_TIMING
-
     const int buf_size = comm->get_scaleout_device_buf_size();
-    void* staging_buf = comm->get_scaleout_device_buf(q);
     size_t max_pack_count;
     if (total_size <= buf_size) {
         max_pack_count = recv_count;
@@ -431,9 +398,25 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         CCL_ASSERT(max_pack_count > 0);
     }
 
-    std::vector<event> evs;
     size_t displ = 0;
     int nchunks = (recv_count + max_pack_count - 1) / max_pack_count;
+
+    bool need_rearrange = nchunks > 1 || node_comm->size() > 1;
+    void* staging_buf = need_rearrange ? comm->get_scaleout_device_buf(q) : (void*)send_buf;
+
+    std::vector<ccl::event> evs;
+    // copy deps to evs
+    std::vector<sycl::event> dep_events = get_sycl_events(deps);
+    for (auto& e : dep_events) {
+        ev = ccl::event::create_from_native(e);
+        evs.push_back(std::move(ev));
+    }
+
+#ifdef PRINT_TIMING
+    q.wait();
+    cpu_timer<1> ctimer;
+#endif // PRINT_TIMING
+
     for (int i = 0; i < nchunks; i++) {
         size_t pack_count = i < nchunks - 1 ? max_pack_count : recv_count - displ;
 
@@ -441,73 +424,84 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         ctimer.start(0);
 #endif // PRINT_TIMING
 
-        // rearrange data to a staging buffer of same size
-        std::vector<sycl::event> dep_events = get_sycl_events(i == 0 ? deps : evs);
-        e = rearrange(q,
-                      send_buf,
-                      staging_buf,
-                      pack_count,
-                      displ,
-                      recv_count,
-                      dtype,
-                      r2r_comm->size(),
-                      node_comm->size(),
-                      dep_events);
+        if (need_rearrange) {
+            // rearrange data to a staging buffer of same size
+            std::vector<sycl::event> dep_events = get_sycl_events(evs);
+            e = rearrange(q,
+                          send_buf,
+                          staging_buf,
+                          pack_count,
+                          displ,
+                          recv_count,
+                          dtype,
+                          r2r_comm->size(),
+                          node_comm->size(),
+                          dep_events);
 
 #ifdef PRINT_TIMING
-        e.wait();
-        q.wait(); // for multiple kernels with out-of-order queue
-        ctimer.stop(0);
-        fprintf(stderr,
-                "[%d] rearrange takes %f us on data: %ld displ: %ld\n",
-                rank,
-                ctimer.get_us(0),
-                recv_count * world,
-                displ);
+            e.wait();
+            q.wait(); // for multiple kernels with out-of-order queue
+            ctimer.stop(0);
+            fprintf(stderr,
+                    "[%d] rearrange takes %f us on data: %ld displ: %ld\n",
+                    rank,
+                    ctimer.get_us(0),
+                    recv_count * world,
+                    displ);
 
-        ctimer.start(0);
+            ctimer.start(0);
 #endif // PRINT_TIMING
 
-        // scale up on each node
-        ev = ccl::event::create_from_native(e);
-        evs.push_back(std::move(ev));
-        size_t scaleup_recv_count = pack_count * r2r_comm->size();
-        void* scaleup_buf = (char*)staging_buf + scaleup_recv_count * node_comm->rank() * ccl_dtype.size();
-        sycl_coll_scaleup_attr coll_attr;
-        coll_attr.force_use_tmp = true;
-        ev = reduce_scatter_sycl_single_node(q,
-                                             staging_buf,
-                                             scaleup_buf,
-                                             scaleup_recv_count,
-                                             dtype,
-                                             rs_reduction,
-                                             node_comm.get(),
-                                             global_stream,
-                                             evs,
-                                             done,
-                                             coll_attr);
-        if (!done) {
-            // fallback
-            LOG_INFO("allreduce_sycl allgatherv was not done -- falling back");
-            return ev;
+            evs.clear();
+            ev = ccl::event::create_from_native(e);
+            evs.push_back(std::move(ev));
         }
 
-#ifdef PRINT_TIMING
-        ev.wait();
-        ctimer.stop(0);
-        fprintf(stderr,
-                "[%d] scale up takes %f us on %ld displ: %ld\n",
-                rank,
-                ctimer.get_us(0),
-                recv_count * r2r_comm->size(),
-                displ);
+        // scale up on each node
+        void* scaleup_buf;
+        if (node_comm->size() > 1) {
+            size_t scaleup_recv_count = pack_count * r2r_comm->size();
+            scaleup_buf = (char*)staging_buf + scaleup_recv_count * node_comm->rank() * ccl_dtype.size();
+            sycl_coll_scaleup_attr coll_attr;
+            coll_attr.force_use_tmp = true;
+            ev = reduce_scatter_sycl_single_node(q,
+                                                 staging_buf,
+                                                 scaleup_buf,
+                                                 scaleup_recv_count,
+                                                 dtype,
+                                                 rs_reduction,
+                                                 node_comm.get(),
+                                                 global_stream,
+                                                 evs,
+                                                 done,
+                                                 coll_attr);
+            if (!done) {
+                // fallback
+                LOG_INFO("allreduce_sycl allgatherv was not done -- falling back");
+                return ev;
+            }
 
-        ctimer.start(0);
+#ifdef PRINT_TIMING
+            ev.wait();
+            ctimer.stop(0);
+            fprintf(stderr,
+                    "[%d] scale up takes %f us on %ld displ: %ld\n",
+                    rank,
+                    ctimer.get_us(0),
+                    recv_count * r2r_comm->size(),
+                    displ);
+
+            ctimer.start(0);
 #endif // PRINT_TIMING
 
+            evs.clear();
+            evs.push_back(std::move(ev));
+        }
+        else {
+            scaleup_buf = staging_buf;
+        }
+
         // scale out
-        evs.clear();
-        evs.push_back(std::move(ev));
         sycl_reduce_scatter_tune_attr scaleout_tune_attr = reduce_scatter_select_tune_attr(
             pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
         void* scaleout_recv_buf = (char*)recv_buf + displ * ccl_dtype.size();
@@ -557,7 +551,8 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         }
     } // end of for
 
-    comm->put_scaleout_device_buf(staging_buf);
+    if (need_rearrange)
+        comm->put_scaleout_device_buf(staging_buf);
 
     return ev;
 }
