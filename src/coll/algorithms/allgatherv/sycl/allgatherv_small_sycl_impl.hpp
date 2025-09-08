@@ -4,32 +4,34 @@
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 
-template <typename T, int N>
+template <typename T>
 inline void gather_kernel(std::array<void*, MAX_NODE_RANKS> out,
                           std::array<void*, MAX_NODE_RANKS> in,
+                          const size_t comm_size,
                           size_t idx) {
-    T tmp_arr[N];
+    T tmp_arr[MAX_NODE_RANKS];
 
 #pragma unroll
     // copy from remote to local array
-    for (int i = 0; i < N; i++) {
+    for (int i = 0; i < comm_size; i++) {
         tmp_arr[i] = ((T*)in[i])[idx];
     }
 
 #pragma unroll
     // copy from local array to output
-    for (int i = 0; i < N; i++) {
+    for (int i = 0; i < comm_size; i++) {
         ((T*)out[i])[idx] = tmp_arr[i];
     }
 }
 
-template <typename T, int N, int vec_size, int use_block, int use_local_barrier, int use_global_barrier>
+template <typename T, int vec_size, int use_block, int use_local_barrier, int use_global_barrier>
 void inline gather(const void* send,
                    void* tmp,
                    std::array<void*, MAX_NODE_RANKS> out,
                    std::array<void*, MAX_NODE_RANKS> in,
                    ccl_kernel_barrier_data kernel_barrier_data,
                    const ccl_comm_barrier_data comm_barrier_data,
+                   const size_t comm_size,
                    const size_t copy_count,
                    const size_t main_count,
                    const size_t last_count,
@@ -71,47 +73,44 @@ void inline gather(const void* send,
     if (main_count == last_count) {
         // default case, all counts are equal
         if (use_block && idx < packed_main_count) {
-            gather_kernel<AT, N>(out, in, idx);
+            gather_kernel<AT>(out, in, comm_size, idx);
         }
         else {
             const size_t new_idx = idx + (vec_size - 1) * packed_main_count;
             if (new_idx < main_count) {
-                gather_kernel<T, N>(out, in, new_idx);
+                gather_kernel<T>(out, in, comm_size, new_idx);
             }
         }
     }
     else {
         // special case, the last block is bigger.
-        // restrict the compilation for 1 rank case,
-        // it is handled ouside of the kernels
-        if constexpr (N > 1) {
-            // first N - 1 blocks
+        // used in allreduce scale-out remainder handling
+        if (comm_size > 1) {
+            // first comm_size - 1 blocks
             if (use_block && idx < packed_main_count) {
-                gather_kernel<AT, N - 1>(out, in, idx);
+                gather_kernel<AT>(out, in, comm_size - 1, idx);
             }
             else {
                 const size_t new_idx = idx + (vec_size - 1) * packed_main_count;
                 if (new_idx < main_count) {
-                    gather_kernel<T, N - 1>(out, in, new_idx);
+                    gather_kernel<T>(out, in, comm_size - 1, new_idx);
                 }
             }
         }
-        // last block
+        int last_block = comm_size - 1;
         if (use_block && idx < packed_last_count) {
-            ((AT*)out[N - 1])[idx] = ((AT*)in[N - 1])[idx];
+            ((AT*)out[last_block])[idx] = ((AT*)in[last_block])[idx];
         }
         else {
             const size_t new_idx = idx + (vec_size - 1) * packed_last_count;
             if (new_idx < last_count) {
-                ((T*)out[N - 1])[new_idx] = ((T*)in[N - 1])[new_idx];
+                ((T*)out[last_block])[new_idx] = ((T*)in[last_block])[new_idx];
             }
         }
     }
 }
 
-// NE is the number of ranks in even_comm and
-// NP is the number of ranks in pair_comm
-template <typename T, int NE, int NP>
+template <typename T>
 ccl::event allgatherv_small_impl(sycl::queue& q,
                                  const void* send_buf,
                                  size_t send_count,
@@ -123,7 +122,6 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
                                  ccl_comm* comm,
                                  ccl_stream* global_stream,
                                  const ccl::vector_class<ccl::event>& deps) {
-    constexpr int N = NE * NP;
     //sycl::queue q = global_stream->get_native_stream();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -221,16 +219,17 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
                                 static_cast<void*>(static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
                         }
                     }
-                    gather<T, N, VS, use_block, LB, GB>(send_buf,
-                                                        local_tmp_buf_cpy,
-                                                        out_ptrs,
-                                                        remote_ptrs_cpy,
-                                                        kernel_barrier_data,
-                                                        comm_barrier_data,
-                                                        send_count,
-                                                        count,
-                                                        last_count,
-                                                        it);
+                    gather<T, VS, use_block, LB, GB>(send_buf,
+                                                     local_tmp_buf_cpy,
+                                                     out_ptrs,
+                                                     remote_ptrs_cpy,
+                                                     kernel_barrier_data,
+                                                     comm_barrier_data,
+                                                     comm_size,
+                                                     send_count,
+                                                     count,
+                                                     last_count,
+                                                     it);
                     if (is_recording && it.get_global_linear_id() == 0) {
                         *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                     }

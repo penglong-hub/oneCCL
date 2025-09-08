@@ -7,9 +7,7 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "coll/reduction/reduction.hpp"
 
-// NE is the number of ranks in even_comm and
-// NP is the number of ranks in pair_comm
-template <typename T, int NE, int NP>
+template <typename T>
 ccl::event allreduce_small_impl(const void *send_buf,
                                 void *recv_buf,
                                 size_t count,
@@ -18,7 +16,6 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                 ccl_comm *comm,
                                 ccl_stream *global_stream,
                                 const ccl::vector_class<ccl::event> &deps) {
-    constexpr int N = NE * NP;
     sycl::queue q = global_stream->get_native_stream();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -107,16 +104,18 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                 static_cast<uint8_t *>(remote_ptrs[rem_idx]) + offset_bytes);
                         }
                     }
-                    reduce_base<T, N, VS, use_block, LB, GB, 1, 1, AT>(send_buf,
-                                                                       recv_buf,
-                                                                       local_tmp_buf_cpy,
-                                                                       remote_ptrs_cpy,
-                                                                       remote_ptrs_cpy,
-                                                                       kernel_barrier_data,
-                                                                       comm_barrier_data,
-                                                                       reduction_op,
-                                                                       count,
-                                                                       it);
+                    reduce_base<T, VS, use_block, LB, GB, 1, AT>(send_buf,
+                                                                 recv_buf,
+                                                                 local_tmp_buf_cpy,
+                                                                 remote_ptrs_cpy,
+                                                                 remote_ptrs_cpy,
+                                                                 comm_size,
+                                                                 1 /* multiplier */,
+                                                                 kernel_barrier_data,
+                                                                 comm_barrier_data,
+                                                                 reduction_op,
+                                                                 count,
+                                                                 it);
                     if (is_recording && it.get_global_linear_id() == 0) {
                         *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                     }
@@ -235,7 +234,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
             const size_t count_per_rank =
                 count_per_rank_tmp + (comm_rank == comm_size - 1 ? count_rem : 0);
 
-            constexpr int vec_size_cp = vec_size * N;
+            const int vec_size_cp = vec_size * comm_size;
             const int wg_size = 16, sg_size = 16;
             const size_t kernel_threads_cp = count / vec_size_cp + count % vec_size_cp;
             const size_t kernel_threads_red = count_per_rank / vec_size + count_per_rank % vec_size;
@@ -263,18 +262,21 @@ ccl::event allreduce_small_impl(const void *send_buf,
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, wg_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
-                        // <vec_size, use_block, use_local_barrier, use_global_barrier, read_all, multiplier>
-                        reduce_base_general<T, N, vec_size, 1, 1, 1, 0, N>(send_buf,
-                                                                           recv_buf,
-                                                                           local_tmp_buf,
-                                                                           remote_ptrs_rank,
-                                                                           remote_ptrs_rank,
-                                                                           kernel_barrier_data,
-                                                                           comm_barrier_data,
-                                                                           reduction_op,
-                                                                           count,
-                                                                           count_per_rank,
-                                                                           it);
+                        // <vec_size, use_block, use_local_barrier, use_global_barrier, read_all>
+                        reduce_base_general<T, vec_size, 1, 1, 1, 0>(
+                            send_buf,
+                            recv_buf,
+                            local_tmp_buf,
+                            remote_ptrs_rank,
+                            remote_ptrs_rank,
+                            comm_size,
+                            comm_size /* copy_multiplier */,
+                            kernel_barrier_data,
+                            comm_barrier_data,
+                            reduction_op,
+                            count,
+                            count_per_rank,
+                            it);
                     });
             });
 
@@ -287,8 +289,8 @@ ccl::event allreduce_small_impl(const void *send_buf,
                         // global communication barrier across ranks
                         comm_barrier(comm_barrier_data_next, it);
 
-                        // <vec_size, multiplier>
-                        copy_data<T, vec_size, N>(recv_buf, local_tmp_buf, count, it);
+                        copy_data_internal<T, vec_size>(
+                            recv_buf, local_tmp_buf, comm_size /* copy_multiplier */, count, it);
                     });
             });
         }

@@ -4,9 +4,7 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 
-// NE is the number of ranks in even_comm and
-// NP is the number of ranks in pair_comm
-template <typename T, int NE, int NP>
+template <typename T>
 ccl::event reduce_scatter_small_impl(const void* send_buf,
                                      void* recv_buf,
                                      size_t recv_count,
@@ -16,7 +14,6 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                      ccl_comm* comm,
                                      ccl_stream* global_stream,
                                      const ccl::vector_class<ccl::event>& deps) {
-    constexpr int N = NE * NP;
     sycl::queue q = global_stream->get_native_stream();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -72,7 +69,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
         size_t kernel_threads_cp = count / vec_size + count % vec_size;
         size_t kernel_threads_rd = kernel_threads_cp;
         if (rem_count != 0) {
-            constexpr int vec_size_cp = vec_size * N;
+            const int vec_size_cp = vec_size * comm_size;
             kernel_threads_cp = copy_count / vec_size_cp + copy_count % vec_size_cp;
             kernel_threads_rd = reduce_count / vec_size + reduce_count % vec_size;
         }
@@ -123,16 +120,18 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                     static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
                             }
                         }
-                        reduce_base<T, N, VS, use_block, LB, GB, 1, N>(send_buf,
-                                                                       recv_buf,
-                                                                       local_tmp_buf_cpy,
-                                                                       remote_ptrs_offset_cpy,
-                                                                       remote_ptrs_offset_cpy,
-                                                                       kernel_barrier_data,
-                                                                       comm_barrier_data,
-                                                                       reduction_op,
-                                                                       count,
-                                                                       it);
+                        reduce_base<T, VS, use_block, LB, GB, 1>(send_buf,
+                                                                 recv_buf,
+                                                                 local_tmp_buf_cpy,
+                                                                 remote_ptrs_offset_cpy,
+                                                                 remote_ptrs_offset_cpy,
+                                                                 comm_size,
+                                                                 comm_size /* copy_multiplier */,
+                                                                 kernel_barrier_data,
+                                                                 comm_barrier_data,
+                                                                 reduction_op,
+                                                                 count,
+                                                                 it);
                         if (is_recording && it.get_global_linear_id() == 0) {
                             *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                         }
@@ -159,17 +158,19 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                     static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
                             }
                         }
-                        reduce_base_general<T, N, vec_size, use_block, LB, GB, 1, N>(send_buf,
-                                                                                     recv_buf,
-                                                                                     local_tmp_buf_cpy,
-                                                                                     remote_ptrs_offset_cpy,
-                                                                                     remote_ptrs_offset_cpy,
-                                                                                     kernel_barrier_data,
-                                                                                     comm_barrier_data,
-                                                                                     reduction_op,
-                                                                                     copy_count,
-                                                                                     reduce_count,
-                                                                                     it);
+                        reduce_base_general<T, vec_size, use_block, LB, GB, 1>(send_buf,
+                                                                               recv_buf,
+                                                                               local_tmp_buf_cpy,
+                                                                               remote_ptrs_offset_cpy,
+                                                                               remote_ptrs_offset_cpy,
+                                                                               comm_size,
+                                                                               comm_size /* copy_multiplier */,
+                                                                               kernel_barrier_data,
+                                                                               comm_barrier_data,
+                                                                               reduction_op,
+                                                                               copy_count,
+                                                                               reduce_count,
+                                                                               it);
                         if (is_recording && it.get_global_linear_id() == 0) {
                             *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                         }

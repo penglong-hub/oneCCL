@@ -87,10 +87,10 @@ ccl::event allreduce_small(const void *send_buf,
         LOG_DEBUG("invoking allreduce_small");
     }
 
-    auto lambda = [&]<typename T, int NE, int NP>() {
-        return allreduce_small_impl<T, NE, NP>(
+    auto lambda = [&]<typename T>() {
+        return allreduce_small_impl<T>(
             send_buf, recv_buf, count, dtype, reduction, comm, global_stream, deps);
     };
 
-    return invoke_collective(lambda, comm, dtype);
+    return invoke_collective(lambda, dtype);
 }

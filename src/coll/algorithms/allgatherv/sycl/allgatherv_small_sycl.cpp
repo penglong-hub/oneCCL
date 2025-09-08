@@ -71,9 +71,9 @@ ccl::event allgatherv_small(sycl::queue& q,
         LOG_DEBUG("invoking allgatherv_small");
     }
 
-    auto lambda = [&]<typename T, int NE, int NP>() {
-        return allgatherv_small_impl<T, NE, NP>(
+    auto lambda = [&]<typename T>() {
+        return allgatherv_small_impl<T>(
             q, send_buf, send_count, recv_buf, recv_counts, orig_count, offset, dtype, comm, global_stream, deps);
     };
-    return invoke_collective(lambda, comm, dtype);
+    return invoke_collective(lambda, dtype);
 }

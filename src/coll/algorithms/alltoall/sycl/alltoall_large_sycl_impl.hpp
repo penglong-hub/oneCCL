@@ -50,19 +50,21 @@ DataType divide_round_up(DataType x, DataType y) {
     return (x + y - 1) / y;
 }
 
-template <typename DataType, size_t N_RANKS>
-std::vector<sycl::event> alltoall_memcpy_write(sycl::queue &queue,
-                                               const std::array<DataType *, N_RANKS> &send_bufs,
-                                               std::array<DataType *, N_RANKS> &recv_bufs,
-                                               size_t per_rank_count,
-                                               size_t rank,
-                                               sycl::event &dep) {
+template <typename DataType>
+std::vector<sycl::event> alltoall_memcpy_write(
+    sycl::queue &queue,
+    const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
+    std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
+    const size_t per_rank_count,
+    const size_t rank,
+    const size_t comm_size,
+    sycl::event &dep) {
     std::vector<sycl::event> events;
     events.reserve(recv_bufs.size());
 
     DataType *send_buf = send_bufs[rank];
 
-    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
         DataType *recv_buf = recv_bufs[buffer_index];
 
         size_t recv_offset = rank * per_rank_count;
@@ -75,18 +77,20 @@ std::vector<sycl::event> alltoall_memcpy_write(sycl::queue &queue,
     return events;
 }
 
-template <typename DataType, size_t N_RANKS>
-std::vector<sycl::event> alltoall_memcpy_read(sycl::queue &queue,
-                                              const std::array<DataType *, N_RANKS> &send_bufs,
-                                              std::array<DataType *, N_RANKS> &recv_bufs,
-                                              size_t per_rank_count,
-                                              size_t rank,
-                                              sycl::event &dep) {
+template <typename DataType>
+std::vector<sycl::event> alltoall_memcpy_read(
+    sycl::queue &queue,
+    const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
+    std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
+    const size_t per_rank_count,
+    const size_t rank,
+    const size_t comm_size,
+    sycl::event &dep) {
     std::vector<sycl::event> events;
     events.reserve(send_bufs.size());
     DataType *recv_buf = recv_bufs[rank];
 
-    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
         DataType *send_buf = send_bufs[buffer_index];
 
         size_t recv_offset = buffer_index * per_rank_count;
@@ -99,13 +103,14 @@ std::vector<sycl::event> alltoall_memcpy_read(sycl::queue &queue,
     return events;
 }
 
-template <size_t vec_size, typename DataType, size_t N_RANKS>
+template <size_t vec_size, typename DataType>
 std::vector<sycl::event> alltoall_vec_write_aligned(
     sycl::queue &queue,
-    const std::array<DataType *, N_RANKS> &send_bufs,
-    std::array<DataType *, N_RANKS> &recv_bufs,
-    size_t per_rank_count,
-    size_t rank,
+    const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
+    std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
+    const size_t per_rank_count,
+    const size_t rank,
+    const size_t comm_size,
     sycl::event &dep) {
     CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
 
@@ -116,7 +121,7 @@ std::vector<sycl::event> alltoall_vec_write_aligned(
         cgh.parallel_for(sycl::range<1>(per_rank_count / vec_size), [=](sycl::id<1> idx) {
             size_t start_idx = idx * vec_size;
 #pragma unroll
-            for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+            for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                 sycl::vec<DataType, vec_size> data = *static_cast<sycl::vec<DataType, vec_size> *>(
                     (void *)&send_bufs[rank][buffer_index * per_rank_count + start_idx]);
                 *(sycl::vec<DataType, vec_size> *)static_cast<void *>(
@@ -126,13 +131,15 @@ std::vector<sycl::event> alltoall_vec_write_aligned(
     }) };
 }
 
-template <size_t vec_size, typename DataType, size_t N_RANKS>
-std::vector<sycl::event> alltoall_vec_read_aligned(sycl::queue &queue,
-                                                   const std::array<DataType *, N_RANKS> &send_bufs,
-                                                   std::array<DataType *, N_RANKS> &recv_bufs,
-                                                   size_t per_rank_count,
-                                                   size_t rank,
-                                                   sycl::event &dep) {
+template <size_t vec_size, typename DataType>
+std::vector<sycl::event> alltoall_vec_read_aligned(
+    sycl::queue &queue,
+    const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
+    std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
+    size_t per_rank_count,
+    size_t rank,
+    const size_t comm_size,
+    sycl::event &dep) {
     CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
 
     return { queue.submit([&](sycl::handler &cgh) {
@@ -142,7 +149,7 @@ std::vector<sycl::event> alltoall_vec_read_aligned(sycl::queue &queue,
         cgh.parallel_for(sycl::range<1>(per_rank_count / vec_size), [=](sycl::id<1> idx) {
             size_t start_idx = idx * vec_size;
 #pragma unroll
-            for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+            for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                 sycl::vec<DataType, vec_size> data = *static_cast<sycl::vec<DataType, vec_size> *>(
                     (void *)&send_bufs[buffer_index][rank * per_rank_count + start_idx]);
 
@@ -153,18 +160,19 @@ std::vector<sycl::event> alltoall_vec_read_aligned(sycl::queue &queue,
     }) };
 }
 
-template <typename DataType, size_t N_RANKS>
-void calculate_peel_counts(const std::array<DataType *, N_RANKS> &buf_to_peel,
-                           std::array<size_t, N_RANKS> &peel_front_count,
+template <typename DataType>
+void calculate_peel_counts(const std::array<DataType *, MAX_NODE_RANKS> &buf_to_peel,
+                           std::array<size_t, MAX_NODE_RANKS> &peel_front_count,
                            size_t alignment_bytes,
-                           size_t per_rank_count) {
+                           size_t per_rank_count,
+                           const size_t comm_size) {
     CCL_THROW_IF_NOT(alignment_bytes != 0, "alignment cannot be 0");
 
     size_t alignment_elements = alignment_bytes / sizeof(DataType);
     CCL_THROW_IF_NOT((alignment_bytes % sizeof(DataType)) == 0,
                      "alignment must be a multiple of DataType size");
 
-    for (size_t i = 0; i < N_RANKS; ++i) {
+    for (size_t i = 0; i < comm_size; ++i) {
         // calculate aligned pointers
         uintptr_t ptr_val = reinterpret_cast<uintptr_t>(buf_to_peel[i]);
         // the first vector is always peeled
@@ -192,13 +200,14 @@ void calculate_peel_counts(const std::array<DataType *, N_RANKS> &buf_to_peel,
     }
 }
 
-template <typename DataType, size_t N_RANKS>
-bool check_all_aligned(std::array<size_t, N_RANKS> &peel_front_count,
+template <typename DataType>
+bool check_all_aligned(std::array<size_t, MAX_NODE_RANKS> &peel_front_count,
                        size_t max_peel_loop_count,
                        DataType *local_buffer,
                        size_t alignment_bytes,
                        size_t per_rank_count,
-                       size_t vec_size_bytes) {
+                       size_t vec_size_bytes,
+                       const size_t comm_size) {
     // local buffer needs to meet alignment for sycl_vec
     bool local_buf_vec_aligned = (reinterpret_cast<uintptr_t>(local_buffer) % vec_size_bytes) == 0;
     // end needs to be aligned on vec_size_bytes to produce no remainder
@@ -206,7 +215,7 @@ bool check_all_aligned(std::array<size_t, N_RANKS> &peel_front_count,
     // initial value, to be modified
     bool are_all_ranks_aligned = is_count_alignment_mul && local_buf_vec_aligned;
 
-    for (size_t i = 0; i < N_RANKS; ++i) {
+    for (size_t i = 0; i < comm_size; ++i) {
         LOG_TRACE("peel_front_count[", i, "] = ", peel_front_count[i]);
         // additional precondition check
         CCL_THROW_IF_NOT(peel_front_count[i] <= max_peel_loop_count,
@@ -227,28 +236,29 @@ bool check_all_aligned(std::array<size_t, N_RANKS> &peel_front_count,
     return are_all_ranks_aligned;
 }
 
-template <size_t vec_size, typename DataType, size_t N_RANKS>
+template <size_t vec_size, typename DataType>
 std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
-                                            const std::array<DataType *, N_RANKS> &send_bufs,
-                                            std::array<DataType *, N_RANKS> &recv_bufs,
-                                            size_t per_rank_count,
-                                            size_t rank,
+                                            const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
+                                            std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
+                                            const size_t per_rank_count,
+                                            const size_t rank,
+                                            const size_t comm_size,
                                             sycl::event &dep,
                                             bool is_multi_thread = false) {
     CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
     constexpr size_t vec_size_bytes = vec_size * sizeof(DataType);
 
-    std::array<size_t, N_RANKS> peel_front_count{};
-    std::array<DataType *, N_RANKS> peel_offsets{};
+    std::array<size_t, MAX_NODE_RANKS> peel_front_count{};
+    std::array<DataType *, MAX_NODE_RANKS> peel_offsets{};
 
-    for (size_t i = 0; i < N_RANKS; ++i) {
+    for (size_t i = 0; i < comm_size; ++i) {
         peel_offsets[i] = &recv_bufs[i][rank * per_rank_count];
     }
 
     size_t alignment_bytes = get_alignment_bytes(vec_size_bytes);
 
-    calculate_peel_counts<DataType, N_RANKS>(
-        peel_offsets, peel_front_count, alignment_bytes, per_rank_count);
+    calculate_peel_counts<DataType>(
+        peel_offsets, peel_front_count, alignment_bytes, per_rank_count, comm_size);
 
     size_t max_peel_loop_vec_count = divide_round_up(alignment_bytes, vec_size_bytes);
     size_t max_peel_loop_count = max_peel_loop_vec_count * vec_size;
@@ -258,12 +268,13 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                                                    send_bufs[rank],
                                                    alignment_bytes,
                                                    per_rank_count,
-                                                   vec_size_bytes);
+                                                   vec_size_bytes,
+                                                   comm_size);
     if (are_all_ranks_aligned) {
         // aligned data, no reason to peel
         // fallback to simpler implementation for performance reasons
-        return alltoall_vec_write_aligned<vec_size, DataType, N_RANKS>(
-            queue, send_bufs, recv_bufs, per_rank_count, rank, dep);
+        return alltoall_vec_write_aligned<vec_size, DataType>(
+            queue, send_bufs, recv_bufs, per_rank_count, rank, comm_size, dep);
     }
 
     size_t aligned_loop_count = per_rank_count / vec_size;
@@ -289,7 +300,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                 cgh.depends_on(dep);
                 cgh.parallel_for(sycl::range<1>(max_peel_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // peel front
                         size_t start_send = buffer_index * per_rank_count;
                         size_t start_recv = rank * per_rank_count;
@@ -309,7 +320,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                 cgh.depends_on(dep);
                 cgh.parallel_for(sycl::range<1>(aligned_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // handle aligned data
                         size_t start_idx = idx * vec_size + peel_front_count[buffer_index];
                         size_t start_send_idx = buffer_index * per_rank_count + start_idx;
@@ -334,7 +345,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                 cgh.depends_on(dep);
                 cgh.parallel_for(sycl::range<1>(end_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // peel back
                         size_t start_idx =
                             peel_front_count[buffer_index] + aligned_loop_count * vec_size;
@@ -365,7 +376,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                 // therefore, there is no remainder to handle
                 cgh.parallel_for(sycl::range<1>(max_peel_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // peel front
                         size_t start_send = buffer_index * per_rank_count;
                         size_t start_recv = rank * per_rank_count;
@@ -384,7 +395,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                 // therefore, there is no remainder to handle
                 cgh.parallel_for(sycl::range<1>(aligned_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // handle aligned data
                         size_t start_idx = idx * vec_size + peel_front_count[buffer_index];
                         size_t start_send_idx = buffer_index * per_rank_count + start_idx;
@@ -408,7 +419,7 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
                 // therefore, there is no remainder to handle
                 cgh.parallel_for(sycl::range<1>(end_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // peel back
                         size_t start_idx =
                             peel_front_count[buffer_index] + aligned_loop_count * vec_size;
@@ -428,28 +439,29 @@ std::vector<sycl::event> alltoall_vec_write(sycl::queue &queue,
     }
 }
 
-template <size_t vec_size, typename DataType, size_t N_RANKS>
+template <size_t vec_size, typename DataType>
 std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
-                                           const std::array<DataType *, N_RANKS> &send_bufs,
-                                           std::array<DataType *, N_RANKS> &recv_bufs,
-                                           size_t per_rank_count,
-                                           size_t rank,
+                                           const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
+                                           std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
+                                           const size_t per_rank_count,
+                                           const size_t rank,
+                                           const size_t comm_size,
                                            sycl::event &dep,
                                            bool is_multi_thread = false) {
     CCL_THROW_IF_NOT(vec_size > 0, "vec_size has to be a positive value");
     constexpr size_t vec_size_bytes = vec_size * sizeof(DataType);
 
-    std::array<size_t, N_RANKS> peel_front_count{};
-    std::array<DataType *, N_RANKS> peel_offsets{};
+    std::array<size_t, MAX_NODE_RANKS> peel_front_count{};
+    std::array<DataType *, MAX_NODE_RANKS> peel_offsets{};
 
-    for (size_t i = 0; i < N_RANKS; ++i) {
+    for (size_t i = 0; i < comm_size; ++i) {
         peel_offsets[i] = &send_bufs[i][rank * per_rank_count];
     }
 
     size_t alignment_bytes = get_alignment_bytes(vec_size_bytes);
 
-    calculate_peel_counts<DataType, N_RANKS>(
-        peel_offsets, peel_front_count, alignment_bytes, per_rank_count);
+    calculate_peel_counts<DataType>(
+        peel_offsets, peel_front_count, alignment_bytes, per_rank_count, comm_size);
 
     size_t max_peel_loop_vec_count = divide_round_up(alignment_bytes, vec_size_bytes);
     size_t max_peel_loop_count = max_peel_loop_vec_count * vec_size;
@@ -459,12 +471,13 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
                                                    recv_bufs[rank],
                                                    alignment_bytes,
                                                    per_rank_count,
-                                                   vec_size_bytes);
+                                                   vec_size_bytes,
+                                                   comm_size);
     if (are_all_ranks_aligned) {
         // aligned data, no reason to peel
         // fallback to simpler implementation for performance reasons
-        return alltoall_vec_read_aligned<vec_size, DataType, N_RANKS>(
-            queue, send_bufs, recv_bufs, per_rank_count, rank, dep);
+        return alltoall_vec_read_aligned<vec_size, DataType>(
+            queue, send_bufs, recv_bufs, per_rank_count, rank, comm_size, dep);
     }
 
     size_t aligned_loop_count = per_rank_count / vec_size;
@@ -490,7 +503,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
                 cgh.depends_on(dep);
                 cgh.parallel_for(sycl::range<1>(max_peel_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // peel front
                         size_t start_recv = buffer_index * per_rank_count;
                         size_t start_send = rank * per_rank_count;
@@ -512,7 +525,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
                 // therefore, there is no remainder to handle
                 cgh.parallel_for(sycl::range<1>(aligned_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // handle aligned data
                         size_t start_idx = idx * vec_size + peel_front_count[buffer_index];
                         size_t start_recv_idx = buffer_index * per_rank_count + start_idx;
@@ -538,7 +551,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
                 cgh.depends_on(dep);
                 cgh.parallel_for(sycl::range<1>(end_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // peel back
                         size_t start_idx =
                             peel_front_count[buffer_index] + aligned_loop_count * vec_size;
@@ -569,7 +582,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
                 // therefore, there is no remainder to handle
                 cgh.parallel_for(sycl::range<1>(max_peel_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // peel front
                         size_t start_recv = buffer_index * per_rank_count;
                         size_t start_send = rank * per_rank_count;
@@ -588,7 +601,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
                 // therefore, there is no remainder to handle
                 cgh.parallel_for(sycl::range<1>(aligned_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // handle aligned data
                         size_t start_idx = idx * vec_size + peel_front_count[buffer_index];
                         size_t start_recv_idx = buffer_index * per_rank_count + start_idx;
@@ -613,7 +626,7 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
                 // therefore, there is no remainder to handle
                 cgh.parallel_for(sycl::range<1>(end_loop_count), [=](sycl::id<1> idx) {
 #pragma unroll
-                    for (size_t buffer_index = 0; buffer_index < N_RANKS; ++buffer_index) {
+                    for (size_t buffer_index = 0; buffer_index < comm_size; ++buffer_index) {
                         // peel back
                         size_t start_idx =
                             peel_front_count[buffer_index] + aligned_loop_count * vec_size;
@@ -633,23 +646,24 @@ std::vector<sycl::event> alltoall_vec_read(sycl::queue &queue,
     }
 }
 
-template <size_t vec_size, typename DataType, size_t N_RANKS>
+template <size_t vec_size, typename DataType>
 std::vector<sycl::event> alltoall_large_vec_size_impl(
     sycl::queue &queue,
-    const std::array<DataType *, N_RANKS> &send_bufs,
-    std::array<DataType *, N_RANKS> &recv_bufs,
-    size_t count,
-    size_t rank,
+    const std::array<DataType *, MAX_NODE_RANKS> &send_bufs,
+    std::array<DataType *, MAX_NODE_RANKS> &recv_bufs,
+    const size_t count,
+    const size_t rank,
+    const size_t comm_size,
     sycl::event &dep,
     bool is_multi_thread = false) {
     switch (ccl::global_data::env().sycl_alltoall_protocol) {
         case ccl_sycl_alltoall_protocol::read: {
             return alltoall_vec_read<vec_size>(
-                queue, send_bufs, recv_bufs, count, rank, dep, is_multi_thread);
+                queue, send_bufs, recv_bufs, count, rank, comm_size, dep, is_multi_thread);
         }
         case ccl_sycl_alltoall_protocol::write: {
             return alltoall_vec_write<vec_size>(
-                queue, send_bufs, recv_bufs, count, rank, dep, is_multi_thread);
+                queue, send_bufs, recv_bufs, count, rank, comm_size, dep, is_multi_thread);
         }
         default: {
             CCL_THROW("unknown alltoall protocol type");
@@ -659,7 +673,7 @@ std::vector<sycl::event> alltoall_large_vec_size_impl(
     CCL_THROW("unknown alltoall protocol type");
 }
 
-template <typename T, size_t N_RANKS>
+template <typename T>
 ccl::event alltoall_large_impl(const void *send_buf,
                                void *recv_buf,
                                size_t count,
@@ -675,10 +689,11 @@ ccl::event alltoall_large_impl(const void *send_buf,
     sycl::queue q = global_stream->get_native_stream();
 
     std::vector<void *> ptrs{ (void *)send_buf, (T *)recv_buf }; // index 0 and 1
-    size_t rank = node_comm->rank();
+    const size_t rank = node_comm->rank();
+    const size_t comm_size = node_comm->size();
 
-    std::array<T *, N_RANKS> send_pointers;
-    std::array<T *, N_RANKS> recv_pointers;
+    std::array<T *, MAX_NODE_RANKS> send_pointers;
+    std::array<T *, MAX_NODE_RANKS> recv_pointers;
 
     if (comm->is_multi_thread_instance() == true) {
         ccl::global_data::get().shared_data->do_ipc_exchangeExt(
@@ -687,7 +702,7 @@ ccl::event alltoall_large_impl(const void *send_buf,
             global_stream,
             ptrs,
             comm->global_current_id);
-        send_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, N_RANKS>(
+        send_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, MAX_NODE_RANKS>(
             node_comm,
             ccl::global_data::get().shared_data->hash_table,
             0,
@@ -696,7 +711,7 @@ ccl::event alltoall_large_impl(const void *send_buf,
             comm->global_current_id,
             comm->get_even_comm(),
             comm->get_pair_comm());
-        recv_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, N_RANKS>(
+        recv_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, MAX_NODE_RANKS>(
             node_comm,
             ccl::global_data::get().shared_data->hash_table,
             0,
@@ -712,16 +727,23 @@ ccl::event alltoall_large_impl(const void *send_buf,
     }
     else {
         auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
-        send_pointers = get_ipc_ptrs<T, N_RANKS>(node_comm, 0, (void *)send_buf, sched);
-        recv_pointers = get_ipc_ptrs<T, N_RANKS>(node_comm, 1, (void *)recv_buf, sched);
+        send_pointers = get_ipc_ptrs<T, MAX_NODE_RANKS>(node_comm, 0, (void *)send_buf, sched);
+        recv_pointers = get_ipc_ptrs<T, MAX_NODE_RANKS>(node_comm, 1, (void *)recv_buf, sched);
     }
     auto dep = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
     constexpr size_t vec_size =
         std::max(static_cast<size_t>(8 / sizeof(T)), static_cast<size_t>(1));
 
-    std::vector<sycl::event> kernel_events = alltoall_large_vec_size_impl<vec_size>(
-        q, send_pointers, recv_pointers, count, rank, dep, comm->is_multi_thread_instance());
+    std::vector<sycl::event> kernel_events =
+        alltoall_large_vec_size_impl<vec_size>(q,
+                                               send_pointers,
+                                               recv_pointers,
+                                               count,
+                                               rank,
+                                               comm_size,
+                                               dep,
+                                               comm->is_multi_thread_instance());
 
     sycl::event barrier_event2 = invoke_barrier(node_comm, q, kernel_events, is_cpu_barrier);
 
