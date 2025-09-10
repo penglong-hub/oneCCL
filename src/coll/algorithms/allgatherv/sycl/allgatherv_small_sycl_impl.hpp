@@ -112,7 +112,8 @@ void inline gather(const void* send,
 // NE is the number of ranks in even_comm and
 // NP is the number of ranks in pair_comm
 template <typename T, int NE, int NP>
-ccl::event allgatherv_small_impl(const void* send_buf,
+ccl::event allgatherv_small_impl(sycl::queue& q,
+                                 const void* send_buf,
                                  size_t send_count,
                                  void* recv_buf,
                                  const ccl::vector_class<size_t>& recv_counts,
@@ -123,7 +124,7 @@ ccl::event allgatherv_small_impl(const void* send_buf,
                                  ccl_stream* global_stream,
                                  const ccl::vector_class<ccl::event>& deps) {
     constexpr int N = NE * NP;
-    sycl::queue q = global_stream->get_native_stream();
+    //sycl::queue q = global_stream->get_native_stream();
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const size_t dsize = ccl_dtype.size();

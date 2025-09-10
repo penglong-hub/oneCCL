@@ -41,8 +41,17 @@ inline sycl::event allreduce_ring_blocking(sycl::queue &q,
     recv_counts.push_back(last_block_count);
 
     void *send_local_buf = recv_local_buf;
-    sycl::event ag_event = allgatherv_ring_blocking<T>(
-        q, send_local_buf, ag_send_count, recv_buf, recv_counts, dtype, comm, vector_events, done);
+    sycl::event ag_event = allgatherv_ring_blocking<T>(q,
+                                                       send_local_buf,
+                                                       ag_send_count,
+                                                       recv_buf,
+                                                       recv_counts,
+                                                       ag_send_count,
+                                                       0,
+                                                       dtype,
+                                                       comm,
+                                                       vector_events,
+                                                       done);
 
     done = true;
     return ag_event;
@@ -91,7 +100,6 @@ inline sycl::event allreduce_ring_nonblocking(sycl::queue &q,
     recv_counts.push_back(last_block_count);
 
     void *send_local_buf = recv_local_buf;
-    std::vector<size_t> offsets;
     sycl_allgatherv_tune_attr ag_tune_attr = { allgatherv_scaleout_algo::ring,
                                                tune_attr.pipeline_chunk_size };
     sycl::event ag_event = allgatherv_ring_nonblocking<T>(q,
@@ -99,7 +107,8 @@ inline sycl::event allreduce_ring_nonblocking(sycl::queue &q,
                                                           ag_send_count,
                                                           recv_buf,
                                                           recv_counts,
-                                                          offsets,
+                                                          ag_send_count,
+                                                          0,
                                                           dtype,
                                                           comm,
                                                           vector_events,

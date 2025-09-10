@@ -53,7 +53,8 @@ ccl::event run_allgatherv_small(ccl::datatype dtype,
 
 #include "coll/algorithms/allgatherv/sycl/allgatherv_small_sycl_impl.hpp"
 
-ccl::event allgatherv_small(const void* send_buf,
+ccl::event allgatherv_small(sycl::queue& q,
+                            const void* send_buf,
                             size_t send_count,
                             void* recv_buf,
                             const ccl::vector_class<size_t>& recv_counts,
@@ -74,7 +75,7 @@ ccl::event allgatherv_small(const void* send_buf,
 
     auto lambda = [&]<typename T, int NE, int NP>() {
         return allgatherv_small_impl<T, NE, NP>(
-            send_buf, send_count, recv_buf, recv_counts, orig_count, offset, dtype, comm, global_stream, deps);
+            q, send_buf, send_count, recv_buf, recv_counts, orig_count, offset, dtype, comm, global_stream, deps);
     };
     return invoke_collective(lambda, comm, dtype);
 }
