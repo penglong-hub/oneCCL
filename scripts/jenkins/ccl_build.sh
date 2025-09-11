@@ -24,7 +24,7 @@ then
 fi    
 which gcc && gcc -v
 
-source ${WORKSPACE}/scripts/jenkins/fake_container.sh
+source "${WORKSPACE}/scripts/jenkins/fake_container.sh" || source "${WORKSPACE}/deps/libccl/scripts/jenkins/fake_container.sh"
 
 if [ $compiler == "ccl_build_gnu_4.8.5" ] 
 then
