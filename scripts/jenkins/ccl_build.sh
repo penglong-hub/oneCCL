@@ -24,7 +24,14 @@ then
 fi    
 which gcc && gcc -v
 
-source "${WORKSPACE}/scripts/jenkins/fake_container.sh" || source "${WORKSPACE}/deps/libccl/scripts/jenkins/fake_container.sh"
+if [ -f "${WORKSPACE}/scripts/jenkins/fake_container.sh" ]; then
+    source "${WORKSPACE}/scripts/jenkins/fake_container.sh"
+elif [ -f "${WORKSPACE}/deps/libccl/scripts/jenkins/fake_container.sh" ]; then
+    source "${WORKSPACE}/deps/libccl/scripts/jenkins/fake_container.sh"
+else
+    echo "ERROR: Could not find fake_container.sh script in either location."
+    exit 1
+fi
 
 if [ $compiler == "ccl_build_gnu_4.8.5" ] 
 then
