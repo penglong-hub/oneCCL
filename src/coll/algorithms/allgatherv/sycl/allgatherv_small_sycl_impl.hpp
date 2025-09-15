@@ -110,6 +110,115 @@ void inline gather(const void* send,
     }
 }
 
+/* EXPERIMENTAL START */
+
+template <typename T, int N>
+inline void gather_kernel_static(std::array<void*, MAX_NODE_RANKS> out,
+                                 std::array<void*, MAX_NODE_RANKS> in,
+                                 size_t idx) {
+    T tmp_arr[N];
+
+#pragma unroll
+    // copy from remote to local array
+    for (int i = 0; i < N; i++) {
+        tmp_arr[i] = ((T*)in[i])[idx];
+    }
+
+#pragma unroll
+    // copy from local array to output
+    for (int i = 0; i < N; i++) {
+        ((T*)out[i])[idx] = tmp_arr[i];
+    }
+}
+
+template <typename T, int N, int vec_size, int use_block, int use_local_barrier, int use_global_barrier>
+void inline gather_static(const void* send,
+                          void* tmp,
+                          std::array<void*, MAX_NODE_RANKS> out,
+                          std::array<void*, MAX_NODE_RANKS> in,
+                          ccl_kernel_barrier_data kernel_barrier_data,
+                          const ccl_comm_barrier_data comm_barrier_data,
+                          const size_t copy_count,
+                          const size_t main_count,
+                          const size_t last_count,
+                          const sycl::nd_item<1> it) {
+    const size_t idx = it.get_global_linear_id();
+    using AT = sycl::vec<T, vec_size>;
+
+    const size_t packed_copy_count = copy_count / vec_size;
+    const size_t packed_main_count = main_count / vec_size;
+    const size_t packed_last_count = last_count / vec_size;
+
+    if (use_local_barrier) {
+        // copy data from send buffer to tmp buffer
+        if (use_block && idx < packed_copy_count) {
+            ((AT*)tmp)[idx] = ((AT*)send)[idx];
+        }
+        else {
+            const size_t new_idx = idx + (vec_size - 1) * packed_copy_count;
+            if (new_idx < copy_count) {
+                ((T*)tmp)[new_idx] = ((T*)send)[new_idx];
+            }
+        }
+
+        // local barrier within gpu
+        kernel_barrier(kernel_barrier_data.get_sync_ptr(), it);
+    }
+
+    if (use_global_barrier) {
+        // global communication barrier across ranks
+        comm_barrier(comm_barrier_data, it);
+    }
+
+    // reset local barrier counter
+    if (use_local_barrier && idx == 0) {
+        kernel_barrier_data.reset_sync_data();
+    }
+
+    // gather kernel
+    if (main_count == last_count) {
+        // default case, all counts are equal
+        if (use_block && idx < packed_main_count) {
+            gather_kernel_static<AT, N>(out, in, idx);
+        }
+        else {
+            const size_t new_idx = idx + (vec_size - 1) * packed_main_count;
+            if (new_idx < main_count) {
+                gather_kernel_static<T, N>(out, in, new_idx);
+            }
+        }
+    }
+    else {
+        // special case, the last block is bigger.
+        // restrict the compilation for 1 rank case,
+        // it is handled ouside of the kernels
+        if constexpr (N > 1) {
+            // first N - 1 blocks
+            if (use_block && idx < packed_main_count) {
+                gather_kernel_static<AT, N - 1>(out, in, idx);
+            }
+            else {
+                const size_t new_idx = idx + (vec_size - 1) * packed_main_count;
+                if (new_idx < main_count) {
+                    gather_kernel_static<T, N - 1>(out, in, new_idx);
+                }
+            }
+        }
+        // last block
+        if (use_block && idx < packed_last_count) {
+            ((AT*)out[N - 1])[idx] = ((AT*)in[N - 1])[idx];
+        }
+        else {
+            const size_t new_idx = idx + (vec_size - 1) * packed_last_count;
+            if (new_idx < last_count) {
+                ((T*)out[N - 1])[new_idx] = ((T*)in[N - 1])[new_idx];
+            }
+        }
+    }
+}
+
+/* EXPERIMENTAL END */
+
 template <typename T>
 ccl::event allgatherv_small_impl(sycl::queue& q,
                                  const void* send_buf,
@@ -219,17 +328,20 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
                                 static_cast<void*>(static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
                         }
                     }
-                    gather<T, VS, use_block, LB, GB>(send_buf,
-                                                     local_tmp_buf_cpy,
-                                                     out_ptrs,
-                                                     remote_ptrs_cpy,
-                                                     kernel_barrier_data,
-                                                     comm_barrier_data,
-                                                     comm_size,
-                                                     send_count,
-                                                     count,
-                                                     last_count,
-                                                     it);
+                    static_for_each_tile(
+                        [&]<int TILES>() {
+                            gather_static<T, TILES, VS, use_block, LB, GB>(send_buf,
+                                                                           local_tmp_buf_cpy,
+                                                                           out_ptrs,
+                                                                           remote_ptrs_cpy,
+                                                                           kernel_barrier_data,
+                                                                           comm_barrier_data,
+                                                                           send_count,
+                                                                           count,
+                                                                           last_count,
+                                                                           it);
+                        },
+                        comm_size);
                     if (is_recording && it.get_global_linear_id() == 0) {
                         *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                     }

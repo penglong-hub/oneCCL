@@ -84,18 +84,20 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                reduce_base<T, vec_size, 1, 0, 0, 0>(nullptr,
-                                                     nullptr,
-                                                     nullptr,
-                                                     src_ptrs,
-                                                     dst_ptrs,
-                                                     node_comm_size,
-                                                     1 /* copy_multiplier */,
-                                                     dummy_kbd,
-                                                     dummy_cbd,
-                                                     reduction_op,
-                                                     count_use,
-                                                     it);
+                static_for_each_gpu(
+                    [&]<int GPUS>() {
+                        reduce_base_static<T, GPUS, vec_size, 1, 0, 0, 0>(nullptr,
+                                                                          nullptr,
+                                                                          nullptr,
+                                                                          src_ptrs,
+                                                                          dst_ptrs,
+                                                                          dummy_kbd,
+                                                                          dummy_cbd,
+                                                                          reduction_op,
+                                                                          count_use,
+                                                                          it);
+                    },
+                    node_comm_size);
             });
     });
     barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -226,18 +228,20 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                    reduce_base<T, vec_size, 1, 0, 0, 0>(nullptr,
-                                                         nullptr,
-                                                         nullptr,
-                                                         l_src_ptrs,
-                                                         l_dst_ptrs,
-                                                         node_comm_size,
-                                                         1 /* copy_multiplier */,
-                                                         dummy_kbd,
-                                                         dummy_cbd,
-                                                         reduction_op,
-                                                         count_use,
-                                                         it);
+                    static_for_each_gpu(
+                        [&]<int GPUS>() {
+                            reduce_base_static<T, GPUS, vec_size, 1, 0, 0, 0>(nullptr,
+                                                                              nullptr,
+                                                                              nullptr,
+                                                                              l_src_ptrs,
+                                                                              l_dst_ptrs,
+                                                                              dummy_kbd,
+                                                                              dummy_cbd,
+                                                                              reduction_op,
+                                                                              count_use,
+                                                                              it);
+                        },
+                        node_comm_size);
                 });
         });
         barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
@@ -500,18 +504,16 @@ ccl::event allreduce_large_impl(const void *send_buf,
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                         if (!reduce_has_pre_operation) {
-                            // copy first chunk from send buf to tmp buf
-                            copy_data<T, vec_size>(l_send_cp_dst_ptrs,
-                                                   l_send_cp_src_ptrs,
-                                                   even_comm_size,
-                                                   data_count,
-                                                   it);
-                            // copy the tail unaligned data from send buf to tmp buf's next offset
-                            copy_data<T, vec_size>(l_send_ptrs_rem,
-                                                   l_send_buf_pack_ptr,
-                                                   1 /* comm_size */,
-                                                   rem_count,
-                                                   it);
+                            static_for_each_gpu(
+                                [&]<int GPUS>() {
+                                    // copy first chunk from send buf to tmp buf
+                                    copy_data_static<T, GPUS, vec_size>(
+                                        l_send_cp_dst_ptrs, l_send_cp_src_ptrs, data_count, it);
+                                    // copy the tail unaligned data from send buf to tmp buf's next offset
+                                    copy_data_static<T, 1, vec_size>(
+                                        l_send_ptrs_rem, l_send_buf_pack_ptr, rem_count, it);
+                                },
+                                even_comm_size);
                         }
                         else {
                             // copy first chunk from send buf to tmp buf
@@ -586,67 +588,70 @@ ccl::event allreduce_large_impl(const void *send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                    read_reduce_write<T, vec_size>(l_mdfi_send_ptrs,
-                                                   l_send_ptrs,
-                                                   l_xelink_work_wr_ptrs,
-                                                   even_comm_size,
-                                                   reduction_op,
-                                                   is_multi_tile,
-                                                   data_count,
-                                                   it);
+                    static_for_each_gpu(
+                        [&]<int GPUS>() {
+                            read_reduce_write_static<T, GPUS, vec_size>(l_mdfi_send_ptrs,
+                                                                        l_send_ptrs,
+                                                                        l_xelink_work_wr_ptrs,
+                                                                        reduction_op,
+                                                                        is_multi_tile,
+                                                                        data_count,
+                                                                        it);
 
-                    // <typename T, int vec_size, int use_block, int use_local_barrier, int use_global_barrier, int read_all>
-                    if (nc > 0) {
-                        reduce_base<T, vec_size, 1, 0, 0>(nullptr,
-                                                          l_reduce_sum_dst_prev,
-                                                          nullptr,
-                                                          l_work_ptrs_prev,
-                                                          l_work_ptrs_prev,
-                                                          even_comm_size,
-                                                          1 /* multiplier */,
-                                                          dummy_kbd,
-                                                          dummy_cbd,
-                                                          reduction_op,
-                                                          data_count_prev,
-                                                          it);
-                    }
+                            // <typename T, int vec_size, int use_block, int use_local_barrier, int use_global_barrier, int read_all>
+                            if (nc > 0) {
+                                reduce_base_static<T, GPUS, vec_size, 1, 0, 0>(
+                                    nullptr,
+                                    l_reduce_sum_dst_prev,
+                                    nullptr,
+                                    l_work_ptrs_prev,
+                                    l_work_ptrs_prev,
+                                    dummy_kbd,
+                                    dummy_cbd,
+                                    reduction_op,
+                                    data_count_prev,
+                                    it);
+                            }
 
-                    if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
-                        // copy next chunk from send buf to tmp buf
-                        if (!reduce_has_pre_operation) {
-                            copy_data<T, vec_size>(l_send_cp_dst_ptrs_next,
-                                                   l_send_cp_src_ptrs_next,
-                                                   even_comm_size,
-                                                   data_count_next,
-                                                   it);
-                        }
-                        else {
-                            // apply user defined pre-operation on each copied data element
-                            copy_and_modify_data<T, vec_size>(l_send_cp_dst_ptrs_next,
-                                                              l_send_cp_src_ptrs_next,
-                                                              even_comm_size,
-                                                              data_count_next,
-                                                              reduction_op,
-                                                              it);
-                        }
-                    }
+                            if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
+                                // copy next chunk from send buf to tmp buf
+                                if (!reduce_has_pre_operation) {
+                                    copy_data_static<T, GPUS, vec_size>(l_send_cp_dst_ptrs_next,
+                                                                        l_send_cp_src_ptrs_next,
+                                                                        data_count_next,
+                                                                        it);
+                                }
+                                else {
+                                    // apply user defined pre-operation on each copied data element
+                                    copy_and_modify_data<T, vec_size>(l_send_cp_dst_ptrs_next,
+                                                                      l_send_cp_src_ptrs_next,
+                                                                      even_comm_size,
+                                                                      data_count_next,
+                                                                      reduction_op,
+                                                                      it);
+                                }
+                            }
+                        },
+                        even_comm_size);
 
                     if (nc == 0 && rem_count != 0) {
                         // TODO: change this node_comm allreduce to reduce on last rank
                         // and then as part of read_write kernel, perform the allgather
                         // so as to make it work with scaleout
-                        reduce_base<T, vec_size, 1, 0, 0>(nullptr,
-                                                          l_recv_ptr,
-                                                          nullptr,
-                                                          l_node_send_ptrs,
-                                                          l_node_send_ptrs,
-                                                          node_comm_size,
-                                                          1 /* multiplier */,
-                                                          dummy_kbd,
-                                                          dummy_cbd,
-                                                          reduction_op,
-                                                          rem_count,
-                                                          it);
+                        static_for_each_tile(
+                            [&]<int TILES>() {
+                                reduce_base_static<T, TILES, vec_size, 1, 0, 0>(nullptr,
+                                                                                l_recv_ptr,
+                                                                                nullptr,
+                                                                                l_node_send_ptrs,
+                                                                                l_node_send_ptrs,
+                                                                                dummy_kbd,
+                                                                                dummy_cbd,
+                                                                                reduction_op,
+                                                                                rem_count,
+                                                                                it);
+                            },
+                            node_comm_size);
                     }
                 });
         });
@@ -670,21 +675,23 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                        read_write<T, vec_size>(l_xelink_work_rd_ptrs_prev,
-                                                l_recv_ptrs_prev,
-                                                l_mdfi_recv_ptrs_prev,
-                                                even_comm_size,
-                                                is_multi_tile,
-                                                data_count_prev,
-                                                it);
+                        static_for_each_gpu(
+                            [&]<int GPUS>() {
+                                read_write_static<T, GPUS, vec_size>(l_xelink_work_rd_ptrs_prev,
+                                                                     l_recv_ptrs_prev,
+                                                                     l_mdfi_recv_ptrs_prev,
+                                                                     is_multi_tile,
+                                                                     data_count_prev,
+                                                                     it);
 
-                        if (nc > 1 && is_multi_tile) {
-                            copy_data<T, vec_size>(l_recv_cp_dst_ptrs_prev_2,
-                                                   l_recv_cp_src_ptrs,
-                                                   even_comm_size,
-                                                   data_count_prev_2,
-                                                   it);
-                        }
+                                if (nc > 1 && is_multi_tile) {
+                                    copy_data_static<T, GPUS, vec_size>(l_recv_cp_dst_ptrs_prev_2,
+                                                                        l_recv_cp_src_ptrs,
+                                                                        data_count_prev_2,
+                                                                        it);
+                                }
+                            },
+                            even_comm_size);
                     });
             });
         }
@@ -728,18 +735,20 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                        reduce_base<T, vec_size, 1, 0, 0>(nullptr,
-                                                          l_reduce_sum_dst,
-                                                          nullptr,
-                                                          l_work_ptrs,
-                                                          l_work_ptrs,
-                                                          even_comm_size,
-                                                          1 /* copy_multiplier */,
-                                                          dummy_kbd,
-                                                          dummy_cbd,
-                                                          reduction_op,
-                                                          data_count,
-                                                          it);
+                        static_for_each_gpu(
+                            [&]<int GPUS>() {
+                                reduce_base_static<T, GPUS, vec_size, 1, 0, 0>(nullptr,
+                                                                               l_reduce_sum_dst,
+                                                                               nullptr,
+                                                                               l_work_ptrs,
+                                                                               l_work_ptrs,
+                                                                               dummy_kbd,
+                                                                               dummy_cbd,
+                                                                               reduction_op,
+                                                                               data_count,
+                                                                               it);
+                            },
+                            even_comm_size);
                     });
             });
             // when tmp_buf used, perform chunked allgatherv
@@ -752,20 +761,24 @@ ccl::event allreduce_large_impl(const void *send_buf,
                     h.parallel_for(
                         sycl::nd_range<1>(kernel_size_rw, work_group_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                            read_write<T, vec_size>(l_xelink_work_rd_ptrs,
-                                                    l_recv_ptrs,
-                                                    l_mdfi_recv_ptrs,
-                                                    even_comm_size,
-                                                    is_multi_tile,
-                                                    data_count,
-                                                    it);
-                            if (nc > 0 && is_multi_tile) {
-                                copy_data<T, vec_size>(l_recv_cp_dst_ptrs_prev_2,
-                                                       l_recv_cp_src_ptrs_prev_2,
-                                                       even_comm_size,
-                                                       data_count_prev,
-                                                       it);
-                            }
+                            static_for_each_gpu(
+                                [&]<int GPUS>() {
+                                    read_write_static<T, GPUS, vec_size>(l_xelink_work_rd_ptrs,
+                                                                         l_recv_ptrs,
+                                                                         l_mdfi_recv_ptrs,
+                                                                         is_multi_tile,
+                                                                         data_count,
+                                                                         it);
+
+                                    if (nc > 0 && is_multi_tile) {
+                                        copy_data_static<T, GPUS, vec_size>(
+                                            l_recv_cp_dst_ptrs_prev_2,
+                                            l_recv_cp_src_ptrs_prev_2,
+                                            data_count_prev,
+                                            it);
+                                    }
+                                },
+                                even_comm_size);
                         });
                 });
 
@@ -776,14 +789,15 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                         h.parallel_for(
                             sycl::nd_range<1>(kernel_size, work_group_size),
-                            [=](sycl::nd_item<1> it)
-                                [[sycl::reqd_sub_group_size(work_group_size)]] {
-                                    copy_data<T, vec_size>(l_recv_cp_dst_ptrs,
-                                                           l_recv_cp_src_ptrs,
-                                                           even_comm_size,
-                                                           data_count,
-                                                           it);
-                                });
+                            [=
+                        ](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
+                                static_for_each_gpu(
+                                    [&]<int GPUS>() {
+                                        copy_data_static<T, GPUS, vec_size>(
+                                            l_recv_cp_dst_ptrs, l_recv_cp_src_ptrs, data_count, it);
+                                    },
+                                    even_comm_size);
+                            });
                     });
                 }
             }
@@ -812,13 +826,16 @@ ccl::event allreduce_large_impl(const void *send_buf,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                    read_write<T, vec_size>(l_peer_even_ptrs,
-                                            l_local_ptrs,
-                                            l_peer_pair_ptrs,
-                                            even_comm_size,
-                                            is_multi_tile,
-                                            recv_count,
-                                            it);
+                    static_for_each_gpu(
+                        [&]<int GPUS>() {
+                            read_write_static<T, GPUS, vec_size>(l_peer_even_ptrs,
+                                                                 l_local_ptrs,
+                                                                 l_peer_pair_ptrs,
+                                                                 is_multi_tile,
+                                                                 recv_count,
+                                                                 it);
+                        },
+                        even_comm_size);
                 });
         });
         work_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);

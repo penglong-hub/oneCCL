@@ -185,13 +185,16 @@ ccl::event allgatherv_large_impl_ipc(sycl::queue& q,
         h.parallel_for(
             sycl::nd_range<1>(kernel_size, work_group_size),
             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                read_write<T, vec_size>(local_peer_even_ptrs,
-                                        local_local_ptrs,
-                                        local_peer_pair_ptrs,
-                                        even_comm_size,
-                                        is_multi_tile,
-                                        send_count,
-                                        it);
+                static_for_each_gpu(
+                    [&]<int GPUS>() {
+                        read_write_static<T, GPUS, vec_size>(local_peer_even_ptrs,
+                                                             local_local_ptrs,
+                                                             local_peer_pair_ptrs,
+                                                             is_multi_tile,
+                                                             send_count,
+                                                             it);
+                    },
+                    even_comm_size);
             });
     });
 
@@ -347,23 +350,26 @@ ccl::event allgatherv_large_impl_tmp(sycl::queue& q,
             h.parallel_for(
                 sycl::nd_range<1>(kernel_size, work_group_size),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                    read_write<T, vec_size>(local_peer_even_ptrs,
-                                            local_local_ptrs,
-                                            local_peer_pair_ptrs,
-                                            even_comm_size,
-                                            is_multi_tile,
-                                            data_count,
-                                            it);
-                    // copy next input chunk
-                    if (use_kernel_copy && nc < num_chunks - 1) {
-                        copy_data<T, vec_size>(
-                            tmp_send_buf_next, my_send_buf_next, 1 /* comm_size */, data_count_next, it);
-                    }
-                    // copy prev output chunk
-                    if (use_kernel_copy && nc > 0 && is_multi_tile) {
-                        copy_data<T, vec_size>(
-                            recv_buf_dst_ptrs_prev, tmp_buf_src_ptrs_prev, even_comm_size, data_count_prev, it);
-                    }
+                    static_for_each_gpu(
+                        [&]<int GPUS>() {
+                            read_write_static<T, GPUS, vec_size>(local_peer_even_ptrs,
+                                                                 local_local_ptrs,
+                                                                 local_peer_pair_ptrs,
+                                                                 is_multi_tile,
+                                                                 data_count,
+                                                                 it);
+                            // copy next input chunk
+                            if (use_kernel_copy && nc < num_chunks - 1) {
+                                copy_data_static<T, 1, vec_size>(
+                                    tmp_send_buf_next, my_send_buf_next, data_count_next, it);
+                            }
+                            // copy prev output chunk
+                            if (use_kernel_copy && nc > 0 && is_multi_tile) {
+                                copy_data_static<T, GPUS, vec_size>(
+                                    recv_buf_dst_ptrs_prev, tmp_buf_src_ptrs_prev, data_count_prev, it);
+                            }
+                        },
+                        even_comm_size);
                 });
         });
         work_events.push_back(kernel_event);
@@ -431,8 +437,12 @@ ccl::event allgatherv_large_impl_tmp(sycl::queue& q,
                     h.parallel_for(
                         sycl::nd_range<1>(kernel_size, work_group_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                            copy_data<T, vec_size>(
-                                recv_buf_dst_ptrs, tmp_buf_src_ptrs, even_comm_size, data_count, it);
+                            static_for_each_gpu(
+                                [&]<int GPUS>() {
+                                    copy_data_static<T, GPUS, vec_size>(
+                                        recv_buf_dst_ptrs, tmp_buf_src_ptrs, data_count, it);
+                                },
+                                even_comm_size);
                         });
                 });
             }
