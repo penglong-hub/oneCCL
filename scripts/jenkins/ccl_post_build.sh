@@ -33,7 +33,7 @@ tar xf ${ARTEFACT_DIR}/build_cpu_icx_debug.tgz
 
 source ${WORKSPACE}/scripts/jenkins/fake_container.sh
 
-run_in_fake_container /build/ccl/scripts/build.sh ${BUILD_OPTIONS} --post-build --pack --install
+run_in_fake_container ${BUILD_OPTIONS} --post-build --pack --install
 CheckCommandExitCode $? "post build and pack for debug failed"
 mv ${CCL_PACKAGE_PREFIX}*.tgz ${ARTEFACT_DIR}
 mv ${CCL_PACKAGE_PREFIX}* ${ARTEFACT_DIR}
@@ -50,10 +50,10 @@ tar xf ${ARTEFACT_DIR}/build_cpu_icx_release.tgz
 
 if [ "${ENABLE_PRE_DROP_STAGE}" == "true" ]
 then
-    run_in_fake_container /build/ccl/scripts/build.sh ${BUILD_OPTIONS} --post-build --pack --install --test-pre-drop --swf-pre-drop
+    run_in_fake_container ${BUILD_OPTIONS} --post-build --pack --install --test-pre-drop --swf-pre-drop
     CheckCommandExitCode $? "post build and pack failed"
 else
-    run_in_fake_container /build/ccl/scripts/build.sh ${BUILD_OPTIONS} --post-build --pack --install --test-pre-drop
+    run_in_fake_container ${BUILD_OPTIONS} --post-build --pack --install --test-pre-drop
     CheckCommandExitCode $? "build.sh failed"
 fi
 
