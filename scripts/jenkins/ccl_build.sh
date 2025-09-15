@@ -33,6 +33,16 @@ else
     exit 1
 fi
 
+# Determine build script path
+if [ -f "/build/ccl/scripts/build.sh" ]; then
+    BUILD_SCRIPT_PATH="/build/ccl/scripts/build.sh"
+elif [ -f "/build/ccl/deps/libccl/scripts/build.sh" ]; then
+    BUILD_SCRIPT_PATH="/build/ccl/deps/libccl/scripts/build.sh"
+else
+    echo "ERROR: Could not find build.sh script in either location."
+    exit 1
+fi
+
 if [ $compiler == "ccl_build_gnu_4.8.5" ] 
 then
 (
@@ -41,7 +51,7 @@ then
     export LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/:$LIBRARY_PATH
     export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/:$LD_LIBRARY_PATH
     export GNU_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-8.3.0/bin"
-    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-cpu $BUILD_OPTIONS
+    run_in_fake_container $BUILD_SCRIPT_PATH --conf --build-cpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with gnu_4.8.5 compiler failed"
     (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/${BUILD_FOLDER}_$build_type.tgz build)
 )
@@ -54,14 +64,14 @@ then
     export LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/:$LIBRARY_PATH
     export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/:$LD_LIBRARY_PATH
     export GNU_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-10.2.0/bin"
-    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-cpu $BUILD_OPTIONS
+    run_in_fake_container $BUILD_SCRIPT_PATH --conf --build-cpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with gnu compiler failed"
     (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/${BUILD_FOLDER}_$build_type.tgz build)
 )
 elif [ $compiler == "ccl_build_dpcpp_l0" ]
 then
     export compute_backend="dpcpp"
-    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-gpu $BUILD_OPTIONS
+    run_in_fake_container $BUILD_SCRIPT_PATH --conf --build-gpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with dpcpp compiler failed"
     (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/build_gpu_$build_type.tgz build_gpu)
 elif [ $compiler == "ccl_build_dpcpp" ]
@@ -69,7 +79,7 @@ then
 (
     export compute_backend="dpcpp"
     export compiler="dpcpp"
-    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-gpu $BUILD_OPTIONS
+    run_in_fake_container $BUILD_SCRIPT_PATH --conf --build-gpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with dpcpp compiler failed"
     (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/${BUILD_FOLDER}_$build_type.tgz build)
 )
@@ -77,7 +87,7 @@ elif [ $compiler == "ccl_build_intel" ]
 then
 (
     export compiler="intel"
-    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-cpu $BUILD_OPTIONS
+    run_in_fake_container $BUILD_SCRIPT_PATH --conf --build-cpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with intel compiler failed"
     (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/build_cpu_$build_type.tgz build)
 )
@@ -85,7 +95,7 @@ elif [ $compiler == "ccl_build_icx" ]
 then
 (
     export compiler="icx"
-    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-cpu $BUILD_OPTIONS
+    run_in_fake_container $BUILD_SCRIPT_PATH --conf --build-cpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with icx compiler failed"
     (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/build_cpu_icx_$build_type.tgz build)
 )
