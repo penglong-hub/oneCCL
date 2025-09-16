@@ -21,7 +21,7 @@ static inline void sbarrier_wait_compat(bool p2p) {
 #endif
 }
 
-template <typename T, int NRanks, template <typename, int> class Proto, int SubGroupSize = 16>
+template <typename T, template <typename, int> class Proto, int SubGroupSize = 16>
 class RingTransmit : public Proto<T, SubGroupSize> {
 protected:
     static constexpr int parallel_sg = 1;
@@ -56,7 +56,8 @@ public:
     typedef T (*ringPtr)[nSlot][maxLaunch][wireTransElems];
 
 public:
-    RingTransmit(T* input,
+    RingTransmit(int nranks,
+                 T* input,
                  T* scatterBuf,
                  T* gatherBuf,
                  T* const peerBuf0[],
@@ -65,7 +66,8 @@ public:
                  int rank,
                  uint32_t seqNo, // Serve as flag for checking
                  bool p2p)
-            : workElems(workSize / sizeof(T)),
+            : NRanks(nranks),
+              workElems(workSize / sizeof(T)),
               rank(rank),
               seqNo(seqNo),
               p2p(p2p) {
@@ -80,7 +82,8 @@ public:
         localGatherSink = reinterpret_cast<ringPtr>((uintptr_t)gatherBuf);
     }
 
-    RingTransmit(T* input,
+    RingTransmit(int nranks,
+                 T* input,
                  T* output,
                  T* scatterBuf,
                  T* gatherBuf,
@@ -90,7 +93,8 @@ public:
                  int rank,
                  uint32_t seqNo, // Serve as flag for checking
                  bool p2p)
-            : workElems(workSize / sizeof(T)),
+            : NRanks(nranks),
+              workElems(workSize / sizeof(T)),
               rank(rank),
               seqNo(seqNo),
               p2p(p2p) {
@@ -266,19 +270,15 @@ public:
             // threads without work paticipate in exactly same number of
             // barrier as those threads with actual work
             sbarrier_signal_compat(p2p);
-            if constexpr (NRanks > 2) {
-                for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                    sbarrier_wait_compat(p2p);
-                    sbarrier_signal_compat(p2p);
-                }
+            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+                sbarrier_wait_compat(p2p);
+                sbarrier_signal_compat(p2p);
             }
             sbarrier_wait_compat(p2p);
             sbarrier_signal_compat(p2p);
-            if constexpr (NRanks > 2) {
-                for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                    sbarrier_wait_compat(p2p);
-                    sbarrier_signal_compat(p2p);
-                }
+            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+                sbarrier_wait_compat(p2p);
+                sbarrier_signal_compat(p2p);
             }
             sbarrier_wait_compat(p2p);
             return;
@@ -299,13 +299,11 @@ public:
         send(wireId, peer, offset, flag, slot, nelems);
 
         // Step 1 to N-1
-        if constexpr (NRanks > 2) {
 #pragma unroll
-            for (int i = 1; i < NRanks - 1; ++i) {
-                p_idx = (p_idx - 1) % NRanks;
-                peer = (rank + p_idx) % NRanks;
-                loadRecvReduceSend(wireId, peer, offset, flag, slot, nelems);
-            }
+        for (int i = 1; i < NRanks - 1; ++i) {
+            p_idx = (p_idx - 1) % NRanks;
+            peer = (rank + p_idx) % NRanks;
+            loadRecvReduceSend(wireId, peer, offset, flag, slot, nelems);
         }
 
         // Step N
@@ -314,13 +312,11 @@ public:
         loadRecvReduceSendWrtback(wireId, peer, offset, flag, slot, nelems);
 
         // write back
-        if constexpr (NRanks > 2) {
 #pragma unroll
-            for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                p_idx = (p_idx - 1) % NRanks; // 0
-                peer = (rank + p_idx) % NRanks;
-                recvSendWrtback(wireId, peer, offset, flag, slot, nelems);
-            }
+        for (uint32_t i = 1; i < NRanks - 1; ++i) {
+            p_idx = (p_idx - 1) % NRanks; // 0
+            peer = (rank + p_idx) % NRanks;
+            recvSendWrtback(wireId, peer, offset, flag, slot, nelems);
         }
 
         p_idx = (p_idx - 1) % NRanks;
@@ -331,11 +327,9 @@ public:
     inline void runAllgather(size_t inputOffset, size_t tStep, ssize_t workLeft) {
         if (workLeft <= 0) {
             sbarrier_signal_compat(p2p);
-            if constexpr (NRanks > 2) {
-                for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                    sbarrier_wait_compat(p2p);
-                    sbarrier_signal_compat(p2p);
-                }
+            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+                sbarrier_wait_compat(p2p);
+                sbarrier_signal_compat(p2p);
             }
             sbarrier_wait_compat(p2p);
             return;
@@ -367,13 +361,11 @@ public:
 
         sbarrier_signal_compat(p2p);
 
-        if constexpr (NRanks > 2) {
 #pragma unroll
-            for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                p_idx = (p_idx - 1) % NRanks; // 0
-                peer = (rank + p_idx) % NRanks;
-                recvSendWrtback(wireId, peer, inputOffInType, flag, slot, nelems);
-            }
+        for (uint32_t i = 1; i < NRanks - 1; ++i) {
+            p_idx = (p_idx - 1) % NRanks; // 0
+            peer = (rank + p_idx) % NRanks;
+            recvSendWrtback(wireId, peer, inputOffInType, flag, slot, nelems);
         }
 
         p_idx = (p_idx - 1) % NRanks;
@@ -385,11 +377,9 @@ public:
     inline void runReduceScatter(size_t inputOffset, size_t tStep, ssize_t workLeft) {
         if (workLeft <= 0) {
             sbarrier_signal_compat(p2p);
-            if constexpr (NRanks > 2) {
-                for (uint32_t i = 1; i < NRanks - 1; ++i) {
-                    sbarrier_wait_compat(p2p);
-                    sbarrier_signal_compat(p2p);
-                }
+            for (uint32_t i = 1; i < NRanks - 1; ++i) {
+                sbarrier_wait_compat(p2p);
+                sbarrier_signal_compat(p2p);
             }
             sbarrier_wait_compat(p2p);
             return;
@@ -410,13 +400,11 @@ public:
         send(wireId, peer, offset, flag, slot, nelems);
 
         // Step 1 to N-1
-        if constexpr (NRanks > 2) {
 #pragma unroll
-            for (int i = 1; i < NRanks - 1; ++i) {
-                p_idx = (p_idx - 1) % NRanks;
-                peer = (rank + p_idx) % NRanks;
-                loadRecvReduceSend(wireId, peer, offset, flag, slot, nelems);
-            }
+        for (int i = 1; i < NRanks - 1; ++i) {
+            p_idx = (p_idx - 1) % NRanks;
+            peer = (rank + p_idx) % NRanks;
+            loadRecvReduceSend(wireId, peer, offset, flag, slot, nelems);
         }
 
         // Step N
@@ -429,6 +417,7 @@ protected:
     T* ingress;
     T* egress;
 
+    int NRanks;
     ssize_t workElems;
     int rank;
     uint32_t seqNo;
