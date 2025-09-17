@@ -107,7 +107,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                         offset_bytes);
                                 }
                             }
-                            reduce_base_static<T, TILES, VS, use_block, LB, GB, 1, 1, AT>(
+                            reduce_base<T, TILES, VS, use_block, LB, GB, 1, 1, AT>(
                                 send_buf,
                                 recv_buf,
                                 local_tmp_buf_cpy,
@@ -269,7 +269,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                             sycl::nd_range<1>(kernel_size, wg_size),
                             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                                 // <vec_size, use_block, use_local_barrier, use_global_barrier, read_all, multiplier>
-                                reduce_base_general_static<T, TILES, vec_size, 1, 1, 1, 0, TILES>(
+                                reduce_base_general<T, TILES, vec_size, 1, 1, 1, 0, TILES>(
                                     send_buf,
                                     recv_buf,
                                     local_tmp_buf,
@@ -297,7 +297,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                                 // global communication barrier across ranks
                                 comm_barrier(comm_barrier_data_next, it);
                                 // <vec_size, multiplier>
-                                copy_data_internal_static<T, vec_size, TILES>(
+                                copy_data_internal<T, vec_size, TILES>(
                                     recv_buf, local_tmp_buf, count, it);
                             });
                     },

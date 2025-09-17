@@ -32,16 +32,16 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
                 h.parallel_for(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                        reduce_base_static<T, GPUS, vec_size, 1, 0, 0>(nullptr,
-                                                                       recv_ptr,
-                                                                       nullptr,
-                                                                       src_ptrs,
-                                                                       src_ptrs,
-                                                                       dummy_kbd,
-                                                                       dummy_cbd,
-                                                                       reduction,
-                                                                       count,
-                                                                       it);
+                        reduce_base<T, GPUS, vec_size, 1, 0, 0>(nullptr,
+                                                                recv_ptr,
+                                                                nullptr,
+                                                                src_ptrs,
+                                                                src_ptrs,
+                                                                dummy_kbd,
+                                                                dummy_cbd,
+                                                                reduction,
+                                                                count,
+                                                                it);
                     });
             },
             node_comm_size);
@@ -292,8 +292,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size_cp)]] {
                                 // copy first chunk from send buf to tmp buf
                                 if (!reduce_has_pre_operation) {
-                                    copy_data_static<T, GPUS, vec_size_cp>(
-                                        l_cp_dst_ptrs, l_cp_src_ptrs, data_count, it);
+                                    copy_data<T, GPUS, vec_size_cp>(l_cp_dst_ptrs, l_cp_src_ptrs, data_count, it);
                                 }
                                 else {
                                     // apply user defined pre-operation on each copied data element
@@ -346,29 +345,29 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                     h.parallel_for(
                         sycl::nd_range<1>(kernel_size, work_group_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                            read_reduce_write_static<T, GPUS, vec_size>(l_mdfi_send_ptrs,
-                                                                        l_send_ptrs,
-                                                                        l_xelink_work_ptrs,
-                                                                        reduction_op,
-                                                                        is_multi_tile,
-                                                                        data_count,
-                                                                        it);
+                            read_reduce_write<T, GPUS, vec_size>(l_mdfi_send_ptrs,
+                                                                 l_send_ptrs,
+                                                                 l_xelink_work_ptrs,
+                                                                 reduction_op,
+                                                                 is_multi_tile,
+                                                                 data_count,
+                                                                 it);
                             if (nc > 0 && is_multi_gpu) {
-                                reduce_base_static<T, GPUS, vec_size, 1, 0, 0>(nullptr,
-                                                                               l_recv_ptr_prev,
-                                                                               nullptr,
-                                                                               l_work_ptrs_prev,
-                                                                               l_work_ptrs_prev,
-                                                                               dummy_kbd,
-                                                                               dummy_cbd,
-                                                                               reduction_op,
-                                                                               data_count_prev,
-                                                                               it);
+                                reduce_base<T, GPUS, vec_size, 1, 0, 0>(nullptr,
+                                                                        l_recv_ptr_prev,
+                                                                        nullptr,
+                                                                        l_work_ptrs_prev,
+                                                                        l_work_ptrs_prev,
+                                                                        dummy_kbd,
+                                                                        dummy_cbd,
+                                                                        reduction_op,
+                                                                        data_count_prev,
+                                                                        it);
                             }
                             if (is_tmp_used && nc < num_chunks - 1 && is_multi_tile) {
                                 // copy next chunk from send buf to tmp buf
                                 if (!reduce_has_pre_operation) {
-                                    copy_data_static<T, GPUS, vec_size>(
+                                    copy_data<T, GPUS, vec_size>(
                                         l_cp_dst_ptrs_next, l_cp_src_ptrs_next, data_count_next, it);
                                 }
                                 else {
@@ -411,16 +410,16 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                         h.parallel_for(
                             sycl::nd_range<1>(kernel_size, work_group_size),
                             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                                reduce_base_static<T, GPUS, vec_size, 1, 0, 0>(nullptr,
-                                                                               l_recv_ptr,
-                                                                               nullptr,
-                                                                               l_work_ptrs,
-                                                                               l_work_ptrs,
-                                                                               dummy_kbd,
-                                                                               dummy_cbd,
-                                                                               reduction_op,
-                                                                               data_count,
-                                                                               it);
+                                reduce_base<T, GPUS, vec_size, 1, 0, 0>(nullptr,
+                                                                        l_recv_ptr,
+                                                                        nullptr,
+                                                                        l_work_ptrs,
+                                                                        l_work_ptrs,
+                                                                        dummy_kbd,
+                                                                        dummy_cbd,
+                                                                        reduction_op,
+                                                                        data_count,
+                                                                        it);
                             });
                     },
                     even_comm_size);

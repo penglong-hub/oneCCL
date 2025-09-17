@@ -24,46 +24,11 @@ struct sycl_ptrs_type {
 
 /* COPY KERNELS */
 
-template <typename T, int vec_size>
+template <typename T, int N, int vec_size>
 inline void copy_data(std::array<void *, MAX_GPUS> dst,
                       std::array<void *, MAX_GPUS> src,
-                      const size_t comm_size,
                       const size_t count,
                       const sycl::nd_item<1> it) {
-    const size_t idx = it.get_global_linear_id();
-    const size_t packed_count = count / vec_size;
-
-    sycl::sub_group sg = it.get_sub_group();
-    const size_t sgSize = sg.get_local_range()[0];
-
-    int base = (idx / sgSize) * sgSize * vec_size;
-    const long rem_elem_count = count - base;
-
-    if (idx < packed_count) {
-        using AT = sycl::vec<T, vec_size>;
-#pragma unroll MAX_GPUS
-        for (int i = 0; i < comm_size; i++) {
-            ((AT *)dst[i])[idx] = ((AT *)src[i])[idx];
-        }
-    }
-    else {
-        const size_t new_idx = idx + (vec_size - 1) * packed_count;
-        if (new_idx < count) {
-#pragma unroll MAX_GPUS
-            for (int i = 0; i < comm_size; i++) {
-                ((T *)dst[i])[new_idx] = ((T *)src[i])[new_idx];
-            }
-        }
-    }
-}
-
-/* EXPERIMENT START */
-
-template <typename T, int N, int vec_size>
-inline void copy_data_static(std::array<void *, MAX_GPUS> dst,
-                             std::array<void *, MAX_GPUS> src,
-                             const size_t count,
-                             const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
     const size_t packed_count = count / vec_size;
 
@@ -91,8 +56,6 @@ inline void copy_data_static(std::array<void *, MAX_GPUS> dst,
     }
 }
 
-/* EXPERIMENT END */
-
 template <typename T, int vec_size>
 inline void copy_and_modify_data(std::array<void *, MAX_GPUS> dst,
                                  std::array<void *, MAX_GPUS> src,
@@ -115,32 +78,6 @@ inline void copy_and_modify_data(std::array<void *, MAX_GPUS> dst,
             for (int i = 0; i < comm_size; i++) {
                 ((T *)dst[i])[new_idx] = apply_pre_operation<T>(reduction, ((T *)src[i])[new_idx]);
             }
-        }
-    }
-}
-
-template <typename T, int vec_size>
-inline void copy_data_internal(void *dst,
-                               const void *src,
-                               const size_t copy_multiplier,
-                               const size_t count,
-                               const sycl::nd_item<1> it) {
-    const size_t idx = it.get_global_linear_id();
-    using AT = sycl::vec<T, vec_size>;
-
-    const int vec_size_cp = vec_size * copy_multiplier;
-    const size_t packed_count = count / vec_size_cp;
-
-    if (idx < packed_count) {
-        for (int m = 0; m < copy_multiplier; ++m) {
-            size_t vec_idx = idx * copy_multiplier + m;
-            ((AT *)dst)[vec_idx] = ((AT *)src)[vec_idx];
-        }
-    }
-    else {
-        const size_t new_idx = idx + (vec_size_cp - 1) * packed_count;
-        if (new_idx < count) {
-            ((T *)dst)[new_idx] = ((T *)src)[new_idx];
         }
     }
 }
@@ -759,319 +696,12 @@ inline sycl::event reduce_pair_invoke(sycl::queue &q,
 
 /* REDUCE KERNEL */
 
-template <typename T, typename ReduceOp, int read_all>
+template <typename T, typename ReduceOp, int N, int read_all>
 inline void reduce_base_kernel(void *recv,
                                std::array<void *, MAX_NODE_RANKS> in,
                                std::array<void *, MAX_NODE_RANKS> out,
-                               const size_t comm_size,
                                const ccl_reduction_data reduction,
                                size_t idx) {
-    T tmp_arr[MAX_NODE_RANKS];
-    // copy from remote to local array
-    T reduce_val = ((T *)in[0])[idx];
-#pragma unroll
-    for (int i = 1; i < comm_size; i++) {
-        tmp_arr[i] = ((T *)in[i])[idx];
-    }
-
-    // reduce from local array
-    for (int i = 1; i < comm_size; i++) {
-        reduce_val = apply_reduction<T, ReduceOp>(reduction, reduce_val, tmp_arr[i]);
-    }
-
-    // write to local recv buffer
-    if constexpr (read_all) {
-        ((T *)recv)[idx] = reduce_val;
-    }
-    // write back to remote tmp buffers
-    else {
-#pragma unroll
-        for (int i = 0; i < comm_size; i++) {
-            ((T *)out[i])[idx] = reduce_val;
-        }
-    }
-}
-
-template <typename T, int read_all>
-inline void reduce_base_dispatch(void *recv,
-                                 std::array<void *, MAX_NODE_RANKS> in,
-                                 std::array<void *, MAX_NODE_RANKS> out,
-                                 const size_t comm_size,
-                                 const ccl_reduction_data reduction,
-                                 size_t idx) {
-    if (reduction.op_type == ccl_reduction_type_internal::ccl_sum) {
-        reduce_base_kernel<T, sycl_sum_op, read_all>(recv, in, out, comm_size, reduction, idx);
-    }
-    else {
-        reduce_base_kernel<T, sycl_any_op, read_all>(recv, in, out, comm_size, reduction, idx);
-    }
-}
-
-template <typename T,
-          int vec_size,
-          int use_block,
-          int use_local_barrier,
-          int use_global_barrier,
-          int read_all = 1,
-          typename AT = sycl::vec<T, vec_size>>
-inline void reduce_base(const void *send,
-                        void *recv,
-                        void *tmp,
-                        std::array<void *, MAX_NODE_RANKS> in,
-                        std::array<void *, MAX_NODE_RANKS> out,
-                        const size_t comm_size,
-                        const size_t copy_multiplier,
-                        ccl_kernel_barrier_data kernel_barrier_data,
-                        const ccl_comm_barrier_data comm_barrier_data,
-                        const ccl_reduction_data reduction,
-                        const size_t count,
-                        const sycl::nd_item<1> it) {
-    const size_t idx = it.get_global_linear_id();
-
-    const size_t packed_count = count / vec_size;
-
-    if (use_local_barrier) {
-        // copy data from send buffer to tmp buffer
-        if (use_block && idx < packed_count) {
-            for (int m = 0; m < copy_multiplier; ++m) {
-                const size_t vec_idx = idx * copy_multiplier + m;
-                ((AT *)tmp)[vec_idx] = ((AT *)send)[vec_idx];
-            }
-        }
-        else {
-            const size_t new_idx = idx + (vec_size - 1) * packed_count;
-            if (new_idx < count) {
-                for (int m = 0; m < copy_multiplier; ++m) {
-                    const size_t scalar_idx = new_idx * copy_multiplier + m;
-                    ((T *)tmp)[scalar_idx] = ((T *)send)[scalar_idx];
-                }
-            }
-        }
-
-        // local barrier within gpu
-        kernel_barrier(kernel_barrier_data.get_sync_ptr(), it);
-    }
-
-    if (use_global_barrier) {
-        // global communication barrier across ranks
-        comm_barrier(comm_barrier_data, it);
-    }
-
-    // reset local barrier counter
-    if (use_local_barrier && idx == 0) {
-        kernel_barrier_data.reset_sync_data();
-    }
-
-    if (use_block && idx < packed_count) {
-        reduce_base_dispatch<AT, read_all>(recv, in, out, comm_size, reduction, idx);
-    }
-    else {
-        const size_t new_idx = idx + (vec_size - 1) * packed_count;
-        if (new_idx < count) {
-            reduce_base_dispatch<T, read_all>(recv, in, out, comm_size, reduction, new_idx);
-        }
-    }
-}
-
-/* REDUCE GENERAL KERNEL */
-
-template <typename T,
-          int vec_size,
-          int use_block,
-          int use_local_barrier,
-          int use_global_barrier,
-          int read_all>
-inline void reduce_base_general(const void *send,
-                                void *recv,
-                                void *tmp,
-                                std::array<void *, MAX_NODE_RANKS> in,
-                                std::array<void *, MAX_NODE_RANKS> out,
-                                const size_t comm_size,
-                                const size_t copy_multiplier,
-                                ccl_kernel_barrier_data kernel_barrier_data,
-                                const ccl_comm_barrier_data comm_barrier_data,
-                                const ccl_reduction_data reduction,
-                                const size_t count_cp,
-                                const size_t count_red,
-                                const sycl::nd_item<1> it) {
-    const size_t idx = it.get_global_linear_id();
-    using AT = sycl::vec<T, vec_size>;
-
-    if (use_local_barrier) {
-        // copy data from send buffer to local temp buffer
-        copy_data_internal<T, vec_size>(tmp, send, copy_multiplier, count_cp, it);
-
-        // local barrier within gpu
-        kernel_barrier(kernel_barrier_data.get_sync_ptr(), it);
-    }
-
-    if (use_global_barrier) {
-        // global communication barrier across ranks
-        comm_barrier(comm_barrier_data, it);
-    }
-
-    // reset local barrier counter
-    if (use_local_barrier && idx == 0) {
-        kernel_barrier_data.reset_sync_data();
-    }
-
-    const size_t packed_count = count_red / vec_size;
-
-    // reduce data from all ranks
-    if (idx < packed_count) {
-        reduce_base_dispatch<AT, read_all>(recv, in, out, comm_size, reduction, idx);
-    }
-    else {
-        const size_t new_idx = idx + (vec_size - 1) * packed_count;
-        if (new_idx < count_red) {
-            reduce_base_dispatch<T, read_all>(recv, in, out, comm_size, reduction, new_idx);
-        }
-    }
-}
-
-/* READ-REDUCE-WRITE KERNEL*/
-
-template <typename T, typename ReduceOp>
-inline void read_reduce_write_kernel(std::array<void *, MAX_GPUS> pair_ptrs,
-                                     std::array<void *, MAX_GPUS> local_ptrs,
-                                     std::array<void *, MAX_GPUS> even_ptrs,
-                                     const size_t comm_size,
-                                     const ccl_reduction_data reduction,
-                                     const bool is_multi_tile,
-                                     size_t idx) {
-    if (is_multi_tile) {
-#pragma unroll MAX_GPUS
-        for (int i = 0; i < comm_size; i++) {
-            const T pair_val = ((T *)pair_ptrs[i])[idx];
-            T local_val = ((T *)local_ptrs[i])[idx];
-            if constexpr (ReduceOp::has_pre_operation) {
-                local_val = apply_pre_operation<T>(reduction, local_val);
-            }
-            const T red_val = apply_reduction<T, ReduceOp>(reduction, pair_val, local_val);
-            ((T *)even_ptrs[i])[idx] = red_val;
-        }
-    }
-    else {
-        if constexpr (ReduceOp::has_pre_operation) {
-#pragma unroll MAX_GPUS
-            for (int i = 0; i < comm_size; i++) {
-                const T local_val = ((T *)local_ptrs[i])[idx];
-                ((T *)even_ptrs[i])[idx] = apply_pre_operation<T>(reduction, local_val);
-            }
-        }
-        else {
-#pragma unroll MAX_GPUS
-            for (int i = 0; i < comm_size; i++) {
-                ((T *)even_ptrs[i])[idx] = ((T *)local_ptrs[i])[idx];
-            }
-        }
-    }
-}
-
-template <typename T>
-inline void read_reduce_write_dispatch(std::array<void *, MAX_GPUS> pair_ptrs,
-                                       std::array<void *, MAX_GPUS> local_ptrs,
-                                       std::array<void *, MAX_GPUS> even_ptrs,
-                                       const size_t comm_size,
-                                       const ccl_reduction_data reduction,
-                                       const bool is_multi_tile,
-                                       size_t idx) {
-    if (reduction.op_type == ccl_reduction_type_internal::ccl_sum) {
-        read_reduce_write_kernel<T, sycl_sum_op>(
-            pair_ptrs, local_ptrs, even_ptrs, comm_size, reduction, is_multi_tile, idx);
-    }
-    else {
-        read_reduce_write_kernel<T, sycl_any_op>(
-            pair_ptrs, local_ptrs, even_ptrs, comm_size, reduction, is_multi_tile, idx);
-    }
-}
-
-template <typename T, int vec_size>
-inline void read_reduce_write(std::array<void *, MAX_GPUS> pair_ptrs,
-                              std::array<void *, MAX_GPUS> local_ptrs,
-                              std::array<void *, MAX_GPUS> even_ptrs,
-                              const size_t comm_size,
-                              const ccl_reduction_data reduction,
-                              const bool is_multi_tile,
-                              const size_t count,
-                              const sycl::nd_item<1> it) {
-    const size_t idx = it.get_global_linear_id();
-
-    const size_t packed_count = count / vec_size;
-
-    if (idx < packed_count) {
-        using AT = sycl::vec<T, vec_size>;
-        read_reduce_write_dispatch<AT>(
-            pair_ptrs, local_ptrs, even_ptrs, comm_size, reduction, is_multi_tile, idx);
-    }
-    else {
-        const size_t new_idx = idx + (vec_size - 1) * packed_count;
-        if (new_idx < count) {
-            read_reduce_write_dispatch<T>(
-                pair_ptrs, local_ptrs, even_ptrs, comm_size, reduction, is_multi_tile, new_idx);
-        }
-    }
-}
-
-/* READ-WRITE KERNEL*/
-
-template <typename T>
-inline void read_write_kernel(std::array<void *, MAX_GPUS> even_ptrs,
-                              std::array<void *, MAX_GPUS> local_ptrs,
-                              std::array<void *, MAX_GPUS> pair_ptrs,
-                              const size_t comm_size,
-                              const bool is_multi_tile,
-                              const size_t idx) {
-#pragma unroll MAX_GPUS
-    for (int i = 0; i < comm_size; i++) {
-        const T val = ((T *)even_ptrs[i])[idx];
-        if (is_multi_tile) {
-            ((T *)pair_ptrs[i])[idx] = val;
-        }
-        ((T *)local_ptrs[i])[idx] = val;
-    }
-}
-
-template <typename T, int vec_size>
-inline void read_write(std::array<void *, MAX_GPUS> even_ptrs,
-                       std::array<void *, MAX_GPUS> local_ptrs,
-                       std::array<void *, MAX_GPUS> pair_ptrs,
-                       const size_t comm_size,
-                       const bool is_multi_tile,
-                       const size_t count,
-                       const sycl::nd_item<1> it) {
-    const size_t idx = it.get_global_linear_id();
-    const size_t packed_count = count / vec_size;
-
-    sycl::sub_group sg = it.get_sub_group();
-    const size_t sgSize = sg.get_local_range()[0];
-
-    int base = (idx / sgSize) * sgSize * vec_size;
-    const long rem_elem_count = count - base;
-
-    if (idx < packed_count) {
-        using AT = sycl::vec<T, vec_size>;
-        read_write_kernel<AT>(even_ptrs, local_ptrs, pair_ptrs, comm_size, is_multi_tile, idx);
-    }
-    else {
-        const size_t new_idx = idx + (vec_size - 1) * packed_count;
-        if (new_idx < count) {
-            read_write_kernel<T>(
-                even_ptrs, local_ptrs, pair_ptrs, comm_size, is_multi_tile, new_idx);
-        }
-    }
-}
-
-/* EXPERIMENT START */
-
-/* REDUCE KERNEL */
-
-template <typename T, typename ReduceOp, int N, int read_all>
-inline void reduce_base_kernel_static(void *recv,
-                                      std::array<void *, MAX_NODE_RANKS> in,
-                                      std::array<void *, MAX_NODE_RANKS> out,
-                                      const ccl_reduction_data reduction,
-                                      size_t idx) {
     T tmp_arr[N];
     // copy from remote to local array
     T reduce_val = ((T *)in[0])[idx];
@@ -1099,16 +729,16 @@ inline void reduce_base_kernel_static(void *recv,
 }
 
 template <typename T, int N, int read_all>
-inline void reduce_base_dispatch_static(void *recv,
-                                        std::array<void *, MAX_NODE_RANKS> in,
-                                        std::array<void *, MAX_NODE_RANKS> out,
-                                        const ccl_reduction_data reduction,
-                                        size_t idx) {
+inline void reduce_base_dispatch(void *recv,
+                                 std::array<void *, MAX_NODE_RANKS> in,
+                                 std::array<void *, MAX_NODE_RANKS> out,
+                                 const ccl_reduction_data reduction,
+                                 size_t idx) {
     if (reduction.op_type == ccl_reduction_type_internal::ccl_sum) {
-        reduce_base_kernel_static<T, sycl_sum_op, N, read_all>(recv, in, out, reduction, idx);
+        reduce_base_kernel<T, sycl_sum_op, N, read_all>(recv, in, out, reduction, idx);
     }
     else {
-        reduce_base_kernel_static<T, sycl_any_op, N, read_all>(recv, in, out, reduction, idx);
+        reduce_base_kernel<T, sycl_any_op, N, read_all>(recv, in, out, reduction, idx);
     }
 }
 
@@ -1121,16 +751,16 @@ template <typename T,
           int read_all = 1,
           int M = 1,
           typename AT = sycl::vec<T, vec_size>>
-inline void reduce_base_static(const void *send,
-                               void *recv,
-                               void *tmp,
-                               std::array<void *, MAX_NODE_RANKS> in,
-                               std::array<void *, MAX_NODE_RANKS> out,
-                               ccl_kernel_barrier_data kernel_barrier_data,
-                               const ccl_comm_barrier_data comm_barrier_data,
-                               const ccl_reduction_data reduction,
-                               const size_t count,
-                               const sycl::nd_item<1> it) {
+inline void reduce_base(const void *send,
+                        void *recv,
+                        void *tmp,
+                        std::array<void *, MAX_NODE_RANKS> in,
+                        std::array<void *, MAX_NODE_RANKS> out,
+                        ccl_kernel_barrier_data kernel_barrier_data,
+                        const ccl_comm_barrier_data comm_barrier_data,
+                        const ccl_reduction_data reduction,
+                        const size_t count,
+                        const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
 
     const size_t packed_count = count / vec_size;
@@ -1164,12 +794,12 @@ inline void reduce_base_static(const void *send,
     }
 
     if (use_block && idx < packed_count) {
-        reduce_base_dispatch_static<AT, N, read_all>(recv, in, out, reduction, idx);
+        reduce_base_dispatch<AT, N, read_all>(recv, in, out, reduction, idx);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            reduce_base_dispatch_static<T, N, read_all>(recv, in, out, reduction, new_idx);
+            reduce_base_dispatch<T, N, read_all>(recv, in, out, reduction, new_idx);
         }
     }
 }
@@ -1177,10 +807,10 @@ inline void reduce_base_static(const void *send,
 /* REDUCE GENERAL KERNEL */
 
 template <typename T, int vec_size, int M>
-inline void copy_data_internal_static(void *dst,
-                                      const void *src,
-                                      const size_t count,
-                                      const sycl::nd_item<1> it) {
+inline void copy_data_internal(void *dst,
+                               const void *src,
+                               const size_t count,
+                               const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
     using AT = sycl::vec<T, vec_size>;
 
@@ -1207,23 +837,23 @@ template <typename T,
           int use_global_barrier,
           int read_all,
           int M>
-inline void reduce_base_general_static(const void *send,
-                                       void *recv,
-                                       void *tmp,
-                                       std::array<void *, MAX_NODE_RANKS> in,
-                                       std::array<void *, MAX_NODE_RANKS> out,
-                                       ccl_kernel_barrier_data kernel_barrier_data,
-                                       const ccl_comm_barrier_data comm_barrier_data,
-                                       const ccl_reduction_data reduction,
-                                       const size_t count_cp,
-                                       const size_t count_red,
-                                       const sycl::nd_item<1> it) {
+inline void reduce_base_general(const void *send,
+                                void *recv,
+                                void *tmp,
+                                std::array<void *, MAX_NODE_RANKS> in,
+                                std::array<void *, MAX_NODE_RANKS> out,
+                                ccl_kernel_barrier_data kernel_barrier_data,
+                                const ccl_comm_barrier_data comm_barrier_data,
+                                const ccl_reduction_data reduction,
+                                const size_t count_cp,
+                                const size_t count_red,
+                                const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
     using AT = sycl::vec<T, vec_size>;
 
     if (use_local_barrier) {
         // copy data from send buffer to local temp buffer
-        copy_data_internal_static<T, vec_size, M>(tmp, send, count_cp, it);
+        copy_data_internal<T, vec_size, M>(tmp, send, count_cp, it);
 
         // local barrier within gpu
         kernel_barrier(kernel_barrier_data.get_sync_ptr(), it);
@@ -1243,12 +873,12 @@ inline void reduce_base_general_static(const void *send,
 
     // reduce data from all ranks
     if (idx < packed_count) {
-        reduce_base_dispatch_static<AT, N, read_all>(recv, in, out, reduction, idx);
+        reduce_base_dispatch<AT, N, read_all>(recv, in, out, reduction, idx);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count_red) {
-            reduce_base_dispatch_static<T, N, read_all>(recv, in, out, reduction, new_idx);
+            reduce_base_dispatch<T, N, read_all>(recv, in, out, reduction, new_idx);
         }
     }
 }
@@ -1256,12 +886,12 @@ inline void reduce_base_general_static(const void *send,
 /* READ-REDUCE-WRITE KERNEL*/
 
 template <typename T, typename ReduceOp, int N>
-inline void read_reduce_write_kernel_static(std::array<void *, MAX_GPUS> pair_ptrs,
-                                            std::array<void *, MAX_GPUS> local_ptrs,
-                                            std::array<void *, MAX_GPUS> even_ptrs,
-                                            const ccl_reduction_data reduction,
-                                            const bool is_multi_tile,
-                                            size_t idx) {
+inline void read_reduce_write_kernel(std::array<void *, MAX_GPUS> pair_ptrs,
+                                     std::array<void *, MAX_GPUS> local_ptrs,
+                                     std::array<void *, MAX_GPUS> even_ptrs,
+                                     const ccl_reduction_data reduction,
+                                     const bool is_multi_tile,
+                                     size_t idx) {
     if (is_multi_tile) {
 #pragma unroll
         for (int i = 0; i < N; i++) {
@@ -1292,43 +922,43 @@ inline void read_reduce_write_kernel_static(std::array<void *, MAX_GPUS> pair_pt
 }
 
 template <typename T, int N>
-inline void read_reduce_write_dispatch_static(std::array<void *, MAX_GPUS> pair_ptrs,
-                                              std::array<void *, MAX_GPUS> local_ptrs,
-                                              std::array<void *, MAX_GPUS> even_ptrs,
-                                              const ccl_reduction_data reduction,
-                                              const bool is_multi_tile,
-                                              size_t idx) {
+inline void read_reduce_write_dispatch(std::array<void *, MAX_GPUS> pair_ptrs,
+                                       std::array<void *, MAX_GPUS> local_ptrs,
+                                       std::array<void *, MAX_GPUS> even_ptrs,
+                                       const ccl_reduction_data reduction,
+                                       const bool is_multi_tile,
+                                       size_t idx) {
     if (reduction.op_type == ccl_reduction_type_internal::ccl_sum) {
-        read_reduce_write_kernel_static<T, sycl_sum_op, N>(
+        read_reduce_write_kernel<T, sycl_sum_op, N>(
             pair_ptrs, local_ptrs, even_ptrs, reduction, is_multi_tile, idx);
     }
     else {
-        read_reduce_write_kernel_static<T, sycl_any_op, N>(
+        read_reduce_write_kernel<T, sycl_any_op, N>(
             pair_ptrs, local_ptrs, even_ptrs, reduction, is_multi_tile, idx);
     }
 }
 
 template <typename T, int N, int vec_size>
-inline void read_reduce_write_static(std::array<void *, MAX_GPUS> pair_ptrs,
-                                     std::array<void *, MAX_GPUS> local_ptrs,
-                                     std::array<void *, MAX_GPUS> even_ptrs,
-                                     const ccl_reduction_data reduction,
-                                     const bool is_multi_tile,
-                                     const size_t count,
-                                     const sycl::nd_item<1> it) {
+inline void read_reduce_write(std::array<void *, MAX_GPUS> pair_ptrs,
+                              std::array<void *, MAX_GPUS> local_ptrs,
+                              std::array<void *, MAX_GPUS> even_ptrs,
+                              const ccl_reduction_data reduction,
+                              const bool is_multi_tile,
+                              const size_t count,
+                              const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
 
     const size_t packed_count = count / vec_size;
 
     if (idx < packed_count) {
         using AT = sycl::vec<T, vec_size>;
-        read_reduce_write_dispatch_static<AT, N>(
+        read_reduce_write_dispatch<AT, N>(
             pair_ptrs, local_ptrs, even_ptrs, reduction, is_multi_tile, idx);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            read_reduce_write_dispatch_static<T, N>(
+            read_reduce_write_dispatch<T, N>(
                 pair_ptrs, local_ptrs, even_ptrs, reduction, is_multi_tile, new_idx);
         }
     }
@@ -1337,11 +967,11 @@ inline void read_reduce_write_static(std::array<void *, MAX_GPUS> pair_ptrs,
 /* READ-WRITE KERNEL*/
 
 template <typename T, int N>
-inline void read_write_kernel_static(std::array<void *, MAX_GPUS> even_ptrs,
-                                     std::array<void *, MAX_GPUS> local_ptrs,
-                                     std::array<void *, MAX_GPUS> pair_ptrs,
-                                     const bool is_multi_tile,
-                                     const size_t idx) {
+inline void read_write_kernel(std::array<void *, MAX_GPUS> even_ptrs,
+                              std::array<void *, MAX_GPUS> local_ptrs,
+                              std::array<void *, MAX_GPUS> pair_ptrs,
+                              const bool is_multi_tile,
+                              const size_t idx) {
 #pragma unroll
     for (int i = 0; i < N; i++) {
         const T val = ((T *)even_ptrs[i])[idx];
@@ -1353,12 +983,12 @@ inline void read_write_kernel_static(std::array<void *, MAX_GPUS> even_ptrs,
 }
 
 template <typename T, int N, int vec_size>
-inline void read_write_static(std::array<void *, MAX_GPUS> even_ptrs,
-                              std::array<void *, MAX_GPUS> local_ptrs,
-                              std::array<void *, MAX_GPUS> pair_ptrs,
-                              const bool is_multi_tile,
-                              const size_t count,
-                              const sycl::nd_item<1> it) {
+inline void read_write(std::array<void *, MAX_GPUS> even_ptrs,
+                       std::array<void *, MAX_GPUS> local_ptrs,
+                       std::array<void *, MAX_GPUS> pair_ptrs,
+                       const bool is_multi_tile,
+                       const size_t count,
+                       const sycl::nd_item<1> it) {
     const size_t idx = it.get_global_linear_id();
     const size_t packed_count = count / vec_size;
 
@@ -1370,15 +1000,12 @@ inline void read_write_static(std::array<void *, MAX_GPUS> even_ptrs,
 
     if (idx < packed_count) {
         using AT = sycl::vec<T, vec_size>;
-        read_write_kernel_static<AT, N>(even_ptrs, local_ptrs, pair_ptrs, is_multi_tile, idx);
+        read_write_kernel<AT, N>(even_ptrs, local_ptrs, pair_ptrs, is_multi_tile, idx);
     }
     else {
         const size_t new_idx = idx + (vec_size - 1) * packed_count;
         if (new_idx < count) {
-            read_write_kernel_static<T, N>(
-                even_ptrs, local_ptrs, pair_ptrs, is_multi_tile, new_idx);
+            read_write_kernel<T, N>(even_ptrs, local_ptrs, pair_ptrs, is_multi_tile, new_idx);
         }
     }
 }
-
-/* EXPERIMENT END */

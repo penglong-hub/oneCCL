@@ -122,17 +122,16 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                             static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
                                     }
                                 }
-                                reduce_base_static<T, TILES, VS, use_block, LB, GB, 1, TILES>(
-                                    send_buf,
-                                    recv_buf,
-                                    local_tmp_buf_cpy,
-                                    remote_ptrs_offset_cpy,
-                                    remote_ptrs_offset_cpy,
-                                    kernel_barrier_data,
-                                    comm_barrier_data,
-                                    reduction_op,
-                                    count,
-                                    it);
+                                reduce_base<T, TILES, VS, use_block, LB, GB, 1, TILES>(send_buf,
+                                                                                       recv_buf,
+                                                                                       local_tmp_buf_cpy,
+                                                                                       remote_ptrs_offset_cpy,
+                                                                                       remote_ptrs_offset_cpy,
+                                                                                       kernel_barrier_data,
+                                                                                       comm_barrier_data,
+                                                                                       reduction_op,
+                                                                                       count,
+                                                                                       it);
                                 if (is_recording && it.get_global_linear_id() == 0) {
                                     *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
                                 }
@@ -163,7 +162,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                             static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
                                     }
                                 }
-                                reduce_base_general_static<T, TILES, vec_size, use_block, LB, GB, 1, TILES>(
+                                reduce_base_general<T, TILES, vec_size, use_block, LB, GB, 1, TILES>(
                                     send_buf,
                                     recv_buf,
                                     local_tmp_buf_cpy,
