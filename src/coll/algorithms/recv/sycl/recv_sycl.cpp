@@ -154,13 +154,14 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
     done = false;
     auto node_comm = comm->get_node_comm();
     auto& g_shared_res = *ccl::global_data::get().shared_data;
+    auto sycl_queue = global_stream->get_native_stream();
 
     // get the operation ID from the shared handshake
     int op_id = g_shared_res.get_shared_op_id(comm->global_current_id, false);
 
-    // publish our pointer in hash_table
+    // publish our pointer in pt2pt_hash_table
     g_shared_res.do_ipc_exchangeExt(comm,
-                                    g_shared_res.hash_table,
+                                    g_shared_res.pt2pt_hash_table,
                                     global_stream,
                                     { recv_buf },
                                     comm->global_current_id,

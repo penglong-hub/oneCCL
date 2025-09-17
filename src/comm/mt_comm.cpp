@@ -22,6 +22,19 @@
 
 // this file is created only to support multi threading  functionality
 
+namespace ccl {
+namespace v1 {
+
+struct impl_dispatch {
+    template <class Object>
+    const typename Object::impl_value_t& operator()(const Object& obj) {
+        return obj.get_impl();
+    }
+};
+
+}; // namespace v1
+}; // namespace ccl
+
 ccl_internal_comm::ccl_internal_comm(int comm_id, int rank, int size)
         : m_dtree(size, rank)
 #ifdef CCL_ENABLE_SYCL
@@ -176,4 +189,16 @@ void ccl_comm::initExt(int size,
     pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[global_current_id]);
 
     env = std::make_shared<ccl_comm_env>(device_ptr);
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    if (ccl::global_data::env().enable_sycl_kernels && device_ptr != NULL) {
+        sycl::queue q(device_ptr->get_native());
+        if (q.get_context().get_backend() == sycl::backend::ext_oneapi_level_zero) {
+            ccl::stream op_stream = ccl::create_stream(q);
+            ccl::impl_dispatch disp;
+            ccl_stream* cclstream = get_stream_ptr(disp(op_stream));
+            coll_initExt(this, ccl::global_data::get().shared_data->hash_table, cclstream);
+        }
+    }
+#endif
 }

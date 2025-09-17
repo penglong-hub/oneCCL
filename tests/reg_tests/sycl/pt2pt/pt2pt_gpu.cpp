@@ -363,6 +363,7 @@ int case_envs_3_ranks(const pt2pt_test_args& args) {
     size_t count = args.count;
     size_t iter = args.iter;
     uint32_t wait_type = args.wait_type;
+    uint32_t queue_type = args.queue_type;
 
     ccl::init();
 
@@ -382,12 +383,12 @@ int case_envs_3_ranks(const pt2pt_test_args& args) {
     }
 
     sycl::property_list props{};
-    if (args.queue_type) {
+    if (queue_type) {
         props = { sycl::property::queue::in_order{} };
     }
 
     sycl::queue q;
-    if (!create_sycl_queue("gpu", rank, q)) {
+    if (!create_sycl_queue("gpu", rank, q, props)) {
         return -1;
     }
 

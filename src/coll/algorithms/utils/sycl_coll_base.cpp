@@ -347,10 +347,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             ipc_ptrs.push_back(tmp_buf_ptr);
         }
 
-        // add tmp buf pointers of large buffers
-        const int large_buf_ipc_idx = ipc_ptrs.size();
-        ipc_ptrs.insert(std::end(ipc_ptrs), std::begin(tmp_bufs), std::end(tmp_bufs));
-
         const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
         char *tmp_buf_gpu;
         if (node_comm->get_topo_manager().has_p2p_access()) {
@@ -367,6 +363,10 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);
             ipc_ptrs.push_back(tmp_buf_ptr_gpu);
         }
+
+        // add tmp buf pointers of large buffers
+        const int large_buf_ipc_idx = ipc_ptrs.size();
+        ipc_ptrs.push_back(tmp_bufs[0]);
 
 #ifdef CCL_ENABLE_UMF
         if (ccl::global_data::env().umf_enable) {
@@ -409,13 +409,51 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i);
             }
 
-            for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
-                comm_large_tmp_bufs.remote_tmp_bufs[i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
-                    node_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
-                comm_large_tmp_bufs.remote_even_tmp_bufs[i] = get_ipc_ptrs<void, MAX_GPUS>(
-                    even_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
-                comm_large_tmp_bufs.remote_pair_tmp_bufs[i] = get_ipc_ptrs<void, MAX_TILES>(
-                    pair_comm, j, ipc_ptrs[j], ipc_handle_map, q_worker, q.get_device(), 1);
+            // node_comm
+            comm_large_tmp_bufs.remote_tmp_bufs[0] =
+                get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm,
+                                                   large_buf_ipc_idx,
+                                                   ipc_ptrs[large_buf_ipc_idx],
+                                                   ipc_handle_map,
+                                                   q_worker,
+                                                   q.get_device(),
+                                                   1);
+            const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
+            for (int i = 0; i < node_comm->size(); i++) {
+                for (int j = 1; j < tmp_bufs_count; j++) {
+                    comm_large_tmp_bufs.remote_tmp_bufs[j][i] =
+                        (char *)(comm_large_tmp_bufs.remote_tmp_bufs[0][i]) + tmp_buf_size * j;
+                }
+            }
+            // even_comm
+            comm_large_tmp_bufs.remote_even_tmp_bufs[0] =
+                get_ipc_ptrs<void, MAX_GPUS>(even_comm,
+                                             large_buf_ipc_idx,
+                                             ipc_ptrs[large_buf_ipc_idx],
+                                             ipc_handle_map,
+                                             q_worker,
+                                             q.get_device(),
+                                             1);
+            for (int i = 0; i < even_comm->size(); i++) {
+                for (int j = 1; j < tmp_bufs_count; j++) {
+                    comm_large_tmp_bufs.remote_even_tmp_bufs[j][i] =
+                        (char *)(comm_large_tmp_bufs.remote_even_tmp_bufs[0][i]) + tmp_buf_size * j;
+                }
+            }
+            // pair_comm
+            comm_large_tmp_bufs.remote_pair_tmp_bufs[0] =
+                get_ipc_ptrs<void, MAX_TILES>(pair_comm,
+                                              large_buf_ipc_idx,
+                                              ipc_ptrs[large_buf_ipc_idx],
+                                              ipc_handle_map,
+                                              q_worker,
+                                              q.get_device(),
+                                              1);
+            for (int i = 0; i < pair_comm->size(); i++) {
+                for (int j = 1; j < tmp_bufs_count; j++) {
+                    comm_large_tmp_bufs.remote_pair_tmp_bufs[j][i] =
+                        (char *)(comm_large_tmp_bufs.remote_pair_tmp_bufs[0][i]) + tmp_buf_size * j;
+                }
             }
 
             q_worker.wait();
@@ -463,13 +501,51 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i);
             }
             // get ipc pointers for large tmp_buffers
-            for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
-                comm_large_tmp_bufs.remote_tmp_bufs[i] = get_ipc_ptrs<void, MAX_NODE_RANKS>(
-                    node_comm, j, ipc_ptrs[j], sched, q_worker, 1, false /* to_cache */);
-                comm_large_tmp_bufs.remote_even_tmp_bufs[i] = get_ipc_ptrs<void, MAX_GPUS>(
-                    even_comm, j, ipc_ptrs[j], sched, q_worker, 1, false /* to_cache */);
-                comm_large_tmp_bufs.remote_pair_tmp_bufs[i] = get_ipc_ptrs<void, MAX_TILES>(
-                    pair_comm, j, ipc_ptrs[j], sched, q_worker, 1, false /* to_cache */);
+            // node_comm
+            comm_large_tmp_bufs.remote_tmp_bufs[0] =
+                get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm,
+                                                   large_buf_ipc_idx,
+                                                   ipc_ptrs[large_buf_ipc_idx],
+                                                   sched,
+                                                   q_worker,
+                                                   1,
+                                                   false /* to_cache */);
+            const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
+            for (int i = 0; i < node_comm->size(); i++) {
+                for (int j = 1; j < tmp_bufs_count; j++) {
+                    comm_large_tmp_bufs.remote_tmp_bufs[j][i] =
+                        (char *)(comm_large_tmp_bufs.remote_tmp_bufs[0][i]) + tmp_buf_size * j;
+                }
+            }
+            // even_comm
+            comm_large_tmp_bufs.remote_even_tmp_bufs[0] =
+                get_ipc_ptrs<void, MAX_GPUS>(even_comm,
+                                             large_buf_ipc_idx,
+                                             ipc_ptrs[large_buf_ipc_idx],
+                                             sched,
+                                             q_worker,
+                                             1,
+                                             false /* to_cache */);
+            for (int i = 0; i < even_comm->size(); i++) {
+                for (int j = 1; j < tmp_bufs_count; j++) {
+                    comm_large_tmp_bufs.remote_even_tmp_bufs[j][i] =
+                        (char *)(comm_large_tmp_bufs.remote_even_tmp_bufs[0][i]) + tmp_buf_size * j;
+                }
+            }
+            // pair_comm
+            comm_large_tmp_bufs.remote_pair_tmp_bufs[0] =
+                get_ipc_ptrs<void, MAX_TILES>(pair_comm,
+                                              large_buf_ipc_idx,
+                                              ipc_ptrs[large_buf_ipc_idx],
+                                              sched,
+                                              q_worker,
+                                              1,
+                                              false /* to_cache */);
+            for (int i = 0; i < pair_comm->size(); i++) {
+                for (int j = 1; j < tmp_bufs_count; j++) {
+                    comm_large_tmp_bufs.remote_pair_tmp_bufs[j][i] =
+                        (char *)(comm_large_tmp_bufs.remote_pair_tmp_bufs[0][i]) + tmp_buf_size * j;
+                }
             }
 
             q_worker.wait();

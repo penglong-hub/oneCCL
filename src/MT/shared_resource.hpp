@@ -44,6 +44,7 @@ public:
     std::unordered_map<int, rank_info_vec_t> rank_info_vec_globs;
     std::unordered_map<int, std::vector<char>> all_hostnames_raw_globs;
     std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> hash_table;
+    std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> pt2pt_hash_table;
 #ifdef CCL_ENABLE_SYCL
     sycl::event copy_event;
 #endif // CCL_ENABLE_SYCL
@@ -61,6 +62,7 @@ public:
 
     ~shared_resources() {
         hash_table.clear();
+        pt2pt_hash_table.clear();
         barrier_waits.clear();
         rank_info_vec_globs.clear();
         barrier_initialized_flags.clear();
