@@ -106,22 +106,22 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
             // general case, original specification of reduce-scatter
             local_event = q.submit([=](sycl::handler& h) {
                 h.depends_on(l_dep_events);
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, wg_size),
-                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
-                        auto local_tmp_buf_cpy = local_tmp_buf;
-                        auto remote_ptrs_offset_cpy = remote_ptrs_offset;
-                        if (is_recording) {
-                            size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
-                            local_tmp_buf_cpy =
-                                static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
-                            for (size_t rem_idx = 0; rem_idx < remote_ptrs_offset.size(); ++rem_idx) {
-                                remote_ptrs_offset_cpy[rem_idx] = static_cast<void*>(
-                                    static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
-                            }
-                        }
-                        static_for_each_tile(
-                            [&]<int TILES>() {
+                static_for_each_tile(
+                    [&]<int TILES>() {
+                        h.parallel_for(
+                            sycl::nd_range<1>(kernel_size, wg_size),
+                            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
+                                auto local_tmp_buf_cpy = local_tmp_buf;
+                                auto remote_ptrs_offset_cpy = remote_ptrs_offset;
+                                if (is_recording) {
+                                    size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                                    local_tmp_buf_cpy =
+                                        static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
+                                    for (size_t rem_idx = 0; rem_idx < remote_ptrs_offset.size(); ++rem_idx) {
+                                        remote_ptrs_offset_cpy[rem_idx] = static_cast<void*>(
+                                            static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
+                                    }
+                                }
                                 reduce_base_static<T, TILES, VS, use_block, LB, GB, 1, TILES>(
                                     send_buf,
                                     recv_buf,
@@ -133,12 +133,12 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                     reduction_op,
                                     count,
                                     it);
-                            },
-                            comm_size);
-                        if (is_recording && it.get_global_linear_id() == 0) {
-                            *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
-                        }
-                    });
+                                if (is_recording && it.get_global_linear_id() == 0) {
+                                    *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
+                                }
+                            });
+                    },
+                    comm_size);
             });
         }
         else {
@@ -147,22 +147,22 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
             // we can merge conditions (MLSL-3401)
             local_event = q.submit([=](sycl::handler& h) {
                 h.depends_on(l_dep_events);
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, wg_size),
-                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
-                        auto local_tmp_buf_cpy = local_tmp_buf;
-                        auto remote_ptrs_offset_cpy = remote_ptrs_offset;
-                        if (is_recording) {
-                            size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
-                            local_tmp_buf_cpy =
-                                static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
-                            for (size_t rem_idx = 0; rem_idx < remote_ptrs_offset.size(); ++rem_idx) {
-                                remote_ptrs_offset_cpy[rem_idx] = static_cast<void*>(
-                                    static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
-                            }
-                        }
-                        static_for_each_tile(
-                            [&]<int TILES>() {
+                static_for_each_tile(
+                    [&]<int TILES>() {
+                        h.parallel_for(
+                            sycl::nd_range<1>(kernel_size, wg_size),
+                            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
+                                auto local_tmp_buf_cpy = local_tmp_buf;
+                                auto remote_ptrs_offset_cpy = remote_ptrs_offset;
+                                if (is_recording) {
+                                    size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                                    local_tmp_buf_cpy =
+                                        static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
+                                    for (size_t rem_idx = 0; rem_idx < remote_ptrs_offset.size(); ++rem_idx) {
+                                        remote_ptrs_offset_cpy[rem_idx] = static_cast<void*>(
+                                            static_cast<uint8_t*>(remote_ptrs_offset[rem_idx]) + offset_bytes);
+                                    }
+                                }
                                 reduce_base_general_static<T, TILES, vec_size, use_block, LB, GB, 1, TILES>(
                                     send_buf,
                                     recv_buf,
@@ -175,12 +175,12 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                     copy_count,
                                     reduce_count,
                                     it);
-                            },
-                            comm_size);
-                        if (is_recording && it.get_global_linear_id() == 0) {
-                            *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
-                        }
-                    });
+                                if (is_recording && it.get_global_linear_id() == 0) {
+                                    *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
+                                }
+                            });
+                    },
+                    comm_size);
             });
         }
         return local_event;

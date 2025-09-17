@@ -182,20 +182,20 @@ ccl::event allgatherv_large_impl_ipc(sycl::queue& q,
 
     sycl::event kernel_event = q.submit([=](sycl::handler& h) {
         h.depends_on(barrier_event1);
-        h.parallel_for(
-            sycl::nd_range<1>(kernel_size, work_group_size),
-            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                static_for_each_gpu(
-                    [&]<int GPUS>() {
+        static_for_each_gpu(
+            [&]<int GPUS>() {
+                h.parallel_for(
+                    sycl::nd_range<1>(kernel_size, work_group_size),
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                         read_write_static<T, GPUS, vec_size>(local_peer_even_ptrs,
                                                              local_local_ptrs,
                                                              local_peer_pair_ptrs,
                                                              is_multi_tile,
                                                              send_count,
                                                              it);
-                    },
-                    even_comm_size);
-            });
+                    });
+            },
+            even_comm_size);
     });
 
     sycl::event barrier_event2 = invoke_barrier(node_comm, q, { kernel_event }, is_cpu_barrier);
@@ -347,11 +347,11 @@ ccl::event allgatherv_large_impl_tmp(sycl::queue& q,
 
         sycl::event kernel_event = q.submit([=](sycl::handler& h) {
             h.depends_on(barrier_event1);
-            h.parallel_for(
-                sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                    static_for_each_gpu(
-                        [&]<int GPUS>() {
+            static_for_each_gpu(
+                [&]<int GPUS>() {
+                    h.parallel_for(
+                        sycl::nd_range<1>(kernel_size, work_group_size),
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                             read_write_static<T, GPUS, vec_size>(local_peer_even_ptrs,
                                                                  local_local_ptrs,
                                                                  local_peer_pair_ptrs,
@@ -368,9 +368,9 @@ ccl::event allgatherv_large_impl_tmp(sycl::queue& q,
                                 copy_data_static<T, GPUS, vec_size>(
                                     recv_buf_dst_ptrs_prev, tmp_buf_src_ptrs_prev, data_count_prev, it);
                             }
-                        },
-                        even_comm_size);
-                });
+                        });
+                },
+                even_comm_size);
         });
         work_events.push_back(kernel_event);
 
@@ -434,16 +434,17 @@ ccl::event allgatherv_large_impl_tmp(sycl::queue& q,
                     const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
                     const size_t kernel_size =
                         ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
-                    h.parallel_for(
-                        sycl::nd_range<1>(kernel_size, work_group_size),
-                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                            static_for_each_gpu(
-                                [&]<int GPUS>() {
+
+                    static_for_each_gpu(
+                        [&]<int GPUS>() {
+                            h.parallel_for(
+                                sycl::nd_range<1>(kernel_size, work_group_size),
+                                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                                     copy_data_static<T, GPUS, vec_size>(
                                         recv_buf_dst_ptrs, tmp_buf_src_ptrs, data_count, it);
-                                },
-                                even_comm_size);
-                        });
+                                });
+                        },
+                        even_comm_size);
                 });
             }
             // use memcpys to copy from tmp_buffer to recv_buffer

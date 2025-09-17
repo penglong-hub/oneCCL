@@ -27,11 +27,11 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
         ccl_comm_barrier_data dummy_cbd = comm->barrier_data();
         const size_t kernel_threads = count / vec_size + count % vec_size;
         const size_t kernel_size = ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
-        h.parallel_for(
-            sycl::nd_range<1>(kernel_size, work_group_size),
-            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                static_for_each_gpu(
-                    [&]<int GPUS>() {
+        static_for_each_gpu(
+            [&]<int GPUS>() {
+                h.parallel_for(
+                    sycl::nd_range<1>(kernel_size, work_group_size),
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                         reduce_base_static<T, GPUS, vec_size, 1, 0, 0>(nullptr,
                                                                        recv_ptr,
                                                                        nullptr,
@@ -42,9 +42,9 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
                                                                        reduction,
                                                                        count,
                                                                        it);
-                    },
-                    node_comm_size);
-            });
+                    });
+            },
+            node_comm_size);
     });
     return work_event;
 }
@@ -285,25 +285,28 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                 const size_t kernel_size =
                     ((kernel_threads + work_group_size_cp - 1) / work_group_size_cp) * work_group_size_cp;
                 h.depends_on(dep_events);
-
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, work_group_size_cp),
-                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size_cp)]] {
-                        // copy first chunk from send buf to tmp buf
-                        if (!reduce_has_pre_operation) {
-                            static_for_each_gpu(
-                                [&]<int GPUS>() {
+                static_for_each_gpu(
+                    [&]<int GPUS>() {
+                        h.parallel_for(
+                            sycl::nd_range<1>(kernel_size, work_group_size_cp),
+                            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size_cp)]] {
+                                // copy first chunk from send buf to tmp buf
+                                if (!reduce_has_pre_operation) {
                                     copy_data_static<T, GPUS, vec_size_cp>(
                                         l_cp_dst_ptrs, l_cp_src_ptrs, data_count, it);
-                                },
-                                even_comm_size);
-                        }
-                        else {
-                            // apply user defined pre-operation on each copied data element
-                            copy_and_modify_data<T, vec_size_cp>(
-                                l_cp_dst_ptrs, l_cp_src_ptrs, even_comm_size, data_count, reduction_op, it);
-                        }
-                    });
+                                }
+                                else {
+                                    // apply user defined pre-operation on each copied data element
+                                    copy_and_modify_data<T, vec_size_cp>(l_cp_dst_ptrs,
+                                                                         l_cp_src_ptrs,
+                                                                         even_comm_size,
+                                                                         data_count,
+                                                                         reduction_op,
+                                                                         it);
+                                }
+                            });
+                    },
+                    even_comm_size);
             });
         }
 
@@ -338,11 +341,11 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
             ccl_kernel_barrier_data dummy_kbd;
             ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
 
-            h.parallel_for(
-                sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                    static_for_each_gpu(
-                        [&]<int GPUS>() {
+            static_for_each_gpu(
+                [&]<int GPUS>() {
+                    h.parallel_for(
+                        sycl::nd_range<1>(kernel_size, work_group_size),
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                             read_reduce_write_static<T, GPUS, vec_size>(l_mdfi_send_ptrs,
                                                                         l_send_ptrs,
                                                                         l_xelink_work_ptrs,
@@ -350,7 +353,6 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                                         is_multi_tile,
                                                                         data_count,
                                                                         it);
-
                             if (nc > 0 && is_multi_gpu) {
                                 reduce_base_static<T, GPUS, vec_size, 1, 0, 0>(nullptr,
                                                                                l_recv_ptr_prev,
@@ -363,7 +365,6 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                                                data_count_prev,
                                                                                it);
                             }
-
                             if (is_tmp_used && nc < num_chunks - 1 && is_multi_tile) {
                                 // copy next chunk from send buf to tmp buf
                                 if (!reduce_has_pre_operation) {
@@ -380,9 +381,9 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                                       it);
                                 }
                             }
-                        },
-                        even_comm_size);
-                });
+                        });
+                },
+                even_comm_size);
         });
 
         // save prev pointers to be used in next iteration
@@ -405,12 +406,11 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
             work_event = q_use.submit([=](sycl::handler &h) {
                 h.depends_on(work_event);
-
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                        static_for_each_gpu(
-                            [&]<int GPUS>() {
+                static_for_each_gpu(
+                    [&]<int GPUS>() {
+                        h.parallel_for(
+                            sycl::nd_range<1>(kernel_size, work_group_size),
+                            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                                 reduce_base_static<T, GPUS, vec_size, 1, 0, 0>(nullptr,
                                                                                l_recv_ptr,
                                                                                nullptr,
@@ -421,9 +421,9 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                                                                                reduction_op,
                                                                                data_count,
                                                                                it);
-                            },
-                            even_comm_size);
-                    });
+                            });
+                    },
+                    even_comm_size);
             });
         }
     }

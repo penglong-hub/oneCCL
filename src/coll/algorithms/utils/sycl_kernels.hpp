@@ -22,39 +22,7 @@ struct sycl_ptrs_type {
     std::array<void *, MAX_NODE_RANKS> node_ptrs_rd, node_ptrs_wr;
 };
 
-/* invokers used inside SYCL kernels code */
-
-// must be less than MAX_NODE_RANKS
-template <typename Lambda>
-void static_for_each_tile(Lambda &&lambda, const int TILES) {
-    switch (TILES) {
-        case 1: lambda.template operator()<1>(); break;
-        case 2: lambda.template operator()<2>(); break;
-        case 3: lambda.template operator()<3>(); break;
-        case 4: lambda.template operator()<4>(); break;
-        case 5: lambda.template operator()<5>(); break;
-        case 6: lambda.template operator()<6>(); break;
-        case 7: lambda.template operator()<7>(); break;
-        case 8: lambda.template operator()<8>(); break;
-        case 9: lambda.template operator()<9>(); break;
-        case 10: lambda.template operator()<10>(); break;
-        case 11: lambda.template operator()<11>(); break;
-        case 12: lambda.template operator()<12>(); break;
-    }
-}
-
-// must be less than MAX_GPUS
-template <typename Lambda>
-void static_for_each_gpu(Lambda &&lambda, const int GPUS) {
-    switch (GPUS) {
-        case 1: lambda.template operator()<1>(); break;
-        case 2: lambda.template operator()<2>(); break;
-        case 3: lambda.template operator()<3>(); break;
-        case 4: lambda.template operator()<4>(); break;
-        case 5: lambda.template operator()<5>(); break;
-        case 6: lambda.template operator()<6>(); break;
-    }
-}
+/* COPY KERNELS */
 
 template <typename T, int vec_size>
 inline void copy_data(std::array<void *, MAX_GPUS> dst,

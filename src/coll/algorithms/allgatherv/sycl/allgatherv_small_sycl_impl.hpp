@@ -192,6 +192,7 @@ void inline gather_static(const void* send,
         // special case, the last block is bigger.
         // restrict the compilation for 1 rank case,
         // it is handled ouside of the kernels
+        // used in allreduce scale-out remainder handling
         if constexpr (N > 1) {
             // first N - 1 blocks
             if (use_block && idx < packed_main_count) {
@@ -314,22 +315,22 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
 
         sycl::event local_event = q.submit([=](sycl::handler& h) {
             h.depends_on(sycl_deps);
-            h.parallel_for(
-                sycl::nd_range<1>(kernel_size, wg_size),
-                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
-                    auto local_tmp_buf_cpy = local_tmp_buf;
-                    auto remote_ptrs_cpy = remote_ptrs;
-                    if (is_recording) {
-                        size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
-                        local_tmp_buf_cpy =
-                            static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
-                        for (size_t rem_idx = 0; rem_idx < remote_ptrs.size(); ++rem_idx) {
-                            remote_ptrs_cpy[rem_idx] =
-                                static_cast<void*>(static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
-                        }
-                    }
-                    static_for_each_tile(
-                        [&]<int TILES>() {
+            static_for_each_tile(
+                [&]<int TILES>() {
+                    h.parallel_for(
+                        sycl::nd_range<1>(kernel_size, wg_size),
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
+                            auto local_tmp_buf_cpy = local_tmp_buf;
+                            auto remote_ptrs_cpy = remote_ptrs;
+                            if (is_recording) {
+                                size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                                local_tmp_buf_cpy =
+                                    static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
+                                for (size_t rem_idx = 0; rem_idx < remote_ptrs.size(); ++rem_idx) {
+                                    remote_ptrs_cpy[rem_idx] = static_cast<void*>(
+                                        static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
+                                }
+                            }
                             gather_static<T, TILES, VS, use_block, LB, GB>(send_buf,
                                                                            local_tmp_buf_cpy,
                                                                            out_ptrs,
@@ -340,12 +341,12 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
                                                                            count,
                                                                            last_count,
                                                                            it);
-                        },
-                        comm_size);
-                    if (is_recording && it.get_global_linear_id() == 0) {
-                        *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
-                    }
-                });
+                            if (is_recording && it.get_global_linear_id() == 0) {
+                                *tmp_buf_idx = (*tmp_buf_idx + 1) % ccl_tmp_bufs::buf_count;
+                            }
+                        });
+                },
+                comm_size);
         });
         return local_event;
     };

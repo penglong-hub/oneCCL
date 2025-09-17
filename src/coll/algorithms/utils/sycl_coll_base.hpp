@@ -435,6 +435,44 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
         std::move(comm), handle_index, local_ptr, sched, q, dummy_copy, to_cache);
 }
 
+/* invokers used as a wrapper for sycl::parallel_for */
+
+template <typename Lambda>
+void static_for_each_tile(Lambda &&lambda, const int TILES) {
+    assert(TILES > 0 && TILES <= MAX_NODE_RANKS);
+    // dispatch at compile time
+    switch (TILES) {
+        case 1: lambda.template operator()<1>(); break;
+        case 2: lambda.template operator()<2>(); break;
+        case 3: lambda.template operator()<3>(); break;
+        case 4: lambda.template operator()<4>(); break;
+        case 5: lambda.template operator()<5>(); break;
+        case 6: lambda.template operator()<6>(); break;
+        case 7: lambda.template operator()<7>(); break;
+        case 8: lambda.template operator()<8>(); break;
+        case 9: lambda.template operator()<9>(); break;
+        case 10: lambda.template operator()<10>(); break;
+        case 11: lambda.template operator()<11>(); break;
+        case 12: lambda.template operator()<12>(); break;
+        default: throw ccl::exception("unsupported number of tiles " + std::to_string(TILES));
+    }
+}
+
+template <typename Lambda>
+void static_for_each_gpu(Lambda &&lambda, const int GPUS) {
+    assert(GPUS > 0 && GPUS <= MAX_GPUS);
+    // dispatch at compile time
+    switch (GPUS) {
+        case 1: lambda.template operator()<1>(); break;
+        case 2: lambda.template operator()<2>(); break;
+        case 3: lambda.template operator()<3>(); break;
+        case 4: lambda.template operator()<4>(); break;
+        case 5: lambda.template operator()<5>(); break;
+        case 6: lambda.template operator()<6>(); break;
+        default: throw ccl::exception("unsupported number of gpus " + std::to_string(GPUS));
+    }
+}
+
 /* Invokers used in scale-up code */
 
 template <typename L>
