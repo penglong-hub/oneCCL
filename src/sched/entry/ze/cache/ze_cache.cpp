@@ -572,6 +572,27 @@ void ipc_handle_cache::update_lru_order(key_t key) {
     lru_order.push_front(key);
 }
 
+void ipc_handle_cache::evict(void* ptr) {
+    CCL_THROW_IF_NOT(ptr);
+
+    std::lock_guard<std::mutex> lock(mutex);
+
+    auto key_value = cache.find(ptr);
+    if (key_value != cache.end()) {
+        value_t& value = key_value->second;
+        ze_context_handle_t context = ccl::global_data::get().ze_data->contexts[0];
+        ze_device_handle_t device;
+        ze_memory_allocation_properties_t alloc_props = ccl::ze::default_alloc_props;
+        ZE_CALL(zeMemGetAllocProperties, (context, ptr, &alloc_props, &device));
+
+        if (value.mem_id == alloc_props.id) {
+            LOG_DEBUG("ipc_handle is evicted in the cache", ptr);
+            cache.erase(key_value);
+            lru_order.remove(ptr);
+        }
+    }
+}
+
 // cache
 cache::cache(size_t instance_count)
         : instance_count(instance_count),

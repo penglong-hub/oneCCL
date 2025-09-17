@@ -16,6 +16,8 @@ popd
 
 cp $install_path_root/level-zero/include/ze_api.h $install_path_root/include
 cp $install_path_root/level-zero/include/zes_api.h $install_path_root/include
+cp $install_path_root/level-zero/include/layers/zel_tracing_api.h $install_path_root/include/layers
+cp $install_path_root/level-zero/include/layers/zel_tracing_register_cb.h $install_path_root/include/layers
 
 rm -rf $install_path_root/level-zero
 
