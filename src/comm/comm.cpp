@@ -39,6 +39,28 @@ struct impl_dispatch {
 size_t ccl_tmp_bufs::buf_size = 2097152;
 #endif // CCL_ENABLE_SYCL
 
+// Helper function to get global ranks string for a sub-communicator
+static std::string get_global_ranks_str(const std::shared_ptr<ccl_comm>& node_comm,
+                                        int node_size,
+                                        int numa_nodes_per_host,
+                                        int ranks_per_numa,
+                                        int target_color,
+                                        bool is_numa_comm) {
+    std::string ranks_str;
+    for (int node_rank = 0; node_rank < node_size; node_rank++) {
+        int global_rank = node_comm->get_global_rank(node_rank);
+        int rank_color =
+            is_numa_comm ? (node_rank / ranks_per_numa) : (node_rank % numa_nodes_per_host);
+
+        if (rank_color == target_color) {
+            if (!ranks_str.empty())
+                ranks_str += ",";
+            ranks_str += std::to_string(global_rank);
+        }
+    }
+    return ranks_str;
+}
+
 // ccl_comm_env
 
 ccl_comm_env::ccl_comm_env(std::shared_ptr<ccl::device> device) : device(device) {
@@ -240,6 +262,8 @@ ccl_comm::ccl_comm(const ccl_comm& src, int comm_id)
         : ccl_comm(comm_id, src.get_atl_comm(), true, true) {
     r2r_comm = src.r2r_comm;
     node_comm = src.node_comm;
+    numa_comm = src.numa_comm;
+    numa_r2r_comm = src.numa_r2r_comm;
     even_comm = src.even_comm;
     pair_comm = src.pair_comm;
 }
@@ -287,6 +311,56 @@ void ccl_comm::create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm) {
     ccl_comm* node_comm_ptr = create_subcomm(topo_manager.get_host_idx());
     CCL_THROW_IF_NOT(node_comm_ptr, "Failed to create node communicator");
     node_comm = std::shared_ptr<ccl_comm>(node_comm_ptr);
+
+    // Create NUMA-aware communicators after node_comm is established
+    int numa_nodes_per_host = ccl::global_data::env().sycl_numa_nodes;
+    int node_size = node_comm->size();
+    int local_rank = node_comm->rank();
+
+    // Calculate NUMA color and r2r color
+    int ranks_per_numa = node_size / numa_nodes_per_host;
+    int numa_color = atl_comm->get_rank() / ranks_per_numa;
+    int r2r_color = local_rank % numa_nodes_per_host; // Assuming one NIC per NUMA node
+
+    // Create numa_comm: ranks that share a NUMA node
+    if (numa_nodes_per_host > 1 && ranks_per_numa > 0) {
+        numa_comm = std::shared_ptr<ccl_comm>(create_subcomm(numa_color));
+        numa_r2r_comm = std::shared_ptr<ccl_comm>(create_subcomm(r2r_color));
+
+        std::string numa_comm_ranks = get_global_ranks_str(
+            node_comm, node_size, numa_nodes_per_host, ranks_per_numa, numa_color, true);
+        std::string numa_r2r_comm_ranks = get_global_ranks_str(
+            node_comm, node_size, numa_nodes_per_host, ranks_per_numa, r2r_color, false);
+
+        LOG_DEBUG("Created NUMA communicators: numa_comm=",
+                  numa_comm->to_string(),
+                  " global_ranks=[",
+                  numa_comm_ranks,
+                  "], numa_r2r_comm=",
+                  numa_r2r_comm->to_string(),
+                  " global_ranks=[",
+                  numa_r2r_comm_ranks,
+                  "], numa_color=",
+                  numa_color,
+                  ", r2r_color=",
+                  r2r_color,
+                  ", ranks_per_numa=",
+                  ranks_per_numa);
+    }
+    else {
+        // Single NUMA node case: numa communicators are the same as node communicator
+        numa_comm = node_comm;
+        numa_r2r_comm = node_comm;
+
+        std::string node_ranks = get_global_ranks_str(
+            node_comm, node_size, numa_nodes_per_host, ranks_per_numa, 0, true);
+
+        LOG_DEBUG("Single NUMA node: numa_comm and numa_r2r_comm same as node_comm=",
+                  node_comm->to_string(),
+                  " global_ranks=[",
+                  node_ranks,
+                  "]");
+    }
 
     even_comm = std::shared_ptr<ccl_comm>(
         create_subcomm(topo_manager.get_inter_card_color(atl_comm->get_rank())));
@@ -460,6 +534,8 @@ std::string ccl_comm::to_string_ext() const {
     ss << "   " << to_string() << "\n";
     ss << "   r2r_comm: " << (r2r_comm ? r2r_comm->to_string() : "{}") << "\n";
     ss << "   node_comm: " << (node_comm ? node_comm->to_string() : "{}") << "\n";
+    ss << "   numa_comm: " << (numa_comm ? numa_comm->to_string() : "{}") << "\n";
+    ss << "   numa_r2r_comm: " << (numa_r2r_comm ? numa_r2r_comm->to_string() : "{}") << "\n";
     ss << "   even_comm: " << (even_comm ? even_comm->to_string() : "{}") << "\n";
     ss << "   pair_comm: " << (pair_comm ? pair_comm->to_string() : "{}") << "\n";
     ss << "   env: " << (env ? env->to_string() : "{}") << "\n";
