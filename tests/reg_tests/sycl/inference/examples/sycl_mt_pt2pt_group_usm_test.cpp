@@ -125,56 +125,54 @@ void thread_func_pt2pt(thread_params params) {
         auto send_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
         auto recv_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
 
-        ccl::group_start();
-    // for (int i = 0; i < group_size; i++) {
-    //     if (i != rank_in_group) {
-    //         ccl::send(send_buf,
-    //                   count,
-    //                   ccl::datatype::int32,
-    //                   /*dest=*/i,
-    //                   comm,
-    //                   stream,
-    //                   send_attr,
-    //                   deps);
 
-    //         ccl::recv(recv_buf + displs[i],
-    //                   recvcounts[i],
-    //                   ccl::datatype::int32,
-    //                   /*src=*/i,
-    //                   comm,
-    //                   stream,
-    //                   recv_attr,
-    //                   deps);
-    //     }
-    // }
+    // 0->1
+    // 0<-1
+    // 0->2
+    // 0<-2
+    // 0->3
+    // 0<-3
+    // 1->0
+    // 1<-0
+    // 1->2
+    // 1<-2
+    // 1->3
+    // 1<-3
+    // 2->0
+    // 2<-0
+    // 2->1
+    // 2<-1
+    // 2->3
+    // 2<-3
+    // 3->0
+    // 3<-0
+    // 3->1
+    // 3<-1
+    // 3->2
+    // 3<-2
 
-    if (rank_in_group == 0) {
-        ccl::send(send_buf, count, ccl::datatype::int32,
-            /*dest=*/1, comm, stream, send_attr, deps);
 
-        // Receive data from rank i into 'recv_buf + displs[i]'
-        ccl::recv(recv_buf + displs[1],
-                recvcounts[1],
-                ccl::datatype::int32,
-                /*src=*/1,
-                comm,
-                stream,
-                recv_attr,
-                deps);
-    }
-    if (rank_in_group == 1) {
-        ccl::send(send_buf, count, ccl::datatype::int32,
-            /*dest=*/0, comm, stream, send_attr, deps);
+    ccl::group_start();
+    for (int i = 0; i < group_size; i++) {
+        if (i != rank_in_group) {
+            ccl::send(send_buf,
+                      count,
+                      ccl::datatype::int32,
+                      /*dest=*/i,
+                      comm,
+                      stream,
+                      send_attr,
+                      deps);
 
-        // Receive data from rank i into 'recv_buf + displs[i]'
-        ccl::recv(recv_buf + displs[0],
-                recvcounts[0],
-                ccl::datatype::int32,
-                /*src=*/0,
-                comm,
-                stream,
-                recv_attr,
-                deps);
+            ccl::recv(recv_buf + displs[i],
+                      recvcounts[i],
+                      ccl::datatype::int32,
+                      /*src=*/i,
+                      comm,
+                      stream,
+                      recv_attr,
+                      deps);
+        }
     }
     ccl::group_end();
 

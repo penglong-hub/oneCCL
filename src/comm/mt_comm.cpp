@@ -7,6 +7,7 @@
 #include "common/global/global.hpp"
 #include "common/event/impls/host_event.hpp"
 #include "common/request/request.hpp"
+#include "MT/shared_resource.hpp"
 #include "sched/sched.hpp"
 #include "oneapi/ccl/types.hpp"
 #include "oneapi/ccl/kvs.hpp"
@@ -163,6 +164,14 @@ void ccl_comm::initExt(int size,
     // Potential race: multiple threads may overwrite this variable simultaneously that's why use barrier
     global_current_id = group_id;
     pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[group_id]);
+
+    if (comm_rank == 0) {
+        LOG_INFO("create group buffer entries vector: ", global_current_id, " size: ", comm_size);
+        ccl::global_data::get().shared_data->group_buffers_vec.reserve(comm_size);
+        for (int i = 0; i < comm_size; i++) {
+            ccl::global_data::get().shared_data->group_buffers_vec.emplace_back(std::vector<ccl::group_buffer_entry>(comm_size));
+        }
+    }
 
     comm_impl =
         std::unique_ptr<ccl_internal_comm>(new ccl_internal_comm(comm_id, comm_rank, comm_size));

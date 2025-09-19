@@ -54,14 +54,14 @@ void group_impl::end() {
 
     // === Phase 1: buffer discovery (all recvs register) ===
     LOG_DEBUG("group: Phase 1 - Buffer discovery phase");
-    g.group_discovery_phase = true;
+    // g.group_discovery_phase_map[ccl_comm->current_global_id] = true;
     for (const auto& op : operation_storage) {
         if (op.first == ccl_coll_recv) {
             (void)op.second();
             first_group_op = false;
         }
     }
-    g.group_discovery_phase = false;
+    // g.group_discovery_phase_map[ccl_comm->current_global_id] = false;
 
     sycl_queue.wait();
 
@@ -101,8 +101,10 @@ void group_impl::end() {
 #endif
     }
 
+    // Small delay to allow other threads to access group buffers
+    // std::this_thread::sleep_for(std::chrono::milliseconds(100));
     // === Clean group buffers - moved after post-processing ===
-    g.clear_group_buffers();
+    // g.clear_group_buffers();
 
 #ifdef CCL_ENABLE_SYCL
     ccl::global_data::env().ze_pt2pt_read = store_ze;
@@ -125,7 +127,7 @@ void group_impl::end() {
     is_group_active = false;
     operation_storage.clear();
     post_processing_steps.clear();
-    g.clear_group_buffers();
+    // g.clear_group_buffers();
 }
 
 void group_impl::add_operation(ccl_coll_type ctype, std::function<ccl::event()> operation) {
