@@ -13,7 +13,7 @@ thread_local sycl::queue group_impl::sycl_queue;
 std::mutex group_impl::group_mutex;
 
 void group_impl::start() {
-    LOG_INFO("group operation is started");
+    LOG_DEBUG("group operation is started");
     operation_storage.clear();
     is_group_active = true;
     ccl::enable_direct_fallback_for_pt2pt();

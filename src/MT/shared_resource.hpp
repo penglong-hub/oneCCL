@@ -26,7 +26,7 @@ struct op_id_entry {
 
 struct handshake_data {
     std::mutex m;
-    std::condition_variable cv;
+    std::condition_variable cv_recv, cv_send;
 
     // Indicate that the receiver has published its pointer
     bool recv_published = false;
@@ -183,6 +183,8 @@ public:
     int get_shared_op_id(int global_id, bool is_sender) {
         auto &entry = op_id_map[global_id];
 
+        // у сендеров совпадает global_id и в таком случае оба ресивера не заведутся, только один заведётся
+
         if (is_sender) {
             // sender path: create & broadcast
             {
@@ -191,11 +193,13 @@ public:
                 entry.ready = true;
             } // lock is automatically released here
             entry.cv.notify_one(); // wake exactly one waiting receiver
+            LOG_INFO("waked one receiver with op_id=", entry.id);
             return entry.id;
         }
         else {
             // receiver path: wait until sender sets it
             std::unique_lock<std::mutex> lk(entry.m);
+            LOG_INFO("one receiver waked up with with op_id=", entry.id);
             entry.cv.wait(lk, [&] {
                 return entry.ready;
             });

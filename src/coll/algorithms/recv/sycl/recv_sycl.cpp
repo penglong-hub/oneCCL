@@ -157,7 +157,20 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
     auto sycl_queue = global_stream->get_native_stream();
 
     // get the operation ID from the shared handshake
-    int op_id = g_shared_res.get_shared_op_id(comm->global_current_id, false);
+    thread_local int op_id = g_shared_res.get_shared_op_id(comm->global_current_id + peer_rank * 10, false);
+    LOG_INFO("global id recv(): ", comm->global_current_id + peer_rank * 10);
+    LOG_INFO("node_comm->rank recv(): ", node_comm->rank());
+    LOG_INFO("peer rank recv(): ", peer_rank);
+    LOG_INFO("recv op id: ", op_id);
+
+    // produce a device event that signals "my dependencies are done, my buffer is ready"
+    // auto sycl_deps = get_sycl_events(deps);
+    // sycl::event recv_ready_event = submit_wait_on_events(q, sycl_deps);
+
+    // store that in shared_resources so the sender can wait on it
+    // g_shared_res.set_receiver_ready_event(op_id, recv_ready_event);
+
+    LOG_INFO("SET UP THE EVENT");
 
     // publish our pointer in pt2pt_hash_table
     g_shared_res.do_ipc_exchangeExt(comm,
@@ -168,34 +181,31 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
                                     true /* is_pt2pt */
     );
 
-    // produce a device event that signals "my dependencies are done, my buffer is ready"
-    auto sycl_deps = get_sycl_events(deps);
-    sycl::event recv_ready_event = submit_wait_on_events(q, sycl_deps);
-
-    // store that in shared_resources so the sender can wait on it
-    g_shared_res.set_receiver_ready_event(op_id, recv_ready_event);
+    LOG_INFO("recv_mt_sycl_single_node: ipc exhange finished on recv side");
 
     // wait for the host handshake (a host-level signal that the copy is done)
     {
-        auto& handshake = g_shared_res.handshakes[op_id];
+        LOG_INFO("recv op id to get handshake: ", op_id);
+        thread_local auto& handshake = g_shared_res.handshakes[op_id];
+        LOG_INFO("my handshake address: ", &handshake);
         // We mark that we have published our pointer
         {
             std::lock_guard<std::mutex> lk(handshake.m);
             handshake.recv_published = true;
-            handshake.cv.notify_one();
+            handshake.cv_send.notify_one();
         }
 
         // Wait until the sender says "copy_done" (a host-level guarantee)
         std::unique_lock<std::mutex> lk(handshake.m);
-        while (!handshake.copy_done) {
-            handshake.cv.wait(lk);
-        }
+        // while (!handshake.copy_done) {
+            handshake.cv_recv.wait(lk);
+        // }
         handshake.copy_done = false; // reset
     }
 
     // combine the final copy_event from the sender with our local deps
     sycl::event sender_copy_event = g_shared_res.copy_event;
-    sycl_deps = get_sycl_events(deps);
+    auto sycl_deps = get_sycl_events(deps);
     sycl_deps.push_back(sender_copy_event);
     sycl::event ret_sycl_event = submit_wait_on_events(q, sycl_deps);
 
