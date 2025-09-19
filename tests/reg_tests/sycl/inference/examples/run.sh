@@ -240,7 +240,7 @@ for mt_exec_name in "${test_names[@]}"; do
     done
 done
 
-test_names=("sycl_mt_pt2pt_usm_test")
+test_names=("sycl_mt_pt2pt_usm_test sycl_mt_pt2pt_group_usm_test")
 num_threads="2 4"
 mt_counts="1024 33554432"
 
