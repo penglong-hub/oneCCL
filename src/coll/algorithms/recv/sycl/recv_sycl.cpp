@@ -3,6 +3,9 @@
 #include "common/event/impls/host_event.hpp"
 #include "coll/algorithms/recv/sycl/recv_sycl.hpp"
 #include "sched/entry/ze/ze_pt2pt_barrier_entry.hpp"
+#include "coll/group/group.hpp"
+#include <algorithm>
+#include <chrono>
 
 namespace ccl {
 namespace v1 {
@@ -143,29 +146,28 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
 
 static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
                                            void* recv_buf,
-                                           size_t recv_count,
-                                           ccl::datatype dtype,
+                                           size_t /*recv_count*/,
+                                           ccl::datatype /*dtype*/,
                                            int peer_rank,
                                            ccl_comm* comm,
                                            ccl_stream* global_stream,
                                            const pt2pt_attr& /*attr*/,
                                            const std::vector<ccl::event>& deps,
-                                           bool& done) {
+                                           bool& done)
+{
     done = false;
     auto node_comm = comm->get_node_comm();
     auto& g_shared_res = *ccl::global_data::get().shared_data;
     auto sycl_queue = global_stream->get_native_stream();
 
-    // get the operation ID from the shared handshake
-    thread_local int op_id = g_shared_res.get_shared_op_id(comm->global_current_id + peer_rank * 10, false);
-    LOG_INFO("global id recv(): ", comm->global_current_id + peer_rank * 10);
-    LOG_INFO("node_comm->rank recv(): ", node_comm->rank());
-    LOG_INFO("peer rank recv(): ", peer_rank);
-    LOG_INFO("recv op id: ", op_id);
+    const int dst = node_comm->rank();
+    const int src = peer_rank;
+    const uint64_t dir_key = ccl::make_key(comm->global_current_id, src, dst);
 
-    // produce a device event that signals "my dependencies are done, my buffer is ready"
-    // auto sycl_deps = get_sycl_events(deps);
-    // sycl::event recv_ready_event = submit_wait_on_events(q, sycl_deps);
+    // Robust unique key (comm_id | src | dst)
+    uint64_t unique_key = ((uint64_t)comm->global_current_id << 32) |
+                          ((uint64_t)peer_rank << 16) |
+                          (uint64_t)current_rank;
 
     // store that in shared_resources so the sender can wait on it
     // g_shared_res.set_receiver_ready_event(op_id, recv_ready_event);
@@ -203,14 +205,95 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
         handshake.copy_done = false; // reset
     }
 
-    // combine the final copy_event from the sender with our local deps
-    sycl::event sender_copy_event = g_shared_res.copy_event;
-    auto sycl_deps = get_sycl_events(deps);
-    sycl_deps.push_back(sender_copy_event);
-    sycl::event ret_sycl_event = submit_wait_on_events(q, sycl_deps);
+    // Check if group API is active
+    if (group_impl::is_group_active) {
+        LOG_DEBUG("recv_mt_sycl: using group API path");
+        
+        // Phase-1: discovery - register buffer immediately
+        if (g.group_discovery_phase) {
+            LOG_DEBUG("recv_mt_sycl: discovery register, key=", dir_key, " ptr=", recv_buf);
+            printf("DEBUG: recv discovery register key=%llu ptr=%p\n", 
+                   (unsigned long long)dir_key, recv_buf);
+            fflush(stdout);
+            g.register_recv_buffer(dir_key, recv_buf);
+            done = true;
+            return ccl::event();
+        }
 
-    done = true;
-    return ccl::event::create_from_native(ret_sycl_event);
+        // Phase-2: execution - check if buffer was pre-registered
+        if (g.get_recv_buffer(dir_key)) {
+            LOG_DEBUG("recv_mt_sycl: buffer was pre-registered");
+            auto sycl_deps = get_sycl_events(deps);
+            sycl::queue queue = global_stream->get_native_stream();
+            sycl::event e = submit_wait_on_events(queue, sycl_deps);
+            done = true;
+            // поставить тут condition variable
+            std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
+            g.group_buffers[dir_key].cv_done.wait(lk);
+            return ccl::event::create_from_native(e);
+        }
+
+        // Fallback: register buffer now and signal sender
+        LOG_DEBUG("recv_mt_sycl: registering buffer for immediate use");
+        g.register_recv_buffer(dir_key, recv_buf);
+        
+        auto sycl_deps = get_sycl_events(deps);
+        sycl::queue queue = global_stream->get_native_stream();
+        sycl::event e = submit_wait_on_events(queue, sycl_deps);
+        done = true;
+        return ccl::event::create_from_native(e);
+    }
+    else {
+        done = false;
+        auto node_comm = comm->get_node_comm();
+        auto& g_shared_res = *ccl::global_data::get().shared_data;
+
+        // get the operation ID from the shared handshake
+        int op_id = g_shared_res.get_shared_op_id(comm->global_current_id, false);
+
+        // publish our pointer in hash_table
+        g_shared_res.do_ipc_exchangeExt(comm,
+                                        g_shared_res.hash_table,
+                                        global_stream,
+                                        { recv_buf },
+                                        comm->global_current_id,
+                                        true /* is_pt2pt */
+        );
+
+        // produce a device event that signals "my dependencies are done, my buffer is ready"
+        auto sycl_deps = get_sycl_events(deps);
+        sycl::event recv_ready_event = submit_wait_on_events(q, sycl_deps);
+
+        // store that in shared_resources so the sender can wait on it
+        g_shared_res.set_receiver_ready_event(op_id, recv_ready_event);
+
+        // wait for the host handshake (a host-level signal that the copy is done)
+        {
+            auto& handshake = g_shared_res.handshakes[op_id];
+            // We mark that we have published our pointer
+            {
+                std::lock_guard<std::mutex> lk(handshake.m);
+                handshake.recv_published = true;
+                handshake.cv.notify_one();
+            }
+
+            // Wait until the sender says "copy_done" (a host-level guarantee)
+            std::unique_lock<std::mutex> lk(handshake.m);
+            while (!handshake.copy_done) {
+                handshake.cv.wait(lk);
+            }
+            handshake.copy_done = false; // reset
+        }
+
+        // combine the final copy_event from the sender with our local deps
+        sycl::event sender_copy_event = g_shared_res.copy_event;
+        sycl_deps = get_sycl_events(deps);
+        sycl_deps.push_back(sender_copy_event);
+        sycl::event ret_sycl_event = submit_wait_on_events(q, sycl_deps);
+
+        done = true;
+        return ccl::event::create_from_native(ret_sycl_event);
+    }
 }
 
 ccl::event recv_sycl(sycl::queue& q,

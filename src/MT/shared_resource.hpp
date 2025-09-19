@@ -4,6 +4,9 @@
 #include <unordered_map>
 #include <mutex>
 #include <condition_variable>
+#include <chrono>
+#include <atomic>
+#include <array>
 
 #ifdef CCL_ENABLE_SYCL
 #include <sycl/sycl.hpp>
@@ -15,24 +18,39 @@
 
 namespace ccl {
 
+// === Simple group-based key generation ===
+inline uint64_t make_key(int comm_id, int src_rank, int dst_rank) {
+    return ((uint64_t)comm_id << 32) | ((uint64_t)src_rank << 16) | (uint64_t)dst_rank;
+}
+
 static std::atomic<int> next_op_id{ 0 };
+
+// === Handshake data for non-group operations ===
+struct handshake_data {
+    std::mutex m;
+    std::condition_variable cv_recv, cv_send;
+    bool recv_published = false;
+    bool send_ready     = false;
+    bool copy_done      = false;
+    std::condition_variable cv;
+#ifdef CCL_ENABLE_SYCL
+    sycl::event copy_event;
+#endif
+};
 
 struct op_id_entry {
     std::mutex m;
     std::condition_variable cv;
-    int id = -1;
+    int id    = -1;
     bool ready = false;
 };
 
-struct handshake_data {
-    std::mutex m;
-    std::condition_variable cv_recv, cv_send;
-
-    // Indicate that the receiver has published its pointer
-    bool recv_published = false;
-
-    // Indicate that the sender has finished its memcpy
-    bool copy_done = false;
+// === Simplified group buffer management ===
+struct group_buffer_entry {
+    void* buffer_ptr = nullptr;
+    std::atomic<bool> ready{false};
+    std::mutex mutex;
+    std::condition_variable cv, cv_done;
 };
 
 class shared_resources {
@@ -48,17 +66,26 @@ public:
 #ifdef CCL_ENABLE_SYCL
     sycl::event copy_event;
 #endif // CCL_ENABLE_SYCL
+
     std::unordered_map<int, handshake_data> handshakes;
-    std::unordered_map<int, op_id_entry> op_id_map;
-#ifdef CCL_ENABLE_SYCL
-    std::unordered_map<int, sycl::event> receiver_ready_events_map;
-#endif // CCL_ENABLE_SYCL
+    std::unordered_map<uint64_t, op_id_entry> op_id_map;
+    std::mutex gc_mutex;
+
+    // === Simplified group buffer management ===
+    std::unordered_map<uint64_t, group_buffer_entry> group_buffers;
+    std::mutex group_buffers_global_mutex;
+
+    bool group_discovery_phase = false;
     int current_global_id = ccl_comm::invalid_id;
     std::unordered_map<int, pthread_barrier_t> barrier_waits;
 
+    // === Hash table synchronization ===
+    std::mutex hash_table_wait_mutex;
+    std::condition_variable hash_table_cv;
+
     shared_resources() = default;
-    shared_resources(const shared_resources &other) = default;
-    shared_resources &operator=(const shared_resources &other) = default;
+    shared_resources(const shared_resources&) = delete;
+    shared_resources& operator=(const shared_resources&) = delete;
 
     ~shared_resources() {
         hash_table.clear();
@@ -68,18 +95,20 @@ public:
         barrier_initialized_flags.clear();
         resource_mutexes.clear();
         all_hostnames_raw_globs.clear();
+        group_buffers.clear();
     }
+
 #ifdef CCL_ENABLE_SYCL
     void set_receiver_ready_event(int op_id, const sycl::event &evt) {
-        std::lock_guard<std::mutex> lk(get_resource_mutex(op_id));
-        receiver_ready_events_map[op_id] = evt;
+        // Simplified: not used in new approach
     }
 
     sycl::event get_receiver_ready_event(int op_id) {
-        std::lock_guard<std::mutex> lk(get_resource_mutex(op_id));
-        return receiver_ready_events_map.at(op_id);
+        // Simplified: not used in new approach
+        return sycl::event();
     }
 #endif // CCL_ENABLE_SYCL
+
     void resize_rank_info_vec_glob(size_t new_size, int global_id) {
         std::lock_guard<std::mutex> lock(get_resource_mutex(global_id));
         rank_info_vec_globs[global_id].resize(new_size);
@@ -90,18 +119,18 @@ public:
         all_hostnames_raw_globs[global_id].resize(new_size);
     }
 
-    std::mutex &get_resource_mutex(int global_id) {
+    std::mutex& get_resource_mutex(int global_id) {
         static std::mutex mu;
         std::lock_guard<std::mutex> guard(mu);
         return resource_mutexes[global_id];
     }
 
-    std::vector<char> &get_all_hostnames_raw_glob(int global_id) {
+    std::vector<char>& get_all_hostnames_raw_glob(int global_id) {
         std::lock_guard<std::mutex> lock(get_resource_mutex(global_id));
         return all_hostnames_raw_globs[global_id];
     }
 
-    rank_info_vec_t &get_rank_info_vec_glob(int global_id) {
+    rank_info_vec_t& get_rank_info_vec_glob(int global_id) {
         std::lock_guard<std::mutex> lock(get_resource_mutex(global_id));
         return rank_info_vec_globs[global_id];
     }
@@ -111,12 +140,9 @@ public:
 
         mutex.lock();
 
-        // Check if the barrier has already been initialized
         if (barrier_initialized_flags.find(global_id) == barrier_initialized_flags.end() ||
             !barrier_initialized_flags[global_id]) {
-            // Initialize the barrier for the current global_id
             pthread_barrier_init(&barrier_waits[global_id], NULL, threads_num);
-            // Set the flag to indicate barrier is initialized
             barrier_initialized_flags[global_id] = true;
         }
 
@@ -137,13 +163,14 @@ public:
             std::lock_guard<std::mutex> guard(hash_table_mutex);
             hash_table[exchange_id][comm->rank()] = ptrs;
         }
+        notify_buffer_published();
+
         if (!is_pt2pt) {
             pthread_barrier_wait(&barrier_waits[comm->global_current_id]);
         }
     }
 
     int get_node_rank(int ranks[2], int pair_comm_size) {
-        // Possibly this calculation has to be universalized
         return ranks[0] * pair_comm_size + ranks[1];
     }
 
@@ -180,34 +207,125 @@ public:
         return remote_ptrs;
     }
 
-    int get_shared_op_id(int global_id, bool is_sender) {
-        auto &entry = op_id_map[global_id];
+    void notify_buffer_published() {
+        std::lock_guard<std::mutex> lock(hash_table_wait_mutex);
+        hash_table_cv.notify_all();
+    }
 
-        // у сендеров совпадает global_id и в таком случае оба ресивера не заведутся, только один заведётся
+    // === Simplified group buffer management ===
+    void register_recv_buffer(uint64_t unique_key, void* recv_buf) {
+        std::lock_guard<std::mutex> global_lock(group_buffers_global_mutex);
+        auto& entry = group_buffers[unique_key];
+        
+        std::lock_guard<std::mutex> entry_lock(entry.mutex);
+        entry.buffer_ptr = recv_buf;
+        entry.ready.store(true, std::memory_order_release);
+        entry.cv.notify_all();
+        
+        // Add debug logging
+        static std::mutex debug_mutex;
+        std::lock_guard<std::mutex> debug_lock(debug_mutex);
+        printf("DEBUG: register_recv_buffer key=%llu ptr=%p\n", 
+               (unsigned long long)unique_key, recv_buf);
+        fflush(stdout);
+    }
+
+    void* get_recv_buffer(uint64_t unique_key) {
+        std::lock_guard<std::mutex> global_lock(group_buffers_global_mutex);
+        auto it = group_buffers.find(unique_key);
+        if (it != group_buffers.end() && it->second.ready.load(std::memory_order_acquire)) {
+            return it->second.buffer_ptr;
+        }
+        return nullptr;
+    }
+
+    bool wait_for_group_buffer(uint64_t unique_key, void** out_ptr, int timeout_ms = 1000) {
+        group_buffer_entry* entry;
+        {
+            std::lock_guard<std::mutex> global_lock(group_buffers_global_mutex);
+            entry = &group_buffers[unique_key];
+            // If already ready, return immediately
+            if (entry->ready.load(std::memory_order_acquire)) {
+                if (out_ptr) {
+                    *out_ptr = entry->buffer_ptr;
+                }
+                return true;
+            }
+        }
+        
+        std::unique_lock<std::mutex> lk(entry->mutex);
+        auto ready = [entry] { return entry->ready.load(std::memory_order_acquire); };
+        
+        bool success;
+        if (timeout_ms > 0) {
+            success = entry->cv.wait_for(lk, std::chrono::milliseconds(timeout_ms), ready);
+        } else {
+            entry->cv.wait(lk, ready);
+            success = true;
+        }
+            
+        if (success && out_ptr) {
+            *out_ptr = entry->buffer_ptr;
+        }
+        return success;
+    }
+
+    void clear_group_buffers() {
+        std::lock_guard<std::mutex> global_lock(group_buffers_global_mutex);
+        // Notify all waiting threads before clearing
+        for (auto& pair : group_buffers) {
+            auto& entry = pair.second;
+            {
+                std::lock_guard<std::mutex> entry_lock(entry.mutex);
+                // Don't change the ready flag, just notify
+            }
+            entry.cv.notify_all();
+        }
+        group_buffers.clear();
+    }
+
+    // === Non-group handshaking methods ===
+    int get_shared_op_id(uint64_t dir_key, bool is_sender) {
+        auto& entry = op_id_map[dir_key];
 
         if (is_sender) {
-            // sender path: create & broadcast
-            {
-                std::unique_lock<std::mutex> lk(entry.m);
-                entry.id = next_op_id.fetch_add(1, std::memory_order_relaxed);
+            std::unique_lock<std::mutex> lk(entry.m);
+            if (!entry.ready) {
+                int new_id = next_op_id.fetch_add(1, std::memory_order_relaxed);
+                entry.id = new_id;
                 entry.ready = true;
-            } // lock is automatically released here
-            entry.cv.notify_one(); // wake exactly one waiting receiver
-            LOG_INFO("waked one receiver with op_id=", entry.id);
-            return entry.id;
+                lk.unlock();
+                entry.cv.notify_all();
+                return new_id;
+            } else {
+                return entry.id;
+            }
         }
         else {
-            // receiver path: wait until sender sets it
             std::unique_lock<std::mutex> lk(entry.m);
-            LOG_INFO("one receiver waked up with with op_id=", entry.id);
-            entry.cv.wait(lk, [&] {
-                return entry.ready;
-            });
-            int id = entry.id;
-            entry.ready = false; // reset so the same entry can be reused
-            return id;
+            if (!entry.ready) {
+                int new_id = next_op_id.fetch_add(1, std::memory_order_relaxed);
+                entry.id = new_id;
+                entry.ready = true;
+                lk.unlock();
+                entry.cv.notify_all();
+                return new_id;
+            } else {
+                return entry.id;
+            }
         }
     }
+
+    void release_op_id(uint64_t dir_key) {
+        std::lock_guard<std::mutex> lock(gc_mutex);
+        auto it = op_id_map.find(dir_key);
+        if (it != op_id_map.end()) {
+            int op_id = it->second.id;
+            op_id_map.erase(it);
+            handshakes.erase(op_id);
+        }
+    }
+
 };
 
 } // namespace ccl

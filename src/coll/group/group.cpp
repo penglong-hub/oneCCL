@@ -20,60 +20,83 @@ void group_impl::start() {
 }
 
 void group_impl::end() {
-    if (is_group_active) {
+    if (!is_group_active) {
+        ccl::restore_pt2pt_fallback_table();
+        return;
+    }
+
 #ifdef CCL_ENABLE_SYCL
-        auto store_ze_pt2pt_read = ccl::global_data::env().ze_pt2pt_read;
-        auto store_sycl_pt2pt_read = ccl::global_data::env().sycl_pt2pt_read;
-        // currently for group API only pt2pt read strategy is supported
-        ccl::global_data::env().ze_pt2pt_read = 1;
-        ccl::global_data::env().sycl_pt2pt_read = 1;
-#endif // CCL_ENABLE_SYCL
-        first_group_op = true;
-        ccl::event event;
-        for (const auto& operation : operation_storage) {
-            event = operation.second();
+    auto store_ze = ccl::global_data::env().ze_pt2pt_read;
+    auto store_sy = ccl::global_data::env().sycl_pt2pt_read;
+    ccl::global_data::env().ze_pt2pt_read = 1;
+    ccl::global_data::env().sycl_pt2pt_read = 1;
+#endif
+
+    first_group_op = true;
+    auto& g = *ccl::global_data::get().shared_data;
+
+    // === Phase 1: buffer discovery (all recvs register) ===
+    LOG_DEBUG("group: Phase 1 - Buffer discovery phase");
+    g.group_discovery_phase = true;
+    for (const auto& op : operation_storage) {
+        if (op.first == ccl_coll_recv) {
+            (void)op.second();
             first_group_op = false;
         }
-        first_group_op = false; // needed in case operation_storage is empty
-        // wait() is needed to avoid oneCCL destruction prior to device tasks completion
-        // wait() can be remove when finalize() is implemented for oneCCL. At that point
-        // we need ensure that group execution is not being overlapped between groups
-        event.wait();
-
-        if (post_processing_steps.size()) {
-#ifdef CCL_ENABLE_SYCL
-            sycl_queue
-                .submit([=](sycl::handler& h) {
-                    h.host_task([=]() {
-#endif // CCL_ENABLE_SYCL
-                        std::vector<atl_req_t> ack_reqs(post_processing_steps.size());
-                        bool post_processing_steps_done = false;
-                        bool init = true;
-                        while (!post_processing_steps_done) {
-                            post_processing_steps_done = true;
-                            for (size_t i = 0; i < post_processing_steps.size(); i++) {
-                                auto& step = post_processing_steps[i];
-                                if (!step(ack_reqs[i], init)) {
-                                    post_processing_steps_done = false;
-                                }
-                            }
-                            init = false;
-                        }
-#ifdef CCL_ENABLE_SYCL
-                    });
-                })
-                .wait();
-#endif // CCL_ENABLE_SYCL
-        }
-#ifdef CCL_ENABLE_SYCL
-        ccl::global_data::env().ze_pt2pt_read = store_ze_pt2pt_read;
-        ccl::global_data::env().sycl_pt2pt_read = store_sycl_pt2pt_read;
-#endif // CCL_ENABLE_SYCL
     }
+    g.group_discovery_phase = false;
+
+    // === Phase 2: execution (all sends + recvs) ===
+    LOG_DEBUG("group: Phase 2 - Execution phase");
+    std::vector<ccl::event> evs;
+    evs.reserve(operation_storage.size());
+    for (const auto& op : operation_storage) {
+        evs.emplace_back(op.second());
+        first_group_op = false;
+    }
+    for (auto& e : evs) { e.wait(); }
+
+    LOG_DEBUG("group: Phase 2 completed, cleaning up");
+
+    // === Post-processing steps ===
+    if (post_processing_steps.size()) {
+#ifdef CCL_ENABLE_SYCL
+        sycl_queue.submit([=](sycl::handler& h){
+            h.host_task([=](){
+#endif
+                std::vector<atl_req_t> reqs(post_processing_steps.size());
+                bool init = true;
+                while (true) {
+                    bool all_done = true;
+                    for (size_t i = 0; i < post_processing_steps.size(); i++) {
+                        if (!post_processing_steps[i](reqs[i], init)) {
+                            all_done = false;
+                        }
+                    }
+                    init = false;
+                    if (all_done) break;
+                }
+#ifdef CCL_ENABLE_SYCL
+            });
+        }).wait();
+#endif
+    }
+
+    // === Clean group buffers - moved after post-processing ===
+    g.clear_group_buffers();
+
+#ifdef CCL_ENABLE_SYCL
+    ccl::global_data::env().ze_pt2pt_read = store_ze;
+    ccl::global_data::env().sycl_pt2pt_read = store_sy;
+#endif
+
     ccl::restore_pt2pt_fallback_table();
     LOG_DEBUG("group operation is ended");
+
     is_group_active = false;
     operation_storage.clear();
+    post_processing_steps.clear();
+    g.clear_group_buffers();
 }
 
 void group_impl::add_operation(ccl_coll_type ctype, std::function<ccl::event()> operation) {

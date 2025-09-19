@@ -99,42 +99,47 @@ void thread_func_pt2pt(thread_params params) {
     auto send_buf = allocator.allocate(count, usm::alloc::device);
     auto recv_buf = allocator.allocate(total_recvcount, usm::alloc::device);
 
-    // fill 'send_buf' with rank-specific data => (rank_in_group * group_size + i)
-    // then copy local portion to 'recv_buf' at displs[rank_in_group].
+for (int iter = 0; iter < iterations; iter++) {
+    // 1. Fill send buffer with iteration-specific data
     q.submit([&](auto& h) {
         h.parallel_for(range<1>(count), [=](id<1> idx) {
-            int i = idx[0];
-            // e.g. data = rank_in_group * group_size + i
-            send_buf[i] = rank_in_group * group_size + i;
+            int j = idx[0];
+            // Example pattern: add iter*1000 so each iteration is unique
+            send_buf[j] = iter * 1000 + rank_in_group * group_size + j;
         });
     }).wait();
 
-    // copy local portion into 'recv_buf + displs[rank_in_group]'
-    q.memcpy(recv_buf + displs[rank_in_group], send_buf, count * sizeof(int)).wait();
+    // 2. Copy local portion into recv_buf
+    q.memcpy(recv_buf + displs[rank_in_group],
+             send_buf,
+             count * sizeof(int)).wait();
 
-    // Now, we do the group-based send/recv calls
-    std::vector<ccl::event> deps;  // can be empty or some prior events
+    // 3. Do pt2pt exchange with all peers
+    std::vector<ccl::event> deps;
     auto send_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
     auto recv_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
 
-    // "batch" these point-to-point calls with group_start/group_end
     ccl::group_start();
     // for (int i = 0; i < group_size; i++) {
-        // if (i != rank_in_group) {
-            // Send local data to rank i        
-            // ccl::send(send_buf, count, ccl::datatype::int32,
-            //           /*dest=*/i, comm, stream, send_attr, deps);
+    //     if (i != rank_in_group) {
+    //         ccl::send(send_buf,
+    //                   count,
+    //                   ccl::datatype::int32,
+    //                   /*dest=*/i,
+    //                   comm,
+    //                   stream,
+    //                   send_attr,
+    //                   deps);
 
-            // // Receive data from rank i into 'recv_buf + displs[i]'
-            // ccl::recv(recv_buf + displs[i],
-            //           recvcounts[i],
-            //           ccl::datatype::int32,
-            //           /*src=*/i,
-            //           comm,
-            //           stream,
-            //           recv_attr,
-            //           deps);
-        // }
+    //         ccl::recv(recv_buf + displs[i],
+    //                   recvcounts[i],
+    //                   ccl::datatype::int32,
+    //                   /*src=*/i,
+    //                   comm,
+    //                   stream,
+    //                   recv_attr,
+    //                   deps);
+    //     }
     // }
 
     if (rank_in_group == 0) {
@@ -167,52 +172,43 @@ void thread_func_pt2pt(thread_params params) {
     }
     ccl::group_end();
 
-    // At this point, all the sends/recvs are "in flight" asynchronously.
-    // We'll do something else (like your example modifies 'send_buf' again).
-    q.submit([&](auto& h) {
-        h.parallel_for(range<1>(count), [=](id<1> idx) {
-            int i = idx[0];
-            // e.g. shift data by 1 => rank_in_group * group_size + i + 1
-            send_buf[i] = rank_in_group * group_size + i + 1;
-        });
-    }).wait();
+    q.wait(); // wait for device ops
 
-    // Now wait for any leftover device ops to complete
-    // Or do a final barrier if needed
-    // We'll do a queue wait to ensure the final state is ready
-    q.wait();
-
-    // copy 'recv_buf' to host to verify
+    // 4. Copy results to host for validation
     std::vector<int> host_recv_buf(total_recvcount);
-    q.memcpy(host_recv_buf.data(), recv_buf, total_recvcount * sizeof(int)).wait();
+    q.memcpy(host_recv_buf.data(), recv_buf,
+             total_recvcount * sizeof(int)).wait();
 
-    // verify each rank j's block => rank j's data should be [j*group_size + i]
+    // 5. Verify results
     bool is_correct = true;
-    for (int j = 0; j < group_size; j++) {
-        // check [displs[j] .. displs[j] + recvcounts[j] - 1]
-        int start_idx = displs[j];
-        int end_idx   = displs[j] + recvcounts[j];
+    for (int peer = 0; peer < group_size; peer++) {
+        int start_idx = displs[peer];
+        int end_idx   = displs[peer] + recvcounts[peer];
         for (int idx = start_idx; idx < end_idx; idx++) {
-            int i = idx - start_idx;
-            // expected = j * group_size + i
-            int expected = j * group_size + i;
+            int j = idx - start_idx;
+            int expected = iter * 1000 + peer * group_size + j;
             if (host_recv_buf[idx] != expected) {
                 std::lock_guard<std::mutex> lock(mu);
-                std::cerr << "[ERROR] Thread " << global_thread_id
-                          << " => mismatch at rank block=" << j
-                          << ", idx=" << idx
-                          << ", got=" << host_recv_buf[idx]
-                          << ", expected=" << expected << std::endl;
+                std::cerr << "[ERROR] Iter=" << iter
+                          << " Thread=" << global_thread_id
+                          << " => mismatch at peer=" << peer
+                          << " idx=" << idx
+                          << " got=" << host_recv_buf[idx]
+                          << " expected=" << expected << std::endl;
                 is_correct = false;
                 break;
             }
         }
         if (!is_correct) break;
     }
+
     if (is_correct) {
         std::lock_guard<std::mutex> lock(mu);
-        std::cout << "Thread " << global_thread_id << " => PASSED group_start/end pt2pt check.\n";
+        std::cout << "Iter " << iter
+                  << " Thread " << global_thread_id
+                  << " => PASSED group_start/end pt2pt check.\n";
     }
+}
 }
 
 int main(int argc, char* argv[]) {
