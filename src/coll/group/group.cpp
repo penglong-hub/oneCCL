@@ -13,15 +13,13 @@ thread_local sycl::queue group_impl::sycl_queue;
 std::mutex group_impl::group_mutex;
 
 void group_impl::start() {
-    std::lock_guard<std::mutex> lock(group_mutex);
-    LOG_DEBUG("group operation is started");
+    LOG_INFO("group operation is started");
     operation_storage.clear();
     is_group_active = true;
     ccl::enable_direct_fallback_for_pt2pt();
 }
 
 void group_impl::end() {
-    std::lock_guard<std::mutex> lock(group_mutex);
     if (is_group_active) {
 #ifdef CCL_ENABLE_SYCL
         auto store_ze_pt2pt_read = ccl::global_data::env().ze_pt2pt_read;
@@ -38,6 +36,8 @@ void group_impl::end() {
         }
         first_group_op = false; // needed in case operation_storage is empty
         // wait() is needed to avoid oneCCL destruction prior to device tasks completion
+        // wait() can be remove when finalize() is implemented for oneCCL. At that point
+        // we need ensure that group execution is not being overlapped between groups
         event.wait();
 
         if (post_processing_steps.size()) {
