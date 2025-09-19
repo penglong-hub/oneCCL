@@ -79,6 +79,7 @@ public:
     std::mutex group_buffers_global_mutex;
 
     bool group_discovery_phase = false;
+    bool is_multi_thread_instance = false;
     int current_global_id = ccl_comm::invalid_id;
     std::unordered_map<int, pthread_barrier_t> barrier_waits;
 

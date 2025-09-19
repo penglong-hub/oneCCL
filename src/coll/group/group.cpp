@@ -16,16 +16,29 @@ void group_impl::start() {
     LOG_DEBUG("group operation is started");
     operation_storage.clear();
     is_group_active = true;
-    // if (comm->is_multi_thread_instance() == false) {
-        // ccl::enable_direct_fallback_for_pt2pt();
-    // }
+
+    // if shared_data is not initialized, assume non-multi-thread instance
+    if (ccl::global_data::get().shared_data) {
+        auto& g = *ccl::global_data::get().shared_data;
+        if (!g.is_multi_thread_instance) {
+            ccl::enable_direct_fallback_for_pt2pt();
+        }
+    }
+    else {
+        ccl::enable_direct_fallback_for_pt2pt();
+    }
 }
 
 void group_impl::end() {
     if (!is_group_active) {
-        // if (comm->is_multi_thread_instance() == false) {
-            // ccl::restore_pt2pt_fallback_table();
-        // }
+        if (ccl::global_data::get().shared_data) {
+            auto& g = *ccl::global_data::get().shared_data;
+            if (!g.is_multi_thread_instance) {
+                ccl::restore_pt2pt_fallback_table();
+            }
+        } else {
+            ccl::restore_pt2pt_fallback_table();
+        }
         return;
     }
 
@@ -96,9 +109,17 @@ void group_impl::end() {
     ccl::global_data::env().sycl_pt2pt_read = store_sy;
 #endif
 
-    // if (comm->is_multi_thread_instance() == false) {
-    //     ccl::restore_pt2pt_fallback_table();
-    // }
+    if (ccl::global_data::get().shared_data) {
+        auto& g = *ccl::global_data::get().shared_data;
+        if (!g.is_multi_thread_instance) {
+            ccl::restore_pt2pt_fallback_table();
+        }
+        // TODO: Reset the multi-thread flag for next group operation
+        // g.is_multi_thread_instance = false;
+    }
+    else {
+        ccl::restore_pt2pt_fallback_table();
+    }
     LOG_DEBUG("group operation is ended");
 
     is_group_active = false;
