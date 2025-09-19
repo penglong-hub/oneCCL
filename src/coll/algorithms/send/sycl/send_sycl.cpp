@@ -156,6 +156,7 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
 {
     auto node_comm = comm->get_node_comm();
     auto& g = *ccl::global_data::get().shared_data;
+    sycl::queue queue = global_stream->get_native_stream();
 
     const int src = node_comm->rank();
     const int dst = peer_rank;
@@ -173,10 +174,17 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
             LOG_INFO("1ST CASE");
             LOG_DEBUG("send_mt_sycl: using fast path, ptr=", peer_recv_ptr);
             auto sycl_deps = get_sycl_events(deps);
-            sycl::queue queue = global_stream->get_native_stream();
             size_t bytes = ccl::get_datatype_size(dtype) * send_count;
             sycl::event e = queue.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
-            g.group_buffers[dir_key].cv_done.notify_all(); // notify receiver if it's waiting for copy done
+            queue.submit([=, &g](sycl::handler &h) {
+                // h.depends_on(deps);
+                h.host_task([=, &g]() {
+                    std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
+                    g.group_buffers[dir_key].copy_done = true;
+                    g.group_buffers[dir_key].cv_done.notify_all(); // notify receiver if it's waiting for copy done
+                    LOG_INFO("send_mt_sycl: notified receiver for key=", dir_key);
+                });
+            });
             done = true;
             return ccl::event::create_from_native(e);
         }
@@ -189,12 +197,19 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
             LOG_INFO("2ND CASE");
             LOG_DEBUG("send_mt_sycl: using slow path, ptr=", peer_recv_ptr);
             auto sycl_deps = get_sycl_events(deps);
-            sycl::queue queue = global_stream->get_native_stream();
             size_t bytes = ccl::get_datatype_size(dtype) * send_count;
             sycl::event e = queue.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
-            g.group_buffers[dir_key].cv_done.notify_all(); // notify receiver if it's waiting for copy done
+            auto e1 = queue.submit([=, &g](sycl::handler &h) {
+                // h.depends_on(deps);
+                h.host_task([=, &g]() {
+                    std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
+                    g.group_buffers[dir_key].copy_done = true;
+                    g.group_buffers[dir_key].cv_done.notify_all(); // notify receiver if it's waiting for copy done
+                    LOG_INFO("send_mt_sycl: notified receiver for key=", dir_key);
+                });
+            });
             done = true;
-            return ccl::event::create_from_native(e);
+            return ccl::event::create_from_native(e1);
         }
 
         LOG_INFO("ERROR CASE");

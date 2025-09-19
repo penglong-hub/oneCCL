@@ -10,9 +10,11 @@
 #include <algorithm>
 
 #include "sycl_base.hpp"
+#include <pthread.h>
 
 std::vector<sycl::queue> queues;
 std::mutex mu; // for thread-safe I/O
+static pthread_barrier_t iter_barrier;
 
 using namespace sycl;
 using namespace sycl::access;
@@ -99,27 +101,31 @@ void thread_func_pt2pt(thread_params params) {
     auto send_buf = allocator.allocate(count, usm::alloc::device);
     auto recv_buf = allocator.allocate(total_recvcount, usm::alloc::device);
 
-for (int iter = 0; iter < iterations; iter++) {
-    // 1. Fill send buffer with iteration-specific data
-    q.submit([&](auto& h) {
-        h.parallel_for(range<1>(count), [=](id<1> idx) {
-            int j = idx[0];
-            // Example pattern: add iter*1000 so each iteration is unique
-            send_buf[j] = iter * 1000 + rank_in_group * group_size + j;
-        });
-    }).wait();
+    for (int iter = 0; iter < iterations; iter++) {
+        // 1. Fill send buffer with iteration-specific data
+        q.submit([&](auto& h) {
+            h.parallel_for(range<1>(count), [=](id<1> idx) {
+                int j = idx[0];
+                // Example pattern: add iter*1000 so each iteration is unique
+                send_buf[j] = iter * 1000 + rank_in_group * group_size + j;
+            });
+        }).wait();
 
-    // 2. Copy local portion into recv_buf
-    q.memcpy(recv_buf + displs[rank_in_group],
-             send_buf,
-             count * sizeof(int)).wait();
+        // pthread_barrier_wait(&iter_barrier);
 
-    // 3. Do pt2pt exchange with all peers
-    std::vector<ccl::event> deps;
-    auto send_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
-    auto recv_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
+        // 2. Copy local portion into recv_buf
+        q.memcpy(recv_buf + displs[rank_in_group],
+                send_buf,
+                count * sizeof(int)).wait();
 
-    ccl::group_start();
+        // pthread_barrier_wait(&iter_barrier);
+
+        // 3. Do pt2pt exchange with all peers
+        std::vector<ccl::event> deps;
+        auto send_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
+        auto recv_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
+
+        ccl::group_start();
     // for (int i = 0; i < group_size; i++) {
     //     if (i != rank_in_group) {
     //         ccl::send(send_buf,
@@ -174,41 +180,45 @@ for (int iter = 0; iter < iterations; iter++) {
 
     q.wait(); // wait for device ops
 
-    // 4. Copy results to host for validation
-    std::vector<int> host_recv_buf(total_recvcount);
-    q.memcpy(host_recv_buf.data(), recv_buf,
-             total_recvcount * sizeof(int)).wait();
+    // synchronize all threads at the end of device ops for this iteration
+    // prevents races on global group state (handshakes / group buffers)
+    pthread_barrier_wait(&iter_barrier);
 
-    // 5. Verify results
-    bool is_correct = true;
-    for (int peer = 0; peer < group_size; peer++) {
-        int start_idx = displs[peer];
-        int end_idx   = displs[peer] + recvcounts[peer];
-        for (int idx = start_idx; idx < end_idx; idx++) {
-            int j = idx - start_idx;
-            int expected = iter * 1000 + peer * group_size + j;
-            if (host_recv_buf[idx] != expected) {
-                std::lock_guard<std::mutex> lock(mu);
-                std::cerr << "[ERROR] Iter=" << iter
-                          << " Thread=" << global_thread_id
-                          << " => mismatch at peer=" << peer
-                          << " idx=" << idx
-                          << " got=" << host_recv_buf[idx]
-                          << " expected=" << expected << std::endl;
-                is_correct = false;
-                break;
+        // 4. Copy results to host for validation
+        std::vector<int> host_recv_buf(total_recvcount);
+        q.memcpy(host_recv_buf.data(), recv_buf,
+                total_recvcount * sizeof(int)).wait();
+
+        // 5. Verify results
+        bool is_correct = true;
+        for (int peer = 0; peer < group_size; peer++) {
+            int start_idx = displs[peer];
+            int end_idx   = displs[peer] + recvcounts[peer];
+            for (int idx = start_idx; idx < end_idx; idx++) {
+                int j = idx - start_idx;
+                int expected = iter * 1000 + peer * group_size + j;
+                if (host_recv_buf[idx] != expected) {
+                    std::lock_guard<std::mutex> lock(mu);
+                    std::cerr << "[ERROR] Iter=" << iter
+                            << " Thread=" << global_thread_id
+                            << " => mismatch at peer=" << peer
+                            << " idx=" << idx
+                            << " got=" << host_recv_buf[idx]
+                            << " expected=" << expected << std::endl;
+                    is_correct = false;
+                    break;
+                }
             }
+            if (!is_correct) break;
         }
-        if (!is_correct) break;
-    }
 
-    if (is_correct) {
-        std::lock_guard<std::mutex> lock(mu);
-        std::cout << "Iter " << iter
-                  << " Thread " << global_thread_id
-                  << " => PASSED group_start/end pt2pt check.\n";
+        if (is_correct) {
+            std::lock_guard<std::mutex> lock(mu);
+            std::cout << "Iter " << iter
+                    << " Thread " << global_thread_id
+                    << " => PASSED group_start/end pt2pt check.\n";
+        }
     }
-}
 }
 
 int main(int argc, char* argv[]) {
@@ -328,7 +338,13 @@ int main(int argc, char* argv[]) {
     std::vector<std::vector<int>> thread_groups{ group_vec };
     std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss{ ccl::create_main_kvs() };
 
+    // initialize the per-iteration barrier for all threads
+    pthread_barrier_init(&iter_barrier, NULL, threads_num);
+
     execute_task(thread_groups, kvss);
+
+    // destroy the barrier after threads have finished
+    pthread_barrier_destroy(&iter_barrier);
 
     return 0;
 }

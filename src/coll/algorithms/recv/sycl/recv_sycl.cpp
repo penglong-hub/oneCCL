@@ -215,7 +215,14 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
             printf("DEBUG: recv discovery register key=%llu ptr=%p\n", 
                    (unsigned long long)dir_key, recv_buf);
             fflush(stdout);
-            g.register_recv_buffer(dir_key, recv_buf);
+            queue.submit([=, &g](sycl::handler &h) {
+                // h.depends_on(deps);
+                h.host_task([=, &g]() {
+                    LOG_INFO("recv_mt_sycl: registering buffer, key=", dir_key);
+                    g.register_recv_buffer(dir_key, recv_buf);
+                });
+            });
+            // g.register_recv_buffer(dir_key, recv_buf);
             done = true;
             return ccl::event();
         }
@@ -224,24 +231,53 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
         if (g.get_recv_buffer(dir_key)) {
             LOG_DEBUG("recv_mt_sycl: buffer was pre-registered");
             auto sycl_deps = get_sycl_events(deps);
-            sycl::queue queue = global_stream->get_native_stream();
             sycl::event e = submit_wait_on_events(queue, sycl_deps);
             done = true;
-            // поставить тут condition variable
-            std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
-            g.group_buffers[dir_key].cv_done.wait(lk);
-            return ccl::event::create_from_native(e);
+            auto e1 = queue.submit([=, &g](sycl::handler &h) {
+                // h.depends_on(deps);
+                h.host_task([=, &g]() {
+                    LOG_INFO("Reached SPMD post host task 1 for key=", dir_key);
+                    std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
+                    LOG_INFO("Reached SPMD post host task 2 for key=", dir_key);
+                    if (!g.group_buffers[dir_key].copy_done) {
+                        g.group_buffers[dir_key].cv_done.wait(lk);
+                    }
+                    g.group_buffers[dir_key].copy_done = false; // use 1 2 3 states instead of true/false
+                    LOG_INFO("recv_mt_sycl: notified for key=", dir_key);
+                });
+            });
+            return ccl::event::create_from_native(e1);
         }
 
         // Fallback: register buffer now and signal sender
         LOG_DEBUG("recv_mt_sycl: registering buffer for immediate use");
-        g.register_recv_buffer(dir_key, recv_buf);
+        auto e = queue.submit([=, &g](sycl::handler &h) {
+            // h.depends_on(deps);
+            h.host_task([=, &g]() {
+                LOG_INFO("recv_mt_sycl: registering buffer second attempt, key=", dir_key);
+                g.register_recv_buffer(dir_key, recv_buf);
+            });
+        });
         
-        auto sycl_deps = get_sycl_events(deps);
         sycl::queue queue = global_stream->get_native_stream();
-        sycl::event e = submit_wait_on_events(queue, sycl_deps);
+        auto e1 = queue.submit([=, &g](sycl::handler &h) {
+            // h.depends_on(deps);
+            h.host_task([=, &g]() {
+                LOG_INFO("Reached SPMD post host task 1 for key=", dir_key);
+                std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
+                LOG_INFO("Reached SPMD post host task 2 for key=", dir_key);
+                if (!g.group_buffers[dir_key].copy_done) {
+                    g.group_buffers[dir_key].cv_done.wait(lk);
+                }
+                g.group_buffers[dir_key].copy_done = false; // use 1 2 3 states instead of true/false
+                LOG_INFO("recv_mt_sycl: notified for key=", dir_key);
+            });
+        });
+        // auto sycl_deps = get_sycl_events(deps);
+        // sycl_deps.push_back(e1);
+        // sycl::event e = submit_wait_on_events(queue, sycl_deps);
         done = true;
-        return ccl::event::create_from_native(e);
+        return ccl::event::create_from_native(e1);
     }
     else {
         done = false;

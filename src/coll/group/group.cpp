@@ -16,12 +16,16 @@ void group_impl::start() {
     LOG_DEBUG("group operation is started");
     operation_storage.clear();
     is_group_active = true;
-    ccl::enable_direct_fallback_for_pt2pt();
+    // if (comm->is_multi_thread_instance() == false) {
+        // ccl::enable_direct_fallback_for_pt2pt();
+    // }
 }
 
 void group_impl::end() {
     if (!is_group_active) {
-        ccl::restore_pt2pt_fallback_table();
+        // if (comm->is_multi_thread_instance() == false) {
+            // ccl::restore_pt2pt_fallback_table();
+        // }
         return;
     }
 
@@ -45,6 +49,8 @@ void group_impl::end() {
         }
     }
     g.group_discovery_phase = false;
+
+    sycl_queue.wait();
 
     // === Phase 2: execution (all sends + recvs) ===
     LOG_DEBUG("group: Phase 2 - Execution phase");
@@ -90,7 +96,9 @@ void group_impl::end() {
     ccl::global_data::env().sycl_pt2pt_read = store_sy;
 #endif
 
-    ccl::restore_pt2pt_fallback_table();
+    // if (comm->is_multi_thread_instance() == false) {
+    //     ccl::restore_pt2pt_fallback_table();
+    // }
     LOG_DEBUG("group operation is ended");
 
     is_group_active = false;

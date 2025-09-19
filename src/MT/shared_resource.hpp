@@ -18,6 +18,7 @@
 
 namespace ccl {
 
+// do the counter for each pair of ranks (meaning rank 0 gets separate counter for each peer rank)
 // === Simple group-based key generation ===
 inline uint64_t make_key(int comm_id, int src_rank, int dst_rank) {
     return ((uint64_t)comm_id << 32) | ((uint64_t)src_rank << 16) | (uint64_t)dst_rank;
@@ -51,6 +52,7 @@ struct group_buffer_entry {
     std::atomic<bool> ready{false};
     std::mutex mutex;
     std::condition_variable cv, cv_done;
+    bool copy_done = false;
 };
 
 class shared_resources {
