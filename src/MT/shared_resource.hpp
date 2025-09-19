@@ -47,12 +47,13 @@ struct op_id_entry {
 };
 
 // === Simplified group buffer management ===
-struct group_buffer_entry {
+struct group_buffer_entry { // this is already unique for the pair of ranks
     void* buffer_ptr = nullptr;
     std::atomic<bool> ready{false};
     std::mutex mutex;
     std::condition_variable cv, cv_done;
-    bool copy_done = false;
+    std::atomic<int> copy_done{0};
+    int counter = 1;
 };
 
 class shared_resources {
