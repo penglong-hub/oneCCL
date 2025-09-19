@@ -160,76 +160,37 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
 
     const int src = node_comm->rank();
     const int dst = peer_rank;
-    const uint64_t dir_key = ccl::make_key(comm->global_current_id, src, dst);
-    LOG_INFO("send_mt_sycl key data: ", comm->global_current_id, ' ', src, ' ', dst, " key: ", dir_key);
-
-    LOG_DEBUG("send_mt_sycl: src=", src, " dst=", dst, " key=", dir_key);
+    LOG_DEBUG("send_mt_sycl: src=", src, " dst=", dst, " global_current_id=", comm->global_current_id);
 
     // Check if group API is active
     if (group_impl::is_group_active) {
         LOG_DEBUG("send_mt_sycl: using group API path");
-        
-        // Try immediate lookup for pre-registered buffer
-        // void* peer_recv_ptr = g.get_recv_buffer(dir_key);
-        // if (peer_recv_ptr) {
-        //     LOG_INFO("1ST CASE");
-        //     LOG_DEBUG("send_mt_sycl: using fast path, ptr=", peer_recv_ptr);
-        //     auto sycl_deps = get_sycl_events(deps);
-        //     size_t bytes = ccl::get_datatype_size(dtype) * send_count;
-        //     sycl::event e = queue.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
-        //     queue.submit([=, &g](sycl::handler &h) {
-        //         // h.depends_on(deps);
-        //         h.host_task([=, &g]() {
-        //             // std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
-        //             g.group_buffers[dir_key].copy_done++;
-        //             // g.group_buffers[dir_key].cv_done.notify_all(); // notify receiver if it's waiting for copy done
-        //             LOG_INFO("send_mt_sycl: notified receiver for key=", dir_key);
-        //         });
-        //     });
-        //     done = true;
-        //     return ccl::event::create_from_native(e);
-        // }
+        auto& entry = g.group_buffers[comm->global_current_id][src][dst];
 
-        // Wait for receiver to publish buffer (with timeout)
         LOG_DEBUG("send_mt_sycl: waiting for receiver buffer");
-        printf("DEBUG: send waiting for key=%llu\n", (unsigned long long)dir_key);
-        fflush(stdout);
-        void* peer_recv_ptr;
-        if (g.wait_for_group_buffer(src, dst, &peer_recv_ptr, /*timeout_ms*/ 10000)) {
-            LOG_INFO("2ND CASE");
-            LOG_DEBUG("send_mt_sycl: using slow path, ptr=", peer_recv_ptr);
-            auto sycl_deps = get_sycl_events(deps);
-            size_t bytes = ccl::get_datatype_size(dtype) * send_count;
-            sycl::event e = queue.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
-            e.wait();
-            LOG_INFO("sender sycl queue address is: ", &global_stream);
-            // auto e1 = queue.submit([=, &g](sycl::handler &h) {
-                // h.depends_on(deps);
-                // h.host_task([=, &g]() {
-                    // std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
-                {
-                    std::lock_guard<std::mutex> global_lock(g.group_buffers_global_mutex);
-                    LOG_INFO("SENDER SIDE g.group_buffers[", dir_key, "].copy_done was ", g.group_buffers_vec[src][dst].copy_done);
-                    g.group_buffers_vec[src][dst].copy_done++;
-                    LOG_INFO("SENDER SIDE g.group_buffers[", dir_key, "].copy_done now is ", g.group_buffers_vec[src][dst].copy_done);
-                    LOG_INFO("SENDER SIDE g.group_buffers[", dir_key, "] address is: ", &g.group_buffers_vec[src][dst]);
-                    // g.group_buffers[dir_key].cv_done.notify_all(); // notify receiver if it's waiting for copy done
-                    LOG_INFO("send_mt_sycl: notified receiver for key=", dir_key);
-                }
-                // });
-            // });
-            done = true;
-            return ccl::event::create_from_native(e);
-            // return ccl::event::create_from_native(e1);
-        }
+        while (entry.reg_done.load() < entry.reg_counter);
+        // also increment local counter for this pair to avoid changing the global one
+        entry.reg_counter++;
+        // as we have finished waiting, the buffer pointer is ready
+        void* peer_recv_ptr = entry.buffer_ptr;
 
-        // LOG_INFO("ERROR CASE");
-        // // Error case: couldn't find receiver buffer
-        // LOG_ERROR("send_mt_sycl: timeout waiting for receiver buffer, key=", dir_key);
-        // printf("DEBUG: send timeout for key=%llu\n", (unsigned long long)dir_key);
-        // fflush(stdout);
-        // done = false;
-        return ccl::event();
+        auto sycl_deps = get_sycl_events(deps);
+        sycl::event e = submit_wait_on_events(queue, sycl_deps);
+        e.wait();
+
+        size_t bytes = ccl::get_datatype_size(dtype) * send_count;
+        sycl::event copy = queue.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
+        copy.wait();
+
+        // auto ack = queue.submit([=, &g](sycl::handler &h) {
+            // h.depends_on(copy);
+            // h.host_task([=, &g]() {
+                entry.copy_done++; // notify receiver that the copy is finished
+            // });
+        // });
+        done = true;
+        return ccl::event::create_from_native(copy);
+        // return ccl::event::create_from_native(ack);
     }
     else {
         auto node_comm = comm->get_node_comm();

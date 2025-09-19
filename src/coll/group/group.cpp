@@ -30,16 +30,14 @@ void group_impl::start() {
 }
 
 void group_impl::end() {
-    if (!is_group_active) {
-        if (ccl::global_data::get().shared_data) {
-            auto& g = *ccl::global_data::get().shared_data;
-            if (!g.is_multi_thread_instance) {
-                ccl::restore_pt2pt_fallback_table();
-            }
-        } else {
-            ccl::restore_pt2pt_fallback_table();
+    bool is_multi_thread_instance = true;
+    if (ccl::global_data::get().shared_data) {
+        auto& g = *ccl::global_data::get().shared_data;
+        if (!g.is_multi_thread_instance) {
+            is_multi_thread_instance = false;
         }
-        return;
+    } else {
+        is_multi_thread_instance = false;
     }
 
 #ifdef CCL_ENABLE_SYCL
@@ -50,32 +48,31 @@ void group_impl::end() {
 #endif
 
     first_group_op = true;
-    auto& g = *ccl::global_data::get().shared_data;
 
-    // === Phase 1: buffer discovery (all recvs register) ===
-    LOG_DEBUG("group: Phase 1 - Buffer discovery phase");
-    // g.group_discovery_phase_map[ccl_comm->current_global_id] = true;
-    for (const auto& op : operation_storage) {
-        if (op.first == ccl_coll_recv) {
-            (void)op.second();
-            first_group_op = false;
+    // === Phase 1: buffer discovery (all recvs register in multi_thread case) ===
+    if (is_multi_thread_instance) {
+        LOG_DEBUG("group: Phase 1 - Buffer discovery phase");
+        for (const auto& op : operation_storage) {
+            if (op.first == ccl_coll_recv) {
+                (void)op.second();
+                first_group_op = false;
+            }
         }
     }
-    // g.group_discovery_phase_map[ccl_comm->current_global_id] = false;
 
-    sycl_queue.wait();
-
-    // === Phase 2: execution (all sends + recvs) ===
+    // === Phase 2: execution (all operations) ===
     LOG_DEBUG("group: Phase 2 - Execution phase");
-    std::vector<ccl::event> evs;
-    evs.reserve(operation_storage.size());
-    for (const auto& op : operation_storage) {
-        evs.emplace_back(op.second());
+    ccl::event event;
+    for (const auto& operation : operation_storage) {
+        event = operation.second();
         first_group_op = false;
     }
-    for (auto& e : evs) { e.wait(); }
-
-    LOG_DEBUG("group: Phase 2 completed, cleaning up");
+    first_group_op = false; // needed in case operation_storage is empty
+    // wait() is needed to avoid oneCCL destruction prior to device tasks completion
+    // wait() can be remove when finalize() is implemented for oneCCL. At that point
+    // we need ensure that group execution is not being overlapped between groups
+    event.wait();
+    LOG_DEBUG("group: Phase 2 completed");
 
     // === Post-processing steps ===
     if (post_processing_steps.size()) {
@@ -101,25 +98,12 @@ void group_impl::end() {
 #endif
     }
 
-    // Small delay to allow other threads to access group buffers
-    // std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    // === Clean group buffers - moved after post-processing ===
-    // g.clear_group_buffers();
-
 #ifdef CCL_ENABLE_SYCL
     ccl::global_data::env().ze_pt2pt_read = store_ze;
     ccl::global_data::env().sycl_pt2pt_read = store_sy;
 #endif
 
-    if (ccl::global_data::get().shared_data) {
-        auto& g = *ccl::global_data::get().shared_data;
-        if (!g.is_multi_thread_instance) {
-            ccl::restore_pt2pt_fallback_table();
-        }
-        // TODO: Reset the multi-thread flag for next group operation
-        // g.is_multi_thread_instance = false;
-    }
-    else {
+    if (!is_multi_thread_instance) {
         ccl::restore_pt2pt_fallback_table();
     }
     LOG_DEBUG("group operation is ended");
@@ -127,7 +111,6 @@ void group_impl::end() {
     is_group_active = false;
     operation_storage.clear();
     post_processing_steps.clear();
-    // g.clear_group_buffers();
 }
 
 void group_impl::add_operation(ccl_coll_type ctype, std::function<ccl::event()> operation) {

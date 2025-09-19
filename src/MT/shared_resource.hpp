@@ -51,22 +51,12 @@ struct op_id_entry {
 };
 
 // === Simplified group buffer management ===
-struct group_buffer_entry { // this is already unique for the pair of ranks
-    group_buffer_entry() {
-        LOG_INFO("GROUP_BUFFER_ENTRY CONSTRUCTOR");
-    }
-
+// this entry is unique for each pair of ranks
+struct group_buffer_entry {
     void* buffer_ptr = nullptr;
-    std::atomic<bool> ready{false};
-    std::mutex mutex;
-    // std::condition_variable cv, cv_done;
     bool group_discovery_phase{true};
     std::atomic<int> copy_done{0}, reg_done{0}; //signaling counters
-    int counter = 1, reg_counter = 1; // checking counters
-
-    // int 
-    //sender waits for receiver to register buffer (reg_done == reg_counter)
-    //receiver waits for sender to do copy (copy_done == counter)
+    int copy_counter = 1, reg_counter = 1; // checking counters
 };
 
 class shared_resources {
@@ -88,12 +78,8 @@ public:
     std::mutex gc_mutex;
 
     // === Simplified group buffer management ===
-    // std::unordered_map<uint64_t, group_buffer_entry> group_buffers;
-    std::vector<std::vector<group_buffer_entry>> group_buffers_vec;
-    std::mutex group_buffers_global_mutex;
+    std::vector<std::vector<std::vector<group_buffer_entry>>> group_buffers;
 
-    // bool group_discovery_phase = false;
-    // std::unordered_map<int, bool> group_discovery_phase_map; // per global_id
     bool is_multi_thread_instance = false;
     int current_global_id = ccl_comm::invalid_id;
     std::unordered_map<int, pthread_barrier_t> barrier_waits;
@@ -114,7 +100,6 @@ public:
         barrier_initialized_flags.clear();
         resource_mutexes.clear();
         all_hostnames_raw_globs.clear();
-        // group_buffers.clear();
     }
 
 #ifdef CCL_ENABLE_SYCL
@@ -230,102 +215,6 @@ public:
         std::lock_guard<std::mutex> lock(hash_table_wait_mutex);
         hash_table_cv.notify_all();
     }
-
-    // === Simplified group buffer management ===
-    void register_recv_buffer(uint64_t src, uint64_t dst, void* recv_buf) {
-        std::lock_guard<std::mutex> global_lock(group_buffers_global_mutex);
-        auto& entry = group_buffers_vec[src][dst];
-        
-        // std::lock_guard<std::mutex> entry_lock(entry.mutex);
-        entry.buffer_ptr = recv_buf;
-        // entry.ready.store(true, std::memory_order_release);
-        LOG_INFO("RECIEVER SIDE g.group_buffers[", src, " ", dst, "].reg_done was ", entry.reg_done);
-        entry.reg_done++;
-        LOG_INFO("RECIEVER SIDE g.group_buffers[", src, " ", dst, "].reg_done now is ", entry.reg_done);
-        LOG_INFO("RECIEVER SIDE g.group_buffers[", src, " ", dst, "] address is: ", &entry);
-        // entry.cv.notify_all();
-        
-        // Add debug logging
-        // static std::mutex debug_mutex;
-        // std::lock_guard<std::mutex> debug_lock(debug_mutex);
-        // printf("DEBUG: register_recv_buffer key=%llu ptr=%p\n", 
-        //        (unsigned long long)unique_key, recv_buf);
-        // fflush(stdout);
-    }
-
-    // void* get_recv_buffer(uint64_t unique_key) {
-    //     std::lock_guard<std::mutex> global_lock(group_buffers_global_mutex);
-    //     auto it = group_buffers.find(unique_key);
-    //     if (it != group_buffers.end() && it->second.ready.load(std::memory_order_acquire)) {
-    //         return it->second.buffer_ptr;
-    //     }
-    //     return nullptr;
-    // }
-
-    bool wait_for_group_buffer(uint64_t src, uint64_t dst, void** out_ptr, int timeout_ms = 1000) {
-        // LOG_INFO("key is already in the map: ", group_buffers.find(unique_key) != group_buffers.end());
-        // while (group_buffers.find(unique_key) == group_buffers.end()) {
-        //     // LOG_INFO("wait for receiver: waiting for key=", unique_key);
-        //     // std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        // }
-        group_buffer_entry* entry = nullptr;
-        {
-            std::lock_guard<std::mutex> global_lock(group_buffers_global_mutex);
-            entry = &group_buffers_vec[src][dst];
-        }
-        // {
-        //     std::lock_guard<std::mutex> global_lock(group_buffers_global_mutex);
-        //     entry = &group_buffers[unique_key];
-        //     // If already ready, return immediately
-        //     if (entry->ready.load(std::memory_order_acquire)) {
-        //         if (out_ptr) {
-        //             *out_ptr = entry->buffer_ptr;
-        //         }
-        //         return true;
-        //     }
-        // }
-        
-        // std::unique_lock<std::mutex> lk(entry->mutex);
-        // auto ready = [entry] { return entry->ready.load(std::memory_order_acquire); };
-        
-        // bool success;
-        // if (timeout_ms > 0) {
-        //     success = entry->cv.wait_for(lk, std::chrono::milliseconds(timeout_ms), ready);
-        // } else {
-        //     entry->cv.wait(lk, ready);
-        //     success = true;
-        // }
-
-        LOG_INFO("SENDER SIDE g.group_buffers[", src, " ", dst, "] address: ", &entry);
-        LOG_INFO("SENDER SIDE g.group_buffers[", src, " ", dst, "].reg_done value is: ", entry->reg_done.load());
-        while (entry->reg_done.load() < entry->reg_counter) {
-            LOG_INFO("SENDER SIDE g.group_buffers[", src, " ", dst, "].reg_done value is: ", entry->reg_done.load());
-            sleep(1);
-        }
-        LOG_INFO("SENDER SIDE g.group_buffers[", src, " ", dst, "].reg_done value reached: ", entry->reg_done.load());
-        entry->reg_counter++;
-            
-        if (out_ptr) {
-            // entry.ready.store(false, std::memory_order_release);
-            *out_ptr = entry->buffer_ptr;
-        }
-        return true;
-    }
-
-    // void clear_group_buffers() {
-    //     std::lock_guard<std::mutex> global_lock(group_buffers_global_mutex);
-    //     // Notify all waiting threads before clearing
-    //     LOG_INFO("Clearing buffers, notifying all waiting threads");
-    //     for (auto& pair : group_buffers) {
-    //         auto& entry = pair.second;
-    //         {
-    //             std::lock_guard<std::mutex> entry_lock(entry.mutex);
-    //             // Don't change the ready flag, just notify
-    //         }
-    //         // entry.cv.notify_all();
-    //     }
-    //     group_buffers.clear();
-    // }
 
     // === Non-group handshaking methods ===
     int get_shared_op_id(uint64_t dir_key, bool is_sender) {

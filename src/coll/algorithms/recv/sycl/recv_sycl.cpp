@@ -162,79 +162,28 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
 
     const int dst = node_comm->rank();
     const int src = peer_rank;
-    const uint64_t dir_key = ccl::make_key(comm->global_current_id, src, dst);
-    LOG_INFO("recv_mt_sycl key data: ", comm->global_current_id, ' ', src, ' ', dst, " key: ", dir_key);
-
-    // Robust unique key (comm_id | src | dst)
-    uint64_t unique_key = ((uint64_t)comm->global_current_id << 32) |
-                          ((uint64_t)peer_rank << 16) |
-                          (uint64_t)current_rank;
-
-    // store that in shared_resources so the sender can wait on it
-    // g_shared_res.set_receiver_ready_event(op_id, recv_ready_event);
-
-    LOG_INFO("SET UP THE EVENT");
-
-    // publish our pointer in pt2pt_hash_table
-    g_shared_res.do_ipc_exchangeExt(comm,
-                                    g_shared_res.pt2pt_hash_table,
-                                    global_stream,
-                                    { recv_buf },
-                                    comm->global_current_id,
-                                    true /* is_pt2pt */
-    );
-
-    LOG_INFO("recv_mt_sycl_single_node: ipc exhange finished on recv side");
-
-    // wait for the host handshake (a host-level signal that the copy is done)
-    {
-        LOG_INFO("recv op id to get handshake: ", op_id);
-        thread_local auto& handshake = g_shared_res.handshakes[op_id];
-        LOG_INFO("my handshake address: ", &handshake);
-        // We mark that we have published our pointer
-        {
-            std::lock_guard<std::mutex> lk(handshake.m);
-            handshake.recv_published = true;
-            handshake.cv_send.notify_one();
-        }
-
-        // Wait until the sender says "copy_done" (a host-level guarantee)
-        std::unique_lock<std::mutex> lk(handshake.m);
-        // while (!handshake.copy_done) {
-            handshake.cv_recv.wait(lk);
-        // }
-        handshake.copy_done = false; // reset
-    }
+    LOG_DEBUG("recv_mt_sycl: src=", src, " dst=", dst, " global_current_id=", comm->global_current_id);
 
     // Check if group API is active
     if (group_impl::is_group_active) {
         LOG_DEBUG("recv_mt_sycl: using group API path");
+        auto& entry = g.group_buffers[comm->global_current_id][src][dst];
         
         // Phase-1: discovery - register buffer immediately
+        if (entry.group_discovery_phase) {
+            // switch discovery flag off for phase 2
+            entry.group_discovery_phase = false;
 
-        // bool discovery_phase = true;
-        {
-            std::lock_guard<std::mutex> global_lock(g.group_buffers_global_mutex);
-            // discovery_phase = g.group_buffers[dir_key].group_discovery_phase;
-        }
-
-        LOG_INFO("Receiver before group_discovery_phase: ", g.group_buffers_vec[src][dst].group_discovery_phase);
-        if (g.group_buffers_vec[src][dst].group_discovery_phase) {
-            g.group_buffers_vec[src][dst].group_discovery_phase = false;
-            LOG_INFO("recv_mt_sycl key data second time: ", dir_key);
             auto sycl_deps = get_sycl_events(deps);
             sycl::event e = submit_wait_on_events(queue, sycl_deps);
             e.wait();
-            LOG_DEBUG("recv_mt_sycl: discovery register, key=", dir_key, " ptr=", recv_buf);
-            printf("DEBUG: recv discovery register key=%llu ptr=%p\n", 
-                   (unsigned long long)dir_key, recv_buf);
-            fflush(stdout);
-            LOG_INFO("receiver sycl queue address is: ", &global_stream);
+
+            LOG_DEBUG("recv_mt_sycl: discovery register, ptr=", recv_buf);
             // queue.submit([=, &g](sycl::handler &h) {
                 // h.depends_on(deps);
                 // h.host_task([=, &g]() {
-                    LOG_INFO("recv_mt_sycl: registering buffer, key=", dir_key);
-                    g.register_recv_buffer(src, dst, recv_buf);
+                    entry.buffer_ptr = recv_buf;
+                    entry.reg_done++; // notify sender that the buffer is registered
                 // });
             // });
             // g.register_recv_buffer(dir_key, recv_buf);
@@ -242,70 +191,23 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
             return ccl::event();
         }
 
-        g.group_buffers_vec[src][dst].group_discovery_phase = true;
+        // switch discovery flag on for next phase 1
+        entry.group_discovery_phase = true;
 
-        // Phase-2: execution - check if buffer was pre-registered
-        // if (g.get_recv_buffer(dir_key)) {
-            LOG_DEBUG("recv_mt_sycl: buffer was pre-registered");
-            auto sycl_deps = get_sycl_events(deps);
-            sycl::event e = submit_wait_on_events(queue, sycl_deps);
-            done = true;
-            e.wait();
-            // auto e1 = queue.submit([=, &g](sycl::handler &h) {
-                // h.depends_on(e);
-                // h.host_task([=, &g]() {
-                    LOG_INFO("Reached SPMD post host task 1 for key=", dir_key);
-                    // std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
-                    LOG_INFO("Reached SPMD post host task 2 for key=", dir_key);
-                    // if (!g.group_buffers[dir_key].copy_done) {
-                    //     g.group_buffers[dir_key].cv_done.wait(lk); //xxxxxxxx
-                    // }
-                    LOG_INFO("RECEIVER SIDE g.group_buffers[", dir_key, "] address is: ", &g.group_buffers_vec[src][dst]);
-                    LOG_INFO("RECEIVER SIDE g.group_buffers[", dir_key, "].copy_done value is: ", g.group_buffers_vec[src][dst].copy_done);
-                    while (g.group_buffers_vec[src][dst].copy_done.load() < g.group_buffers_vec[src][dst].counter) {
-                        LOG_INFO("RECEIVER SIDE g.group_buffers[", dir_key, "].copy_done value is: ", g.group_buffers_vec[src][dst].copy_done.load());
-                        sleep(1);
-                    };
-                    LOG_INFO("RECEIVER SIDE g.group_buffers[", dir_key, "].copy_done value reached: ", g.group_buffers_vec[src][dst].copy_done);
-                    g.group_buffers_vec[src][dst].counter++;
-                    // g.group_buffers[dir_key].copy_done = false; // use 1 2 3 states instead of true/false
-                    LOG_INFO("recv_mt_sycl: notified for key=", dir_key);
-                // });
-            // });
-            // e1.wait();
-            // return ccl::event::create_from_native(e1);
-            return ccl::event::create_from_native(e);
-        // }
-
-        // Fallback: register buffer now and signal sender
-        // LOG_DEBUG("recv_mt_sycl: registering buffer for immediate use");
-        // auto e = queue.submit([=, &g](sycl::handler &h) {
-        //     // h.depends_on(deps);
-        //     h.host_task([=, &g]() {
-        //         LOG_INFO("recv_mt_sycl: registering buffer second attempt, key=", dir_key);
-        //         g.register_recv_buffer(dir_key, recv_buf);
-        //     });
-        // });
-        
-        // sycl::queue queue = global_stream->get_native_stream();
+        // Phase-2: wait for the сopy to be done
         // auto e1 = queue.submit([=, &g](sycl::handler &h) {
-        //     // h.depends_on(deps);
-        //     h.host_task([=, &g]() {
-        //         LOG_INFO("Reached SPMD post host task 1 for key=", dir_key);
-        //         std::unique_lock<std::mutex> lk(g.group_buffers[dir_key].mutex);
-        //         LOG_INFO("Reached SPMD post host task 2 for key=", dir_key);
-        //         if (!g.group_buffers[dir_key].copy_done) {
-        //             g.group_buffers[dir_key].cv_done.wait(lk);
-        //         }
-        //         g.group_buffers[dir_key].copy_done = false; // use 1 2 3 states instead of true/false
-        //         LOG_INFO("recv_mt_sycl: notified for key=", dir_key);
-        //     });
+            // h.depends_on(e);
+            // h.host_task([=, &g]() {
+                LOG_DEBUG("recv_mt_sycl: waiting for the copy to be done");
+                while (entry.copy_done.load() < entry.copy_counter);
+                // Also increment local counter for this pair to avoid changing the global one
+                entry.copy_counter++;
+            // });
         // });
-        // auto sycl_deps = get_sycl_events(deps);
-        // sycl_deps.push_back(e1);
-        // sycl::event e = submit_wait_on_events(queue, sycl_deps);
-        // done = true;
+        // e1.wait();
         // return ccl::event::create_from_native(e1);
+        done = true;
+        return ccl::event();
     }
     else {
         done = false;

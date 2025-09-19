@@ -116,7 +116,7 @@ void thread_func_pt2pt(thread_params params) {
         // 2. Copy local portion into recv_buf
         q.memcpy(recv_buf + displs[rank_in_group],
                 send_buf,
-                count * sizeof(int)).wait();
+                count * sizeof(int)).wait(); // ?
 
         // pthread_barrier_wait(&iter_barrier);
 
@@ -185,7 +185,7 @@ void thread_func_pt2pt(thread_params params) {
         // 4. Copy results to host for validation
         std::vector<int> host_recv_buf(total_recvcount);
         q.memcpy(host_recv_buf.data(), recv_buf,
-                total_recvcount * sizeof(int)).wait();
+                total_recvcount * sizeof(int)).wait(); // ?
 
         // 5. Verify results
         bool is_correct = true;
