@@ -3,9 +3,6 @@
 #include "common/event/impls/host_event.hpp"
 #include "coll/algorithms/recv/sycl/recv_sycl.hpp"
 #include "sched/entry/ze/ze_pt2pt_barrier_entry.hpp"
-#include "coll/group/group.hpp"
-#include <algorithm>
-#include <chrono>
 
 namespace ccl {
 namespace v1 {
@@ -153,22 +150,22 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
                                            ccl_stream* global_stream,
                                            const pt2pt_attr& /*attr*/,
                                            const std::vector<ccl::event>& deps,
-                                           bool& done)
-{
+                                           bool& done) {
     done = false;
     auto node_comm = comm->get_node_comm();
-    auto& g_shared_res = *ccl::global_data::get().shared_data;
-    auto sycl_queue = global_stream->get_native_stream();
+    auto& g = *ccl::global_data::get().shared_data;
+    sycl::queue queue = global_stream->get_native_stream();
 
     const int dst = node_comm->rank();
     const int src = peer_rank;
-    LOG_DEBUG("recv_mt_sycl: src=", src, " dst=", dst, " global_current_id=", comm->global_current_id);
+    LOG_DEBUG(
+        "recv_mt_sycl: src=", src, " dst=", dst, " global_current_id=", comm->global_current_id);
 
     // Check if group API is active
     if (group_impl::is_group_active) {
         LOG_DEBUG("recv_mt_sycl: using group API path");
         auto& entry = g.group_buffers[comm->global_current_id][src][dst];
-        
+
         // Phase-1: discovery - register buffer immediately
         if (entry.group_discovery_phase) {
             // switch discovery flag off for phase 2
@@ -179,14 +176,9 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
             e.wait();
 
             LOG_DEBUG("recv_mt_sycl: discovery register, ptr=", recv_buf);
-            // queue.submit([=, &g](sycl::handler &h) {
-                // h.depends_on(deps);
-                // h.host_task([=, &g]() {
-                    entry.buffer_ptr = recv_buf;
-                    entry.reg_done++; // notify sender that the buffer is registered
-                // });
-            // });
-            // g.register_recv_buffer(dir_key, recv_buf);
+            entry.buffer_ptr = recv_buf;
+            entry.reg_done++; // notify sender that the buffer is registered
+
             done = true;
             return ccl::event();
         }
@@ -195,23 +187,17 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
         entry.group_discovery_phase = true;
 
         // Phase-2: wait for the сopy to be done
-        // auto e1 = queue.submit([=, &g](sycl::handler &h) {
-            // h.depends_on(e);
-            // h.host_task([=, &g]() {
-                LOG_DEBUG("recv_mt_sycl: waiting for the copy to be done");
-                while (entry.copy_done.load() < entry.copy_counter);
-                // Also increment local counter for this pair to avoid changing the global one
-                entry.copy_counter++;
-            // });
-        // });
-        // e1.wait();
-        // return ccl::event::create_from_native(e1);
+        LOG_DEBUG("recv_mt_sycl: waiting for the copy to be done");
+        while (entry.copy_done.load() < entry.copy_counter)
+            ;
+        // also increment local counter for this pair to avoid changing the global one
+        entry.copy_counter++;
+
         done = true;
         return ccl::event();
     }
     else {
         done = false;
-        auto node_comm = comm->get_node_comm();
         auto& g_shared_res = *ccl::global_data::get().shared_data;
 
         // get the operation ID from the shared handshake

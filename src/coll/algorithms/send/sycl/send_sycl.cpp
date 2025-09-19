@@ -152,15 +152,15 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
                                            ccl_stream* global_stream,
                                            const pt2pt_attr& /*attr*/,
                                            const std::vector<ccl::event>& deps,
-                                           bool& done)
-{
+                                           bool& done) {
     auto node_comm = comm->get_node_comm();
     auto& g = *ccl::global_data::get().shared_data;
     sycl::queue queue = global_stream->get_native_stream();
 
     const int src = node_comm->rank();
     const int dst = peer_rank;
-    LOG_DEBUG("send_mt_sycl: src=", src, " dst=", dst, " global_current_id=", comm->global_current_id);
+    LOG_DEBUG(
+        "send_mt_sycl: src=", src, " dst=", dst, " global_current_id=", comm->global_current_id);
 
     // Check if group API is active
     if (group_impl::is_group_active) {
@@ -168,29 +168,26 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
         auto& entry = g.group_buffers[comm->global_current_id][src][dst];
 
         LOG_DEBUG("send_mt_sycl: waiting for receiver buffer");
-        while (entry.reg_done.load() < entry.reg_counter);
+        while (entry.reg_done.load() < entry.reg_counter)
+            ;
         // also increment local counter for this pair to avoid changing the global one
         entry.reg_counter++;
         // as we have finished waiting, the buffer pointer is ready
         void* peer_recv_ptr = entry.buffer_ptr;
 
         auto sycl_deps = get_sycl_events(deps);
-        sycl::event e = submit_wait_on_events(queue, sycl_deps);
-        e.wait();
 
         size_t bytes = ccl::get_datatype_size(dtype) * send_count;
+        LOG_DEBUG("send_mt_sycl: submit copy to the receiver buf, bytes=", bytes);
         sycl::event copy = queue.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
         copy.wait();
 
-        // auto ack = queue.submit([=, &g](sycl::handler &h) {
-            // h.depends_on(copy);
-            // h.host_task([=, &g]() {
-                entry.copy_done++; // notify receiver that the copy is finished
-            // });
-        // });
+        entry.copy_done++;
+        LOG_DEBUG("send_mt_sycl: notify receiver that the copy is finished, counter=",
+                  entry.copy_done.load());
+
         done = true;
         return ccl::event::create_from_native(copy);
-        // return ccl::event::create_from_native(ack);
     }
     else {
         auto node_comm = comm->get_node_comm();
@@ -199,58 +196,12 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
         // get the operation ID from the shared handshake
         int op_id = g_shared_res.get_shared_op_id(comm->global_current_id, true);
 
-    // Host task: wait for recv_published and fetch peer ptr
-    auto e0 = queue.submit([&g, peer_ptr_shared, op_id, comm, global_stream, send_buf, dst, sycl_deps, node_comm](sycl::handler& h) {
-        h.depends_on(sycl_deps);
-        h.host_task([&g, peer_ptr_shared, op_id, comm, global_stream, send_buf, dst, node_comm]() {
-            auto& hs = g.handshakes[op_id];
-            LOG_INFO("send: waiting for recv_published, op_id=", op_id);
-            std::unique_lock<std::mutex> lk(hs.m);
-            hs.cv_send.wait(lk, [&]{ return hs.recv_published; });
-            lk.unlock();
-
-            // publish my send buffer
-            g.do_ipc_exchangeExt(comm, g.hash_table, global_stream,
-                                 { const_cast<void*>(send_buf) },
-                                 comm->global_current_id, true);
-
-    // publish local pointer if needed
-    g_shared_res.do_ipc_exchangeExt(comm,
-                                    g_shared_res.pt2pt_hash_table,
-                                    global_stream,
-                                    { const_cast<void*>(send_buf) },
-                                    comm->global_current_id,
-                                    true /* is_pt2pt */
-    );
-
-            int recv_exchange_id = comm->global_current_id + 1000000 + peer_rank;
-            using arr_t = std::array<char*, 1>;
-            auto remote_ptrs = g.get_ipc_ptrsExt<char, 1>(node_comm, g.hash_table,
-                                                          0, 0,
-                                                          const_cast<void*>(send_buf),
-                                                          recv_exchange_id);
-            *peer_ptr_shared = remote_ptrs[dst];
-            LOG_INFO("send: got peer ptr=", (void*)*peer_ptr_shared);
-        });
-    });
-
-    // Now we safely get the receiver pointer
-    using arr_t = std::array<char*, 1>;
-    arr_t remote_ptrs = g_shared_res.get_ipc_ptrsExt<char, 1>(node_comm,
-                                                              g_shared_res.pt2pt_hash_table,
-                                                              /*comm_index=*/0,
-                                                              /*handle_index=*/0,
-                                                              const_cast<void*>(send_buf),
-                                                              comm->global_current_id);
-
-    // notify receiver
-    auto e2 = queue.submit([&g, op_id, e1](sycl::handler& h) {
-        h.depends_on(e1);
-        h.host_task([&g, op_id]() {
-            auto& hs = g.handshakes[op_id];
-            {
-                std::lock_guard<std::mutex> lk(hs.m);
-                hs.copy_done = true;
+        // Wait for the host handshake that "recv_published" is set
+        {
+            auto& handshake = g_shared_res.handshakes[op_id];
+            std::unique_lock<std::mutex> lk(handshake.m);
+            while (!handshake.recv_published) {
+                handshake.cv.wait(lk);
             }
             handshake.recv_published = false;
         }
@@ -270,11 +221,11 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
         // Now we safely get the receiver pointer
         using arr_t = std::array<char*, 1>;
         arr_t remote_ptrs = g_shared_res.get_ipc_ptrsExt<char, 1>(node_comm,
-                                                                g_shared_res.hash_table,
-                                                                /*comm_index=*/0,
-                                                                /*handle_index=*/0,
-                                                                const_cast<void*>(send_buf),
-                                                                comm->global_current_id);
+                                                                  g_shared_res.hash_table,
+                                                                  /*comm_index=*/0,
+                                                                  /*handle_index=*/0,
+                                                                  const_cast<void*>(send_buf),
+                                                                  comm->global_current_id);
 
         char* peer_recv_ptr = remote_ptrs[peer_rank];
 

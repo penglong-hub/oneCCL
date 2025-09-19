@@ -168,13 +168,15 @@ void ccl_comm::initExt(int size,
     if (comm_rank == 0) {
         {
             std::lock_guard<std::mutex> lock(ccl::global_data::get().shared_data->gc_mutex);
-            if (ccl::global_data::get().shared_data->group_buffers.size() <= global_current_id) {
+            if (static_cast<int>(ccl::global_data::get().shared_data->group_buffers.size()) <=
+                global_current_id) {
                 ccl::global_data::get().shared_data->group_buffers.resize(global_current_id + 1);
             }
         }
         ccl::global_data::get().shared_data->group_buffers[global_current_id].reserve(comm_size);
         for (int i = 0; i < comm_size; i++) {
-            ccl::global_data::get().shared_data->group_buffers[global_current_id].emplace_back(std::vector<ccl::group_buffer_entry>(comm_size));
+            ccl::global_data::get().shared_data->group_buffers[global_current_id].emplace_back(
+                std::vector<ccl::group_buffer_entry>(comm_size));
         }
     }
 

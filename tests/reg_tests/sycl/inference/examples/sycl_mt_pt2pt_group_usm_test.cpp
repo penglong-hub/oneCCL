@@ -41,13 +41,13 @@ struct thread_params {
  */
 void thread_func_pt2pt(thread_params params) {
     int global_thread_id = params.global_thread_id;
-    int count            = params.count;
-    int debug            = params.debug;
-    int iterations       = params.iters;
+    int count = params.count;
+    int debug = params.debug;
+    int iterations = params.iters;
 
     // find rank_in_group, group_size, kvs, group_index
     int rank_in_group = -1;
-    int group_size    = -1;
+    int group_size = -1;
     ccl::shared_ptr_class<ccl::kvs> kvs;
     size_t group_index = 0;
 
@@ -56,23 +56,24 @@ void thread_func_pt2pt(thread_params params) {
         auto it = std::find(group.begin(), group.end(), global_thread_id);
         if (it != group.end()) {
             rank_in_group = static_cast<int>(std::distance(group.begin(), it));
-            group_size    = static_cast<int>(group.size());
-            kvs           = (*params.kvss)[i];
-            group_index   = i;
+            group_size = static_cast<int>(group.size());
+            kvs = (*params.kvss)[i];
+            group_index = i;
             break;
         }
     }
 
     if (rank_in_group == -1 || group_size == -1) {
         std::lock_guard<std::mutex> lock(mu);
-        std::cerr << "[ERROR] Thread " << global_thread_id << " not found in any group." << std::endl;
+        std::cerr << "[ERROR] Thread " << global_thread_id << " not found in any group."
+                  << std::endl;
         return;
     }
 
     // create SYCL objects for this thread
-    auto q      = queues[global_thread_id];
-    auto dev    = ccl::create_device(q.get_device());
-    auto ctx    = ccl::create_context(q.get_context());
+    auto q = queues[global_thread_id];
+    auto dev = ccl::create_device(q.get_device());
+    auto ctx = ccl::create_context(q.get_context());
     auto stream = ccl::create_stream(q);
 
     // create communicator for this group
@@ -80,21 +81,20 @@ void thread_func_pt2pt(thread_params params) {
 
     if (debug) {
         std::lock_guard<std::mutex> lock(mu);
-        std::cout << "[DEBUG] Thread " << global_thread_id
-                  << " => group_index=" << group_index
-                  << ", rank_in_group=" << rank_in_group
-                  << ", group_size=" << group_size << std::endl;
+        std::cout << "[DEBUG] Thread " << global_thread_id << " => group_index=" << group_index
+                  << ", rank_in_group=" << rank_in_group << ", group_size=" << group_size
+                  << std::endl;
     }
 
-    // We'll do an allgatherv-like scenario with manual send/recv. 
+    // We'll do an allgatherv-like scenario with manual send/recv.
     // Each rank has 'count' elements, so the total is (count * group_size).
     // We'll define displs, so rank i writes into [displs[i] .. displs[i]+count-1].
     std::vector<int> recvcounts(group_size, count);
     std::vector<int> displs(group_size, 0);
     for (int i = 1; i < group_size; i++) {
-        displs[i] = displs[i-1] + recvcounts[i-1];
+        displs[i] = displs[i - 1] + recvcounts[i - 1];
     }
-    int total_recvcount = displs[group_size-1] + recvcounts[group_size-1];
+    int total_recvcount = displs[group_size - 1] + recvcounts[group_size - 1];
 
     // allocate device buffers
     buf_allocator<int> allocator(q);
@@ -109,112 +109,72 @@ void thread_func_pt2pt(thread_params params) {
                 // Example pattern: add iter*1000 so each iteration is unique
                 send_buf[j] = iter * 1000 + rank_in_group * group_size + j;
             });
-        }).wait();
-
-        // pthread_barrier_wait(&iter_barrier);
+        });
 
         // 2. Copy local portion into recv_buf
-        q.memcpy(recv_buf + displs[rank_in_group],
-                send_buf,
-                count * sizeof(int)).wait(); // ?
-
-        // pthread_barrier_wait(&iter_barrier);
+        q.memcpy(recv_buf + displs[rank_in_group], send_buf,
+                 count * sizeof(int)).wait(); // ?
 
         // 3. Do pt2pt exchange with all peers
         std::vector<ccl::event> deps;
         auto send_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
         auto recv_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
 
+        ccl::group_start();
+        for (int i = 0; i < group_size; i++) {
+            if (i != rank_in_group) {
+                ccl::send(send_buf,
+                          count,
+                          ccl::datatype::int32,
+                          /*dest=*/i,
+                          comm,
+                          stream,
+                          send_attr,
+                          deps);
 
-    // 0->1
-    // 0<-1
-    // 0->2
-    // 0<-2
-    // 0->3
-    // 0<-3
-    // 1->0
-    // 1<-0
-    // 1->2
-    // 1<-2
-    // 1->3
-    // 1<-3
-    // 2->0
-    // 2<-0
-    // 2->1
-    // 2<-1
-    // 2->3
-    // 2<-3
-    // 3->0
-    // 3<-0
-    // 3->1
-    // 3<-1
-    // 3->2
-    // 3<-2
-
-
-    ccl::group_start();
-    for (int i = 0; i < group_size; i++) {
-        if (i != rank_in_group) {
-            ccl::send(send_buf,
-                      count,
-                      ccl::datatype::int32,
-                      /*dest=*/i,
-                      comm,
-                      stream,
-                      send_attr,
-                      deps);
-
-            ccl::recv(recv_buf + displs[i],
-                      recvcounts[i],
-                      ccl::datatype::int32,
-                      /*src=*/i,
-                      comm,
-                      stream,
-                      recv_attr,
-                      deps);
+                ccl::recv(recv_buf + displs[i],
+                          recvcounts[i],
+                          ccl::datatype::int32,
+                          /*src=*/i,
+                          comm,
+                          stream,
+                          recv_attr,
+                          deps);
+            }
         }
-    }
-    ccl::group_end();
-
-    q.wait(); // wait for device ops
-
-    // synchronize all threads at the end of device ops for this iteration
-    // prevents races on global group state (handshakes / group buffers)
-    pthread_barrier_wait(&iter_barrier);
+        ccl::group_end();
 
         // 4. Copy results to host for validation
         std::vector<int> host_recv_buf(total_recvcount);
         q.memcpy(host_recv_buf.data(), recv_buf,
-                total_recvcount * sizeof(int)).wait(); // ?
+                 total_recvcount * sizeof(int)).wait(); // ?
 
         // 5. Verify results
         bool is_correct = true;
         for (int peer = 0; peer < group_size; peer++) {
             int start_idx = displs[peer];
-            int end_idx   = displs[peer] + recvcounts[peer];
+            int end_idx = displs[peer] + recvcounts[peer];
             for (int idx = start_idx; idx < end_idx; idx++) {
                 int j = idx - start_idx;
                 int expected = iter * 1000 + peer * group_size + j;
                 if (host_recv_buf[idx] != expected) {
                     std::lock_guard<std::mutex> lock(mu);
-                    std::cerr << "[ERROR] Iter=" << iter
-                            << " Thread=" << global_thread_id
-                            << " => mismatch at peer=" << peer
-                            << " idx=" << idx
-                            << " got=" << host_recv_buf[idx]
-                            << " expected=" << expected << std::endl;
+                    std::cerr << "[ERROR] Iter=" << iter << " Thread=" << global_thread_id
+                              << " => mismatch at peer=" << peer << " idx=" << idx
+                              << " got=" << host_recv_buf[idx] << " expected=" << expected
+                              << std::endl;
                     is_correct = false;
                     break;
                 }
             }
-            if (!is_correct) break;
+            if (!is_correct)
+                break;
         }
 
         if (is_correct) {
             std::lock_guard<std::mutex> lock(mu);
-            std::cout << "Iter " << iter
-                    << " Thread " << global_thread_id
-                    << " => PASSED group_start/end pt2pt check.\n";
+            std::cout << "Iter " << iter << " Thread " << global_thread_id
+                      << " => PASSED group_start/end pt2pt check.\n";
         }
     }
 }

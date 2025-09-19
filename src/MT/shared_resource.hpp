@@ -4,7 +4,6 @@
 #include <unordered_map>
 #include <mutex>
 #include <condition_variable>
-#include <chrono>
 #include <atomic>
 #include <array>
 
@@ -18,16 +17,6 @@
 
 namespace ccl {
 
-// do the counter for each pair of ranks (meaning rank 0 gets separate counter for each peer rank)
-// === Simple group-based key generation ===
-inline uint64_t make_key(int comm_id, int src_rank, int dst_rank) {
-    return ((uint64_t)comm_id << 32) | ((uint64_t)src_rank << 16) | (uint64_t)dst_rank;
-}
-
-// comm_id
-// src_rank
-// dst_rank
-
 static std::atomic<int> next_op_id{ 0 };
 
 // === Handshake data for non-group operations ===
@@ -35,8 +24,8 @@ struct handshake_data {
     std::mutex m;
     std::condition_variable cv_recv, cv_send;
     bool recv_published = false;
-    bool send_ready     = false;
-    bool copy_done      = false;
+    bool send_ready = false;
+    bool copy_done = false;
     std::condition_variable cv;
 #ifdef CCL_ENABLE_SYCL
     sycl::event copy_event;
@@ -46,16 +35,16 @@ struct handshake_data {
 struct op_id_entry {
     std::mutex m;
     std::condition_variable cv;
-    int id    = -1;
+    int id = -1;
     bool ready = false;
 };
 
 // === Simplified group buffer management ===
 // this entry is unique for each pair of ranks
 struct group_buffer_entry {
-    void* buffer_ptr = nullptr;
-    bool group_discovery_phase{true};
-    std::atomic<int> copy_done{0}, reg_done{0}; //signaling counters
+    void *buffer_ptr = nullptr;
+    bool group_discovery_phase{ true };
+    std::atomic<int> copy_done{ 0 }, reg_done{ 0 }; //signaling counters
     int copy_counter = 1, reg_counter = 1; // checking counters
 };
 
@@ -89,8 +78,8 @@ public:
     std::condition_variable hash_table_cv;
 
     shared_resources() = default;
-    shared_resources(const shared_resources&) = delete;
-    shared_resources& operator=(const shared_resources&) = delete;
+    shared_resources(const shared_resources &) = delete;
+    shared_resources &operator=(const shared_resources &) = delete;
 
     ~shared_resources() {
         hash_table.clear();
@@ -123,18 +112,18 @@ public:
         all_hostnames_raw_globs[global_id].resize(new_size);
     }
 
-    std::mutex& get_resource_mutex(int global_id) {
+    std::mutex &get_resource_mutex(int global_id) {
         static std::mutex mu;
         std::lock_guard<std::mutex> guard(mu);
         return resource_mutexes[global_id];
     }
 
-    std::vector<char>& get_all_hostnames_raw_glob(int global_id) {
+    std::vector<char> &get_all_hostnames_raw_glob(int global_id) {
         std::lock_guard<std::mutex> lock(get_resource_mutex(global_id));
         return all_hostnames_raw_globs[global_id];
     }
 
-    rank_info_vec_t& get_rank_info_vec_glob(int global_id) {
+    rank_info_vec_t &get_rank_info_vec_glob(int global_id) {
         std::lock_guard<std::mutex> lock(get_resource_mutex(global_id));
         return rank_info_vec_globs[global_id];
     }
@@ -218,7 +207,7 @@ public:
 
     // === Non-group handshaking methods ===
     int get_shared_op_id(uint64_t dir_key, bool is_sender) {
-        auto& entry = op_id_map[dir_key];
+        auto &entry = op_id_map[dir_key];
 
         if (is_sender) {
             std::unique_lock<std::mutex> lk(entry.m);
@@ -229,7 +218,8 @@ public:
                 lk.unlock();
                 entry.cv.notify_all();
                 return new_id;
-            } else {
+            }
+            else {
                 return entry.id;
             }
         }
@@ -242,22 +232,12 @@ public:
                 lk.unlock();
                 entry.cv.notify_all();
                 return new_id;
-            } else {
+            }
+            else {
                 return entry.id;
             }
         }
     }
-
-    void release_op_id(uint64_t dir_key) {
-        std::lock_guard<std::mutex> lock(gc_mutex);
-        auto it = op_id_map.find(dir_key);
-        if (it != op_id_map.end()) {
-            int op_id = it->second.id;
-            op_id_map.erase(it);
-            handshakes.erase(op_id);
-        }
-    }
-
 };
 
 } // namespace ccl

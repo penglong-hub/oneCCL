@@ -18,6 +18,9 @@ void group_impl::start() {
     is_group_active = true;
 
     // if shared_data is not initialized, assume non-multi-thread instance
+    // in case of multithread instance, pt2pt fallback table change might cause the crash
+    // as it is not protected for such scenario. As long as the fallback also does not make
+    // any sense for the multithread scenario, we just disable it completely
     if (ccl::global_data::get().shared_data) {
         auto& g = *ccl::global_data::get().shared_data;
         if (!g.is_multi_thread_instance) {
@@ -36,13 +39,14 @@ void group_impl::end() {
         if (!g.is_multi_thread_instance) {
             is_multi_thread_instance = false;
         }
-    } else {
+    }
+    else {
         is_multi_thread_instance = false;
     }
 
 #ifdef CCL_ENABLE_SYCL
-    auto store_ze = ccl::global_data::env().ze_pt2pt_read;
-    auto store_sy = ccl::global_data::env().sycl_pt2pt_read;
+    auto store_ze_pt2pt_read = ccl::global_data::env().ze_pt2pt_read;
+    auto store_sycl_pt2pt_read = ccl::global_data::env().sycl_pt2pt_read;
     ccl::global_data::env().ze_pt2pt_read = 1;
     ccl::global_data::env().sycl_pt2pt_read = 1;
 #endif
@@ -61,7 +65,9 @@ void group_impl::end() {
     }
 
     // === Phase 2: execution (all operations) ===
-    LOG_DEBUG("group: Phase 2 - Execution phase");
+    if (is_multi_thread_instance) {
+        LOG_DEBUG("group: Phase 2 - Execution phase");
+    }
     ccl::event event;
     for (const auto& operation : operation_storage) {
         event = operation.second();
@@ -72,35 +78,40 @@ void group_impl::end() {
     // wait() can be remove when finalize() is implemented for oneCCL. At that point
     // we need ensure that group execution is not being overlapped between groups
     event.wait();
-    LOG_DEBUG("group: Phase 2 completed");
+    if (is_multi_thread_instance) {
+        LOG_DEBUG("group: Phase 2 completed");
+    }
 
     // === Post-processing steps ===
     if (post_processing_steps.size()) {
 #ifdef CCL_ENABLE_SYCL
-        sycl_queue.submit([=](sycl::handler& h){
-            h.host_task([=](){
+        sycl_queue
+            .submit([=](sycl::handler& h) {
+                h.host_task([=]() {
 #endif
-                std::vector<atl_req_t> reqs(post_processing_steps.size());
-                bool init = true;
-                while (true) {
-                    bool all_done = true;
-                    for (size_t i = 0; i < post_processing_steps.size(); i++) {
-                        if (!post_processing_steps[i](reqs[i], init)) {
-                            all_done = false;
+                    std::vector<atl_req_t> reqs(post_processing_steps.size());
+                    bool init = true;
+                    while (true) {
+                        bool all_done = true;
+                        for (size_t i = 0; i < post_processing_steps.size(); i++) {
+                            if (!post_processing_steps[i](reqs[i], init)) {
+                                all_done = false;
+                            }
                         }
+                        init = false;
+                        if (all_done)
+                            break;
                     }
-                    init = false;
-                    if (all_done) break;
-                }
 #ifdef CCL_ENABLE_SYCL
-            });
-        }).wait();
+                });
+            })
+            .wait();
 #endif
     }
 
 #ifdef CCL_ENABLE_SYCL
-    ccl::global_data::env().ze_pt2pt_read = store_ze;
-    ccl::global_data::env().sycl_pt2pt_read = store_sy;
+    ccl::global_data::env().ze_pt2pt_read = store_ze_pt2pt_read;
+    ccl::global_data::env().sycl_pt2pt_read = store_sycl_pt2pt_read;
 #endif
 
     if (!is_multi_thread_instance) {
