@@ -167,7 +167,7 @@ void ccl_comm::initExt(int size,
 
     if (comm_rank == 0) {
         {
-            std::lock_guard<std::mutex> lock(ccl::global_data::get().shared_data->gc_mutex);
+            std::lock_guard<std::mutex> lock(ccl::global_data::get().shared_data->allocation_mutex);
             if (static_cast<int>(ccl::global_data::get().shared_data->group_buffers.size()) <=
                 global_current_id) {
                 ccl::global_data::get().shared_data->group_buffers.resize(global_current_id + 1);

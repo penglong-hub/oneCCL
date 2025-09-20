@@ -53,8 +53,8 @@ void group_impl::end() {
 
     first_group_op = true;
 
-    // === Phase 1: buffer discovery (all recvs register in multi_thread case) ===
     if (is_multi_thread_instance) {
+        // === Phase 1: buffer discovery (all recvs register in multi_thread case) ===
         LOG_DEBUG("group: Phase 1 - Buffer discovery phase");
         for (const auto& op : operation_storage) {
             if (op.first == ccl_coll_recv) {
@@ -64,8 +64,8 @@ void group_impl::end() {
         }
     }
 
-    // === Phase 2: execution (all operations) ===
     if (is_multi_thread_instance) {
+        // === Phase 2: execution (all operations) ===
         LOG_DEBUG("group: Phase 2 - Execution phase");
     }
     ccl::event event;
@@ -118,7 +118,6 @@ void group_impl::end() {
         ccl::restore_pt2pt_fallback_table();
     }
     LOG_DEBUG("group operation is ended");
-
     is_group_active = false;
     operation_storage.clear();
     post_processing_steps.clear();
