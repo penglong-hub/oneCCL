@@ -193,26 +193,20 @@ static void create_copy_engine_queues(sycl::queue q) {
 }
 
 static void comm_barrier(const std::shared_ptr<ccl_comm> comm) {
-    if (ccl::global_data::env().atl_transport == ccl_atl_ofi) {
-        ccl::impl_dispatch disp;
-        comm->barrier(disp(ccl::default_stream), ccl::default_barrier_attr).wait();
+    // based on atl invocation from allreduce_scaleout_sycl
+    // call ccl::wrapper for MPI/OFI.
+    int ep_idx = 0; // TODO: instead of "0", use atl_ep->idx, or sched->bin->get_atl_ep()
+    atl_req_t req;
+    std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
+    ATL_CALL_THROW_IF_ERROR(atl_comm->barrier(ep_idx, req));
+
+    ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, req));
+    if (!req.is_completed) {
+        // We do not want to call check() in a loop (because we would call MPI_Test repeatedly). Call MPI_Wait() instead.
+        ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, req));
     }
     else {
-        // based on atl invocation from allreduce_scaleout_sycl
-        // call ccl::wrapper for MPI/OFI.
-        int ep_idx = 0; // TODO: instead of "0", use atl_ep->idx, or sched->bin->get_atl_ep()
-        atl_req_t req;
-        std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
-        ATL_CALL_THROW_IF_ERROR(atl_comm->barrier(ep_idx, req));
-
-        ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, req));
-        if (!req.is_completed) {
-            // We do not want to call check() in a loop (because we would call MPI_Test repeatedly). Call MPI_Wait() instead.
-            ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, req));
-        }
-        else {
-            // The operation was probably blocking, since it finished really quickly
-        }
+        // The operation was probably blocking, since it finished really quickly
     }
 }
 
