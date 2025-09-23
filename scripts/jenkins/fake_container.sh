@@ -24,7 +24,7 @@ function run_in_fake_container() {
     # Select build.sh inside the container
     if [ -f "fake_container/build/ccl/scripts/build.sh" ]; then
         BUILD_SCRIPT_PATH="build/ccl/scripts/build.sh"
-    else [ -f "fake_container/build/ccl/deps/libccl/scripts/build.sh" ]; then
+    else
         mkdir -p fake_container/${FAKE_WORKSPACE_PATH}/scripts
         cp fake_container/build/ccl/deps/libccl/scripts/build.sh fake_container/build/ccl/scripts
         BUILD_SCRIPT_PATH="build/ccl/scripts/build.sh"
