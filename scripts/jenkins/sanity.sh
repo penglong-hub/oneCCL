@@ -670,6 +670,8 @@ function run_regular_tests()
 
     set_regular_tests_environment
 
+    local failure_occurred=0
+
     for proc_map in `echo ${PROC_MAPS} | tr '/' ' '`
     do
         if [[ ${IS_GPU_NODE} = "yes" ]]
@@ -684,10 +686,12 @@ function run_regular_tests()
         else
             ${CURRENT_WORK_DIR}/examples/run.sh --mode cpu --scope ${regular_scope} --cleanup --proc-map ${proc_map}
         fi
+        if [ ${PIPESTATUS[0]} -ne 0 ] ; then
+            failure_occurred=1
+        fi
     done
 
-    log_status_fail=${PIPESTATUS[0]}
-    if [ "$log_status_fail" -eq 0 ]
+    if [ "$failure_occurred" -eq 0 ]
     then
         echo "regular testing ... OK"
         exit 0
