@@ -22,16 +22,14 @@ function run_in_fake_container() {
     find -mindepth 1 -maxdepth 1 -not -name fake_container -exec mv -t fake_container/${FAKE_WORKSPACE_PATH} '{}' '+'
 
     # Select build.sh inside the container
-    BUILD_SCRIPT_PATH=""
     if [ -f "fake_container/build/ccl/scripts/build.sh" ]; then
         BUILD_SCRIPT_PATH="build/ccl/scripts/build.sh"
-    elif [ -f "fake_container/build/ccl/deps/libccl/scripts/build.sh" ]; then
-        BUILD_SCRIPT_PATH="build/ccl/deps/libccl/scripts/build.sh"
-    else
-        echo "ERROR: Could not find build.sh script in either location inside container."
-        rm -rf fake_container
-        return 1
+    else [ -f "fake_container/build/ccl/deps/libccl/scripts/build.sh" ]; then
+        mkdir -p fake_container/${FAKE_WORKSPACE_PATH}/scripts
+        cp fake_container/build/ccl/deps/libccl/scripts/build.sh fake_container/build/ccl/scripts
+        BUILD_SCRIPT_PATH="build/ccl/scripts/build.sh"
     fi
+    
 
     # do the job
     "$fakechroot_clone" --run fake_container "$BUILD_SCRIPT_PATH" "$@" && err=0 || err=$?
