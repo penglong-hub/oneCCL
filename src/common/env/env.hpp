@@ -242,6 +242,7 @@ public:
     bool sycl_broadcast_tmp_buf;
     size_t sycl_broadcast_small_threshold;
     size_t sycl_broadcast_scaleout_threshold;
+    size_t sycl_allgatherv_chunking_threshold;
 
     bool sycl_enable_arc_alltoall_ll;
 
