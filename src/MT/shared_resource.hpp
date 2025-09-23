@@ -4,6 +4,8 @@
 #include <unordered_map>
 #include <mutex>
 #include <condition_variable>
+#include <atomic>
+#include <array>
 
 #ifdef CCL_ENABLE_SYCL
 #include <sycl/sycl.hpp>
@@ -17,13 +19,7 @@ namespace ccl {
 
 static std::atomic<int> next_op_id{ 0 };
 
-struct op_id_entry {
-    std::mutex m;
-    std::condition_variable cv;
-    int id = -1;
-    bool ready = false;
-};
-
+// === Handshake data for non-group operations ===
 struct handshake_data {
     std::mutex m;
     std::condition_variable cv;
@@ -33,6 +29,22 @@ struct handshake_data {
 
     // Indicate that the sender has finished its memcpy
     bool copy_done = false;
+};
+
+struct op_id_entry {
+    std::mutex m;
+    std::condition_variable cv;
+    int id = -1;
+    bool ready = false;
+};
+
+// === Simplified group buffer management ===
+// this entry is unique for each pair of ranks
+struct group_buffer_entry {
+    void *buffer_ptr = nullptr;
+    bool group_discovery_phase{ true };
+    std::atomic<int> copy_done{ 0 }, reg_done{ 0 }; //signaling counters
+    int copy_counter = 1, reg_counter = 1; // checking counters
 };
 
 class shared_resources {
@@ -49,16 +61,21 @@ public:
     sycl::event copy_event;
 #endif // CCL_ENABLE_SYCL
     std::unordered_map<int, handshake_data> handshakes;
-    std::unordered_map<int, op_id_entry> op_id_map;
+    std::unordered_map<uint64_t, op_id_entry> op_id_map;
 #ifdef CCL_ENABLE_SYCL
     std::unordered_map<int, sycl::event> receiver_ready_events_map;
 #endif // CCL_ENABLE_SYCL
+    // === Simplified group buffer management ===
+    std::vector<std::vector<std::vector<group_buffer_entry>>> group_buffers;
+    std::mutex allocation_mutex;
+
+    bool is_multi_thread_instance = false;
     int current_global_id = ccl_comm::invalid_id;
     std::unordered_map<int, pthread_barrier_t> barrier_waits;
 
     shared_resources() = default;
-    shared_resources(const shared_resources &other) = default;
-    shared_resources &operator=(const shared_resources &other) = default;
+    shared_resources(const shared_resources &) = delete;
+    shared_resources &operator=(const shared_resources &) = delete;
 
     ~shared_resources() {
         hash_table.clear();

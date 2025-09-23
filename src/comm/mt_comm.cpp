@@ -7,6 +7,7 @@
 #include "common/global/global.hpp"
 #include "common/event/impls/host_event.hpp"
 #include "common/request/request.hpp"
+#include "MT/shared_resource.hpp"
 #include "sched/sched.hpp"
 #include "oneapi/ccl/types.hpp"
 #include "oneapi/ccl/kvs.hpp"
@@ -142,6 +143,8 @@ void ccl_comm::initExt(int size,
     }
 
     enable_multi_thread_instance = true;
+    // Set the flag in shared_data for group operations
+    ccl::global_data::get().shared_data->is_multi_thread_instance = true;
 #ifdef CCL_ENABLE_SYCL
     // TODO: choose more correct place for falling back
     CCL_THROW_IF_NOT(ccl::global_data::env().sycl_esimd == 0,
@@ -160,6 +163,23 @@ void ccl_comm::initExt(int size,
 
     // Potential race: multiple threads may overwrite this variable simultaneously that's why use barrier
     global_current_id = group_id;
+    pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[group_id]);
+
+    if (comm_rank == 0) {
+        {
+            std::lock_guard<std::mutex> lock(ccl::global_data::get().shared_data->allocation_mutex);
+            if (static_cast<int>(ccl::global_data::get().shared_data->group_buffers.size()) <=
+                global_current_id) {
+                ccl::global_data::get().shared_data->group_buffers.resize(global_current_id + 1);
+            }
+        }
+        ccl::global_data::get().shared_data->group_buffers[global_current_id].reserve(comm_size);
+        for (int i = 0; i < comm_size; i++) {
+            ccl::global_data::get().shared_data->group_buffers[global_current_id].emplace_back(
+                std::vector<ccl::group_buffer_entry>(comm_size));
+        }
+    }
+
     pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[group_id]);
 
     comm_impl =

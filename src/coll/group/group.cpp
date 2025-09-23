@@ -13,67 +13,114 @@ thread_local sycl::queue group_impl::sycl_queue;
 std::mutex group_impl::group_mutex;
 
 void group_impl::start() {
-    std::lock_guard<std::mutex> lock(group_mutex);
     LOG_DEBUG("group operation is started");
     operation_storage.clear();
     is_group_active = true;
-    ccl::enable_direct_fallback_for_pt2pt();
+
+    // if shared_data is not initialized, assume non-multi-thread instance
+    // in case of multithread instance, pt2pt fallback table change might cause the crash
+    // as it is not protected for such scenario. As long as the fallback also does not make
+    // any sense for the multithread scenario, we just disable it completely
+    if (ccl::global_data::get().shared_data) {
+        auto& g = *ccl::global_data::get().shared_data;
+        if (!g.is_multi_thread_instance) {
+            ccl::enable_direct_fallback_for_pt2pt();
+        }
+    }
+    else {
+        ccl::enable_direct_fallback_for_pt2pt();
+    }
 }
 
 void group_impl::end() {
-    std::lock_guard<std::mutex> lock(group_mutex);
-    if (is_group_active) {
-#ifdef CCL_ENABLE_SYCL
-        auto store_ze_pt2pt_read = ccl::global_data::env().ze_pt2pt_read;
-        auto store_sycl_pt2pt_read = ccl::global_data::env().sycl_pt2pt_read;
-        // currently for group API only pt2pt read strategy is supported
-        ccl::global_data::env().ze_pt2pt_read = 1;
-        ccl::global_data::env().sycl_pt2pt_read = 1;
-#endif // CCL_ENABLE_SYCL
-        first_group_op = true;
-        ccl::event event;
-        for (const auto& operation : operation_storage) {
-            event = operation.second();
-            first_group_op = false;
+    bool is_multi_thread_instance = true;
+    if (ccl::global_data::get().shared_data) {
+        auto& g = *ccl::global_data::get().shared_data;
+        if (!g.is_multi_thread_instance) {
+            is_multi_thread_instance = false;
         }
-        first_group_op = false; // needed in case operation_storage is empty
-        // wait() is needed to avoid oneCCL destruction prior to device tasks completion
-        event.wait();
-
-        if (post_processing_steps.size()) {
-#ifdef CCL_ENABLE_SYCL
-            sycl_queue
-                .submit([=](sycl::handler& h) {
-                    h.host_task([=]() {
-#endif // CCL_ENABLE_SYCL
-                        std::vector<atl_req_t> ack_reqs(post_processing_steps.size());
-                        bool post_processing_steps_done = false;
-                        bool init = true;
-                        while (!post_processing_steps_done) {
-                            post_processing_steps_done = true;
-                            for (size_t i = 0; i < post_processing_steps.size(); i++) {
-                                auto& step = post_processing_steps[i];
-                                if (!step(ack_reqs[i], init)) {
-                                    post_processing_steps_done = false;
-                                }
-                            }
-                            init = false;
-                        }
-#ifdef CCL_ENABLE_SYCL
-                    });
-                })
-                .wait();
-#endif // CCL_ENABLE_SYCL
-        }
-#ifdef CCL_ENABLE_SYCL
-        ccl::global_data::env().ze_pt2pt_read = store_ze_pt2pt_read;
-        ccl::global_data::env().sycl_pt2pt_read = store_sycl_pt2pt_read;
-#endif // CCL_ENABLE_SYCL
     }
-    ccl::restore_pt2pt_fallback_table();
+    else {
+        is_multi_thread_instance = false;
+    }
+
+#ifdef CCL_ENABLE_SYCL
+    auto store_ze_pt2pt_read = ccl::global_data::env().ze_pt2pt_read;
+    auto store_sycl_pt2pt_read = ccl::global_data::env().sycl_pt2pt_read;
+    ccl::global_data::env().ze_pt2pt_read = 1;
+    ccl::global_data::env().sycl_pt2pt_read = 1;
+#endif
+
+    first_group_op = true;
+
+    if (is_multi_thread_instance) {
+        // === Phase 1: buffer discovery (all recvs register in multi_thread case) ===
+        LOG_DEBUG("group: Phase 1 - Buffer discovery phase");
+        for (const auto& op : operation_storage) {
+            if (op.first == ccl_coll_recv) {
+                (void)op.second();
+                first_group_op = false;
+            }
+        }
+    }
+
+    if (is_multi_thread_instance) {
+        // === Phase 2: execution (all operations) ===
+        LOG_DEBUG("group: Phase 2 - Execution phase");
+    }
+    ccl::event event;
+    for (const auto& operation : operation_storage) {
+        event = operation.second();
+        first_group_op = false;
+    }
+    first_group_op = false; // needed in case operation_storage is empty
+    // wait() is needed to avoid oneCCL destruction prior to device tasks completion
+    // wait() can be remove when finalize() is implemented for oneCCL. At that point
+    // we need ensure that group execution is not being overlapped between groups
+    event.wait();
+    if (is_multi_thread_instance) {
+        LOG_DEBUG("group: Phase 2 completed");
+    }
+
+    // === Post-processing steps ===
+    if (post_processing_steps.size()) {
+#ifdef CCL_ENABLE_SYCL
+        sycl_queue
+            .submit([=](sycl::handler& h) {
+                h.host_task([=]() {
+#endif
+                    std::vector<atl_req_t> reqs(post_processing_steps.size());
+                    bool init = true;
+                    while (true) {
+                        bool all_done = true;
+                        for (size_t i = 0; i < post_processing_steps.size(); i++) {
+                            if (!post_processing_steps[i](reqs[i], init)) {
+                                all_done = false;
+                            }
+                        }
+                        init = false;
+                        if (all_done)
+                            break;
+                    }
+#ifdef CCL_ENABLE_SYCL
+                });
+            })
+            .wait();
+#endif
+    }
+
+#ifdef CCL_ENABLE_SYCL
+    ccl::global_data::env().ze_pt2pt_read = store_ze_pt2pt_read;
+    ccl::global_data::env().sycl_pt2pt_read = store_sycl_pt2pt_read;
+#endif
+
+    if (!is_multi_thread_instance) {
+        ccl::restore_pt2pt_fallback_table();
+    }
     LOG_DEBUG("group operation is ended");
     is_group_active = false;
     operation_storage.clear();
+    post_processing_steps.clear();
 }
 
 void group_impl::add_operation(ccl_coll_type ctype, std::function<ccl::event()> operation) {
