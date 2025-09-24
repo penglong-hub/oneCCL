@@ -1,11 +1,13 @@
 #include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
 #include "coll/algorithms/allgatherv/sycl/allgatherv_large_sycl_impl.hpp"
 
-ccl::event allgatherv_large(const void* send_buf,
+ccl::event allgatherv_large(sycl::queue& q,
+                            const void* send_buf,
                             size_t send_count,
                             void* recv_buf,
                             const ccl::vector_class<size_t>& recv_counts,
-                            const ccl::vector_class<size_t>& offsets,
+                            size_t orig_count,
+                            size_t offset,
                             ccl::datatype dtype,
                             ccl_comm* comm,
                             ccl_stream* global_stream,
@@ -98,11 +100,13 @@ ccl::event allgatherv_large(const void* send_buf,
 
     auto lambda = [&]<typename T, int NE, int NP>() {
         if (use_full_vector) {
-            return allgatherv_large_impl<T, NE, NP, true>(send_buf,
+            return allgatherv_large_impl<T, NE, NP, true>(q,
+                                                          send_buf,
                                                           send_count,
                                                           recv_buf,
                                                           recv_counts,
-                                                          offsets,
+                                                          orig_count,
+                                                          offset,
                                                           dtype,
                                                           comm,
                                                           global_stream,
@@ -111,11 +115,13 @@ ccl::event allgatherv_large(const void* send_buf,
                                                           is_tmp_used);
         }
         else {
-            return allgatherv_large_impl<T, NE, NP, false>(send_buf,
+            return allgatherv_large_impl<T, NE, NP, false>(q,
+                                                           send_buf,
                                                            send_count,
                                                            recv_buf,
                                                            recv_counts,
-                                                           offsets,
+                                                           orig_count,
+                                                           offset,
                                                            dtype,
                                                            comm,
                                                            global_stream,

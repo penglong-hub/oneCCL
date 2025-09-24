@@ -5,18 +5,19 @@
 #include "coll/algorithms/allgatherv/sycl/allgatherv_pcie.hpp"
 #endif // CCL_ENABLE_SYCL
 
-ccl::event allgatherv_ll_ring(const void *send_buf,
+ccl::event allgatherv_ll_ring(sycl::queue &q,
+                              const void *send_buf,
                               size_t send_count,
                               void *recv_buf,
                               const ccl::vector_class<size_t> &recv_counts,
-                              const ccl::vector_class<size_t> &offsets,
+                              size_t orig_count,
+                              size_t offset,
                               ccl::datatype dtype,
                               ccl_comm *comm,
                               ccl_stream *global_stream,
                               const ccl::vector_class<ccl::event> &deps,
                               bool &done) {
     sycl::event sycl_e;
-    sycl::queue q = global_stream->get_native_stream();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();

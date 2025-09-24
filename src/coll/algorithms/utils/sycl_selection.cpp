@@ -154,19 +154,6 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
             RETURN_FALSE_IF(
                 ccl::global_data::env().atl_transport == ccl_atl_ofi,
                 "SYCL based Allgather/Allgatherv in multiple node mode supports only MPI transport");
-
-            ccl_comm* r2r_comm = param.comm->get_r2r_comm().get();
-
-            RETURN_FALSE_IF(
-                r2r_comm->size() > 8,
-                "SYCL based Allgather/Allgatherv is not supported at the moment for the larger scale");
-            // Since SYCL based Allgatherv supports only equal receive counts,
-            // (send_count == recv_counts[i]) we can simplify the operation
-            size_t scaleout_count = r2r_comm->size() * param.count;
-            RETURN_FALSE_IF(scaleout_count * param.dtype.size() >
-                                ccl::global_data::env().sycl_allgatherv_scaleout_threshold,
-                            "The total amount of data for SYCL based Allgather/Allgatherv",
-                            " exceeds the threshold for multiple node mode");
         }
     }
 
@@ -566,7 +553,7 @@ static sycl_allgatherv_tune_attr allgatherv_auto_select_tune_attr(size_t size,
     }
 
     // experimental values, should be reviewed later
-    if (comm_size <= 4 && size < 262144 || comm_size <= 16 && size < 131072) {
+    if (comm_size <= 8) {
         return { allgatherv_scaleout_algo::direct };
     }
     else {
