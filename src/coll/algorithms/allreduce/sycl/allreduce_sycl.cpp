@@ -435,9 +435,16 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
 
     // for the scale-out case, use sum reduction to calculate the total sum,
     // then submit average kernel
-    ccl::reduction ar_reduction = reduction;
+    ccl::reduction ar_scaleup_reduction = reduction;
     if (reduction == ccl::reduction::avg) {
-        ar_reduction = ccl::reduction::sum;
+        ar_scaleup_reduction = ccl::reduction::sum;
+    }
+    // NOTE: for user-defined reduction, use sum for scale-out,
+    // cause direct algorithm cannot decode correct reduction storage index yet.
+    const bool reduce_has_pre_operation = ccl_reduction_type_storage::is_custom(reduction);
+    ccl::reduction ar_scaleout_reduction = ar_scaleup_reduction;
+    if (reduction != ccl::reduction::avg && reduce_has_pre_operation) {
+        ar_scaleout_reduction = ccl::reduction::sum;
     }
 
     // TODO: Sycl allgatherv does not support counts that are non-divisible by the node_comm size.
@@ -502,14 +509,14 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             CCL_ASSERT(i == nchunks - 1);
             LOG_DEBUG("using CPU-side algorithm for the remainder count=", remainder_count);
 
-            if (ccl::global_data::env().atl_transport == ccl_atl_ofi) {
+            if (ccl::global_data::env().atl_transport == ccl_atl_ofi || reduce_has_pre_operation) {
                 // fallback
                 LOG_DEBUG("allreduce count size = ",
                           count * ccl_dtype.size(),
                           " has only a single remainder to compute = ",
                           remainder_count * ccl_dtype.size(),
-                          ", OFI transport cannot handle the case ",
-                          "-- falling back");
+                          reduce_has_pre_operation ? ", MPI direct algorithm " : ", OFI transport ",
+                          "cannot support this case -- falling back");
                 done = false;
                 return ev;
             }
@@ -520,7 +527,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          (char*)recv_buf + displ,
                                          iter_count,
                                          dtype,
-                                         ar_reduction,
+                                         ar_scaleout_reduction,
                                          global_comm,
                                          evs,
                                          true, /* original_deps */
@@ -579,7 +586,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                                     remainder_recv_buf,
                                                     remainder_count,
                                                     dtype,
-                                                    ar_reduction,
+                                                    ar_scaleup_reduction,
                                                     node_comm,
                                                     global_stream,
                                                     evs,
@@ -620,7 +627,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          recv_rank_ptr,
                                          scaleout_counts,
                                          dtype,
-                                         ar_reduction,
+                                         ar_scaleout_reduction,
                                          r2r_comm,
                                          evs,
                                          original_deps,
