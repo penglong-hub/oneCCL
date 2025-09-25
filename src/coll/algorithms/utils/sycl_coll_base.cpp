@@ -1,3 +1,4 @@
+#include "atl/mpi/atl_mpi_ctx.hpp"
 #include "coll/coll_util.hpp"
 #include "comm/comm.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
@@ -291,7 +292,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                               RingTransmit<int, Rt64_128_PCIE>::ringSize +
                           2097152 - 1) /
                          2097152 * 2097152);
-                LOG_DEBUG("Allocate LL ring buffer size: ",
+                LOG_DEBUG("Allocate LL ring buffer of size: ",
                           ccl::global_data::env().sycl_tmp_buf_size);
             }
             const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
@@ -939,6 +940,40 @@ sycl::event sycl_average(sycl::queue &q,
         }
     };
     return invoke_scaleout_collective(lambda, dtype);
+}
+
+bool check_mpi_supports_rdma() {
+    auto lib_attr = atl_mpi_ctx::get_lib_attr();
+    if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_IMPI && lib_attr.hmem == 1) {
+        const char *env_val = getenv("I_MPI_OFFLOAD");
+        int offload = 0;
+        if (env_val != nullptr)
+            offload = atoi(env_val);
+
+        if (offload == 0) {
+            LOG_INFO("Intel MPI does not support GPU RDMA");
+            return false;
+        }
+        return true;
+    }
+    else if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_MPICH && lib_attr.hmem == 1) {
+        const char *env_val = getenv("MPIR_CVAR_CH4_OFI_ENABLE_HMEM");
+        int gpu_rdma = 0;
+        if (env_val != nullptr)
+            gpu_rdma = atoi(env_val);
+
+        env_val = getenv("MPIR_CVAR_CH4_OFI_ENABLE_GPU_PIPELINE");
+        int gpu_pipeline = 0;
+        if (env_val != nullptr)
+            gpu_pipeline = atoi(env_val);
+
+        if (!gpu_rdma && !gpu_pipeline) {
+            LOG_INFO("MPICH does not support GPU RDMA");
+            return false;
+        }
+        return true;
+    }
+    return false;
 }
 
 sycl::event pt2pt_pre_sync(sycl::queue &q,
