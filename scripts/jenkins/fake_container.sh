@@ -21,18 +21,8 @@ function run_in_fake_container() {
     mkdir -p fake_container/${FAKE_WORKSPACE_PATH}
     find -mindepth 1 -maxdepth 1 -not -name fake_container -exec mv -t fake_container/${FAKE_WORKSPACE_PATH} '{}' '+'
 
-    # Select build.sh inside the container
-    if [ -f "fake_container/build/ccl/scripts/build.sh" ]; then
-        BUILD_SCRIPT_PATH="build/ccl/scripts/build.sh"
-    else
-        mkdir -p fake_container/${FAKE_WORKSPACE_PATH}/scripts
-        cp fake_container/build/ccl/deps/libccl/scripts/build.sh fake_container/build/ccl/scripts
-        BUILD_SCRIPT_PATH="build/ccl/scripts/build.sh"
-    fi
-    
-
     # do the job
-    "$fakechroot_clone" --run fake_container "$BUILD_SCRIPT_PATH" "$@" && err=0 || err=$?
+    "$fakechroot_clone" --run fake_container "$@" && err=0 || err=$?
 
     # move everything back
     find fake_container/${FAKE_WORKSPACE_PATH} -mindepth 1 -maxdepth 1 -exec mv -t . '{}' '+'

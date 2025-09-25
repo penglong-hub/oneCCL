@@ -24,25 +24,19 @@ then
 fi    
 which gcc && gcc -v
 
-if [ -f "${WORKSPACE}/scripts/jenkins/fake_container.sh" ]; then
-    source "${WORKSPACE}/scripts/jenkins/fake_container.sh"
-elif [ -f "${WORKSPACE}/deps/libccl/scripts/jenkins/fake_container.sh" ]; then
-    source "${WORKSPACE}/deps/libccl/scripts/jenkins/fake_container.sh"
+# Ensure 'scripts' directory exists in the current directory.
+# Will work only while the V2 repo has no scripts directory.
+# Has no influence on V1 repo.
+if [ -d "./scripts" ]; then
+    echo "'scripts' directory exists, continuing..."
 else
-    echo "ERROR: Could not find fake_container.sh script in either location."
-    exit 1
+    echo "'scripts' directory not found, creating and copying .sh files..."
+    mkdir -p ./scripts/jenkins
+    cp /deps/libccl/scripts/*.sh ./scripts/
+    cp /deps/libccl/scripts/jenkins/*.sh ./scripts/jenkins
 fi
 
-find_build_dir() {
-    local dir_name="$1"
-    if [ -d "${WORKSPACE}/${dir_name}" ]; then
-        echo "${WORKSPACE}/${dir_name}"
-    elif [ -d "${WORKSPACE}/deps/libccl/${dir_name}" ]; then
-        echo "${WORKSPACE}/deps/libccl/${dir_name}"
-    else
-        echo ""
-    fi
-}
+source ${WORKSPACE}/scripts/jenkins/fake_container.sh
 
 if [ $compiler == "ccl_build_gnu_4.8.5" ] 
 then
@@ -52,12 +46,9 @@ then
     export LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/:$LIBRARY_PATH
     export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/:$LD_LIBRARY_PATH
     export GNU_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-8.3.0/bin"
-    run_in_fake_container --conf --build-cpu $BUILD_OPTIONS
+    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-cpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with gnu_4.8.5 compiler failed"
-    BUILD_DIR=$(find_build_dir "build")
-    if [ -n "$BUILD_DIR" ]; then
-        (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/${BUILD_FOLDER}_$build_type.tgz -C "$(dirname "$BUILD_DIR")" "$(basename "$BUILD_DIR")")
-    fi
+    (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/${BUILD_FOLDER}_$build_type.tgz build)
 )
 elif [ $compiler == "ccl_build_gnu_10.2.0" ]
 then
@@ -68,54 +59,40 @@ then
     export LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/:$LIBRARY_PATH
     export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/:$LD_LIBRARY_PATH
     export GNU_BUNDLE_ROOT="/p/pdsd/opt/EM64T-LIN/compilers/gnu/gcc-10.2.0/bin"
-    run_in_fake_container --conf --build-cpu $BUILD_OPTIONS
+    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-cpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with gnu compiler failed"
-    BUILD_DIR=$(find_build_dir "build")
-    if [ -n "$BUILD_DIR" ]; then
-        (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/${BUILD_FOLDER}_$build_type.tgz -C "$(dirname "$BUILD_DIR")" "$(basename "$BUILD_DIR")")
-    fi
+    (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/${BUILD_FOLDER}_$build_type.tgz build)
 )
 elif [ $compiler == "ccl_build_dpcpp_l0" ]
 then
     export compute_backend="dpcpp"
-    run_in_fake_container --conf --build-gpu $BUILD_OPTIONS
+    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-gpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with dpcpp compiler failed"
-    BUILD_GPU_DIR=$(find_build_dir "build_gpu")
-    if [ -n "$BUILD_GPU_DIR" ]; then
-        (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/build_gpu_$build_type.tgz -C "$(dirname "$BUILD_GPU_DIR")" "$(basename "$BUILD_GPU_DIR")")
-    fi
+    (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/build_gpu_$build_type.tgz build_gpu)
+    
 elif [ $compiler == "ccl_build_dpcpp" ]
 then
 (
     export compute_backend="dpcpp"
     export compiler="dpcpp"
-    run_in_fake_container --conf --build-gpu $BUILD_OPTIONS
+    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-gpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with dpcpp compiler failed"
-    BUILD_DIR=$(find_build_dir "build")
-    if [ -n "$BUILD_DIR" ]; then
-        (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/${BUILD_FOLDER}_$build_type.tgz -C "$(dirname "$BUILD_DIR")" "$(basename "$BUILD_DIR")")
-    fi
+    (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/${BUILD_FOLDER}_$build_type.tgz build)
 )
 elif [ $compiler == "ccl_build_intel" ]  
 then
 (
     export compiler="intel"
-    run_in_fake_container --conf --build-cpu $BUILD_OPTIONS
+    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-cpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with intel compiler failed"
-    BUILD_DIR=$(find_build_dir "build")
-    if [ -n "$BUILD_DIR" ]; then
-        (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/build_cpu_$build_type.tgz -C "$(dirname "$BUILD_DIR")" "$(basename "$BUILD_DIR")")
-    fi
+    (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/build_cpu_$build_type.tgz build)
 )
 elif [ $compiler == "ccl_build_icx" ]
 then
 (
     export compiler="icx"
-    run_in_fake_container --conf --build-cpu $BUILD_OPTIONS
+    run_in_fake_container /build/ccl/scripts/build.sh --conf --build-cpu $BUILD_OPTIONS
     CheckCommandExitCode $? "build with icx compiler failed"
-    BUILD_DIR=$(find_build_dir "build")
-    if [ -n "$BUILD_DIR" ]; then
-        (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/build_cpu_icx_$build_type.tgz -C "$(dirname "$BUILD_DIR")" "$(basename "$BUILD_DIR")")
-    fi
+    (cd ${WORKSPACE} && tar cfz ${ARTEFACT_DIR}/build_cpu_icx_$build_type.tgz build)
 )
 fi
