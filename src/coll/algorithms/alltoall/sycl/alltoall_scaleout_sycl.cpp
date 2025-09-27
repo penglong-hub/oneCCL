@@ -274,6 +274,26 @@ ccl::event alltoall_scaleout_sycl(sycl::queue& q,
             e = alltoall_sycl_pairwise_rdma(
                 q, send_buf, recv_buf, count, dtype, comm, global_stream, deps, done);
             return e;
+        case alltoall_scaleout_algo::scatter:
+            e = alltoall_sycl_scatter_rdma(
+                q, send_buf, recv_buf, count, dtype, comm, global_stream, deps, done);
+            return e;
+        case alltoall_scaleout_algo::gdr_only_pairwise:
+            e = alltoall_sycl_global_pairwise_rdma(
+                q, send_buf, recv_buf, count, dtype, comm, global_stream, deps, done);
+            return e;
+        case alltoall_scaleout_algo::numa_gdr_only:
+            e = alltoall_sycl_numa_pairwise_rdma(q,
+                                                 send_buf,
+                                                 recv_buf,
+                                                 count,
+                                                 dtype,
+                                                 comm,
+                                                 global_stream,
+                                                 deps,
+                                                 true /* batch_node */,
+                                                 done);
+            return e;
         case alltoall_scaleout_algo::fallback:
         default: done = false; return e;
     }

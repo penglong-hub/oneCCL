@@ -608,7 +608,11 @@ static sycl_alltoall_tune_attr alltoall_auto_select_tune_attr(size_t size,
                                                               size_t comm_size,
                                                               ccl_datatype ccl_dtype) {
     if (ccl::global_data::env().sycl_enable_direct_gpu_rdma) {
-        return { alltoall_scaleout_algo::pairwise };
+        // for BMG
+        if (size <= 256 * 1024 * 1024)
+            return { alltoall_scaleout_algo::scatter };
+        else
+            return { alltoall_scaleout_algo::gdr_only_pairwise };
     }
 
     if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
@@ -629,6 +633,15 @@ sycl_alltoall_tune_attr alltoall_select_tune_attr(size_t size,
     }
     if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "pairwise") {
         return { alltoall_scaleout_algo::pairwise };
+    }
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "scatter") {
+        return { alltoall_scaleout_algo::scatter };
+    }
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "gdr-only-pairwise") {
+        return { alltoall_scaleout_algo::gdr_only_pairwise };
+    }
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "numa-gdr-only") {
+        return { alltoall_scaleout_algo::numa_gdr_only };
     }
     CCL_THROW("unsupported selection");
 }

@@ -24,7 +24,14 @@ struct sycl_coll_scaleup_attr {
 enum class allreduce_scaleout_algo { direct, rabenseifner, ring };
 enum class reduce_scatter_scaleout_algo { direct, ring };
 enum class allgatherv_scaleout_algo { direct, ring };
-enum class alltoall_scaleout_algo { direct, pairwise, fallback };
+enum class alltoall_scaleout_algo {
+    direct,
+    pairwise,
+    gdr_only_pairwise,
+    scatter,
+    numa_gdr_only,
+    fallback
+};
 
 struct sycl_allreduce_tune_attr {
     allreduce_scaleout_algo algo{ allreduce_scaleout_algo::direct };
