@@ -40,10 +40,10 @@ ccl::event broadcast_large(const void* send_buf,
         sycl_ptrs.node_ptrs_rd = get_remote_node_tmp_buf(0, comm);
     }
 
-    auto lambda = [&]<typename T, int NE, int NP>() {
-        return broadcast_large_impl<T, NE, NP>(
+    auto lambda = [&]<typename T>() {
+        return broadcast_large_impl<T>(
             send_buf, recv_buf, count, dtype, root, comm, global_stream, sycl_ptrs, deps);
     };
 
-    return invoke_collective(lambda, comm, dtype);
+    return invoke_collective(lambda, dtype);
 }

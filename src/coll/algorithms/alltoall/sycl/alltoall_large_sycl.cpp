@@ -27,9 +27,8 @@ ccl::event alltoall_large(const void* send_buf,
         LOG_DEBUG("invoking alltoall_large");
     }
 
-    auto lambda = [&]<typename T, int NE, int NP>() {
-        return alltoall_large_impl<T, NE * NP>(
-            send_buf, recv_buf, count, dtype, comm, global_stream, deps);
+    auto lambda = [&]<typename T>() {
+        return alltoall_large_impl<T>(send_buf, recv_buf, count, dtype, comm, global_stream, deps);
     };
-    return invoke_collective(lambda, comm, dtype);
+    return invoke_collective(lambda, dtype);
 }

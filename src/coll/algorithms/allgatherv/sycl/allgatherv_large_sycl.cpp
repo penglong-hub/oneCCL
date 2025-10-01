@@ -98,38 +98,38 @@ ccl::event allgatherv_large(sycl::queue& q,
         }
     }
 
-    auto lambda = [&]<typename T, int NE, int NP>() {
+    auto lambda = [&]<typename T>() {
         if (use_full_vector) {
-            return allgatherv_large_impl<T, NE, NP, true>(q,
-                                                          send_buf,
-                                                          send_count,
-                                                          recv_buf,
-                                                          recv_counts,
-                                                          orig_count,
-                                                          offset,
-                                                          dtype,
-                                                          comm,
-                                                          global_stream,
-                                                          sycl_ptrs,
-                                                          deps,
-                                                          is_tmp_used);
+            return allgatherv_large_impl<T, true>(q,
+                                                  send_buf,
+                                                  send_count,
+                                                  recv_buf,
+                                                  recv_counts,
+                                                  orig_count,
+                                                  offset,
+                                                  dtype,
+                                                  comm,
+                                                  global_stream,
+                                                  sycl_ptrs,
+                                                  deps,
+                                                  is_tmp_used);
         }
         else {
-            return allgatherv_large_impl<T, NE, NP, false>(q,
-                                                           send_buf,
-                                                           send_count,
-                                                           recv_buf,
-                                                           recv_counts,
-                                                           orig_count,
-                                                           offset,
-                                                           dtype,
-                                                           comm,
-                                                           global_stream,
-                                                           sycl_ptrs,
-                                                           deps,
-                                                           is_tmp_used);
+            return allgatherv_large_impl<T, false>(q,
+                                                   send_buf,
+                                                   send_count,
+                                                   recv_buf,
+                                                   recv_counts,
+                                                   orig_count,
+                                                   offset,
+                                                   dtype,
+                                                   comm,
+                                                   global_stream,
+                                                   sycl_ptrs,
+                                                   deps,
+                                                   is_tmp_used);
         }
     };
 
-    return invoke_collective(lambda, comm, dtype);
+    return invoke_collective(lambda, dtype);
 }
