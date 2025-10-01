@@ -378,9 +378,14 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
 
     // for the scale-out case, use sum reduction to calculate the total sum,
     // then submit average kernel
-    ccl::reduction rs_reduction = reduction;
+    ccl::reduction rs_scaleup_reduction = reduction;
     if (reduction == ccl::reduction::avg) {
-        rs_reduction = ccl::reduction::sum;
+        rs_scaleup_reduction = ccl::reduction::sum;
+    }
+    const bool reduce_has_pre_operation = ccl_reduction_type_storage::is_custom(reduction);
+    ccl::reduction rs_scaleout_reduction = rs_scaleup_reduction;
+    if (reduction != ccl::reduction::avg && reduce_has_pre_operation) {
+        rs_scaleout_reduction = ccl::reduction::sum;
     }
 
     bool __attribute__((unused)) in_place = (recv_buf == (char*)send_buf + recv_count * rank * ccl_dtype.size());
@@ -469,7 +474,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                                  scaleup_buf,
                                                  scaleup_recv_count,
                                                  dtype,
-                                                 rs_reduction,
+                                                 rs_scaleup_reduction,
                                                  node_comm.get(),
                                                  global_stream,
                                                  evs,
@@ -510,7 +515,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                           scaleout_recv_buf,
                                           pack_count,
                                           dtype,
-                                          rs_reduction,
+                                          rs_scaleout_reduction,
                                           r2r_comm.get(),
                                           evs,
                                           false,
