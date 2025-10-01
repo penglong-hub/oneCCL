@@ -396,14 +396,17 @@ ccl::event allgather_sycl(sycl::queue& q,
         is_single_node = topo_manager.is_single_node;
     }
 
+    auto sycl_q = op_stream->get_native_stream();
+
     if (is_single_node) {
         LOG_DEBUG("is_single_node");
         return allgather_sycl_single_node(
-            q, send_buf, send_count, recv_buf, recv_counts, {}, dtype, comm, op_stream, deps, done);
+            sycl_q, send_buf, send_count, recv_buf, recv_counts, {}, dtype, comm, op_stream, deps, done);
+
     }
 
     return allgatherv_sycl_multi_node(
-        q, send_buf, send_count, recv_buf, recv_counts, dtype, comm, op_stream, deps, done);
+        sycl_q, send_buf, send_count, recv_buf, recv_counts, dtype, comm, op_stream, deps, done);
 }
 
 } // namespace v1

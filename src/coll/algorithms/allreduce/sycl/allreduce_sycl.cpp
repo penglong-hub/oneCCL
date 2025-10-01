@@ -350,7 +350,8 @@ ccl::event allreduce_sycl_multi_node_ag_phase(sycl::queue& q,
         ccl::profile::itt::task_begin(
             "allgatherv_small", "send_size", ag_send_count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
-        ev = allgatherv_small(q,
+        auto sycl_q = global_stream->get_native_stream();
+        ev = allgatherv_small(sycl_q,
                               send_buf,
                               ag_send_count,
                               recv_buf,
