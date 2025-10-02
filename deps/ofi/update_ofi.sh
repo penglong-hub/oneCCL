@@ -5,7 +5,7 @@ git clone https://github.com/ofiwg/libfabric.git
 cd ./libfabric
 
 # latest libfabric release
-git checkout tags/v1.18.1
+git checkout tags/v2.2.0
 
 # path to psm2 library
 ARTEFACT_DIR="/p/pdsd/scratch/jenkins/artefacts_impi_2019"
