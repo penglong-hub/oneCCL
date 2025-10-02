@@ -219,12 +219,15 @@ run_binary()
     echo "check results"
     for file in "${log_files[@]}"
     do
+        echo "******checking the user*****"
+        echo $USER
+        echo "******user checked*****"
         echo "check: $file"
-        proc_count=`lsof -u ${USER} $file | wc -l`
+        proc_count=`lsof -u sys_oneccl $file | wc -l`
         while [ "${proc_count}" != "0" ]
         do
             sleep 1
-            proc_count=`lsof -u ${USER} $file | wc -l`
+            proc_count=`lsof -u sys_oneccl $file | wc -l`
         done
         pass_count=`cat $file | grep "PASSED" | wc -l`
         if [ "${pass_count}" != "1" ]
