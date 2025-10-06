@@ -37,7 +37,7 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
                                            bool& done,
                                            sycl_coll_scaleup_attr coll_attr = {});
 
-ccl::event reduce_scatter_sycl(sycl::queue& q,
+ccl::event reduce_scatter_sycl(sycl::queue q,
                                const void* send_buf,
                                void* recv_buf,
                                size_t recv_count,
