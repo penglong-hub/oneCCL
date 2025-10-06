@@ -1051,7 +1051,7 @@ sycl::event post_host_task_ack(sycl::queue &q,
                                bool do_send,
                                int peer_rank,
                                uint64_t ack_tag) {
-    auto ack_driver = [=](atl_req_t &req, bool init) -> bool {
+    auto ack_driver = [=](atl_req_t &req, bool sync, bool init) -> bool {
         int ep_idx = 0;
         char data[1] = { 1 };
         size_t n = sizeof(data);
@@ -1067,6 +1067,11 @@ sycl::event post_host_task_ack(sycl::queue &q,
         }
 
         ATL_CALL_THROW_IF_ERROR(atl->check(ep_idx, req));
+
+        if (!sync) {
+            return req.is_completed;
+        }
+
         if (!req.is_completed) {
             ATL_CALL_THROW_IF_ERROR(atl->wait(ep_idx, req));
         }
@@ -1085,11 +1090,11 @@ sycl::event post_host_task_ack(sycl::queue &q,
         e = q.submit([&](sycl::handler &h) {
             h.depends_on(deps);
             h.host_task([=, &req]() {
-                ack_driver(req, /*init=*/true);
+                ack_driver(req, true, /*init=*/true);
             });
         });
         e.wait();
-        ack_driver(req, /*init=*/false);
+        ack_driver(req, true, /*init=*/false);
     }
     else {
         e = submit_wait_on_events(q, deps);
