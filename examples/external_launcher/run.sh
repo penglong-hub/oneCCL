@@ -217,16 +217,18 @@ run_binary()
     wait
 
     echo "check results"
-    # awk '$5 == "REG"' checks only for regular files
     for file in "${log_files[@]}"
     do
-        proc_count=$(lsof -u "$USER" "$file" | awk '$5 == "REG"' | wc -l)
+        echo "*****"
+        echo "current file: $file"
+        echo "*****"
+        proc_count=`lsof $file | wc -l`
         while [ "${proc_count}" != "0" ]
         do
             sleep 1
-            proc_count=$(lsof -u "$USER" "$file" | awk '$5 == "REG"' | wc -l)
+            proc_count=`lsof $file | wc -l`
         done
-        pass_count=$(grep "PASSED" "$file" | wc -l)
+        pass_count=`cat $file | grep "PASSED" | wc -l`
         if [ "${pass_count}" != "1" ]
         then
             echo -e "${RED}FAIL: expected 1 pass, got ${pass_count}${NC}"
