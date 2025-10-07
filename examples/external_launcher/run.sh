@@ -220,7 +220,7 @@ run_binary()
     for file in "${log_files[@]}"
     do
         echo "check: $file"
-        proc_count=`fuser $file | wc -w
+        proc_count=`fuser $file | wc -w`
         while [ "${proc_count}" != "0" ]
         do
             sleep 1
