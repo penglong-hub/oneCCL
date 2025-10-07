@@ -66,10 +66,12 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
         }
     }
 
+#ifdef CCL_ENABLE_ESIMD
     if (ccl::global_data::env().sycl_esimd) {
         LOG_WARN(
             "|CCL_SYCL| sycl ESIMD requested for alltoall collective; ESIMD not supported, falling back to alltoall sycl implementation");
     }
+#endif // CCL_ENABLE_ESIMD
 
     if (send_buf != recv_buf) {
 #ifdef CCL_ENABLE_ITT

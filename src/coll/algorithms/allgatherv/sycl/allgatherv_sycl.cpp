@@ -88,7 +88,13 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         return e;
     }
 
-    if (!ccl::global_data::env().sycl_esimd) {
+#ifdef CCL_ENABLE_ESIMD
+    const bool is_esimd_enabled = ccl::global_data::env().sycl_esimd;
+#else
+    const bool is_esimd_enabled = false;
+#endif // CCL_ENABLE_ESIMD
+
+    if (!is_esimd_enabled) {
         if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_small_threshold) {
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_begin("allgatherv_small", "send_size", send_count * ccl_dtype.size());
@@ -138,6 +144,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         return e;
     }
 
+#ifdef CCL_ENABLE_ESIMD
     // ESIMD
     if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_small_threshold &&
         has_all_vertices_connected) {
@@ -207,6 +214,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
     }
+#endif // CCL_ENABLE_ESIMD
 
     return e;
 }

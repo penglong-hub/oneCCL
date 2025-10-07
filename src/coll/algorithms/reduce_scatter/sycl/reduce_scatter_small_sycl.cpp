@@ -1,3 +1,4 @@
+#ifdef CCL_ENABLE_ESIMD
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_small_sycl.hpp"
 
 sycl_reduce_scatter_small<sycl::half> rs_small_fp16;
@@ -51,6 +52,7 @@ ccl::event run_reduce_scatter_small(ccl::datatype dtype,
     }
     return e;
 }
+#endif // CCL_ENABLE_ESIMD
 
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_small_sycl_impl.hpp"
 

@@ -1,3 +1,4 @@
+#ifdef CCL_ENABLE_ESIMD
 #include "coll/algorithms/allgatherv/sycl/allgatherv_small_sycl.hpp"
 
 sycl_allgatherv_small<sycl::half> agv_small_fp16;
@@ -50,6 +51,7 @@ ccl::event run_allgatherv_small(ccl::datatype dtype,
     }
     return e;
 }
+#endif // CCL_ENABLE_ESIMD
 
 #include "coll/algorithms/allgatherv/sycl/allgatherv_small_sycl_impl.hpp"
 

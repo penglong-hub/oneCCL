@@ -110,7 +110,13 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         return e;
     }
 
-    if (!ccl::global_data::env().sycl_esimd) {
+#ifdef CCL_ENABLE_ESIMD
+    const bool is_esimd_enabled = ccl::global_data::env().sycl_esimd;
+#else
+    const bool is_esimd_enabled = false;
+#endif // CCL_ENABLE_ESIMD
+
+    if (!is_esimd_enabled) {
         if (count * ccl_dtype.size() <= ccl::global_data::env().sycl_allreduce_small_threshold) {
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_begin("allreduce_small", "send_size", count * ccl_dtype.size());
@@ -141,6 +147,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         return e;
     }
 
+#ifdef CCL_ENABLE_ESIMD
     // ESIMD
     if (count * ccl_dtype.size() <= ccl::global_data::env().sycl_allreduce_small_threshold &&
         has_all_vertices_connected) {
@@ -203,16 +210,22 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
     else {
         done = false;
     }
+#endif // CCL_ENABLE_ESIMD
 
     return e;
 }
 
 static bool do_fallback_to_scheduler(size_t size) {
+#ifdef CCL_ENABLE_ESIMD
+    const bool is_esimd_enabled = ccl::global_data::env().sycl_esimd;
+#else
+    const bool is_esimd_enabled = false;
+#endif // CCL_ENABLE_ESIMD
     bool is_above_threshold = size > ccl::global_data::env().sycl_allreduce_scaleout_threshold;
-    bool exception_cases = ccl::global_data::env().sycl_esimd ||
-                           (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
-                            (ccl::global_data::env().sycl_allreduce_scaleout_algo == "auto" ||
-                             ccl::global_data::env().sycl_allreduce_scaleout_algo == "direct"));
+    bool exception_cases =
+        is_esimd_enabled || (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
+                             (ccl::global_data::env().sycl_allreduce_scaleout_algo == "auto" ||
+                              ccl::global_data::env().sycl_allreduce_scaleout_algo == "direct"));
     return is_above_threshold || exception_cases;
 }
 

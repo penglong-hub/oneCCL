@@ -179,11 +179,12 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().broadcast_algo_raw,
                         " not supported");
-
+#ifdef CCL_ENABLE_ESIMD
         if (ccl::global_data::env().sycl_esimd) {
             LOG_DEBUG(
                 "ESIMD kernels are not implemented for broadcast, so SYCL kernels path is selected");
         }
+#endif // CCL_ENABLE_ESIMD
     }
 
     // Conditions specific to reduce_scatter
@@ -222,9 +223,10 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
         CCL_ASSERT(param.comm->get_node_comm()->size() < local_proc_count);
         RETURN_FALSE_IF(!ccl::global_data::env().sycl_sub_communicator,
                         "SYCL kernels are not enabled for sub-communicators");
-
+#ifdef CCL_ENABLE_ESIMD
         RETURN_FALSE_IF(ccl::global_data::env().sycl_esimd,
                         "SYCL ESIMD kernels are not enabled for sub-communicators");
+#endif // CCL_ENABLE_ESIMD
     }
 
     if (checkers::is_unknown_device_family(param)) {
