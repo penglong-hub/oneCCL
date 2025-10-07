@@ -219,14 +219,12 @@ run_binary()
     echo "check results"
     for file in "${log_files[@]}"
     do
-        echo "*****"
-        echo "current file: $file"
-        echo "*****"
-        proc_count=`lsof $file | wc -l`
+        echo "check: $file"
+        proc_count=`fuser $file | wc -w
         while [ "${proc_count}" != "0" ]
         do
             sleep 1
-            proc_count=`lsof $file | wc -l`
+            proc_count=`fuser $file | wc -w`
         done
         pass_count=`cat $file | grep "PASSED" | wc -l`
         if [ "${pass_count}" != "1" ]
