@@ -193,6 +193,7 @@ struct ProtoBase {
     static inline void recvSendWrtback(T *recvbuf,
                                        T *remotebuf,
                                        T *outbuf,
+                                       size_t *offsets,
                                        int wireId,
                                        int peer,
                                        ssize_t workElems,
@@ -216,12 +217,17 @@ struct ProtoBase {
 
         restoreData(v);
 
-        auto *ptr = outbuf + peer * workElems + offset;
+        auto *ptr = outbuf + offset;
+        if (offsets)
+            ptr = (T *)((char *)ptr + offsets[peer]);
+        else
+            ptr = ptr + peer * workElems;
         storeOutput(ptr, v, nelems);
     }
 
     static inline void recvWrtback(T *recvbuf,
                                    T *outbuf,
+                                   size_t *offsets,
                                    int wireId,
                                    int peer,
                                    ssize_t workElems,
@@ -241,7 +247,11 @@ struct ProtoBase {
 
         restoreData(v);
 
-        auto *ptr = outbuf + peer * workElems + offset;
+        auto *ptr = outbuf + offset;
+        if (offsets)
+            ptr = (T *)((char *)ptr + offsets[peer]);
+        else
+            ptr = ptr + peer * workElems;
         storeOutput(ptr, v, nelems);
     }
 

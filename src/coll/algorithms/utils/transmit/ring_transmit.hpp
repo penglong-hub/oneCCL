@@ -43,6 +43,7 @@ public:
         auto next = (rank + 1) % nRanks;
         ingress = input;
         egress = input;
+        has_offsets = false;
 
         scatterSink = reinterpret_cast<ringPtr>((uintptr_t)peerBuf0[next]);
         gatherSink = reinterpret_cast<ringPtr>((uintptr_t)peerBuf1[next]);
@@ -54,6 +55,7 @@ public:
     RingTransmit(int nranks,
                  T* input,
                  T* output,
+                 const size_t* offs,
                  T* scatterBuf,
                  T* gatherBuf,
                  T* const peerBuf0[],
@@ -70,6 +72,13 @@ public:
         auto next = (rank + 1) % nRanks;
         ingress = input;
         egress = output;
+
+        has_offsets = false;
+        if (offs) {
+            has_offsets = true;
+            for (int i = 0; i < nranks; i++)
+                offsets[i] = offs[i];
+        }
 
         scatterSink = reinterpret_cast<ringPtr>((uintptr_t)peerBuf0[next]);
         gatherSink = reinterpret_cast<ringPtr>((uintptr_t)peerBuf1[next]);
@@ -104,6 +113,7 @@ public:
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
+        auto offset_ptr = has_offsets ? offsets : NULL;
 
         uint32_t p_idx = 0;
         int peer = (rank + p_idx) % nRanks;
@@ -162,6 +172,7 @@ public:
             ProtoT::recvSendWrtback(localGatherSink[peer][slot][wireId],
                                     gatherSink[peer][slot][wireId],
                                     egress,
+                                    offset_ptr,
                                     wireId,
                                     peer,
                                     workElems,
@@ -176,6 +187,7 @@ public:
         peer = (rank + p_idx) % nRanks;
         ProtoT::recvWrtback(localGatherSink[peer][slot][wireId],
                             egress,
+                            offset_ptr,
                             wireId,
                             peer,
                             workElems,
@@ -204,6 +216,7 @@ public:
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
+        auto offset_ptr = has_offsets ? offsets : NULL;
 
         message_t v;
 
@@ -211,8 +224,13 @@ public:
         int peer = (rank + p_idx) % nRanks;
 
         auto* ptr = ingress + inputOffInType;
-        auto* o_ptr = egress + peer * workElems + inputOffInType;
         ProtoT::loadInput(v, ptr, nelems);
+
+        auto* o_ptr = egress + inputOffInType;
+        if (has_offsets)
+            o_ptr = (T*)((char*)o_ptr + offsets[peer]);
+        else
+            o_ptr = o_ptr + peer * workElems;
 
         if (ptr != o_ptr)
             ProtoT::storeOutput(o_ptr, v, nelems);
@@ -230,6 +248,7 @@ public:
             ProtoT::recvSendWrtback(localGatherSink[peer][slot][wireId],
                                     gatherSink[peer][slot][wireId],
                                     egress,
+                                    offset_ptr,
                                     wireId,
                                     peer,
                                     workElems,
@@ -245,6 +264,7 @@ public:
 
         ProtoT::recvWrtback(localGatherSink[peer][slot][wireId],
                             egress,
+                            offset_ptr,
                             wireId,
                             peer,
                             workElems,
@@ -383,6 +403,8 @@ public:
 protected:
     T* ingress;
     T* egress;
+    size_t offsets[ARC_MAX_NUM];
+    bool has_offsets;
 
     int nRanks;
     ssize_t workElems;

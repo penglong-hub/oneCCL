@@ -34,6 +34,7 @@ struct ReduceScatter {
               transmit(nranks,
                        input,
                        output,
+                       NULL,
                        scatterBuf,
                        gatherBuf,
                        peerBuf0,
