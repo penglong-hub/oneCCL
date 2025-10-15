@@ -1,6 +1,7 @@
 #include "coll/coll_util.hpp"
 #include "coll/group/group.hpp"
 #include "common/global/global.hpp"
+#include "comm/comm.hpp"
 
 thread_local bool group_impl::is_group_active = false;
 thread_local bool group_impl::first_group_op = false;
@@ -10,12 +11,20 @@ thread_local std::vector<std::function<bool(atl_req_t&, bool, bool)>>
     group_impl::post_processing_steps;
 #ifdef CCL_ENABLE_SYCL
 thread_local sycl::queue group_impl::sycl_queue;
+thread_local std::vector<std::shared_ptr<ccl_internal_comm::group_send_request>>
+    group_impl::all_group_send_requests;
+thread_local std::vector<std::shared_ptr<ccl_internal_comm::group_recv_request>>
+    group_impl::all_group_recv_requests;
 #endif // CCL_ENABLE_SYCL
 std::mutex group_impl::group_mutex;
 
 void group_impl::start() {
     LOG_DEBUG("group operation is started");
     operation_storage.clear();
+#ifdef CCL_ENABLE_SYCL
+    all_group_send_requests.clear();
+    all_group_recv_requests.clear();
+#endif // CCL_ENABLE_SYCL
     is_group_active = true;
 
     // if shared_data is not initialized, assume non-multi-thread instance
@@ -82,6 +91,11 @@ void group_impl::end() {
     if (is_multi_thread_instance) {
         LOG_DEBUG("group: Phase 2 completed");
     }
+
+#ifdef CCL_ENABLE_SYCL
+    // Process batched scale-out send/recv requests
+    process_group_pt2pt_scale_out_requests();
+#endif // CCL_ENABLE_SYCL
 
     // === Post-processing steps ===
     auto post_processing_array = post_processing_steps;
@@ -150,6 +164,80 @@ void group_impl::set_sycl_queue(sycl::queue q) {
     }
     else {
         CCL_THROW("group API is not active");
+    }
+}
+
+void group_impl::add_group_send_request(std::shared_ptr<ccl_internal_comm::group_send_request> req,
+                                        bool is_group) {
+    if (is_group) {
+        all_group_send_requests.push_back(req);
+    }
+}
+
+void group_impl::add_group_recv_request(std::shared_ptr<ccl_internal_comm::group_recv_request> req,
+                                        bool is_group) {
+    if (is_group) {
+        all_group_recv_requests.push_back(req);
+    }
+}
+
+void group_impl::process_group_pt2pt_scale_out_requests() {
+    if (!all_group_send_requests.empty() || !all_group_recv_requests.empty()) {
+        sycl::event e;
+
+        // Copy the vectors to local variables so they can be captured
+        auto local_send_requests = all_group_send_requests;
+        auto local_recv_requests = all_group_recv_requests;
+
+        // Step 1: Wait for all send requests
+        e = sycl_queue.submit([local_send_requests](sycl::handler& h) mutable {
+            h.host_task([local_send_requests]() mutable {
+                for (auto& send_req_ptr : local_send_requests) {
+                    int ep_idx = 0;
+                    auto atl_comm = send_req_ptr->comm->get_atl_comm();
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, send_req_ptr->atl_send_req));
+                }
+            });
+        });
+
+        // Step 2: Wait for all recv requests and copy data
+        for (auto& recv_req_ptr : local_recv_requests) {
+            e = sycl_queue.submit([recv_req_ptr, e](sycl::handler& h) mutable {
+                h.depends_on(e);
+                h.host_task([recv_req_ptr]() mutable {
+                    int ep_idx = 0;
+                    auto atl_comm = recv_req_ptr->comm->get_atl_comm();
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, recv_req_ptr->atl_recv_req));
+                });
+            });
+
+            e = sycl_queue.submit([recv_req_ptr, e](sycl::handler& h) {
+                h.depends_on(e);
+                h.memcpy(recv_req_ptr->recv_user_buf,
+                         recv_req_ptr->recv_host_buf,
+                         recv_req_ptr->recv_size);
+            });
+        }
+
+        // Step 3: Free all host buffers
+        e = sycl_queue.submit([local_send_requests, local_recv_requests, e](sycl::handler& h) {
+            h.depends_on(e);
+            h.host_task([local_send_requests, local_recv_requests]() {
+                for (const auto& send_req_ptr : local_send_requests) {
+                    free(send_req_ptr->send_host_buf);
+                }
+
+                for (const auto& recv_req_ptr : local_recv_requests) {
+                    free(recv_req_ptr->recv_host_buf);
+                }
+            });
+        });
+
+        e.wait();
+
+        // Clear the request vectors after processing
+        all_group_send_requests.clear();
+        all_group_recv_requests.clear();
     }
 }
 #endif // CCL_ENABLE_SYCL

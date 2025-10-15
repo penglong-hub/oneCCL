@@ -93,7 +93,7 @@ int main(int argc, char* argv[]) {
     auto stream = ccl::create_stream(q);
 
     // Define the local send buffer size
-    int sendcount = 1024;
+    int sendcount = 1025;
     auto send_buf = allocator.allocate(sendcount, usm_alloc_type);
 
     // Calculate total receive buffer size and allocate it
@@ -144,7 +144,7 @@ int main(int argc, char* argv[]) {
     ccl::group_end();
 
     // this is needed to check async pt2pt correctness
-    q.submit([&](handler& h) {
+    q.submit([&](sycl::handler& h) {
         h.parallel_for(sendcount, [=](auto id) {
             send_buf[id] = rank * size + id + 1;
         });

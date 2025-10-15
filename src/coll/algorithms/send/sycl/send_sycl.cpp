@@ -279,9 +279,17 @@ ccl::event send_sycl(sycl::queue& q,
         }
     }
     else {
-        done = false;
-        CCL_THROW("send_sycl: multi-node case is not supported yet");
-        return ccl::event();
+        std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
+        ccl_sched_id_t pt2pt_sched_id = atl_comm->tag_creator->get_pt2pt_sched_id();
+        int64_t tag =
+            atl_comm->tag_creator->create(0 /* rank */, comm->get_comm_id(), pt2pt_sched_id, 0);
+        auto sycl_deps = get_sycl_events(deps);
+        LOG_DEBUG("scale-out: send_sycl: send_count ", send_count, ", peer_rank=", peer_rank);
+        auto sycl_queue = global_stream->get_native_stream();
+        sycl::event result = gpu_send_plain(
+            sycl_queue, send_buf, send_count, peer_rank, tag, dtype, comm, sycl_deps);
+        done = true;
+        return ccl::event::create_from_native(result);
     }
 }
 

@@ -278,9 +278,17 @@ ccl::event recv_sycl(sycl::queue& q,
         }
     }
     else {
-        done = false;
-        CCL_THROW("SYCL recv is not supported for multi-node case");
-        return ccl::event();
+        std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
+        ccl_sched_id_t pt2pt_sched_id = atl_comm->tag_creator->get_pt2pt_sched_id();
+        int64_t tag =
+            atl_comm->tag_creator->create(0 /* rank */, comm->get_comm_id(), pt2pt_sched_id, 0);
+        auto sycl_deps = get_sycl_events(deps);
+        auto sycl_queue = global_stream->get_native_stream();
+        LOG_DEBUG("scale-out: recv_sycl: count ", count, ", peer_rank=", peer_rank);
+        sycl::event result =
+            gpu_recv_plain(sycl_queue, recv_buf, count, peer_rank, tag, dtype, comm, sycl_deps);
+        done = true;
+        return ccl::event::create_from_native(result);
     }
 }
 } // namespace v1

@@ -1,6 +1,7 @@
 #include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "coll/reduction/reduction.hpp"
+#include "coll/group/group.hpp"
 #include "common/log/log.hpp"
 
 bool can_use_sycl_kernels(const ccl_selector_param& param) {
@@ -238,17 +239,19 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
         bool peer_rank_in_node_comm = node_comm->try_get_rank_from_global(param.peer_rank);
         bool rank_in_node_comm = node_comm->try_get_rank_from_global(param.comm->rank());
 
-        RETURN_FALSE_IF(!(rank_in_node_comm && peer_rank_in_node_comm),
-                        "peer_rank must be on the same node as own rank is: comm_rank: ",
-                        param.comm->rank(),
-                        ", peer_rank: ",
-                        param.peer_rank,
-                        ", rank_in_node_comm: ",
-                        rank_in_node_comm,
-                        ", peer_rank_in_node_comm: ",
-                        peer_rank_in_node_comm,
-                        ", node_comm_size: ",
-                        node_comm->size());
+        // Only fallback when it's scale-out AND not group_api
+        RETURN_FALSE_IF(
+            !(rank_in_node_comm && peer_rank_in_node_comm) && !group_impl::is_group_active,
+            "it is non-group api and peer_rank must be on the same node as own rank is: comm_rank: ",
+            param.comm->rank(),
+            ", peer_rank: ",
+            param.peer_rank,
+            ", rank_in_node_comm: ",
+            rank_in_node_comm,
+            ", peer_rank_in_node_comm: ",
+            peer_rank_in_node_comm,
+            ", node_comm_size: ",
+            node_comm->size());
 
         if (ccl::global_data::env().recv_algo_raw.length() != 0 &&
             ccl::global_data::env().send_algo_raw.length() != 0) {

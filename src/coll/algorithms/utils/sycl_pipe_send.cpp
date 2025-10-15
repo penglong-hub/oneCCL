@@ -1,5 +1,7 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
+#include "coll/group/group.hpp"
+#include <memory>
 
 //namespace ccl {
 //namespace v1 {
@@ -704,27 +706,74 @@ sycl::event gpu_send_plain(sycl::queue& q,
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     size_t send_size = send_count * ccl_dtype.size();
     CCL_ASSERT(send_size <= comm->get_scaleout_host_buf_size());
-
-    void* host_buf = comm->get_scaleout_host_buf();
-    e = q.submit([=](sycl::handler& h) {
-        h.depends_on(deps);
-        h.memcpy(host_buf, send_buf, send_size);
-    });
-
     int ep_idx = 0;
-    e = q.submit([=](sycl::handler& h) {
-        h.depends_on(e);
-        h.host_task([=]() {
-            atl_req_t send_req;
-            ATL_CALL_THROW_IF_ERROR(
-                atl_comm->send(ep_idx, host_buf, send_size, dest, sendtag, send_req));
-            ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, send_req));
-            if (!send_req.is_completed) {
-                ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, send_req));
-            }
+
+    if (group_impl::is_group_active) {
+        void* host_buf = malloc(send_size);
+        if (!host_buf) {
+            CCL_THROW("Failed to allocate ", send_size, " bytes for group send operation");
+        }
+        LOG_DEBUG("scale-out: gpu_send_plain: group: send_size=",
+                  send_size,
+                  ", dest=",
+                  dest,
+                  ", sendtag=",
+                  sendtag);
+        e = q.submit([=](sycl::handler& h) {
+            h.depends_on(deps);
+            h.memcpy(host_buf, send_buf, send_size);
         });
-    });
-    comm->put_scaleout_host_buf(host_buf);
+
+        auto send_req_ptr = std::make_shared<ccl_internal_comm::group_send_request>();
+        send_req_ptr->send_host_buf = host_buf;
+        send_req_ptr->send_size = send_size;
+        send_req_ptr->comm = comm;
+
+        e = q.submit([=](sycl::handler& h) {
+            h.depends_on(e);
+            h.host_task([=]() {
+                ATL_CALL_THROW_IF_ERROR(atl_comm->send(
+                    ep_idx, host_buf, send_size, dest, sendtag, send_req_ptr->atl_send_req));
+            });
+        });
+        group_impl::add_group_send_request(send_req_ptr, group_impl::is_group_active);
+        group_impl::set_sycl_queue(q);
+    }
+    else {
+        LOG_DEBUG("gpu_send_plain: non-group: send_size=",
+                  send_size,
+                  ", dest=",
+                  dest,
+                  ", sendtag=",
+                  sendtag);
+        sycl::event e;
+        std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
+        auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+        size_t send_size = send_count * ccl_dtype.size();
+        CCL_ASSERT(send_size <= comm->get_scaleout_host_buf_size());
+
+        void* host_buf = comm->get_scaleout_host_buf();
+        e = q.submit([=](sycl::handler& h) {
+            h.depends_on(deps);
+            h.memcpy(host_buf, send_buf, send_size);
+        });
+
+        int ep_idx = 0;
+        e = q.submit([=](sycl::handler& h) {
+            h.depends_on(e);
+            h.host_task([=]() {
+                atl_req_t send_req;
+                ATL_CALL_THROW_IF_ERROR(
+                    atl_comm->send(ep_idx, host_buf, send_size, dest, sendtag, send_req));
+                ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, send_req));
+                if (!send_req.is_completed) {
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, send_req));
+                }
+            });
+        });
+        comm->put_scaleout_host_buf(host_buf);
+    }
+
     return e;
 }
 
@@ -741,28 +790,71 @@ sycl::event gpu_recv_plain(sycl::queue& q,
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     size_t recv_size = recv_count * ccl_dtype.size();
     CCL_ASSERT(recv_size <= comm->get_scaleout_host_buf_size());
-
-    void* host_buf = comm->get_scaleout_host_buf();
     int ep_idx = 0;
-    e = q.submit([=](sycl::handler& h) {
-        h.depends_on(deps);
-        h.host_task([=]() {
-            atl_req_t recv_req;
-            ATL_CALL_THROW_IF_ERROR(
-                atl_comm->recv(ep_idx, host_buf, recv_size, src, recvtag, recv_req));
-            ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, recv_req));
-            if (!recv_req.is_completed) {
-                ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, recv_req));
-            }
+
+    if (group_impl::is_group_active) {
+        void* host_buf = malloc(recv_size);
+        if (!host_buf) {
+            CCL_THROW("Failed to allocate ", recv_size, " bytes for group recv operation");
+        }
+        LOG_DEBUG("scale-out: gpu_recv_plain: group: recv_size=",
+                  recv_size,
+                  ", src=",
+                  src,
+                  ", recvtag=",
+                  recvtag);
+        auto recv_req_ptr = std::make_shared<ccl_internal_comm::group_recv_request>();
+        recv_req_ptr->recv_user_buf = recv_buf;
+        recv_req_ptr->recv_host_buf = host_buf;
+        recv_req_ptr->recv_size = recv_size;
+        recv_req_ptr->comm = comm;
+
+        e = q.submit([=](sycl::handler& h) {
+            h.depends_on(deps);
+            h.host_task([=]() {
+                ATL_CALL_THROW_IF_ERROR(atl_comm->recv(
+                    ep_idx, host_buf, recv_size, src, recvtag, recv_req_ptr->atl_recv_req));
+            });
         });
-    });
+        group_impl::add_group_recv_request(recv_req_ptr, group_impl::is_group_active);
+        group_impl::set_sycl_queue(q);
+    }
+    else {
+        LOG_DEBUG("gpu_recv_plain: non-group: recv_size=",
+                  recv_size,
+                  ", src=",
+                  src,
+                  ", recvtag=",
+                  recvtag);
+        // Non-group API: recv into host buffer, wait, copy, then free
+        std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
+        auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+        size_t recv_size = recv_count * ccl_dtype.size();
+        CCL_ASSERT(recv_size <= comm->get_scaleout_host_buf_size());
 
-    e = q.submit([=](sycl::handler& h) {
-        h.depends_on(e);
-        h.memcpy(recv_buf, host_buf, recv_size);
-    });
+        void* host_buf = comm->get_scaleout_host_buf();
+        int ep_idx = 0;
+        e = q.submit([=](sycl::handler& h) {
+            h.depends_on(deps);
+            h.host_task([=]() {
+                atl_req_t recv_req;
+                ATL_CALL_THROW_IF_ERROR(
+                    atl_comm->recv(ep_idx, host_buf, recv_size, src, recvtag, recv_req));
+                ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, recv_req));
+                if (!recv_req.is_completed) {
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, recv_req));
+                }
+            });
+        });
 
-    comm->put_scaleout_host_buf(host_buf);
+        e = q.submit([=](sycl::handler& h) {
+            h.depends_on(e);
+            h.memcpy(recv_buf, host_buf, recv_size);
+        });
+
+        comm->put_scaleout_host_buf(host_buf);
+    }
+
     return e;
 }
 
