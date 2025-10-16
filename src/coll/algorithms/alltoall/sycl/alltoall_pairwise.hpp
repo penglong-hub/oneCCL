@@ -82,7 +82,7 @@ static void exchange_numa_fn(sycl::queue q,
 }
 
 // pairwise exchange between two numas
-// block util done
+// block until done
 static sycl::event exchange_numa(sycl::queue& q,
                                  ccl_comm* global_comm,
                                  int rank,
@@ -130,6 +130,7 @@ static sycl::event exchange_numa(sycl::queue& q,
     return out_e;
 }
 
+// numa-level pairwise exchange
 ccl::event alltoall_sycl_numa_pairwise_rdma(sycl::queue& q,
                                             const void* send_buf,
                                             void* recv_buf,
@@ -141,6 +142,7 @@ ccl::event alltoall_sycl_numa_pairwise_rdma(sycl::queue& q,
                                             bool batch_mode,
                                             bool& done) {
     ccl_comm* node_comm = comm->get_node_comm().get();
+    ccl_comm* numa_comm = comm->get_numa_comm().get();
     uint32_t world = comm->size();
     uint32_t rank = comm->rank();
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -154,8 +156,8 @@ ccl::event alltoall_sycl_numa_pairwise_rdma(sycl::queue& q,
     std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
-    int num_numas = 4;
-    int numa_size = 4;
+    int numa_size = numa_comm->size();
+    int num_numas = world / numa_size;
     int my_numa_id = rank / numa_size;
     for (int i = 0; i < num_numas; i++) {
         int dst_numa_id = my_numa_id ^ i;
@@ -179,6 +181,8 @@ ccl::event alltoall_sycl_numa_pairwise_rdma(sycl::queue& q,
     return ccl::event::create_from_native(sycl_e);
 }
 
+// pairwise exchange starts in numa comm
+// and then pairwise to all other ranks outside of the numa comm
 ccl::event alltoall_sycl_numa_pairwise_rdma_oneshot(sycl::queue& q,
                                                     const void* send_buf,
                                                     void* recv_buf,
@@ -190,6 +194,7 @@ ccl::event alltoall_sycl_numa_pairwise_rdma_oneshot(sycl::queue& q,
                                                     bool batch_mode,
                                                     bool& done) {
     ccl_comm* node_comm = comm->get_node_comm().get();
+    ccl_comm* numa_comm = comm->get_numa_comm().get();
     uint32_t world = comm->size();
     uint32_t rank = comm->rank();
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
@@ -201,35 +206,255 @@ ccl::event alltoall_sycl_numa_pairwise_rdma_oneshot(sycl::queue& q,
     done = true;
 
     std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
+    ccl_sched_id_t sched_id = comm->get_sched_id(true, false);
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
-    int num_numas = 4;
-    int numa_size = 4;
+    int node_size = node_comm->size();
+    int numa_size = numa_comm->size();
+    int num_numas = node_size / numa_size;
     int my_numa_id = rank / numa_size;
 
-    /*
-    sycl_e =  exchange_numa_self(q, comm, rank, my_numa_id, send_buf, recv_buf, size);
-    dep_events.clear();
-    dep_events.push_back(std::move(sycl_e));
-    */
-
-    sycl_e = q.submit([=](sycl::handler& h) {
-        h.depends_on(dep_events);
-        h.host_task([=]() {
-            std::vector<atl_req_t> reqs(world * 2);
-            int nreqs = 0;
-            //            fprintf(stderr, "[%d] HERE\n", rank);
-            for (int i = 1; i < num_numas; i++) {
-                int dst_numa_id = my_numa_id ^ i;
-                exchange_numa_fn(
-                    q, comm, rank, my_numa_id, dst_numa_id, send_buf, recv_buf, size, reqs, nreqs);
-            }
-            //            fprintf(stderr, "[%d] nreqs: %d\n", rank, nreqs);
-            for (int i = 0; i < nreqs; i++) {
-                ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, reqs[i]));
-            }
+    /* scale up */
+    if (numa_comm->size() > 1) {
+        int first_numa_rank = numa_comm->get_global_rank(0);
+        sycl::queue scaleup_q = q;
+        ccl::event up_e = alltoall_sycl_single_node(scaleup_q,
+                                                    (char*)send_buf + first_numa_rank * size,
+                                                    (char*)recv_buf + first_numa_rank * size,
+                                                    count,
+                                                    dtype,
+                                                    comm,
+                                                    true,
+                                                    0,
+                                                    global_stream,
+                                                    deps,
+                                                    done);
+    }
+    else {
+        // copy self
+        sycl::event copy_e = q.submit([=](sycl::handler& h) {
+            h.depends_on(dep_events);
+            h.memcpy((char*)recv_buf + rank * size, (char*)send_buf + rank * size, size);
         });
-    });
+    }
+
+    /* Do the pairwise exchanges */
+    size_t block = size;
+    if (size > 512 * 1024 * 1024) {
+        block /= 2;
+    }
+    size_t progress = 0;
+    int c = 0;
+    while (progress < size) {
+        //fprintf(stderr, "[%d] progress: %ld\n", rank, progress);
+        size_t tocopy = progress + block < size ? block : size - progress;
+        sycl_e = q.submit([=](sycl::handler& h) {
+            h.depends_on(dep_events);
+            h.host_task([=]() {
+                std::vector<atl_req_t> reqs(world * 2);
+                int nreqs = 0;
+                // posed all recvs
+                for (int i = numa_size; i < world; i++) {
+                    int src;
+                    if (pof2) {
+                        src = rank ^ i;
+                    }
+                    else {
+                        src = (rank - i + world) % world;
+                    }
+
+                    int64_t recv_tag =
+                        atl_comm->tag_creator->create(src, comm->get_comm_id(), sched_id, c + 1);
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->recv(ep_idx,
+                                                           (char*)recv_buf + src * size + progress,
+                                                           tocopy,
+                                                           src,
+                                                           recv_tag,
+                                                           reqs[nreqs++]));
+                }
+
+                // posed all sends
+                for (int i = numa_size; i < world; i++) {
+                    int dst;
+                    if (pof2) {
+                        dst = rank ^ i;
+                    }
+                    else {
+                        dst = (rank + i) % world;
+                    }
+
+                    int64_t send_tag =
+                        atl_comm->tag_creator->create(rank, comm->get_comm_id(), sched_id, c + 1);
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->send(ep_idx,
+                                                           (char*)send_buf + dst * size + progress,
+                                                           tocopy,
+                                                           dst,
+                                                           send_tag,
+                                                           reqs[nreqs++]));
+                }
+
+                // waitall
+                for (int i = 0; i < nreqs; i++) {
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, reqs[i]));
+                }
+                // barrier
+                if (progress + tocopy < size || 1) {
+                    atl_req_t req;
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->barrier(ep_idx, req));
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, req));
+                }
+            });
+        });
+        progress += tocopy;
+        c++;
+    }
+
+    return ccl::event::create_from_native(sycl_e);
+}
+
+ccl::event alltoall_sycl_numa_pairwise_rdma_oneshot_split(sycl::queue& q,
+                                                          const void* send_buf,
+                                                          void* recv_buf,
+                                                          size_t count,
+                                                          ccl::datatype dtype,
+                                                          ccl_comm* comm,
+                                                          ccl_stream* global_stream,
+                                                          const ccl::vector_class<ccl::event>& deps,
+                                                          bool batch_mode,
+                                                          bool& done) {
+    ccl_comm* node_comm = comm->get_node_comm().get();
+    ccl_comm* numa_comm = comm->get_numa_comm().get();
+    ccl_comm* numa_r2r_comm = comm->get_numa_r2r_comm().get();
+    uint32_t world = comm->size();
+    uint32_t rank = comm->rank();
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    size_t size = count * ccl_dtype.size();
+    int ep_idx = 0;
+    int pof2 = is_pof2(world);
+    sycl::event sycl_e;
+
+    done = true;
+
+    std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
+    ccl_sched_id_t sched_id = comm->get_sched_id(true, false);
+    std::vector<sycl::event> dep_events = get_sycl_events(deps);
+
+    int node_size = node_comm->size();
+    int numa_size = numa_comm->size();
+    int numa_rank = numa_comm->rank();
+    int num_numas = node_size / numa_size;
+    int my_numa_id = rank / numa_size;
+    int numa_split_count = ccl::global_data::env().sycl_numa_nodes_split;
+    bool split_numa = ccl::global_data::env().sycl_split_numa;
+
+    /* scale up */
+    if (numa_size > 1) {
+        int first_numa_rank = numa_comm->get_global_rank(0);
+        sycl::queue scaleup_q = q;
+        int first_rank = node_comm->get_global_rank(0);
+        ccl::event up_e = alltoall_sycl_single_node(scaleup_q,
+                                                    (char*)send_buf + first_rank * size,
+                                                    (char*)recv_buf + first_rank * size,
+                                                    count,
+                                                    dtype,
+                                                    comm,
+                                                    true,
+                                                    numa_split_count,
+                                                    global_stream,
+                                                    deps,
+                                                    done);
+    }
+    else {
+        // copy self
+        sycl::event copy_e = q.submit([=](sycl::handler& h) {
+            h.depends_on(dep_events);
+            h.memcpy((char*)recv_buf + rank * size, (char*)send_buf + rank * size, size);
+        });
+    }
+
+    /* Do the pairwise exchanges */
+    size_t block = size;
+    if (size > 512 * 1024 * 1024) {
+        block /= 2;
+    }
+    //block = 32 * 1024 * 1024;
+    size_t progress = 0;
+    int c = 0;
+
+    // if split_numa, only the first numa_split_count ranks will do
+    // exchange in memory semantics with extra numa_split_count ranks with
+    // the other numa.
+    // if not split_numa, each rank will do numa_size + numa_split_count
+    // steps of exchange, and the rest steps are network semantics.
+    // The load is balanced and split between memory and network
+    // semantics
+    int start = numa_size;
+    if (!split_numa && numa_split_count)
+        start += numa_split_count;
+    if (split_numa && numa_split_count && numa_rank < numa_split_count)
+        start += numa_split_count;
+    while (progress < size) {
+        size_t tocopy = progress + block < size ? block : size - progress;
+        sycl_e = q.submit([=](sycl::handler& h) {
+            h.depends_on(dep_events);
+            h.host_task([=]() {
+                std::vector<atl_req_t> reqs(world * 2);
+                int nreqs = 0;
+                // post all recvs
+                for (int i = start; i < world; i++) {
+                    int src;
+                    if (pof2) {
+                        src = rank ^ i;
+                    }
+                    else {
+                        src = (rank - i + world) % world;
+                    }
+
+                    int64_t recv_tag = atl_comm->tag_creator->create(
+                        src, comm->get_comm_id(), sched_id, c + i + 1);
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->recv(ep_idx,
+                                                           (char*)recv_buf + src * size + progress,
+                                                           tocopy,
+                                                           src,
+                                                           recv_tag,
+                                                           reqs[nreqs++]));
+                }
+
+                // post all sends
+                for (int i = start; i < world; i++) {
+                    int dst;
+                    if (pof2) {
+                        dst = rank ^ i;
+                    }
+                    else {
+                        dst = (rank + i) % world;
+                    }
+
+                    int64_t send_tag = atl_comm->tag_creator->create(
+                        rank, comm->get_comm_id(), sched_id, c + i + 1);
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->send(ep_idx,
+                                                           (char*)send_buf + dst * size + progress,
+                                                           tocopy,
+                                                           dst,
+                                                           send_tag,
+                                                           reqs[nreqs++]));
+                }
+
+                // waitall
+                for (int i = 0; i < nreqs; i++) {
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, reqs[i]));
+                }
+                // barrier
+                if (progress + tocopy < size && 0) {
+                    atl_req_t req;
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->barrier(ep_idx, req));
+                    ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, req));
+                }
+            });
+        });
+        progress += tocopy;
+        c++;
+    }
 
     return ccl::event::create_from_native(sycl_e);
 }
@@ -237,7 +462,7 @@ ccl::event alltoall_sycl_numa_pairwise_rdma_oneshot(sycl::queue& q,
 // assume GPU RDMA is enabled
 // does not work for in place
 // no scaleup, all scaleout
-// send/recv and wait
+// for each step, send and recv and wait for each pair to finish
 ccl::event alltoall_sycl_global_pairwise_rdma(sycl::queue& q,
                                               const void* send_buf,
                                               void* recv_buf,
@@ -331,7 +556,8 @@ ccl::event alltoall_sycl_global_pairwise_rdma(sycl::queue& q,
     return ccl::event::create_from_native(sycl_e);
 }
 
-// post all recv, post all sends and wait all
+// post all recv, and post all sends and wait all in the end
+// no throttling
 ccl::event alltoall_sycl_scatter_rdma(sycl::queue& q,
                                       const void* send_buf,
                                       void* recv_buf,
@@ -354,12 +580,6 @@ ccl::event alltoall_sycl_scatter_rdma(sycl::queue& q,
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
-    /*
-    bblock = MPIR_CVAR_ALLTOALL_THROTTLE;
-    if (bblock == 0)
-         bblock = comm_size;
-         */
-
     // copy to self
     sycl::event copy_e = q.submit([=](sycl::handler& h) {
         h.depends_on(dep_events);
@@ -369,7 +589,6 @@ ccl::event alltoall_sycl_scatter_rdma(sycl::queue& q,
     dep_events.push_back(std::move(copy_e));
 
     std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
-    //ccl_sched_id_t pt2pt_sched_id = atl_comm->tag_creator->get_pt2pt_sched_id();
     ccl_sched_id_t sched_id = comm->get_sched_id(true, false);
 
     /* Do the pairwise exchanges */
@@ -380,7 +599,6 @@ ccl::event alltoall_sycl_scatter_rdma(sycl::queue& q,
     size_t progress = 0;
     int c = 0;
     while (progress < size) {
-        //fprintf(stderr, "[%d] progress: %ld\n", rank, progress);
         size_t tocopy = progress + block < size ? block : size - progress;
         sycl_e = q.submit([=](sycl::handler& h) {
             h.depends_on(dep_events);
@@ -433,10 +651,9 @@ ccl::event alltoall_sycl_scatter_rdma(sycl::queue& q,
                     while (!reqs[i].is_completed) {
                         atl_comm->check(ep_idx, reqs[i]);
                     }
-                    //ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, reqs[i]));
                 }
                 // barrier
-                if (progress + tocopy < size || 1) {
+                {
                     atl_req_t req;
                     atl_comm->barrier(ep_idx, req);
                     ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, req));
@@ -450,6 +667,7 @@ ccl::event alltoall_sycl_scatter_rdma(sycl::queue& q,
     return ccl::event::create_from_native(sycl_e);
 }
 
+// scaleup + scaleout with pairwise algorithm
 // assume GPU RDMA is enabled
 // does not work for in place
 ccl::event alltoall_sycl_pairwise_rdma(sycl::queue& q,
@@ -504,6 +722,8 @@ ccl::event alltoall_sycl_pairwise_rdma(sycl::queue& q,
                                                     count,
                                                     dtype,
                                                     node_comm,
+                                                    false,
+                                                    0,
                                                     global_stream,
                                                     deps,
                                                     done);

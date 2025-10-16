@@ -30,6 +30,7 @@ enum class alltoall_scaleout_algo {
     gdr_only_pairwise,
     scatter,
     numa_gdr_only,
+    numa_gdr_split,
     fallback
 };
 

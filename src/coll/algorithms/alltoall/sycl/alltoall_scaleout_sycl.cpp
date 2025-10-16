@@ -283,16 +283,28 @@ ccl::event alltoall_scaleout_sycl(sycl::queue& q,
                 q, send_buf, recv_buf, count, dtype, comm, global_stream, deps, done);
             return e;
         case alltoall_scaleout_algo::numa_gdr_only:
-            e = alltoall_sycl_numa_pairwise_rdma(q,
-                                                 send_buf,
-                                                 recv_buf,
-                                                 count,
-                                                 dtype,
-                                                 comm,
-                                                 global_stream,
-                                                 deps,
-                                                 true /* batch_node */,
-                                                 done);
+            e = alltoall_sycl_numa_pairwise_rdma_oneshot(q,
+                                                         send_buf,
+                                                         recv_buf,
+                                                         count,
+                                                         dtype,
+                                                         comm,
+                                                         global_stream,
+                                                         deps,
+                                                         true /* batch_node */,
+                                                         done);
+            return e;
+        case alltoall_scaleout_algo::numa_gdr_split:
+            e = alltoall_sycl_numa_pairwise_rdma_oneshot_split(q,
+                                                               send_buf,
+                                                               recv_buf,
+                                                               count,
+                                                               dtype,
+                                                               comm,
+                                                               global_stream,
+                                                               deps,
+                                                               true /* batch_node */,
+                                                               done);
             return e;
         case alltoall_scaleout_algo::fallback:
         default: done = false; return e;
