@@ -454,6 +454,10 @@ void static_for_each_tile(Lambda &&lambda, const int TILES) {
         case 10: lambda.template operator()<10>(); break;
         case 11: lambda.template operator()<11>(); break;
         case 12: lambda.template operator()<12>(); break;
+        case 13: lambda.template operator()<13>(); break;
+        case 14: lambda.template operator()<14>(); break;
+        case 15: lambda.template operator()<15>(); break;
+        case 16: lambda.template operator()<16>(); break;
         default: throw ccl::exception("unsupported number of tiles " + std::to_string(TILES));
     }
 }
@@ -469,6 +473,8 @@ void static_for_each_gpu(Lambda &&lambda, const int GPUS) {
         case 4: lambda.template operator()<4>(); break;
         case 5: lambda.template operator()<5>(); break;
         case 6: lambda.template operator()<6>(); break;
+        case 7: lambda.template operator()<7>(); break;
+        case 8: lambda.template operator()<8>(); break;
         default: throw ccl::exception("unsupported number of gpus " + std::to_string(GPUS));
     }
 }
