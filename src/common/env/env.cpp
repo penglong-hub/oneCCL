@@ -201,7 +201,9 @@ env_data::env_data()
           sycl_force_use_tmp_buf_scaleout(1),
           sycl_copy_engine(0),
           sycl_kernel_copy(1),
+#ifdef CCL_ENABLE_ESIMD
           sycl_esimd(0),
+#endif // CCL_ENABLE_ESIMD
           sycl_full_vector(1),
           sycl_force_recording_path(0),
           sycl_kernel_memcpy_upsize(0),
@@ -574,7 +576,9 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_FORCE_USE_TMP_BUF_SCALEOUT, sycl_force_use_tmp_buf_scaleout);
     p.env_2_type(CCL_SYCL_COPY_ENGINE, sycl_copy_engine);
     p.env_2_type(CCL_SYCL_KERNEL_COPY, sycl_kernel_copy);
+#ifdef CCL_ENABLE_ESIMD
     p.env_2_type(CCL_SYCL_ESIMD, sycl_esimd);
+#endif // CCL_ENABLE_ESIMD
     p.env_2_type(CCL_SYCL_FULL_VECTOR, sycl_full_vector);
     p.env_2_type(CCL_SYCL_FORCE_RECORDING_PATH, sycl_force_recording_path);
     p.env_2_type(CCL_SYCL_KERNEL_MEMCPY_UPSIZE, sycl_kernel_memcpy_upsize);
@@ -1054,7 +1058,9 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_FORCE_USE_TMP_BUF_SCALEOUT, ": ", sycl_force_use_tmp_buf_scaleout);
     LOG_INFO_PROFILED(CCL_SYCL_COPY_ENGINE, ": ", sycl_copy_engine);
     LOG_INFO_PROFILED(CCL_SYCL_KERNEL_COPY, ": ", sycl_kernel_copy);
+#ifdef CCL_ENABLE_ESIMD
     LOG_INFO_PROFILED(CCL_SYCL_ESIMD, ": ", sycl_esimd);
+#endif // CCL_ENABLE_ESIMD
     LOG_INFO_PROFILED(CCL_SYCL_FULL_VECTOR, ": ", sycl_full_vector);
     LOG_INFO_PROFILED(CCL_SYCL_TMP_BUF_SIZE, ": ", sycl_tmp_buf_size);
     LOG_INFO_PROFILED(CCL_SYCL_SCALEOUT_HOST_BUF_SIZE, ": ", sycl_scaleout_host_buf_size);

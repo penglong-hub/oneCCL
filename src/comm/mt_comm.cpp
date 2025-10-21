@@ -145,11 +145,11 @@ void ccl_comm::initExt(int size,
     enable_multi_thread_instance = true;
     // Set the flag in shared_data for group operations
     ccl::global_data::get().shared_data->is_multi_thread_instance = true;
-#ifdef CCL_ENABLE_SYCL
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ESIMD)
     // TODO: choose more correct place for falling back
     CCL_THROW_IF_NOT(ccl::global_data::env().sycl_esimd == 0,
                      "esimd kernels are not support by multi-threading case");
-#endif // CCL_ENABLE_SYCL
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ESIMD
     comm_rank = rank;
     comm_size = size;
 

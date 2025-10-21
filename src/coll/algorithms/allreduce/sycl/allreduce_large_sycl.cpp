@@ -1,3 +1,4 @@
+#ifdef CCL_ENABLE_ESIMD
 #include "coll/algorithms/allreduce/sycl/allreduce_large_sycl.hpp"
 
 #define MAX_RANK 16
@@ -74,6 +75,7 @@ ccl::event run_allreduce_large(ccl::datatype dtype,
     }
     return e;
 }
+#endif // CCL_ENABLE_ESIMD
 
 #include "coll/algorithms/allreduce/sycl/allreduce_large_sycl_impl.hpp"
 

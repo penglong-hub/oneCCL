@@ -1,3 +1,4 @@
+#ifdef CCL_ENABLE_ESIMD
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl.hpp"
 
 #define REDUCE_SCATTER_LARGE_API_DECL(TYPE) \
@@ -62,6 +63,7 @@ ccl::event run_reduce_scatter_large(ccl::datatype dtype,
     }
     return e;
 }
+#endif // CCL_ENABLE_ESIMD
 
 #include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_impl.hpp"

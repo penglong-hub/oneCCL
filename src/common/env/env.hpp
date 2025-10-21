@@ -253,7 +253,9 @@ public:
     bool sycl_force_use_tmp_buf_scaleout;
     bool sycl_copy_engine;
     bool sycl_kernel_copy;
+#ifdef CCL_ENABLE_ESIMD
     bool sycl_esimd;
+#endif // CCL_ENABLE_ESIMD
     bool sycl_full_vector;
     bool sycl_force_recording_path;
     bool sycl_kernel_memcpy_upsize;

@@ -2,6 +2,8 @@
 
 #include "coll/algorithms/utils/sycl_selection.hpp"
 
+#ifdef CCL_ENABLE_ESIMD
+
 #define SYCL_ALLGATHERV_FUNCTIONS(MSGSIZE) \
     void init_allgatherv_##MSGSIZE(ccl::datatype dtype, \
                                    sycl::queue& queue, \
@@ -19,6 +21,8 @@
 
 SYCL_ALLGATHERV_FUNCTIONS(small)
 SYCL_ALLGATHERV_FUNCTIONS(medium)
+
+#endif // CCL_ENABLE_ESIMD
 
 namespace ccl {
 namespace v1 {
