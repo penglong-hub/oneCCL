@@ -4,6 +4,37 @@
 #include "common/global/global.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 
+// Kernel name templates for allreduce_large
+template <typename T, int vec_size, int GPUS>
+struct oneccl_allreduce_large_rw_ipc {};
+
+template <typename T, int vec_size, int GPUS>
+struct oneccl_allreduce_large_rw_tmp {};
+
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_allreduce_large_prologue {};
+
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_allreduce_large_main {};
+
+template <typename T, bool use_full_vector, int vec_size, int TILES>
+struct oneccl_allreduce_large_rem {};
+
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_allreduce_large_allgatherv {};
+
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_allreduce_large_epilogue_reduce {};
+
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_allreduce_large_epilogue_rw {};
+
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_allreduce_large_epilogue_copy {};
+
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_allreduce_large_final_rw {};
+
 template <typename T, int vec_size>
 ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                           void *recv_buf,
@@ -83,7 +114,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
 
         static_for_each_gpu(
             [&]<int GPUS>() {
-                h.parallel_for(
+                h.parallel_for<oneccl_allreduce_large_rw_ipc<T, vec_size, GPUS>>(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                         reduce_base<T, GPUS, vec_size, 1, 0, 0, 0>(nullptr,
@@ -227,7 +258,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
 
             static_for_each_gpu(
                 [&]<int GPUS>() {
-                    h.parallel_for(
+                    h.parallel_for<oneccl_allreduce_large_rw_tmp<T, vec_size, GPUS>>(
                         sycl::nd_range<1>(kernel_size, work_group_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                             reduce_base<T, GPUS, vec_size, 1, 0, 0, 0>(nullptr,
@@ -503,7 +534,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                 static_for_each_gpu(
                     [&]<int GPUS>() {
-                        h.parallel_for(
+                        h.parallel_for<
+                            oneccl_allreduce_large_prologue<T, use_full_vector, vec_size, GPUS>>(
                             sycl::nd_range<1>(kernel_size, work_group_size),
                             [=
                         ](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
@@ -585,7 +617,7 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
             static_for_each_gpu(
                 [&]<int GPUS>() {
-                    h.parallel_for(
+                    h.parallel_for<oneccl_allreduce_large_main<T, use_full_vector, vec_size, GPUS>>(
                         sycl::nd_range<1>(kernel_size, work_group_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                             read_reduce_write<T, GPUS, vec_size>(l_mdfi_send_ptrs,
@@ -645,7 +677,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                 static_for_each_tile(
                     [&]<int TILES>() {
-                        h.parallel_for(
+                        h.parallel_for<
+                            oneccl_allreduce_large_rem<T, use_full_vector, vec_size, TILES>>(
                             sycl::nd_range<1>(kernel_size_rem, work_group_size),
                             [=](sycl::nd_item<1> it)
                                 [[sycl::reqd_sub_group_size(work_group_size)]] {
@@ -685,7 +718,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 h.depends_on(work_event);
                 static_for_each_gpu(
                     [&]<int GPUS>() {
-                        h.parallel_for(
+                        h.parallel_for<
+                            oneccl_allreduce_large_allgatherv<T, use_full_vector, vec_size, GPUS>>(
                             sycl::nd_range<1>(kernel_size, work_group_size),
                             [=](sycl::nd_item<1> it)
                                 [[sycl::reqd_sub_group_size(work_group_size)]] {
@@ -744,7 +778,10 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 h.depends_on(work_event);
                 static_for_each_gpu(
                     [&]<int GPUS>() {
-                        h.parallel_for(
+                        h.parallel_for<oneccl_allreduce_large_epilogue_reduce<T,
+                                                                              use_full_vector,
+                                                                              vec_size,
+                                                                              GPUS>>(
                             sycl::nd_range<1>(kernel_size, work_group_size),
                             [=](sycl::nd_item<1> it)
                                 [[sycl::reqd_sub_group_size(work_group_size)]] {
@@ -770,7 +807,10 @@ ccl::event allreduce_large_impl(const void *send_buf,
                     h.depends_on(work_event);
                     static_for_each_gpu(
                         [&]<int GPUS>() {
-                            h.parallel_for(
+                            h.parallel_for<oneccl_allreduce_large_epilogue_rw<T,
+                                                                              use_full_vector,
+                                                                              vec_size,
+                                                                              GPUS>>(
                                 sycl::nd_range<1>(kernel_size_rw, work_group_size),
                                 [=](sycl::nd_item<1> it)
                                     [[sycl::reqd_sub_group_size(work_group_size)]] {
@@ -797,7 +837,10 @@ ccl::event allreduce_large_impl(const void *send_buf,
                         h.depends_on(work_event);
                         static_for_each_gpu(
                             [&]<int GPUS>() {
-                                h.parallel_for(
+                                h.parallel_for<oneccl_allreduce_large_epilogue_copy<T,
+                                                                                    use_full_vector,
+                                                                                    vec_size,
+                                                                                    GPUS>>(
                                     sycl::nd_range<1>(kernel_size, work_group_size),
                                     [=](sycl::nd_item<1> it)
                                         [[sycl::reqd_sub_group_size(work_group_size)]] {
@@ -834,7 +877,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
             h.depends_on(work_event);
             static_for_each_gpu(
                 [&]<int GPUS>() {
-                    h.parallel_for(
+                    h.parallel_for<
+                        oneccl_allreduce_large_final_rw<T, use_full_vector, vec_size, GPUS>>(
                         sycl::nd_range<1>(kernel_size, work_group_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                             read_write<T, GPUS, vec_size>(l_peer_even_ptrs,

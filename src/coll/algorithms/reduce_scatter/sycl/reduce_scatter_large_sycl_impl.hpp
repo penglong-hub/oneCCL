@@ -4,6 +4,15 @@
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 
+template <typename T, int vec_size, int GPUS>
+struct oneccl_reduce_scatter_large_read {};
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_reduce_scatter_large_prologue {};
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_reduce_scatter_large_main {};
+template <typename T, bool use_full_vector, int vec_size, int GPUS>
+struct oneccl_reduce_scatter_large_epilogue {};
+
 template <typename T, int vec_size>
 sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> send_bufs,
                                              void *recv_buf,
@@ -29,7 +38,7 @@ sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> 
         const size_t kernel_size = ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
         static_for_each_gpu(
             [&]<int GPUS>() {
-                h.parallel_for(
+                h.parallel_for<oneccl_reduce_scatter_large_read<T, vec_size, GPUS>>(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                         reduce_base<T, GPUS, vec_size, 1, 0, 0>(nullptr,
@@ -287,7 +296,8 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                 h.depends_on(dep_events);
                 static_for_each_gpu(
                     [&]<int GPUS>() {
-                        h.parallel_for(
+                        h.parallel_for<
+                            oneccl_reduce_scatter_large_prologue<T, use_full_vector, vec_size_cp, GPUS>>(
                             sycl::nd_range<1>(kernel_size, work_group_size_cp),
                             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size_cp)]] {
                                 // copy first chunk from send buf to tmp buf
@@ -342,7 +352,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
 
             static_for_each_gpu(
                 [&]<int GPUS>() {
-                    h.parallel_for(
+                    h.parallel_for<oneccl_reduce_scatter_large_main<T, use_full_vector, vec_size, GPUS>>(
                         sycl::nd_range<1>(kernel_size, work_group_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                             read_reduce_write<T, GPUS, vec_size>(l_mdfi_send_ptrs,
@@ -407,7 +417,7 @@ ccl::event reduce_scatter_large_impl(const void *send_buf,
                 h.depends_on(work_event);
                 static_for_each_gpu(
                     [&]<int GPUS>() {
-                        h.parallel_for(
+                        h.parallel_for<oneccl_reduce_scatter_large_epilogue<T, use_full_vector, vec_size, GPUS>>(
                             sycl::nd_range<1>(kernel_size, work_group_size),
                             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
                                 reduce_base<T, GPUS, vec_size, 1, 0, 0>(nullptr,

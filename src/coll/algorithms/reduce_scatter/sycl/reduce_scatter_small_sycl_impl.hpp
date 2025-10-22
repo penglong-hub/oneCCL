@@ -4,6 +4,13 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 
+// Kernel name templates for reduce_scatter_small
+template <typename T, int VS, int SGS, int LB, int GB, int TILES>
+struct oneccl_reduce_scatter_small {};
+
+template <typename T, int VS, int SGS, int LB, int GB, int TILES>
+struct oneccl_reduce_scatter_small_general {};
+
 template <typename T>
 ccl::event reduce_scatter_small_impl(const void* send_buf,
                                      void* recv_buf,
@@ -108,7 +115,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                 h.depends_on(l_dep_events);
                 static_for_each_tile(
                     [&]<int TILES>() {
-                        h.parallel_for(
+                        h.parallel_for<oneccl_reduce_scatter_small<T, VS, SGS, LB, GB, TILES>>(
                             sycl::nd_range<1>(kernel_size, wg_size),
                             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                                 auto local_tmp_buf_cpy = local_tmp_buf;
@@ -148,7 +155,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                 h.depends_on(l_dep_events);
                 static_for_each_tile(
                     [&]<int TILES>() {
-                        h.parallel_for(
+                        h.parallel_for<oneccl_reduce_scatter_small_general<T, VS, SGS, LB, GB, TILES>>(
                             sycl::nd_range<1>(kernel_size, wg_size),
                             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                                 auto local_tmp_buf_cpy = local_tmp_buf;

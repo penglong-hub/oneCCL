@@ -7,6 +7,16 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "coll/reduction/reduction.hpp"
 
+// Kernel name templates for allreduce_small
+template <typename T, int V, int S, int L, int G, int TILES>
+struct oneccl_reduce_base {};
+
+template <typename T, int TILES>
+struct oneccl_reduce_base_general {};
+
+template <typename T, int TILES>
+struct oneccl_copy_data_internal {};
+
 template <typename T>
 ccl::event allreduce_small_impl(const void *send_buf,
                                 void *recv_buf,
@@ -92,7 +102,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
             h.depends_on(l_dep_events);
             static_for_each_tile(
                 [&]<int TILES>() {
-                    h.parallel_for(
+                    h.parallel_for<oneccl_reduce_base<T, VS, SGS, LB, GB, TILES>>(
                         sycl::nd_range<1>(kernel_size, wg_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                             auto local_tmp_buf_cpy = local_tmp_buf;
@@ -265,7 +275,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                 h.depends_on(dep_events);
                 static_for_each_tile(
                     [&]<int TILES>() {
-                        h.parallel_for(
+                        h.parallel_for<oneccl_reduce_base_general<T, TILES>>(
                             sycl::nd_range<1>(kernel_size, wg_size),
                             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                                 // <vec_size, use_block, use_local_barrier, use_global_barrier, read_all, multiplier>
@@ -291,7 +301,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                 h.depends_on(kernel_event);
                 static_for_each_tile(
                     [&]<int TILES>() {
-                        h.parallel_for(
+                        h.parallel_for<oneccl_copy_data_internal<T, TILES>>(
                             sycl::nd_range<1>(kernel_size, wg_size),
                             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                                 // global communication barrier across ranks
