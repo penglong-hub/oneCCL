@@ -11,10 +11,10 @@ template <typename T,
           template <typename, template <typename, int> class, int>
           class Transmit,
           int SubGroupSize = 16>
-struct ReduceScatter : public Transmit<T, Proto, SubGroupSize> {
-    using Super = Transmit<T, Proto, SubGroupSize>;
-    using message_t = typename Super::message_t;
-    constexpr static int wireCapacity = Super::wireCapacity;
+struct ReduceScatter {
+    using TransmitT = Transmit<T, Proto, SubGroupSize>;
+    using ProtoT = Proto<T, SubGroupSize>;
+    using message_t = typename ProtoT::message_t;
 
     ReduceScatter(int nranks,
                   T* input,
@@ -27,18 +27,18 @@ struct ReduceScatter : public Transmit<T, Proto, SubGroupSize> {
                   T* const peerBuf0[],
                   T* const peerBuf1[],
                   bool p2p)
-            : Transmit<T, Proto, SubGroupSize>(nranks,
-                                               input,
-                                               output,
-                                               scatterBuf,
-                                               gatherBuf,
-                                               peerBuf0,
-                                               peerBuf1,
-                                               calcWorkSize(input, output, nelems * sizeof(T), nranks),
-                                               rank,
-                                               seqNo,
-                                               p2p),
-              workSize(calcWorkSize(input, output, nelems * sizeof(T), nranks)) {}
+            : workSize(calcWorkSize(input, output, nelems * sizeof(T), nranks)),
+              transmit(nranks,
+                       input,
+                       output,
+                       scatterBuf,
+                       gatherBuf,
+                       peerBuf0,
+                       peerBuf1,
+                       workSize,
+                       rank,
+                       seqNo,
+                       p2p) {}
 
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
     static int stage2Verify(T* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
@@ -53,9 +53,9 @@ struct ReduceScatter : public Transmit<T, Proto, SubGroupSize> {
 #elif defined(CCL_SYCL_ENABLE_ARCA)
         constexpr size_t maxSS = 32;
 #endif
-        int w = Super::parallel_sg;
+        int w = TransmitT::parallel_sg;
         size_t wirePerSS = nThreads / w;
-        size_t nWire = divUp(workSize, wireCapacity);
+        size_t nWire = divUp(workSize, ProtoT::wireCapacity);
         size_t nSS = divUp(nWire, wirePerSS);
         auto actualSS = std::min(nSS, maxSS);
         auto nSteps = divUp(nWire, actualSS * wirePerSS);
@@ -105,12 +105,12 @@ struct ReduceScatter : public Transmit<T, Proto, SubGroupSize> {
     //
     void operator() [[sycl::reqd_sub_group_size(SubGroupSize)]] (sycl::nd_item<1> pos) const {
         auto nWires = pos.get_global_range(0) / SubGroupSize;
-        auto wireId_x = pos.get_global_id(0) / SubGroupSize / Super::parallel_sg;
+        auto wireId_x = pos.get_global_id(0) / SubGroupSize / TransmitT::parallel_sg;
 
-        auto loopSize = nWires / Super::parallel_sg * wireCapacity;
+        auto loopSize = nWires / TransmitT::parallel_sg * ProtoT::wireCapacity;
 
         for (size_t gOff = 0, tOff = 0; gOff < workSize; gOff += loopSize, ++tOff) {
-            auto wireOff = wireId_x * wireCapacity + gOff;
+            auto wireOff = wireId_x * ProtoT::wireCapacity + gOff;
 
             ssize_t workLeft = workSize - wireOff;
 #if defined(__enable_device_verbose__)
@@ -119,7 +119,7 @@ struct ReduceScatter : public Transmit<T, Proto, SubGroupSize> {
                 sycl::ext::oneapi::experimental::printf(
                     "wireOff %d, workLeft %ld, wireId %d\n", wireOff, workLeft, wireId_x);
 #endif
-            const_cast<ReduceScatter*>(this)->runReduceScatter(wireOff, tOff, workLeft);
+            const_cast<TransmitT*>(&transmit)->runReduceScatter(wireOff, tOff, workLeft);
         }
     }
 
@@ -147,4 +147,5 @@ private:
     }
 
     ssize_t workSize;
+    TransmitT transmit;
 };

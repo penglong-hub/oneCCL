@@ -1,7 +1,8 @@
 #pragma once
 
 template <typename T, int SubGroupSize>
-struct Rt64_PCIE {
+struct Rt64_PCIE
+        : public ProtoBase<T, SubGroupSize, sycl::vec<uint32_t, 4>, Rt64_PCIE<T, SubGroupSize>> {
     using message_t = sycl::vec<uint32_t, 4>;
 #if defined(__SYCL_DEVICE_ONLY__)
     using inner_t = message_t::vector_t;
@@ -115,44 +116,6 @@ struct Rt64_PCIE {
 #endif
     }
 
-    template <int unroll>
-    static inline void shuffleData(message_t (&messages)[unroll]) {}
-    template <int unroll>
-    static inline void restoreData(message_t (&messages)[unroll]) {}
-
-    static inline void shuffleData(message_t &messages) {}
-    static inline void restoreData(message_t &messages) {}
-
-    template <int unroll>
-    inline void accumMessages(message_t (&v)[unroll], message_t (&m)[unroll]) {
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-        using math_t = sycl::vec<T, sizeof(uint32_t) / sizeof(T)>;
-#pragma unroll
-        for (int u = 0; u < unroll; ++u) {
-            v[u][0] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[u][0]) +
-                                               sycl::bit_cast<math_t>(v[u][0]));
-            v[u][1] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[u][1]) +
-                                               sycl::bit_cast<math_t>(v[u][1]));
-        }
-#endif
-    }
-
-    static inline void accumMessages(message_t &v, message_t &m) {
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-        if constexpr (sizeof(T) <= 4) {
-            using math_t = sycl::vec<T, sizeof(uint32_t) / sizeof(T)>;
-            v[0] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[0]) +
-                                            sycl::bit_cast<math_t>(v[0]));
-            v[1] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[1]) +
-                                            sycl::bit_cast<math_t>(v[1]));
-        }
-        else {
-            using math_t = sycl::vec<T, 2>;
-            v = sycl::bit_cast<message_t>(sycl::bit_cast<math_t>(m) + sycl::bit_cast<math_t>(v));
-        }
-#endif
-    }
-
     //Insert flags to second row
     template <int unroll>
     static inline void insertFlags(message_t (&messages)[unroll], uint32_t flag) {
@@ -166,7 +129,15 @@ struct Rt64_PCIE {
     }
 
     template <int unroll>
-    inline void storeOutput(T *dst, message_t (&v)[unroll]) {
+    static inline void shuffleData(message_t (&messages)[unroll]) {}
+    static inline void shuffleData(message_t &messages) {}
+
+    template <int unroll>
+    static inline void restoreData(message_t (&messages)[unroll]) {}
+    static inline void restoreData(message_t &messages) {}
+
+    template <int unroll>
+    static inline void storeOutput(T *dst, message_t (&v)[unroll]) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int local_off = lid * sizeof(message_t) / 2 / sizeof(T);
@@ -190,7 +161,7 @@ struct Rt64_PCIE {
         }
     }
 
-    inline void storeOutput(T *dst, message_t &v) {
+    static inline void storeOutput(T *dst, message_t &v) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int off = lid * sizeof(message_t) / 2 / sizeof(T);
@@ -283,7 +254,7 @@ struct Rt64_PCIE {
     }
 
     template <int unroll>
-    static inline bool recvMessages(message_t (&messages)[unroll], T *ptr, int flag) {
+    static inline bool recvMessages(message_t (&messages)[unroll], T *ptr, uint32_t flag) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int local_off = lid * sizeof(message_t) / sizeof(T);
@@ -304,7 +275,7 @@ struct Rt64_PCIE {
         return retry;
     }
 
-    static inline bool recvMessages(message_t &messages, T *ptr, int flag) {
+    static inline bool recvMessages(message_t &messages, T *ptr, uint32_t flag) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int local_off = lid * sizeof(message_t) / sizeof(T);
@@ -320,11 +291,41 @@ struct Rt64_PCIE {
 
         return retry;
     }
+
+    template <int unroll>
+    static inline void accumMessages(message_t (&v)[unroll], message_t (&m)[unroll]) {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+        using math_t = sycl::vec<T, sizeof(uint32_t) / sizeof(T)>;
+#pragma unroll
+        for (int u = 0; u < unroll; ++u) {
+            v[u][0] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[u][0]) +
+                                               sycl::bit_cast<math_t>(v[u][0]));
+            v[u][1] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[u][1]) +
+                                               sycl::bit_cast<math_t>(v[u][1]));
+        }
+#endif
+    }
+
+    static inline void accumMessages(message_t &v, message_t &m) {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+        if constexpr (sizeof(T) <= 4) {
+            using math_t = sycl::vec<T, sizeof(uint32_t) / sizeof(T)>;
+            v[0] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[0]) +
+                                            sycl::bit_cast<math_t>(v[0]));
+            v[1] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[1]) +
+                                            sycl::bit_cast<math_t>(v[1]));
+        }
+        else {
+            using math_t = sycl::vec<T, 2>;
+            v = sycl::bit_cast<message_t>(sycl::bit_cast<math_t>(m) + sycl::bit_cast<math_t>(v));
+        }
+#endif
+    }
 };
 
 // should use PCIE variant all the time
 template <typename T, int SubGroupSize>
-struct Rt64 {
+struct Rt64 : public ProtoBase<T, SubGroupSize, sycl::vec<uint32_t, 2>, Rt64<T, SubGroupSize>> {
     using message_t = sycl::vec<uint32_t, 2>;
     static constexpr int dataElem = 0;
     static constexpr int flagElem = 1;
@@ -437,33 +438,6 @@ struct Rt64 {
 #endif
     }
 
-    template <int unroll>
-    static inline void shuffleData(message_t (&messages)[unroll]) {}
-    template <int unroll>
-    static inline void restoreData(message_t (&messages)[unroll]) {}
-
-    static inline void shuffleData(message_t &messages) {}
-    static inline void restoreData(message_t &messages) {}
-
-    template <int unroll>
-    inline void accumMessages(message_t (&v)[unroll], message_t (&m)[unroll]) {
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-        using math_t = sycl::vec<T, sizeof(uint32_t) / sizeof(T)>;
-#pragma unroll
-        for (int u = 0; u < unroll; ++u)
-            v[u][0] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[u][0]) +
-                                               sycl::bit_cast<math_t>(v[u][0]));
-#endif
-    }
-
-    inline void accumMessages(message_t &v, message_t &m) {
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-        using math_t = sycl::vec<T, sizeof(uint32_t) / sizeof(T)>;
-        v[0] =
-            sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[0]) + sycl::bit_cast<math_t>(v[0]));
-#endif
-    }
-
     //Insert flags to second row
     template <int unroll>
     static inline void insertFlags(message_t (&messages)[unroll], uint32_t flag) {
@@ -477,7 +451,15 @@ struct Rt64 {
     }
 
     template <int unroll>
-    inline void storeOutput(T *dst, message_t (&v)[unroll]) {
+    static inline void shuffleData(message_t (&messages)[unroll]) {}
+    static inline void shuffleData(message_t &messages) {}
+
+    template <int unroll>
+    static inline void restoreData(message_t (&messages)[unroll]) {}
+    static inline void restoreData(message_t &messages) {}
+
+    template <int unroll>
+    static inline void storeOutput(T *dst, message_t (&v)[unroll]) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int local_off = lid * sizeof(uint32_t) / sizeof(T);
@@ -499,7 +481,7 @@ struct Rt64 {
         }
     }
 
-    inline void storeOutput(T *dst, message_t &v) {
+    static inline void storeOutput(T *dst, message_t &v) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int off = lid * sizeof(uint32_t) / sizeof(T);
@@ -597,7 +579,7 @@ struct Rt64 {
     }
 
     template <int unroll>
-    static inline bool recvMessages(message_t (&messages)[unroll], T *ptr, int flag) {
+    static inline bool recvMessages(message_t (&messages)[unroll], T *ptr, uint32_t flag) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int local_off = lid * sizeof(message_t) / sizeof(T);
@@ -619,7 +601,7 @@ struct Rt64 {
         return retry;
     }
 
-    static inline bool recvMessages(message_t &messages, T *ptr, int flag) {
+    static inline bool recvMessages(message_t &messages, T *ptr, uint32_t flag) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int local_off = lid * sizeof(message_t) / sizeof(T);
@@ -635,5 +617,24 @@ struct Rt64 {
         retry |= (messages[flagElem] != flag);
 
         return retry;
+    }
+
+    template <int unroll>
+    static inline void accumMessages(message_t (&v)[unroll], message_t (&m)[unroll]) {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+        using math_t = sycl::vec<T, sizeof(uint32_t) / sizeof(T)>;
+#pragma unroll
+        for (int u = 0; u < unroll; ++u)
+            v[u][0] = sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[u][0]) +
+                                               sycl::bit_cast<math_t>(v[u][0]));
+#endif
+    }
+
+    static inline void accumMessages(message_t &v, message_t &m) {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+        using math_t = sycl::vec<T, sizeof(uint32_t) / sizeof(T)>;
+        v[0] =
+            sycl::bit_cast<uint32_t>(sycl::bit_cast<math_t>(m[0]) + sycl::bit_cast<math_t>(v[0]));
+#endif
     }
 };
