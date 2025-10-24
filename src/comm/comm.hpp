@@ -676,6 +676,9 @@ private:
     void create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm);
     // needed for multithreading (single process multiple devices) approach:
     void create_topo_subcommsExt(int size, int rank);
+    int detect_numa_nodes_from_gpu_topology(std::shared_ptr<ccl_comm> node_comm,
+                                            std::shared_ptr<ccl::device> device_ptr,
+                                            std::shared_ptr<ccl::context> context_ptr);
 
     ccl_comm* get_impl() {
         return this;

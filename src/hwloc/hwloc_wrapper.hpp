@@ -36,6 +36,7 @@ public:
     std::string to_string();
 
     bool is_dev_close_by_pci(int domain, int bus, int dev, int func);
+    int get_numa_node_by_pci(int domain, int bus, int dev, int func);
 
     void membind_thread(int numa_node);
     int get_numa_node_by_cpu(int cpu);
