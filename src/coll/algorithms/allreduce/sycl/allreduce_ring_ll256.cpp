@@ -98,6 +98,8 @@ static inline void recv_reduce_copy_send(sycl::sub_group &sg,
 #endif
 }
 
+struct oneccl_arc_ll256_allreduce {};
+
 sycl::event arc_ll256_allreduce(const void *src,
                                 void *dst,
                                 size_t count,
@@ -224,7 +226,7 @@ sycl::event arc_ll256_allreduce(const void *src,
 
         //sycl::ext::oneapi::experimental::printf("------> rank: %d, group num: %ld, loop count: %zu\n", local_world_rank, g_sz / l_sz, iters);
 
-        h.parallel_for(
+        h.template parallel_for<oneccl_arc_ll256_allreduce>(
             sycl::nd_range<1>(g_sz, l_sz),
             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(SG_SZ)]] {
                 int idx = 0;

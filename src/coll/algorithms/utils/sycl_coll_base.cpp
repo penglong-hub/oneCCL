@@ -849,6 +849,9 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
     return ret;
 }
 
+// Kernel name template for comm_barrier
+struct oneccl_invoke_barrier {};
+
 // invoke the global communication barrier kernel
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
@@ -869,7 +872,7 @@ sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
             gpu_increment ? comm->barrier_data() : comm->barrier_inc();
         e = q.submit([=](sycl::handler &h) {
             h.depends_on(dep_events);
-            h.parallel_for(
+            h.parallel_for<oneccl_invoke_barrier>(
                 sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                     comm_barrier(barrier_data, it, true, gpu_increment);
