@@ -1,7 +1,10 @@
 #pragma once
 
 template <typename T, int SubGroupSize>
-struct Rt64_128_PCIE {
+struct Rt64_128_PCIE : public ProtoBase<T,
+                                        SubGroupSize,
+                                        sycl::vec<uint32_t, 4>,
+                                        Rt64_128_PCIE<T, SubGroupSize>> {
     using message_t = sycl::vec<uint32_t, 4>;
 
     // transaction of 128-byte is not atomic across HBM channel
@@ -480,7 +483,10 @@ struct Rt64_128_PCIE {
 };
 
 template <typename T, int SubGroupSize>
-struct Rt64_128 {
+struct Rt64_128 : public ProtoBase<T,
+                                   SubGroupSize,
+                                   sycl::vec<uint32_t, 128 / SubGroupSize / 4>,
+                                   Rt64_128<T, SubGroupSize>> {
     constexpr static int nReg128B = 128 / SubGroupSize / 4;
     constexpr static int firstElem = 0;
     constexpr static int lastElem = nReg128B - 1;
@@ -776,7 +782,6 @@ struct Rt64_128 {
         }
     }
 
-    template <int unroll>
     static inline void storeOutput(T *dst, message_t &v, int nElt) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];

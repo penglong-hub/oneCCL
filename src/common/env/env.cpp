@@ -185,10 +185,13 @@ env_data::env_data()
           sycl_allgatherv_scaleout_threshold(1073741824),
           sycl_allgatherv_scaleout_algo("auto"),
           sycl_allgatherv_ll_threshold(2048),
+          sycl_allgatherv_scaleout_overlap(1),
 
           sycl_broadcast_tmp_buf(0),
           sycl_broadcast_small_threshold(524288),
           sycl_broadcast_scaleout_threshold(4294967296),
+
+          sycl_enable_arc_alltoall_ll(0),
 
           enable_sycl_kernels(1),
 
@@ -199,7 +202,9 @@ env_data::env_data()
           sycl_force_use_tmp_buf_scaleout(1),
           sycl_copy_engine(0),
           sycl_kernel_copy(1),
+#ifdef CCL_ENABLE_ESIMD
           sycl_esimd(0),
+#endif // CCL_ENABLE_ESIMD
           sycl_full_vector(1),
           sycl_force_recording_path(0),
           sycl_kernel_memcpy_upsize(0),
@@ -214,6 +219,7 @@ env_data::env_data()
           sycl_pipeline_chunk_size(CCL_ENV_SIZET_NOT_SPECIFIED),
           sycl_enable_pipeline_gpu_rdma(0),
           sycl_enable_direct_gpu_rdma(0),
+          sycl_pipeline_gpu_rdma(0),
           sycl_sub_communicator(1),
           sycl_force_pcie(0),
 #endif // CCL_ENABLE_SYCL
@@ -555,10 +561,13 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD, sycl_allgatherv_scaleout_threshold);
     p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT, sycl_allgatherv_scaleout_algo);
     p.env_2_type(CCL_SYCL_ALLGATHERV_LL_THRESHOLD, sycl_allgatherv_ll_threshold);
+    p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT_OVERLAP, sycl_allgatherv_scaleout_overlap);
 
     p.env_2_type(CCL_SYCL_BROADCAST_TMP_BUF, sycl_broadcast_tmp_buf);
     p.env_2_type(CCL_SYCL_BROADCAST_SMALL_THRESHOLD, sycl_broadcast_small_threshold);
     p.env_2_type(CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD, sycl_broadcast_scaleout_threshold);
+
+    p.env_2_type(CCL_SYCL_ALLTOALL_ARC_LL, sycl_enable_arc_alltoall_ll);
 
     p.env_2_type(CCL_ENABLE_SYCL_KERNELS, enable_sycl_kernels);
 
@@ -569,7 +578,9 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_FORCE_USE_TMP_BUF_SCALEOUT, sycl_force_use_tmp_buf_scaleout);
     p.env_2_type(CCL_SYCL_COPY_ENGINE, sycl_copy_engine);
     p.env_2_type(CCL_SYCL_KERNEL_COPY, sycl_kernel_copy);
+#ifdef CCL_ENABLE_ESIMD
     p.env_2_type(CCL_SYCL_ESIMD, sycl_esimd);
+#endif // CCL_ENABLE_ESIMD
     p.env_2_type(CCL_SYCL_FULL_VECTOR, sycl_full_vector);
     p.env_2_type(CCL_SYCL_FORCE_RECORDING_PATH, sycl_force_recording_path);
     p.env_2_type(CCL_SYCL_KERNEL_MEMCPY_UPSIZE, sycl_kernel_memcpy_upsize);
@@ -584,6 +595,7 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_PIPELINE_CHUNK_SIZE, (size_t&)sycl_pipeline_chunk_size);
     p.env_2_type(CCL_SYCL_ENABLE_PIPELINE_GPU_RDMA, sycl_enable_pipeline_gpu_rdma);
     p.env_2_type(CCL_SYCL_ENABLE_DIRECT_GPU_RDMA, sycl_enable_direct_gpu_rdma);
+    p.env_2_type(CCL_SYCL_PIPELINE_GPU_RDMA, sycl_pipeline_gpu_rdma);
     p.env_2_type(CCL_SYCL_SUB_COMMUICATOR, sycl_sub_communicator);
     p.env_2_type(CCL_SYCL_FORCE_PCIE, sycl_force_pcie);
 #endif // CCL_ENABLE_SYCL
@@ -654,13 +666,19 @@ void env_data::parse() {
         if (ccl_root.empty()) {
             // CCL_ROOT and ONEAPI_ROOT are missing
             Dl_info info;
+
             if (dladdr((void*)ccl::get_library_version, &info)) {
                 char libccl_path[PATH_MAX];
-                std::strncpy(libccl_path, info.dli_fname, PATH_MAX - 1);
-                libccl_path[PATH_MAX - 1] = '\0';
 
-                char* libccl_dir = dirname(libccl_path);
-                ccl_root = dirname(libccl_dir);
+                if (realpath(info.dli_fname, libccl_path) != nullptr) {
+                    // We have to use `realpath`, so the dirname will work correctly
+                    libccl_path[PATH_MAX - 1] = '\0';
+
+                    char* libccl_dir = dirname(libccl_path);
+                    char* ccl_root_cstr = dirname(libccl_dir);
+
+                    ccl_root = std::string(ccl_root_cstr);
+                }
             }
         }
 
@@ -1026,10 +1044,13 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SCALEOUT_THRESHOLD, ": ", sycl_allgatherv_scaleout_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SCALEOUT, ": ", (!sycl_allgatherv_scaleout_algo.empty()) ? sycl_allgatherv_scaleout_algo : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_LL_THRESHOLD, ": ", sycl_allgatherv_ll_threshold);
+    LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SCALEOUT_OVERLAP, ": ", sycl_allgatherv_scaleout_overlap);
 
     LOG_INFO_PROFILED(CCL_SYCL_BROADCAST_TMP_BUF, ": ", sycl_broadcast_tmp_buf);
     LOG_INFO_PROFILED(CCL_SYCL_BROADCAST_SMALL_THRESHOLD, ": ", sycl_broadcast_small_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD, ": ", sycl_broadcast_scaleout_threshold);
+
+    LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_ARC_LL, ": ", sycl_enable_arc_alltoall_ll);
 
     LOG_INFO_PROFILED(CCL_ENABLE_SYCL_KERNELS, ": ", enable_sycl_kernels);
 
@@ -1040,7 +1061,9 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_FORCE_USE_TMP_BUF_SCALEOUT, ": ", sycl_force_use_tmp_buf_scaleout);
     LOG_INFO_PROFILED(CCL_SYCL_COPY_ENGINE, ": ", sycl_copy_engine);
     LOG_INFO_PROFILED(CCL_SYCL_KERNEL_COPY, ": ", sycl_kernel_copy);
+#ifdef CCL_ENABLE_ESIMD
     LOG_INFO_PROFILED(CCL_SYCL_ESIMD, ": ", sycl_esimd);
+#endif // CCL_ENABLE_ESIMD
     LOG_INFO_PROFILED(CCL_SYCL_FULL_VECTOR, ": ", sycl_full_vector);
     LOG_INFO_PROFILED(CCL_SYCL_TMP_BUF_SIZE, ": ", sycl_tmp_buf_size);
     LOG_INFO_PROFILED(CCL_SYCL_SCALEOUT_HOST_BUF_SIZE, ": ", sycl_scaleout_host_buf_size);
@@ -1053,6 +1076,7 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_PIPELINE_CHUNK_SIZE, ": ", (sycl_pipeline_chunk_size != CCL_ENV_SIZET_NOT_SPECIFIED) ? std::to_string(sycl_pipeline_chunk_size) : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO_PROFILED(CCL_SYCL_ENABLE_PIPELINE_GPU_RDMA, ": ", sycl_enable_pipeline_gpu_rdma);
     LOG_INFO_PROFILED(CCL_SYCL_ENABLE_DIRECT_GPU_RDMA, ": ", sycl_enable_direct_gpu_rdma);
+    LOG_INFO_PROFILED(CCL_SYCL_PIPELINE_GPU_RDMA, ": ", sycl_pipeline_gpu_rdma);
     LOG_INFO_PROFILED(CCL_SYCL_SUB_COMMUICATOR, ": ", sycl_sub_communicator);
     LOG_INFO_PROFILED(CCL_SYCL_FORCE_PCIE, ": ", sycl_force_pcie);
 #endif // CCL_ENABLE_SYCL

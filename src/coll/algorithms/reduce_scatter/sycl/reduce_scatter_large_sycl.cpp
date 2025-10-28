@@ -1,3 +1,4 @@
+#ifdef CCL_ENABLE_ESIMD
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl.hpp"
 
 #define REDUCE_SCATTER_LARGE_API_DECL(TYPE) \
@@ -62,6 +63,7 @@ ccl::event run_reduce_scatter_large(ccl::datatype dtype,
     }
     return e;
 }
+#endif // CCL_ENABLE_ESIMD
 
 #include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_impl.hpp"
@@ -153,32 +155,32 @@ ccl::event reduce_scatter_large(const void *send_buf,
         }
     }
 
-    auto lambda = [&]<typename T, int NE, int NP>() {
+    auto lambda = [&]<typename T>() {
         if (use_full_vector) {
-            return reduce_scatter_large_impl<T, NE, NP, true>(send_buf,
-                                                              recv_buf,
-                                                              recv_count,
-                                                              dtype,
-                                                              reduction,
-                                                              comm,
-                                                              global_stream,
-                                                              sycl_ptrs,
-                                                              deps,
-                                                              is_tmp_used);
+            return reduce_scatter_large_impl<T, true>(send_buf,
+                                                      recv_buf,
+                                                      recv_count,
+                                                      dtype,
+                                                      reduction,
+                                                      comm,
+                                                      global_stream,
+                                                      sycl_ptrs,
+                                                      deps,
+                                                      is_tmp_used);
         }
         else {
-            return reduce_scatter_large_impl<T, NE, NP, false>(send_buf,
-                                                               recv_buf,
-                                                               recv_count,
-                                                               dtype,
-                                                               reduction,
-                                                               comm,
-                                                               global_stream,
-                                                               sycl_ptrs,
-                                                               deps,
-                                                               is_tmp_used);
+            return reduce_scatter_large_impl<T, false>(send_buf,
+                                                       recv_buf,
+                                                       recv_count,
+                                                       dtype,
+                                                       reduction,
+                                                       comm,
+                                                       global_stream,
+                                                       sycl_ptrs,
+                                                       deps,
+                                                       is_tmp_used);
         }
     };
 
-    return invoke_collective(lambda, comm, dtype);
+    return invoke_collective(lambda, dtype);
 }

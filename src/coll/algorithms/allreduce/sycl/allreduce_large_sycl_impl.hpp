@@ -4,7 +4,7 @@
 #include "common/global/global.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 
-template <typename T, int N, int vec_size>
+template <typename T, int vec_size>
 ccl::event allreduce_large_read_write_ipc(const void *send_buf,
                                           void *recv_buf,
                                           size_t count,
@@ -20,34 +20,40 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
     const bool is_use_tmp = ccl::global_data::env().sycl_allreduce_tmp_buf;
+
+    std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
+    std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+
+    const int pair_comm_size = pair_comm->size();
+    const int even_comm_size = even_comm->size();
     const int node_comm_size = node_comm->size();
+
+    CCL_THROW_IF_NOT(
+        node_comm_size == pair_comm_size || node_comm_size == even_comm_size,
+        "SYCL allreduce read write algo implemented for single plane or single GPU cases");
 
     ccl_reduction_data reduction_op = make_reduction_operation(reduction);
 
-    CCL_THROW_IF_NOT(
-        node_comm->size() == N,
-        "SYCL allreduce read write algo implemented for single plane or single GPU cases");
-
     // align kernel iteration count on kernel_mem_align
     const int rank_align_count = ccl::global_data::env().kernel_mem_align / dsize;
-    const size_t align_count = N * rank_align_count;
+    const size_t align_count = node_comm_size * rank_align_count;
     const size_t rem_count = count % align_count;
     const size_t pack_count = count - rem_count;
 
     // algorithm chunk calculation
     // the last rank also calculates the unaligned remaining counts
     const int rank = node_comm->rank();
-    const size_t count_rank = pack_count / N;
+    const size_t count_rank = pack_count / node_comm_size;
     const size_t offset_rank = rank * count_rank * dsize;
-    const size_t count_use = rank == N - 1 ? count_rank + rem_count : count_rank;
+    const size_t count_use = rank == node_comm_size - 1 ? count_rank + rem_count : count_rank;
 
     std::array<void *, MAX_NODE_RANKS> src_ptrs, dst_ptrs;
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event work_event, barrier_event;
 
-    for (int idx = 0; idx < N; idx++) {
+    for (int idx = 0; idx < node_comm_size; idx++) {
         if (idx == rank) {
             src_ptrs[idx] = (char *)send_buf + offset_rank;
             dst_ptrs[idx] = (char *)recv_buf + offset_rank;
@@ -75,20 +81,24 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
         const size_t kernel_size =
             ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
 
-        h.parallel_for(
-            sycl::nd_range<1>(kernel_size, work_group_size),
-            [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                reduce_base<T, N, vec_size, 1, 0, 0, 0>(nullptr,
-                                                        nullptr,
-                                                        nullptr,
-                                                        src_ptrs,
-                                                        dst_ptrs,
-                                                        dummy_kbd,
-                                                        dummy_cbd,
-                                                        reduction_op,
-                                                        count_use,
-                                                        it);
-            });
+        static_for_each_gpu(
+            [&]<int GPUS>() {
+                h.parallel_for(
+                    sycl::nd_range<1>(kernel_size, work_group_size),
+                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
+                        reduce_base<T, GPUS, vec_size, 1, 0, 0, 0>(nullptr,
+                                                                   nullptr,
+                                                                   nullptr,
+                                                                   src_ptrs,
+                                                                   dst_ptrs,
+                                                                   dummy_kbd,
+                                                                   dummy_cbd,
+                                                                   reduction_op,
+                                                                   count_use,
+                                                                   it);
+                    });
+            },
+            node_comm_size);
     });
     barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
 
@@ -108,7 +118,7 @@ ccl::event allreduce_large_read_write_ipc(const void *send_buf,
     return ccl::event::create_from_native(barrier_event);
 }
 
-template <typename T, int N, int vec_size>
+template <typename T, int vec_size>
 ccl::event allreduce_large_read_write_tmp(const void *send_buf,
                                           void *recv_buf,
                                           size_t count,
@@ -124,11 +134,18 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
     sycl::queue q = global_stream->get_native_stream();
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
 
+    std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
+    std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+
+    const int pair_comm_size = pair_comm->size();
+    const int even_comm_size = even_comm->size();
     const int node_comm_size = node_comm->size();
+
     const int rank = node_comm->rank();
+
     CCL_THROW_IF_NOT(
-        node_comm->size() == N,
+        node_comm_size == pair_comm_size || node_comm_size == even_comm_size,
         "SYCL allreduce read write algo implemented for single plane or single GPU cases");
 
     ccl_reduction_data reduction_op = make_reduction_operation(reduction);
@@ -156,17 +173,17 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
 
         // align kernel iteration count on kernel_mem_align
         const int rank_align_count = ccl::global_data::env().kernel_mem_align / dsize;
-        const size_t align_count = N * rank_align_count;
+        const size_t align_count = node_comm_size * rank_align_count;
         const size_t rem_count = data_count % align_count;
         const size_t pack_count = data_count - rem_count;
 
         // kernel working data size and buffers offset calculation
-        const size_t count_rank = pack_count / N;
+        const size_t count_rank = pack_count / node_comm_size;
         const size_t offset_rank = rank * count_rank * dsize;
         // current iteration read/reduce/write data size
-        const size_t count_use = rank == N - 1 ? count_rank + rem_count : count_rank;
+        const size_t count_use = rank == node_comm_size - 1 ? count_rank + rem_count : count_rank;
 
-        for (int idx = 0; idx < N; idx++) {
+        for (int idx = 0; idx < node_comm_size; idx++) {
             if (idx == rank) {
                 l_src_ptrs[idx] = (char *)src_tmp_ptr + offset_rank;
                 l_dst_ptrs[idx] = (char *)dst_tmp_ptr + offset_rank;
@@ -208,20 +225,24 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
 
-            h.parallel_for(
-                sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
-                    reduce_base<T, N, vec_size, 1, 0, 0, 0>(nullptr,
-                                                            nullptr,
-                                                            nullptr,
-                                                            l_src_ptrs,
-                                                            l_dst_ptrs,
-                                                            dummy_kbd,
-                                                            dummy_cbd,
-                                                            reduction_op,
-                                                            count_use,
-                                                            it);
-                });
+            static_for_each_gpu(
+                [&]<int GPUS>() {
+                    h.parallel_for(
+                        sycl::nd_range<1>(kernel_size, work_group_size),
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sub_group_size)]] {
+                            reduce_base<T, GPUS, vec_size, 1, 0, 0, 0>(nullptr,
+                                                                       nullptr,
+                                                                       nullptr,
+                                                                       l_src_ptrs,
+                                                                       l_dst_ptrs,
+                                                                       dummy_kbd,
+                                                                       dummy_cbd,
+                                                                       reduction_op,
+                                                                       count_use,
+                                                                       it);
+                        });
+                },
+                node_comm_size);
         });
         barrier_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
 
@@ -251,9 +272,7 @@ ccl::event allreduce_large_read_write_tmp(const void *send_buf,
     return ccl::event::create_from_native(memcpy_event);
 }
 
-// NE is the number of ranks in even_comm and
-// NP is the number of ranks in pair_comm
-template <typename T, int NE, int NP, bool use_full_vector>
+template <typename T, bool use_full_vector>
 ccl::event allreduce_large_impl(const void *send_buf,
                                 void *recv_buf,
                                 size_t count,
@@ -264,7 +283,6 @@ ccl::event allreduce_large_impl(const void *send_buf,
                                 sycl_ptrs_type &sycl_ptrs,
                                 const ccl::vector_class<ccl::event> &deps,
                                 const bool use_tmp) {
-    constexpr int N = NE;
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const int dsize = ccl_dtype.size();
     sycl::queue q = global_stream->get_native_stream();
@@ -279,12 +297,6 @@ ccl::event allreduce_large_impl(const void *send_buf,
     const int pair_comm_size = pair_comm->size();
     const int even_comm_size = even_comm->size();
     const int node_comm_size = node_comm->size();
-
-    LOG_DEBUG("allreduce_large_impl called: ",
-              "count: ",
-              count,
-              ", reduction operation: ",
-              int(reduction));
 
     const bool is_multi_tile = pair_comm_size > 1;
     const bool is_multi_gpu = even_comm_size > 1;
@@ -304,54 +316,54 @@ ccl::event allreduce_large_impl(const void *send_buf,
             // For more than 2 ranks, the performance of RW algo with TMP buffer
             // is slightly worse than pipelined implementation
             if (is_single_gpu) {
-                return allreduce_large_read_write_tmp<T, NP, vec_size>(send_buf,
-                                                                       recv_buf,
-                                                                       count,
-                                                                       dtype,
-                                                                       reduction,
-                                                                       comm,
-                                                                       global_stream,
-                                                                       sycl_ptrs,
-                                                                       deps,
-                                                                       false);
+                return allreduce_large_read_write_tmp<T, vec_size>(send_buf,
+                                                                   recv_buf,
+                                                                   count,
+                                                                   dtype,
+                                                                   reduction,
+                                                                   comm,
+                                                                   global_stream,
+                                                                   sycl_ptrs,
+                                                                   deps,
+                                                                   false);
             }
             if (is_single_plane) {
-                return allreduce_large_read_write_tmp<T, NE, vec_size>(send_buf,
-                                                                       recv_buf,
-                                                                       count,
-                                                                       dtype,
-                                                                       reduction,
-                                                                       comm,
-                                                                       global_stream,
-                                                                       sycl_ptrs,
-                                                                       deps,
-                                                                       true);
+                return allreduce_large_read_write_tmp<T, vec_size>(send_buf,
+                                                                   recv_buf,
+                                                                   count,
+                                                                   dtype,
+                                                                   reduction,
+                                                                   comm,
+                                                                   global_stream,
+                                                                   sycl_ptrs,
+                                                                   deps,
+                                                                   true);
             }
         }
         if (!is_use_tmp) {
             if (is_single_gpu) {
-                return allreduce_large_read_write_ipc<T, NP, vec_size>(send_buf,
-                                                                       recv_buf,
-                                                                       count,
-                                                                       dtype,
-                                                                       reduction,
-                                                                       comm,
-                                                                       global_stream,
-                                                                       sycl_ptrs,
-                                                                       deps,
-                                                                       false);
+                return allreduce_large_read_write_ipc<T, vec_size>(send_buf,
+                                                                   recv_buf,
+                                                                   count,
+                                                                   dtype,
+                                                                   reduction,
+                                                                   comm,
+                                                                   global_stream,
+                                                                   sycl_ptrs,
+                                                                   deps,
+                                                                   false);
             }
             if (is_single_plane) {
-                return allreduce_large_read_write_ipc<T, NE, vec_size>(send_buf,
-                                                                       recv_buf,
-                                                                       count,
-                                                                       dtype,
-                                                                       reduction,
-                                                                       comm,
-                                                                       global_stream,
-                                                                       sycl_ptrs,
-                                                                       deps,
-                                                                       true);
+                return allreduce_large_read_write_ipc<T, vec_size>(send_buf,
+                                                                   recv_buf,
+                                                                   count,
+                                                                   dtype,
+                                                                   reduction,
+                                                                   comm,
+                                                                   global_stream,
+                                                                   sycl_ptrs,
+                                                                   deps,
+                                                                   true);
             }
         }
     }
@@ -488,36 +500,42 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                 std::array<void *, MAX_GPUS> l_send_buf_pack_ptr;
                 l_send_buf_pack_ptr[0] = (char *)send_buf + pack_count * dsize;
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                        if (!reduce_has_pre_operation) {
-                            // copy first chunk from send buf to tmp buf
-                            copy_data<T, N, vec_size>(
-                                l_send_cp_dst_ptrs, l_send_cp_src_ptrs, data_count, it);
-                            // copy the tail unaligned data from send buf to tmp buf's next offset
-                            copy_data<T, 1, vec_size>(
-                                l_send_ptrs_rem, l_send_buf_pack_ptr, rem_count, it);
-                        }
-                        else {
-                            // copy first chunk from send buf to tmp buf
-                            // apply user defined pre-operation on each copied data element
-                            copy_and_modify_data<T, vec_size>(l_send_cp_dst_ptrs,
-                                                              l_send_cp_src_ptrs,
-                                                              even_comm_size,
-                                                              data_count,
-                                                              reduction_op,
-                                                              it);
-                            // copy the tail unaligned data from send buf to tmp buf's next offset
-                            // apply user defined pre-operation on each copied data element
-                            copy_and_modify_data<T, vec_size>(l_send_ptrs_rem,
-                                                              l_send_buf_pack_ptr,
-                                                              1 /* comm_size */,
-                                                              rem_count,
-                                                              reduction_op,
-                                                              it);
-                        }
-                    });
+
+                static_for_each_gpu(
+                    [&]<int GPUS>() {
+                        h.parallel_for(
+                            sycl::nd_range<1>(kernel_size, work_group_size),
+                            [=
+                        ](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
+                                if (!reduce_has_pre_operation) {
+                                    // copy first chunk from send buf to tmp buf
+                                    copy_data<T, GPUS, vec_size>(
+                                        l_send_cp_dst_ptrs, l_send_cp_src_ptrs, data_count, it);
+                                    // copy the tail unaligned data from send buf to tmp buf's next offset
+                                    copy_data<T, 1, vec_size>(
+                                        l_send_ptrs_rem, l_send_buf_pack_ptr, rem_count, it);
+                                }
+                                else {
+                                    // copy first chunk from send buf to tmp buf
+                                    // apply user defined pre-operation on each copied data element
+                                    copy_and_modify_data<T, vec_size>(l_send_cp_dst_ptrs,
+                                                                      l_send_cp_src_ptrs,
+                                                                      even_comm_size,
+                                                                      data_count,
+                                                                      reduction_op,
+                                                                      it);
+                                    // copy the tail unaligned data from send buf to tmp buf's next offset
+                                    // apply user defined pre-operation on each copied data element
+                                    copy_and_modify_data<T, vec_size>(l_send_ptrs_rem,
+                                                                      l_send_buf_pack_ptr,
+                                                                      1 /* comm_size */,
+                                                                      rem_count,
+                                                                      reduction_op,
+                                                                      it);
+                                }
+                            });
+                    },
+                    even_comm_size);
             });
         }
         else if (rem_count != 0 && nc == 0) {
@@ -555,12 +573,8 @@ ccl::event allreduce_large_impl(const void *send_buf,
                 is_use_tmp && nc < num_chunks - 1
                     ? data_count_next / vec_size + data_count_next % vec_size
                     : 0;
-            const size_t kernel_threads_rem =
-                nc == 0 && rem_count != 0 ? rem_count / vec_size + rem_count % vec_size : 0;
-            const size_t kernel_threads = std::max({ kernel_threads_curr,
-                                                     kernel_threads_prev,
-                                                     kernel_threads_next,
-                                                     kernel_threads_rem });
+            const size_t kernel_threads =
+                std::max({ kernel_threads_curr, kernel_threads_prev, kernel_threads_next });
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
 
@@ -569,67 +583,90 @@ ccl::event allreduce_large_impl(const void *send_buf,
             ccl_kernel_barrier_data dummy_kbd;
             ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
 
-            h.parallel_for(
-                sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                    read_reduce_write<T, N, vec_size>(l_mdfi_send_ptrs,
-                                                      l_send_ptrs,
-                                                      l_xelink_work_wr_ptrs,
-                                                      reduction_op,
-                                                      is_multi_tile,
-                                                      data_count,
-                                                      it);
-
-                    // <typename T, int N, int vec_size, int use_block, int use_local_barrier, int use_global_barrier, int read_all>
-                    if (nc > 0) {
-                        reduce_base<T, N, vec_size, 1, 0, 0>(nullptr,
-                                                             l_reduce_sum_dst_prev,
-                                                             nullptr,
-                                                             l_work_ptrs_prev,
-                                                             l_work_ptrs_prev,
-                                                             dummy_kbd,
-                                                             dummy_cbd,
-                                                             reduction_op,
-                                                             data_count_prev,
-                                                             it);
-                    }
-
-                    if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
-                        // copy next chunk from send buf to tmp buf
-                        if (!reduce_has_pre_operation) {
-                            copy_data<T, N, vec_size>(l_send_cp_dst_ptrs_next,
-                                                      l_send_cp_src_ptrs_next,
-                                                      data_count_next,
-                                                      it);
-                        }
-                        else {
-                            // apply user defined pre-operation on each copied data element
-                            copy_and_modify_data<T, vec_size>(l_send_cp_dst_ptrs_next,
-                                                              l_send_cp_src_ptrs_next,
-                                                              even_comm_size,
-                                                              data_count_next,
-                                                              reduction_op,
-                                                              it);
-                        }
-                    }
-
-                    if (nc == 0 && rem_count != 0) {
-                        // TODO: change this node_comm allreduce to reduce on last rank
-                        // and then as part of read_write kernel, perform the allgather
-                        // so as to make it work with scaleout
-                        reduce_base<T, N * NP, vec_size, 1, 0, 0>(nullptr,
-                                                                  l_recv_ptr,
-                                                                  nullptr,
-                                                                  l_node_send_ptrs,
-                                                                  l_node_send_ptrs,
-                                                                  dummy_kbd,
-                                                                  dummy_cbd,
-                                                                  reduction_op,
-                                                                  rem_count,
-                                                                  it);
-                    }
-                });
+            static_for_each_gpu(
+                [&]<int GPUS>() {
+                    h.parallel_for(
+                        sycl::nd_range<1>(kernel_size, work_group_size),
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
+                            read_reduce_write<T, GPUS, vec_size>(l_mdfi_send_ptrs,
+                                                                 l_send_ptrs,
+                                                                 l_xelink_work_wr_ptrs,
+                                                                 reduction_op,
+                                                                 is_multi_tile,
+                                                                 data_count,
+                                                                 it);
+                            // <typename T, int vec_size, int use_block, int use_local_barrier, int use_global_barrier, int read_all>
+                            if (nc > 0) {
+                                reduce_base<T, GPUS, vec_size, 1, 0, 0>(nullptr,
+                                                                        l_reduce_sum_dst_prev,
+                                                                        nullptr,
+                                                                        l_work_ptrs_prev,
+                                                                        l_work_ptrs_prev,
+                                                                        dummy_kbd,
+                                                                        dummy_cbd,
+                                                                        reduction_op,
+                                                                        data_count_prev,
+                                                                        it);
+                            }
+                            if (is_use_tmp && nc < num_chunks - 1 && is_multi_tile) {
+                                // copy next chunk from send buf to tmp buf
+                                if (!reduce_has_pre_operation) {
+                                    copy_data<T, GPUS, vec_size>(l_send_cp_dst_ptrs_next,
+                                                                 l_send_cp_src_ptrs_next,
+                                                                 data_count_next,
+                                                                 it);
+                                }
+                                else {
+                                    // apply user defined pre-operation on each copied data element
+                                    copy_and_modify_data<T, vec_size>(l_send_cp_dst_ptrs_next,
+                                                                      l_send_cp_src_ptrs_next,
+                                                                      even_comm_size,
+                                                                      data_count_next,
+                                                                      reduction_op,
+                                                                      it);
+                                }
+                            }
+                        });
+                },
+                even_comm_size);
         });
+        // process the tail unaligned data
+        if (nc == 0 && rem_count != 0) {
+            work_event = q_use.submit([=](sycl::handler &h) {
+                h.depends_on(work_event);
+
+                const size_t kernel_threads_rem = rem_count / vec_size + rem_count % vec_size;
+                const size_t kernel_size_rem =
+                    ((kernel_threads_rem + work_group_size - 1) / work_group_size) *
+                    work_group_size;
+
+                ccl_kernel_barrier_data dummy_kbd;
+                ccl_comm_barrier_data dummy_cbd = node_comm->barrier_data();
+
+                static_for_each_tile(
+                    [&]<int TILES>() {
+                        h.parallel_for(
+                            sycl::nd_range<1>(kernel_size_rem, work_group_size),
+                            [=](sycl::nd_item<1> it)
+                                [[sycl::reqd_sub_group_size(work_group_size)]] {
+                                    // TODO: change this node_comm allreduce to reduce on last rank
+                                    // and then as part of read_write kernel, perform the allgather
+                                    // so as to make it work with scaleout
+                                    reduce_base<T, TILES, vec_size, 1, 0, 0>(nullptr,
+                                                                             l_recv_ptr,
+                                                                             nullptr,
+                                                                             l_node_send_ptrs,
+                                                                             l_node_send_ptrs,
+                                                                             dummy_kbd,
+                                                                             dummy_cbd,
+                                                                             reduction_op,
+                                                                             rem_count,
+                                                                             it);
+                                });
+                    },
+                    node_comm_size);
+            });
+        }
         // when tmp_buf used, perform chunked allgatherv
         if (is_use_tmp && nc > 0) {
             const size_t kernel_threads_prev =
@@ -646,24 +683,27 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
             work_event = q_use.submit([=](sycl::handler &h) {
                 h.depends_on(work_event);
-
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                        read_write<T, N, vec_size>(l_xelink_work_rd_ptrs_prev,
-                                                   l_recv_ptrs_prev,
-                                                   l_mdfi_recv_ptrs_prev,
-                                                   is_multi_tile,
-                                                   data_count_prev,
-                                                   it);
-
-                        if (nc > 1 && is_multi_tile) {
-                            copy_data<T, N, vec_size>(l_recv_cp_dst_ptrs_prev_2,
-                                                      l_recv_cp_src_ptrs,
-                                                      data_count_prev_2,
-                                                      it);
-                        }
-                    });
+                static_for_each_gpu(
+                    [&]<int GPUS>() {
+                        h.parallel_for(
+                            sycl::nd_range<1>(kernel_size, work_group_size),
+                            [=](sycl::nd_item<1> it)
+                                [[sycl::reqd_sub_group_size(work_group_size)]] {
+                                    read_write<T, GPUS, vec_size>(l_xelink_work_rd_ptrs_prev,
+                                                                  l_recv_ptrs_prev,
+                                                                  l_mdfi_recv_ptrs_prev,
+                                                                  is_multi_tile,
+                                                                  data_count_prev,
+                                                                  it);
+                                    if (nc > 1 && is_multi_tile) {
+                                        copy_data<T, GPUS, vec_size>(l_recv_cp_dst_ptrs_prev_2,
+                                                                     l_recv_cp_src_ptrs,
+                                                                     data_count_prev_2,
+                                                                     it);
+                                    }
+                                });
+                    },
+                    even_comm_size);
             });
         }
         // save prev pointers to be used in next iteration
@@ -702,21 +742,25 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
             work_event = q_use.submit([=](sycl::handler &h) {
                 h.depends_on(work_event);
-
-                h.parallel_for(
-                    sycl::nd_range<1>(kernel_size, work_group_size),
-                    [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                        reduce_base<T, N, vec_size, 1, 0, 0>(nullptr,
-                                                             l_reduce_sum_dst,
-                                                             nullptr,
-                                                             l_work_ptrs,
-                                                             l_work_ptrs,
-                                                             dummy_kbd,
-                                                             dummy_cbd,
-                                                             reduction_op,
-                                                             data_count,
-                                                             it);
-                    });
+                static_for_each_gpu(
+                    [&]<int GPUS>() {
+                        h.parallel_for(
+                            sycl::nd_range<1>(kernel_size, work_group_size),
+                            [=](sycl::nd_item<1> it)
+                                [[sycl::reqd_sub_group_size(work_group_size)]] {
+                                    reduce_base<T, GPUS, vec_size, 1, 0, 0>(nullptr,
+                                                                            l_reduce_sum_dst,
+                                                                            nullptr,
+                                                                            l_work_ptrs,
+                                                                            l_work_ptrs,
+                                                                            dummy_kbd,
+                                                                            dummy_cbd,
+                                                                            reduction_op,
+                                                                            data_count,
+                                                                            it);
+                                });
+                    },
+                    even_comm_size);
             });
             // when tmp_buf used, perform chunked allgatherv
             if (is_use_tmp) {
@@ -724,37 +768,46 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
                 work_event = q_use.submit([=](sycl::handler &h) {
                     h.depends_on(work_event);
-
-                    h.parallel_for(
-                        sycl::nd_range<1>(kernel_size_rw, work_group_size),
-                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                            read_write<T, N, vec_size>(l_xelink_work_rd_ptrs,
-                                                       l_recv_ptrs,
-                                                       l_mdfi_recv_ptrs,
-                                                       is_multi_tile,
-                                                       data_count,
-                                                       it);
-                            if (nc > 0 && is_multi_tile) {
-                                copy_data<T, N, vec_size>(l_recv_cp_dst_ptrs_prev_2,
-                                                          l_recv_cp_src_ptrs_prev_2,
-                                                          data_count_prev,
-                                                          it);
-                            }
-                        });
+                    static_for_each_gpu(
+                        [&]<int GPUS>() {
+                            h.parallel_for(
+                                sycl::nd_range<1>(kernel_size_rw, work_group_size),
+                                [=](sycl::nd_item<1> it)
+                                    [[sycl::reqd_sub_group_size(work_group_size)]] {
+                                        read_write<T, GPUS, vec_size>(l_xelink_work_rd_ptrs,
+                                                                      l_recv_ptrs,
+                                                                      l_mdfi_recv_ptrs,
+                                                                      is_multi_tile,
+                                                                      data_count,
+                                                                      it);
+                                        if (nc > 0 && is_multi_tile) {
+                                            copy_data<T, GPUS, vec_size>(l_recv_cp_dst_ptrs_prev_2,
+                                                                         l_recv_cp_src_ptrs_prev_2,
+                                                                         data_count_prev,
+                                                                         it);
+                                        }
+                                    });
+                        },
+                        even_comm_size);
                 });
 
                 if (is_multi_tile) {
                     work_event = invoke_barrier(node_comm, q_use, { work_event }, is_cpu_barrier);
                     work_event = q_use.submit([=](sycl::handler &h) {
                         h.depends_on(work_event);
-
-                        h.parallel_for(
-                            sycl::nd_range<1>(kernel_size, work_group_size),
-                            [=](sycl::nd_item<1> it)
-                                [[sycl::reqd_sub_group_size(work_group_size)]] {
-                                    copy_data<T, N, vec_size>(
-                                        l_recv_cp_dst_ptrs, l_recv_cp_src_ptrs, data_count, it);
-                                });
+                        static_for_each_gpu(
+                            [&]<int GPUS>() {
+                                h.parallel_for(
+                                    sycl::nd_range<1>(kernel_size, work_group_size),
+                                    [=](sycl::nd_item<1> it)
+                                        [[sycl::reqd_sub_group_size(work_group_size)]] {
+                                            copy_data<T, GPUS, vec_size>(l_recv_cp_dst_ptrs,
+                                                                         l_recv_cp_src_ptrs,
+                                                                         data_count,
+                                                                         it);
+                                        });
+                            },
+                            even_comm_size);
                     });
                 }
             }
@@ -779,17 +832,20 @@ ccl::event allreduce_large_impl(const void *send_buf,
 
         work_event = q.submit([=](sycl::handler &h) {
             h.depends_on(work_event);
-
-            h.parallel_for(
-                sycl::nd_range<1>(kernel_size, work_group_size),
-                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
-                    read_write<T, N, vec_size>(l_peer_even_ptrs,
-                                               l_local_ptrs,
-                                               l_peer_pair_ptrs,
-                                               is_multi_tile,
-                                               recv_count,
-                                               it);
-                });
+            static_for_each_gpu(
+                [&]<int GPUS>() {
+                    h.parallel_for(
+                        sycl::nd_range<1>(kernel_size, work_group_size),
+                        [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
+                            read_write<T, GPUS, vec_size>(l_peer_even_ptrs,
+                                                          l_local_ptrs,
+                                                          l_peer_pair_ptrs,
+                                                          is_multi_tile,
+                                                          recv_count,
+                                                          it);
+                        });
+                },
+                even_comm_size);
         });
         work_event = invoke_barrier(node_comm, q, { work_event }, is_cpu_barrier);
     }

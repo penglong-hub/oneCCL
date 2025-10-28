@@ -22,6 +22,8 @@ struct sycl_ptrs_type {
     std::array<void *, MAX_NODE_RANKS> node_ptrs_rd, node_ptrs_wr;
 };
 
+/* COPY KERNELS */
+
 template <typename T, int N, int vec_size>
 inline void copy_data(std::array<void *, MAX_GPUS> dst,
                       std::array<void *, MAX_GPUS> src,
@@ -76,26 +78,6 @@ inline void copy_and_modify_data(std::array<void *, MAX_GPUS> dst,
             for (int i = 0; i < comm_size; i++) {
                 ((T *)dst[i])[new_idx] = apply_pre_operation<T>(reduction, ((T *)src[i])[new_idx]);
             }
-        }
-    }
-}
-
-template <typename T, int vec_size, int M>
-inline void copy_data(void *dst, const void *src, const size_t count, const sycl::nd_item<1> it) {
-    const size_t idx = it.get_global_linear_id();
-    using AT = sycl::vec<T, vec_size>;
-
-    constexpr int vec_size_cp = vec_size * M;
-    const size_t packed_count = count / vec_size_cp;
-
-    if (idx < packed_count) {
-        using MAT = sycl::marray<AT, M>;
-        ((MAT *)dst)[idx] = ((MAT *)src)[idx];
-    }
-    else {
-        const size_t new_idx = idx + (vec_size_cp - 1) * packed_count;
-        if (new_idx < count) {
-            ((T *)dst)[new_idx] = ((T *)src)[new_idx];
         }
     }
 }
@@ -824,6 +806,29 @@ inline void reduce_base(const void *send,
 
 /* REDUCE GENERAL KERNEL */
 
+template <typename T, int vec_size, int M>
+inline void copy_data_internal(void *dst,
+                               const void *src,
+                               const size_t count,
+                               const sycl::nd_item<1> it) {
+    const size_t idx = it.get_global_linear_id();
+    using AT = sycl::vec<T, vec_size>;
+
+    constexpr int vec_size_cp = vec_size * M;
+    const size_t packed_count = count / vec_size_cp;
+
+    if (idx < packed_count) {
+        using MAT = sycl::marray<AT, M>;
+        ((MAT *)dst)[idx] = ((MAT *)src)[idx];
+    }
+    else {
+        const size_t new_idx = idx + (vec_size_cp - 1) * packed_count;
+        if (new_idx < count) {
+            ((T *)dst)[new_idx] = ((T *)src)[new_idx];
+        }
+    }
+}
+
 template <typename T,
           int N,
           int vec_size,
@@ -848,7 +853,7 @@ inline void reduce_base_general(const void *send,
 
     if (use_local_barrier) {
         // copy data from send buffer to local temp buffer
-        copy_data<T, vec_size, M>(tmp, send, count_cp, it);
+        copy_data_internal<T, vec_size, M>(tmp, send, count_cp, it);
 
         // local barrier within gpu
         kernel_barrier(kernel_barrier_data.get_sync_ptr(), it);

@@ -8,8 +8,9 @@
 
 #define alignUp(x, c) (divUp((x), (c)) * (c))
 
-#include "coll/algorithms/utils/rt64.hpp"
-#include "coll/algorithms/utils/rt64_128.hpp"
+#include "coll/algorithms/utils/protocol/proto_base.hpp"
+#include "coll/algorithms/utils/protocol/proto_rt64.hpp"
+#include "coll/algorithms/utils/protocol/proto_rt64_128.hpp"
 
 #include "ring_transmit.hpp"
 

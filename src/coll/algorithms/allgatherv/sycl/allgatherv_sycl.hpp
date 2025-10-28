@@ -2,6 +2,8 @@
 
 #include "coll/algorithms/utils/sycl_selection.hpp"
 
+#ifdef CCL_ENABLE_ESIMD
+
 #define SYCL_ALLGATHERV_FUNCTIONS(MSGSIZE) \
     void init_allgatherv_##MSGSIZE(ccl::datatype dtype, \
                                    sycl::queue& queue, \
@@ -20,6 +22,8 @@
 SYCL_ALLGATHERV_FUNCTIONS(small)
 SYCL_ALLGATHERV_FUNCTIONS(medium)
 
+#endif // CCL_ENABLE_ESIMD
+
 namespace ccl {
 namespace v1 {
 
@@ -28,7 +32,8 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
                                       size_t send_count,
                                       void* recv_buf,
                                       const ccl::vector_class<size_t>& recv_counts,
-                                      const ccl::vector_class<size_t>& offsets,
+                                      size_t orig_count,
+                                      size_t offset,
                                       ccl::datatype dtype,
                                       ccl_comm* comm,
                                       ccl_stream* global_stream,
@@ -50,21 +55,25 @@ ccl::event allgather_sycl(sycl::queue& q,
 } // namespace v1
 } // namespace ccl
 
-ccl::event allgatherv_small(const void* send_buf,
+ccl::event allgatherv_small(sycl::queue& q,
+                            const void* send_buf,
                             size_t send_count,
                             void* recv_buf,
                             const ccl::vector_class<size_t>& recv_counts,
-                            const ccl::vector_class<size_t>& offsets,
+                            size_t orig_count,
+                            size_t offset,
                             ccl::datatype dtype,
                             ccl_comm* comm,
                             ccl_stream* global_stream,
                             const ccl::vector_class<ccl::event>& deps);
 
-ccl::event allgatherv_large(const void* send_buf,
+ccl::event allgatherv_large(sycl::queue& q,
+                            const void* send_buf,
                             size_t send_count,
                             void* recv_buf,
                             const ccl::vector_class<size_t>& recv_counts,
-                            const ccl::vector_class<size_t>& offsets,
+                            size_t orig_count,
+                            size_t offset,
                             ccl::datatype dtype,
                             ccl_comm* comm,
                             ccl_stream* global_stream,
@@ -72,11 +81,13 @@ ccl::event allgatherv_large(const void* send_buf,
                             sycl_coll_scaleup_attr coll_attr = {});
 
 // ring with LL protocols
-ccl::event allgatherv_ll_ring(const void* send_buf,
+ccl::event allgatherv_ll_ring(sycl::queue& q,
+                              const void* send_buf,
                               size_t send_count,
                               void* recv_buf,
                               const ccl::vector_class<size_t>& recv_counts,
-                              const ccl::vector_class<size_t>& offsets,
+                              size_t orig_count,
+                              size_t offset,
                               ccl::datatype dtype,
                               ccl_comm* comm,
                               ccl_stream* global_stream,
@@ -88,22 +99,29 @@ ccl::event allgatherv_scaleout_sycl(sycl::queue& q,
                                     size_t send_count,
                                     void* recv_buf,
                                     const ccl::vector_class<size_t>& recv_counts,
+                                    size_t orig_count,
+                                    size_t offset,
                                     ccl::datatype dtype,
                                     ccl_comm* comm,
                                     const ccl::vector_class<ccl::event>& deps,
                                     bool original_deps,
                                     bool& done,
                                     sycl_allgatherv_tune_attr tune_attr,
-                                    bool is_cpu_buffers = false);
+                                    bool copy_to_host = false,
+                                    bool is_cpu_buffers = false,
+                                    void* buf = nullptr);
 
 ccl::event allgatherv_scaleout_sycl_direct(sycl::queue& q,
                                            const void* send_buf,
                                            size_t send_count,
                                            void* recv_buf,
                                            const ccl::vector_class<size_t>& recv_counts,
+                                           size_t orig_count,
+                                           size_t offset,
                                            ccl::datatype dtype,
                                            ccl_comm* comm,
                                            const ccl::vector_class<ccl::event>& deps,
                                            bool& done,
                                            bool copy_to_host,
-                                           bool is_cpu_buffers = false);
+                                           bool is_cpu_buffers = false,
+                                           void* buf = nullptr);

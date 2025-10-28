@@ -237,10 +237,13 @@ public:
     size_t sycl_allgatherv_scaleout_threshold;
     std::string sycl_allgatherv_scaleout_algo;
     size_t sycl_allgatherv_ll_threshold;
+    bool sycl_allgatherv_scaleout_overlap;
 
     bool sycl_broadcast_tmp_buf;
     size_t sycl_broadcast_small_threshold;
     size_t sycl_broadcast_scaleout_threshold;
+
+    bool sycl_enable_arc_alltoall_ll;
 
     bool enable_sycl_kernels;
 
@@ -251,7 +254,9 @@ public:
     bool sycl_force_use_tmp_buf_scaleout;
     bool sycl_copy_engine;
     bool sycl_kernel_copy;
+#ifdef CCL_ENABLE_ESIMD
     bool sycl_esimd;
+#endif // CCL_ENABLE_ESIMD
     bool sycl_full_vector;
     bool sycl_force_recording_path;
     bool sycl_kernel_memcpy_upsize;
@@ -263,6 +268,7 @@ public:
     ssize_t sycl_pipeline_chunk_size;
     bool sycl_enable_pipeline_gpu_rdma;
     bool sycl_enable_direct_gpu_rdma;
+    int sycl_pipeline_gpu_rdma;
     bool sycl_sub_communicator;
     bool sycl_force_pcie;
     ccl::utils::alloc_mode sycl_scaleout_buf_alloc_mode;

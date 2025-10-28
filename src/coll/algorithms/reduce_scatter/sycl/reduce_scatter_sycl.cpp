@@ -71,7 +71,13 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         return e;
     }
 
-    if (!ccl::global_data::env().sycl_esimd) {
+#ifdef CCL_ENABLE_ESIMD
+    const bool is_esimd_enabled = ccl::global_data::env().sycl_esimd;
+#else
+    const bool is_esimd_enabled = false;
+#endif // CCL_ENABLE_ESIMD
+
+    if (!is_esimd_enabled) {
         if (recv_count * world * ccl_dtype.size() <= ccl::global_data::env().sycl_reduce_scatter_small_threshold) {
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_begin(
@@ -102,6 +108,7 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         return e;
     }
 
+#ifdef CCL_ENABLE_ESIMD
     // ESIMD
     if (recv_count * world * ccl_dtype.size() <= ccl::global_data::env().sycl_reduce_scatter_small_threshold &&
         has_all_vertices_connected) {
@@ -155,6 +162,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
     else {
         done = false;
     }
+#endif // CCL_ENABLE_ESIMD
+
     return e;
 }
 
@@ -378,9 +387,14 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
 
     // for the scale-out case, use sum reduction to calculate the total sum,
     // then submit average kernel
-    ccl::reduction rs_reduction = reduction;
+    ccl::reduction rs_scaleup_reduction = reduction;
     if (reduction == ccl::reduction::avg) {
-        rs_reduction = ccl::reduction::sum;
+        rs_scaleup_reduction = ccl::reduction::sum;
+    }
+    const bool reduce_has_pre_operation = ccl_reduction_type_storage::is_custom(reduction);
+    ccl::reduction rs_scaleout_reduction = rs_scaleup_reduction;
+    if (reduction != ccl::reduction::avg && reduce_has_pre_operation) {
+        rs_scaleout_reduction = ccl::reduction::sum;
     }
 
     bool __attribute__((unused)) in_place = (recv_buf == (char*)send_buf + recv_count * rank * ccl_dtype.size());
@@ -469,7 +483,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                                  scaleup_buf,
                                                  scaleup_recv_count,
                                                  dtype,
-                                                 rs_reduction,
+                                                 rs_scaleup_reduction,
                                                  node_comm.get(),
                                                  global_stream,
                                                  evs,
@@ -510,7 +524,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                                           scaleout_recv_buf,
                                           pack_count,
                                           dtype,
-                                          rs_reduction,
+                                          rs_scaleout_reduction,
                                           r2r_comm.get(),
                                           evs,
                                           false,
@@ -581,6 +595,7 @@ ccl::event reduce_scatter_sycl(sycl::queue& q,
         is_single_node = topo_manager.is_single_node;
     }
 
+#ifdef CCL_ENABLE_ESIMD
     // ESIMD scale-up does not support sub-communicators
     if (ccl::global_data::env().sycl_esimd) {
         int ppn = is_single_node ? comm->size() : comm->get_node_comm()->size();
@@ -590,6 +605,7 @@ ccl::event reduce_scatter_sycl(sycl::queue& q,
             return ev;
         }
     }
+#endif // CCL_ENABLE_ESIMD
 
     if (is_single_node && ccl::global_data::env().sycl_single_node_algorithm) {
         LOG_DEBUG("reduce_scatter is_single_node");

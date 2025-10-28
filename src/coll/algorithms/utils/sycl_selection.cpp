@@ -1,6 +1,7 @@
 #include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 #include "coll/reduction/reduction.hpp"
+#include "coll/group/group.hpp"
 #include "common/log/log.hpp"
 
 bool can_use_sycl_kernels(const ccl_selector_param& param) {
@@ -112,11 +113,12 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
         RETURN_FALSE_IF(
             param.reduction == ccl::reduction::custom,
             "allreduce supports only sum/min/max/prod/avg and user-defined reduction operations");
-        if (!is_single_node) {
+        bool is_single_rank_per_node = param.comm->get_node_comm()->size() == 1;
+        if (!is_single_node && is_single_rank_per_node) {
             // TODO: enable ring, rabenseifner and direct scale-out collectives
             RETURN_FALSE_IF(
                 ccl_reduction_type_storage::is_custom(param.reduction),
-                "user-defined reduction operations are not supported for scale-out path");
+                "user-defined reduction operations are not supported for scale-out only path");
         }
     }
 
@@ -154,19 +156,6 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
             RETURN_FALSE_IF(
                 ccl::global_data::env().atl_transport == ccl_atl_ofi,
                 "SYCL based Allgather/Allgatherv in multiple node mode supports only MPI transport");
-
-            ccl_comm* r2r_comm = param.comm->get_r2r_comm().get();
-
-            RETURN_FALSE_IF(
-                r2r_comm->size() > 8,
-                "SYCL based Allgather/Allgatherv is not supported at the moment for the larger scale");
-            // Since SYCL based Allgatherv supports only equal receive counts,
-            // (send_count == recv_counts[i]) we can simplify the operation
-            size_t scaleout_count = r2r_comm->size() * param.count;
-            RETURN_FALSE_IF(scaleout_count * param.dtype.size() >
-                                ccl::global_data::env().sycl_allgatherv_scaleout_threshold,
-                            "The total amount of data for SYCL based Allgather/Allgatherv",
-                            " exceeds the threshold for multiple node mode");
         }
     }
 
@@ -190,11 +179,12 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().broadcast_algo_raw,
                         " not supported");
-
+#ifdef CCL_ENABLE_ESIMD
         if (ccl::global_data::env().sycl_esimd) {
             LOG_DEBUG(
                 "ESIMD kernels are not implemented for broadcast, so SYCL kernels path is selected");
         }
+#endif // CCL_ENABLE_ESIMD
     }
 
     // Conditions specific to reduce_scatter
@@ -209,10 +199,11 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
         RETURN_FALSE_IF(
             param.reduction == ccl::reduction::custom,
             "reduce_scatter supports only sum/min/max/prod/avg and user-defined reduction operations");
-        if (!is_single_node) {
+        bool is_single_rank_per_node = param.comm->get_node_comm()->size() == 1;
+        if (!is_single_node && is_single_rank_per_node) {
             RETURN_FALSE_IF(
                 ccl_reduction_type_storage::is_custom(param.reduction),
-                "user-defined reduction operations are not supported for scale-out path");
+                "user-defined reduction operations are not supported for scale-out only path");
         }
     }
 
@@ -232,9 +223,10 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
         CCL_ASSERT(param.comm->get_node_comm()->size() < local_proc_count);
         RETURN_FALSE_IF(!ccl::global_data::env().sycl_sub_communicator,
                         "SYCL kernels are not enabled for sub-communicators");
-
+#ifdef CCL_ENABLE_ESIMD
         RETURN_FALSE_IF(ccl::global_data::env().sycl_esimd,
                         "SYCL ESIMD kernels are not enabled for sub-communicators");
+#endif // CCL_ENABLE_ESIMD
     }
 
     if (checkers::is_unknown_device_family(param)) {
@@ -249,17 +241,19 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
         bool peer_rank_in_node_comm = node_comm->try_get_rank_from_global(param.peer_rank);
         bool rank_in_node_comm = node_comm->try_get_rank_from_global(param.comm->rank());
 
-        RETURN_FALSE_IF(!(rank_in_node_comm && peer_rank_in_node_comm),
-                        "peer_rank must be on the same node as own rank is: comm_rank: ",
-                        param.comm->rank(),
-                        ", peer_rank: ",
-                        param.peer_rank,
-                        ", rank_in_node_comm: ",
-                        rank_in_node_comm,
-                        ", peer_rank_in_node_comm: ",
-                        peer_rank_in_node_comm,
-                        ", node_comm_size: ",
-                        node_comm->size());
+        // Only fallback when it's scale-out AND not group_api
+        RETURN_FALSE_IF(
+            !(rank_in_node_comm && peer_rank_in_node_comm) && !group_impl::is_group_active,
+            "it is non-group api and peer_rank must be on the same node as own rank is: comm_rank: ",
+            param.comm->rank(),
+            ", peer_rank: ",
+            param.peer_rank,
+            ", rank_in_node_comm: ",
+            rank_in_node_comm,
+            ", peer_rank_in_node_comm: ",
+            peer_rank_in_node_comm,
+            ", node_comm_size: ",
+            node_comm->size());
 
         if (ccl::global_data::env().recv_algo_raw.length() != 0 &&
             ccl::global_data::env().send_algo_raw.length() != 0) {
@@ -566,7 +560,7 @@ static sycl_allgatherv_tune_attr allgatherv_auto_select_tune_attr(size_t size,
     }
 
     // experimental values, should be reviewed later
-    if (comm_size <= 4 && size < 262144 || comm_size <= 16 && size < 131072) {
+    if (comm_size <= 8) {
         return { allgatherv_scaleout_algo::direct };
     }
     else {

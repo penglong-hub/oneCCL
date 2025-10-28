@@ -482,7 +482,7 @@ typedef int MPI_Info;
 
 #ifndef BUILD_MPI_ABI
 /* Definitions that are determined by configure. */
-typedef long long MPI_Aint;
+typedef long MPI_Aint;
 typedef int MPI_Fint;
 typedef long long MPI_Count;
 
@@ -610,8 +610,8 @@ static const MPI_Datatype mpich_mpi_offset MPICH_ATTR_TYPE_TAG(MPI_Offset) = MPI
 /* FIXME: The following two definition are not defined by MPI and must not be
    included in the mpi.h file, as the MPI namespace is reserved to the MPI
    standard */
-#define MPI_AINT_FMT_DEC_SPEC "%lld"
-#define MPI_AINT_FMT_HEX_SPEC "%llx"
+#define MPI_AINT_FMT_DEC_SPEC "%ld"
+#define MPI_AINT_FMT_HEX_SPEC "%lx"
 
 #ifndef BUILD_MPI_ABI
 /* These are only guesses; make sure you change them in mpif.h as well */

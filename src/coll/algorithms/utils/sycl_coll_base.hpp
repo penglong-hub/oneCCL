@@ -435,16 +435,60 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
         std::move(comm), handle_index, local_ptr, sched, q, dummy_copy, to_cache);
 }
 
+/* invokers used as a wrapper for sycl::parallel_for */
+
+template <typename Lambda>
+void static_for_each_tile(Lambda &&lambda, const int TILES) {
+    assert(TILES > 0 && TILES <= MAX_NODE_RANKS);
+    // dispatch at compile time
+    switch (TILES) {
+        case 1: lambda.template operator()<1>(); break;
+        case 2: lambda.template operator()<2>(); break;
+        case 3: lambda.template operator()<3>(); break;
+        case 4: lambda.template operator()<4>(); break;
+        case 5: lambda.template operator()<5>(); break;
+        case 6: lambda.template operator()<6>(); break;
+        case 7: lambda.template operator()<7>(); break;
+        case 8: lambda.template operator()<8>(); break;
+        case 9: lambda.template operator()<9>(); break;
+        case 10: lambda.template operator()<10>(); break;
+        case 11: lambda.template operator()<11>(); break;
+        case 12: lambda.template operator()<12>(); break;
+        case 13: lambda.template operator()<13>(); break;
+        case 14: lambda.template operator()<14>(); break;
+        case 15: lambda.template operator()<15>(); break;
+        case 16: lambda.template operator()<16>(); break;
+        default: throw ccl::exception("unsupported number of tiles " + std::to_string(TILES));
+    }
+}
+
+template <typename Lambda>
+void static_for_each_gpu(Lambda &&lambda, const int GPUS) {
+    assert(GPUS > 0 && GPUS <= MAX_GPUS);
+    // dispatch at compile time
+    switch (GPUS) {
+        case 1: lambda.template operator()<1>(); break;
+        case 2: lambda.template operator()<2>(); break;
+        case 3: lambda.template operator()<3>(); break;
+        case 4: lambda.template operator()<4>(); break;
+        case 5: lambda.template operator()<5>(); break;
+        case 6: lambda.template operator()<6>(); break;
+        case 7: lambda.template operator()<7>(); break;
+        case 8: lambda.template operator()<8>(); break;
+        default: throw ccl::exception("unsupported number of gpus " + std::to_string(GPUS));
+    }
+}
+
 /* Invokers used in scale-up code */
 
-template <int NE, int NP, typename L>
-ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
+template <typename L>
+ccl::event invoke_collective(L lambda, ccl::datatype dtype) {
     ccl::event e;
     switch (dtype) {
-        case ccl::datatype::int16: e = lambda.template operator()<short, NE, NP>(); break;
+        case ccl::datatype::int16: e = lambda.template operator()<short>(); break;
         case ccl::datatype::float16:
 #ifdef CCL_SYCL_VEC_SUPPORT_FP16
-            e = lambda.template operator()<sycl::half, NE, NP>();
+            e = lambda.template operator()<sycl::half>();
 #else
             CCL_THROW(
                 "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
@@ -452,52 +496,21 @@ ccl::event invoke_collective_type(L lambda, ccl::datatype dtype) {
             break;
         case ccl::datatype::bfloat16:
 #ifdef CCL_SYCL_VEC_SUPPORT_BF16
-            e = lambda.template operator()<sycl::ext::oneapi::bfloat16, NE, NP>();
+            e = lambda.template operator()<sycl::ext::oneapi::bfloat16>();
 #else
             CCL_THROW(
                 "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
 #endif
             break;
-        case ccl::datatype::int8: e = lambda.template operator()<int8_t, NE, NP>(); break;
-        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t, NE, NP>(); break;
-        case ccl::datatype::float32: e = lambda.template operator()<float, NE, NP>(); break;
-        case ccl::datatype::float64: e = lambda.template operator()<double, NE, NP>(); break;
-        case ccl::datatype::int32: e = lambda.template operator()<int, NE, NP>(); break;
-        case ccl::datatype::int64: e = lambda.template operator()<int64_t, NE, NP>(); break;
-        case ccl::datatype::uint64: e = lambda.template operator()<uint64_t, NE, NP>(); break;
-        case ccl::datatype::uint32: e = lambda.template operator()<uint32_t, NE, NP>(); break;
+        case ccl::datatype::int8: e = lambda.template operator()<int8_t>(); break;
+        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t>(); break;
+        case ccl::datatype::float32: e = lambda.template operator()<float>(); break;
+        case ccl::datatype::float64: e = lambda.template operator()<double>(); break;
+        case ccl::datatype::int32: e = lambda.template operator()<int>(); break;
+        case ccl::datatype::int64: e = lambda.template operator()<int64_t>(); break;
+        case ccl::datatype::uint64: e = lambda.template operator()<uint64_t>(); break;
+        case ccl::datatype::uint32: e = lambda.template operator()<uint32_t>(); break;
         default: CCL_THROW("unsupported datatype ", dtype); break;
-    }
-    return e;
-}
-
-template <int NP, typename L>
-ccl::event invoke_collective_size(L lambda, int even_comm_size, ccl::datatype dtype) {
-    ccl::event e;
-    switch (even_comm_size) {
-        case 1: e = invoke_collective_type<1, NP>(lambda, dtype); break;
-        case 2: e = invoke_collective_type<2, NP>(lambda, dtype); break;
-        case 3: e = invoke_collective_type<3, NP>(lambda, dtype); break;
-        case 4: e = invoke_collective_type<4, NP>(lambda, dtype); break;
-        case 5: e = invoke_collective_type<5, NP>(lambda, dtype); break;
-        case 6: e = invoke_collective_type<6, NP>(lambda, dtype); break;
-        case 7: e = invoke_collective_type<7, NP>(lambda, dtype); break;
-        case 8: e = invoke_collective_type<8, NP>(lambda, dtype); break;
-        default: CCL_THROW("unsupported even_comm size ", even_comm_size); break;
-    }
-    return e;
-}
-
-template <typename L>
-ccl::event invoke_collective(L lambda, ccl_comm *global_comm, ccl::datatype dtype) {
-    std::shared_ptr<ccl_comm> pair_comm = global_comm->get_pair_comm();
-    std::shared_ptr<ccl_comm> even_comm = global_comm->get_even_comm();
-
-    ccl::event e;
-    switch (pair_comm->size()) {
-        case 1: e = invoke_collective_size<1>(lambda, even_comm->size(), dtype); break;
-        case 2: e = invoke_collective_size<2>(lambda, even_comm->size(), dtype); break;
-        default: CCL_THROW("unsupported pair_comm size ", pair_comm->size()); break;
     }
     return e;
 }
@@ -769,6 +782,8 @@ sycl::event sycl_average(sycl::queue &q,
                          const size_t total_ranks,
                          ccl::datatype dtype,
                          std::vector<sycl::event> &dep_events);
+
+bool check_mpi_supports_rdma();
 
 sycl::event pt2pt_pre_sync(sycl::queue &q,
                            const std::vector<sycl::event> &deps,

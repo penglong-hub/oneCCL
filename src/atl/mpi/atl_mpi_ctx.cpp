@@ -693,17 +693,11 @@ atl_status_t atl_mpi_ctx::check_impi_env(const atl_attr_t& attr) {
     if (!getenv("ONEAPI_ROOT") && !getenv("I_MPI_ROOT")) {
         atl_mpi_lib_type_t type = ATL_MPI_LIB_IMPI;
         const auto& lib_info = mpi_lib_infos[type];
-        LOG_ERROR("CCL/MPI uses ",
-                  lib_info.version_prefix_1 ? lib_info.version_prefix_1 : "unknown",
-                  " but neither I_MPI_ROOT nor ONEAPI_ROOT is set. ",
-                  "Please source ",
-                  lib_info.kind_value ? lib_info.kind_value : "unknown",
-                  " version of ",
-                  lib_info.version_prefix_1 ? lib_info.version_prefix_1 : "unknown",
-                  " (",
-                  lib_info.min_version_value,
-                  " or higher version).");
-        return ATL_STATUS_FAILURE;
+        LOG_INFO("oneCCL MPI network transport layer is using ",
+                 lib_info.version_prefix_1 ? lib_info.version_prefix_1 : "unknown",
+                 " but $I_MPI_ROOT is not set.",
+                 " Transport variables will be initialized automatically.",
+                 " To override them run `source $I_MPI_ROOT/env/vars.sh`");
     }
 
     return ATL_STATUS_SUCCESS;

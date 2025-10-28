@@ -9,7 +9,5 @@ dependencies:
     - pytest==8.1.2
     - numpy==1.26.4
     - expecttest==0.1.6
-    # up to date wheels are available here https://wiki.ith.intel.com/pages/viewpage.action?pageId=2700391422
-    # this site is used right now https://wiki.ith.intel.com/display/mlpcdlval/24ww36+IPEX+PVC
-    - "http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/torch-2024.08.20.bab266a9f1-cp310-cp310-linux_x86_64.whl"
-    - "http://mlpc.intel.com/downloads/gpu-new/validation/IPEX/acceptance/compiler/PVC/2024/ww34/sles/compiler_current_ww34/intel_extension_for_pytorch-2024.08.15.7097d97a7-cp310-cp310-linux_x86_64.whl"
+    - "http://mlpc.intel.com/downloads/gpu-new/validation/ipex/acceptance/lkg/PVC/2025/ww34/sles/lkg_current_ww36/torch-2.9.0a0+cxx11.abi-cp310-cp310-linux_x86_64.whl"
+    - "http://mlpc.intel.com/downloads/gpu-new/validation/ipex/acceptance/lkg/PVC/2025/ww34/sles/lkg_current_ww36/intel_extension_for_pytorch-2.9.10+xpu-cp310-cp310-linux_x86_64.whl"

@@ -22,6 +22,7 @@
 #include "oneapi/ccl/coll_attr_ids.hpp"
 #include "oneapi/ccl/coll_attr_ids_traits.hpp"
 #include "oneapi/ccl/coll_attr.hpp"
+#include "coll/algorithms/algorithm_utils.hpp"
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
 #include "common/global/ze/ze_fd_manager.hpp"
 #include "sched/entry/ze/ze_primitives.hpp"
@@ -343,6 +344,24 @@ public:
     ccl_internal_comm(int comm_id, int rank, int size);
     ~ccl_internal_comm() = default;
 
+#ifdef CCL_ENABLE_SYCL
+    // Group API send/recv structs
+    struct group_recv_request {
+        void* recv_user_buf;
+        atl_req_t atl_recv_req;
+        void* recv_host_buf;
+        size_t recv_size;
+        ccl_comm* comm;
+    };
+
+    struct group_send_request {
+        atl_req_t atl_send_req;
+        void* send_host_buf;
+        size_t send_size;
+        ccl_comm* comm;
+    };
+#endif // CCL_ENABLE_SYCL
+
     int rank() const noexcept {
         return m_rank;
     }
@@ -458,6 +477,20 @@ public:
         return pipeline_recv_req;
     }
 
+    // Group API send/recv request accessors
+    std::vector<ccl_internal_comm::group_send_request>& get_group_send_requests() {
+        return group_send_requests;
+    }
+
+    std::vector<ccl_internal_comm::group_recv_request>& get_group_recv_requests() {
+        return group_recv_requests;
+    }
+
+    void clear_group_requests() {
+        group_send_requests.clear();
+        group_recv_requests.clear();
+    }
+
 #endif // CCL_ENABLE_SYCL
 
     std::shared_ptr<atl_base_comm> atl_comm;
@@ -478,6 +511,9 @@ private:
     // for sycl pipeline sendrecv
     ccl_scaleout_pipeline_bufs m_scaleout_pipeline_bufs;
     atl_req_t pipeline_send_req, pipeline_recv_req;
+
+    std::vector<group_send_request> group_send_requests;
+    std::vector<group_recv_request> group_recv_requests;
 #endif // CCL_ENABLE_SYCL
 };
 
@@ -821,6 +857,19 @@ public:
 
     atl_req_t& get_pipeline_recv_req() {
         return comm_impl->get_pipeline_recv_req();
+    }
+
+    // Group API send/recv request accessors
+    std::vector<ccl_internal_comm::group_send_request>& get_group_send_requests() {
+        return comm_impl->get_group_send_requests();
+    }
+
+    std::vector<ccl_internal_comm::group_recv_request>& get_group_recv_requests() {
+        return comm_impl->get_group_recv_requests();
+    }
+
+    void clear_group_requests() {
+        return comm_impl->clear_group_requests();
     }
 
     bool is_multi_thread_instance() {

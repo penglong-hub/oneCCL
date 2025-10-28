@@ -110,7 +110,13 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         return e;
     }
 
-    if (!ccl::global_data::env().sycl_esimd) {
+#ifdef CCL_ENABLE_ESIMD
+    const bool is_esimd_enabled = ccl::global_data::env().sycl_esimd;
+#else
+    const bool is_esimd_enabled = false;
+#endif // CCL_ENABLE_ESIMD
+
+    if (!is_esimd_enabled) {
         if (count * ccl_dtype.size() <= ccl::global_data::env().sycl_allreduce_small_threshold) {
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_begin("allreduce_small", "send_size", count * ccl_dtype.size());
@@ -141,6 +147,7 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         return e;
     }
 
+#ifdef CCL_ENABLE_ESIMD
     // ESIMD
     if (count * ccl_dtype.size() <= ccl::global_data::env().sycl_allreduce_small_threshold &&
         has_all_vertices_connected) {
@@ -203,16 +210,22 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
     else {
         done = false;
     }
+#endif // CCL_ENABLE_ESIMD
 
     return e;
 }
 
 static bool do_fallback_to_scheduler(size_t size) {
+#ifdef CCL_ENABLE_ESIMD
+    const bool is_esimd_enabled = ccl::global_data::env().sycl_esimd;
+#else
+    const bool is_esimd_enabled = false;
+#endif // CCL_ENABLE_ESIMD
     bool is_above_threshold = size > ccl::global_data::env().sycl_allreduce_scaleout_threshold;
-    bool exception_cases = ccl::global_data::env().sycl_esimd ||
-                           (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
-                            (ccl::global_data::env().sycl_allreduce_scaleout_algo == "auto" ||
-                             ccl::global_data::env().sycl_allreduce_scaleout_algo == "direct"));
+    bool exception_cases =
+        is_esimd_enabled || (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
+                             (ccl::global_data::env().sycl_allreduce_scaleout_algo == "auto" ||
+                              ccl::global_data::env().sycl_allreduce_scaleout_algo == "direct"));
     return is_above_threshold || exception_cases;
 }
 
@@ -337,11 +350,13 @@ ccl::event allreduce_sycl_multi_node_ag_phase(sycl::queue& q,
         ccl::profile::itt::task_begin(
             "allgatherv_small", "send_size", ag_send_count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
-        ev = allgatherv_small(send_buf,
+        ev = allgatherv_small(q,
+                              send_buf,
                               ag_send_count,
                               recv_buf,
                               recv_counts,
-                              {},
+                              ag_send_count,
+                              0,
                               dtype,
                               node_comm,
                               global_stream,
@@ -361,7 +376,8 @@ ccl::event allreduce_sycl_multi_node_ag_phase(sycl::queue& q,
                                         send_count,
                                         recv_buf,
                                         recv_counts,
-                                        {},
+                                        send_count,
+                                        0,
                                         dtype,
                                         node_comm,
                                         global_stream,
@@ -432,9 +448,16 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
 
     // for the scale-out case, use sum reduction to calculate the total sum,
     // then submit average kernel
-    ccl::reduction ar_reduction = reduction;
+    ccl::reduction ar_scaleup_reduction = reduction;
     if (reduction == ccl::reduction::avg) {
-        ar_reduction = ccl::reduction::sum;
+        ar_scaleup_reduction = ccl::reduction::sum;
+    }
+    // NOTE: for user-defined reduction, use sum for scale-out,
+    // cause direct algorithm cannot decode correct reduction storage index yet.
+    const bool reduce_has_pre_operation = ccl_reduction_type_storage::is_custom(reduction);
+    ccl::reduction ar_scaleout_reduction = ar_scaleup_reduction;
+    if (reduction != ccl::reduction::avg && reduce_has_pre_operation) {
+        ar_scaleout_reduction = ccl::reduction::sum;
     }
 
     // TODO: Sycl allgatherv does not support counts that are non-divisible by the node_comm size.
@@ -499,14 +522,14 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             CCL_ASSERT(i == nchunks - 1);
             LOG_DEBUG("using CPU-side algorithm for the remainder count=", remainder_count);
 
-            if (ccl::global_data::env().atl_transport == ccl_atl_ofi) {
+            if (ccl::global_data::env().atl_transport == ccl_atl_ofi || reduce_has_pre_operation) {
                 // fallback
                 LOG_DEBUG("allreduce count size = ",
                           count * ccl_dtype.size(),
                           " has only a single remainder to compute = ",
                           remainder_count * ccl_dtype.size(),
-                          ", OFI transport cannot handle the case ",
-                          "-- falling back");
+                          reduce_has_pre_operation ? ", MPI direct algorithm " : ", OFI transport ",
+                          "cannot support this case -- falling back");
                 done = false;
                 return ev;
             }
@@ -517,7 +540,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          (char*)recv_buf + displ,
                                          iter_count,
                                          dtype,
-                                         ar_reduction,
+                                         ar_scaleout_reduction,
                                          global_comm,
                                          evs,
                                          true, /* original_deps */
@@ -576,7 +599,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                                     remainder_recv_buf,
                                                     remainder_count,
                                                     dtype,
-                                                    ar_reduction,
+                                                    ar_scaleup_reduction,
                                                     node_comm,
                                                     global_stream,
                                                     evs,
@@ -617,7 +640,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                          recv_rank_ptr,
                                          scaleout_counts,
                                          dtype,
-                                         ar_reduction,
+                                         ar_scaleout_reduction,
                                          r2r_comm,
                                          evs,
                                          original_deps,

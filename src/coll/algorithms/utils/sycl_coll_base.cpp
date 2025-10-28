@@ -1,3 +1,4 @@
+#include "atl/mpi/atl_mpi_ctx.hpp"
 #include "coll/coll_util.hpp"
 #include "comm/comm.hpp"
 #include "sched/entry/factory/entry_factory.hpp"
@@ -7,7 +8,7 @@
 
 // sync_ptrs is used for counting in local kernel_barrier
 static ccl_kernel_barrier_data kernel_barrier_data;
-static thread_local ccl_kernel_barrier_data thread_kernel_barrier_data;
+static ccl_kernel_barrier_data thread_kernel_barrier_data;
 
 // three tmp buffers - 1: work_buf, 2: tmp_send_buf, 3: tmp_recv_buf
 constexpr int tmp_bufs_count = 3;
@@ -291,7 +292,7 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                               RingTransmit<int, Rt64_128_PCIE>::ringSize +
                           2097152 - 1) /
                          2097152 * 2097152);
-                LOG_DEBUG("Allocate LL ring buffer size: ",
+                LOG_DEBUG("Allocate LL ring buffer of size: ",
                           ccl::global_data::env().sycl_tmp_buf_size);
             }
             const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
@@ -941,6 +942,40 @@ sycl::event sycl_average(sycl::queue &q,
     return invoke_scaleout_collective(lambda, dtype);
 }
 
+bool check_mpi_supports_rdma() {
+    auto lib_attr = atl_mpi_ctx::get_lib_attr();
+    if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_IMPI && lib_attr.hmem == 1) {
+        const char *env_val = getenv("I_MPI_OFFLOAD");
+        int offload = 0;
+        if (env_val != nullptr)
+            offload = atoi(env_val);
+
+        if (offload == 0) {
+            LOG_INFO("Intel MPI does not support GPU RDMA");
+            return false;
+        }
+        return true;
+    }
+    else if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_MPICH && lib_attr.hmem == 1) {
+        const char *env_val = getenv("MPIR_CVAR_CH4_OFI_ENABLE_HMEM");
+        int gpu_rdma = 0;
+        if (env_val != nullptr)
+            gpu_rdma = atoi(env_val);
+
+        env_val = getenv("MPIR_CVAR_CH4_OFI_ENABLE_GPU_PIPELINE");
+        int gpu_pipeline = 0;
+        if (env_val != nullptr)
+            gpu_pipeline = atoi(env_val);
+
+        if (!gpu_rdma && !gpu_pipeline) {
+            LOG_INFO("MPICH does not support GPU RDMA");
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
 sycl::event pt2pt_pre_sync(sycl::queue &q,
                            const std::vector<sycl::event> &deps,
                            ccl_comm *comm,
@@ -1016,7 +1051,7 @@ sycl::event post_host_task_ack(sycl::queue &q,
                                bool do_send,
                                int peer_rank,
                                uint64_t ack_tag) {
-    auto ack_driver = [=](atl_req_t &req, bool init) -> bool {
+    auto ack_driver = [=](atl_req_t &req, bool sync, bool init) -> bool {
         int ep_idx = 0;
         char data[1] = { 1 };
         size_t n = sizeof(data);
@@ -1032,6 +1067,11 @@ sycl::event post_host_task_ack(sycl::queue &q,
         }
 
         ATL_CALL_THROW_IF_ERROR(atl->check(ep_idx, req));
+
+        if (!sync) {
+            return req.is_completed;
+        }
+
         if (!req.is_completed) {
             ATL_CALL_THROW_IF_ERROR(atl->wait(ep_idx, req));
         }
@@ -1050,11 +1090,11 @@ sycl::event post_host_task_ack(sycl::queue &q,
         e = q.submit([&](sycl::handler &h) {
             h.depends_on(deps);
             h.host_task([=, &req]() {
-                ack_driver(req, /*init=*/true);
+                ack_driver(req, true, /*init=*/true);
             });
         });
         e.wait();
-        ack_driver(req, /*init=*/false);
+        ack_driver(req, true, /*init=*/false);
     }
     else {
         e = submit_wait_on_events(q, deps);
