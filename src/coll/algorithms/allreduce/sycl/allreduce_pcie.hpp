@@ -5,6 +5,9 @@
 #include "coll/algorithms/utils/tvisa/include/gen_visa_templates.hpp"
 #include "coll/algorithms/utils/transmit/transmit.hpp"
 
+template <typename T, template <typename, int> class Proto, int SubGroupSize>
+struct oneccl_allreduce_pcie {};
+
 template <typename T,
           template <typename, int>
           class Proto,
@@ -92,7 +95,8 @@ struct AllReduce : public Transmit<T, Proto, SubGroupSize> {
         done = true;
 
         e = queue.submit([&](sycl::handler& cgh) {
-            cgh.parallel_for(offload.getLaunchParam(step), offload);
+            cgh.template parallel_for<oneccl_allreduce_pcie<T, Proto, SubGroupSize>>(
+                offload.getLaunchParam(step), offload);
         });
         return e;
     }
