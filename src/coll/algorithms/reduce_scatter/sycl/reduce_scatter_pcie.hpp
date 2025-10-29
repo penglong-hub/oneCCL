@@ -6,7 +6,7 @@
 #include "coll/algorithms/utils/transmit/transmit.hpp"
 
 template <typename T, template <typename, int> class Proto, int SubGroupSize>
-struct oneccl_reduce_scatter_pcie {};
+class oneccl_reduce_scatter_pcie {};
 
 template <typename T,
           template <typename, int>
@@ -94,7 +94,7 @@ struct ReduceScatter : public Transmit<T, Proto, SubGroupSize> {
         done = true;
 
         e = queue.submit([&](sycl::handler& cgh) {
-            cgh.template parallel_for<oneccl_reduce_scatter_pcie<T, Proto, SubGroupSize>>(
+            cgh.parallel_for<class oneccl_reduce_scatter_pcie<T, Proto, SubGroupSize>>(
                 offload.getLaunchParam(step), offload);
         });
         return e;

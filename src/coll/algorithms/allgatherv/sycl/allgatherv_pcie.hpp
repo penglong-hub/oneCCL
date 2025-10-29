@@ -6,7 +6,7 @@
 #include "coll/algorithms/utils/transmit/transmit.hpp"
 
 template <typename T, template <typename, int> class Proto, int SubGroupSize>
-struct oneccl_allgatherv_pcie {};
+class oneccl_allgatherv_pcie {};
 
 template <typename T,
           template <typename, int>
@@ -90,7 +90,7 @@ struct AllGather : public Transmit<T, Proto, SubGroupSize> {
         done = true;
 
         e = queue.submit([&](sycl::handler& cgh) {
-            cgh.template parallel_for<oneccl_allgatherv_pcie<T, Proto, SubGroupSize>>(
+            cgh.parallel_for<class oneccl_allgatherv_pcie<T, Proto, SubGroupSize>>(
                 offload.getLaunchParam(step), offload);
         });
         return e;
