@@ -6,7 +6,7 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 
 template <typename T, int VS, int use_block>
-struct oneccl_broadcast_small {};
+class oneccl_broadcast_small {};
 
 template <typename T>
 inline void broadcast_kernel(const void* in,

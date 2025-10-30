@@ -9,13 +9,13 @@
 
 // Kernel name templates for allreduce_small
 template <typename T, int V, int S, int L, int G, int TILES>
-struct oneccl_reduce_base {};
+class oneccl_reduce_base {};
 
 template <typename T, int TILES>
-struct oneccl_reduce_base_general {};
+class oneccl_reduce_base_general {};
 
 template <typename T, int TILES>
-struct oneccl_copy_data_internal {};
+class oneccl_copy_data_internal {};
 
 template <typename T>
 ccl::event allreduce_small_impl(const void *send_buf,

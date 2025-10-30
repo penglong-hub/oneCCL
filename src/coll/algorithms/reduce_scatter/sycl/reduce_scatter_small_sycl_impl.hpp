@@ -6,10 +6,10 @@
 
 // Kernel name templates for reduce_scatter_small
 template <typename T, int VS, int SGS, int LB, int GB, int TILES>
-struct oneccl_reduce_scatter_small {};
+class oneccl_reduce_scatter_small {};
 
 template <typename T, int VS, int SGS, int LB, int GB, int TILES>
-struct oneccl_reduce_scatter_small_general {};
+class oneccl_reduce_scatter_small_general {};
 
 template <typename T>
 ccl::event reduce_scatter_small_impl(const void* send_buf,

@@ -5,13 +5,13 @@
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 
 template <typename T, int vec_size, int GPUS>
-struct oneccl_reduce_scatter_large_read {};
+class oneccl_reduce_scatter_large_read {};
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_reduce_scatter_large_prologue {};
+class oneccl_reduce_scatter_large_prologue {};
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_reduce_scatter_large_main {};
+class oneccl_reduce_scatter_large_main {};
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_reduce_scatter_large_epilogue {};
+class oneccl_reduce_scatter_large_epilogue {};
 
 template <typename T, int vec_size>
 sycl::event reduce_scatter_large_read_invoke(std::array<void *, MAX_NODE_RANKS> send_bufs,

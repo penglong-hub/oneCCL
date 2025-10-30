@@ -6,21 +6,21 @@
 #include "common/log/log.hpp"
 
 template <typename DataType, size_t vec_size>
-struct oneccl_alltoall_write_aligned {};
+class oneccl_alltoall_write_aligned {};
 template <typename DataType, size_t vec_size>
-struct oneccl_alltoall_read_aligned {};
+class oneccl_alltoall_read_aligned {};
 template <typename DataType, size_t vec_size, bool is_multi_thread>
-struct oneccl_alltoall_write_peel_front {};
+class oneccl_alltoall_write_peel_front {};
 template <typename DataType, size_t vec_size, bool is_multi_thread>
-struct oneccl_alltoall_write_aligned_main {};
+class oneccl_alltoall_write_aligned_main {};
 template <typename DataType, size_t vec_size, bool is_multi_thread>
-struct oneccl_alltoall_write_peel_back {};
+class oneccl_alltoall_write_peel_back {};
 template <typename DataType, size_t vec_size, bool is_multi_thread>
-struct oneccl_alltoall_read_peel_front {};
+class oneccl_alltoall_read_peel_front {};
 template <typename DataType, size_t vec_size, bool is_multi_thread>
-struct oneccl_alltoall_read_aligned_main {};
+class oneccl_alltoall_read_aligned_main {};
 template <typename DataType, size_t vec_size, bool is_multi_thread>
-struct oneccl_alltoall_read_peel_back {};
+class oneccl_alltoall_read_peel_back {};
 
 static size_t get_alignment_bytes(size_t min_alignment_bytes) {
     size_t alignment_bytes = ccl::global_data::env().kernel_mem_align;

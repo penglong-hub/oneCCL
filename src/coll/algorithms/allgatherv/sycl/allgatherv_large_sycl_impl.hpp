@@ -6,13 +6,13 @@
 
 // Kernel name templates for allgatherv_large
 template <typename T, int vec_size, int GPUS>
-struct oneccl_allgatherv_large_ipc {};
+class oneccl_allgatherv_large_ipc {};
 
 template <typename T, int vec_size, int GPUS>
-struct oneccl_allgatherv_large_main {};
+class oneccl_allgatherv_large_main {};
 
 template <typename T, int vec_size, int GPUS>
-struct oneccl_allgatherv_large_epilogue {};
+class oneccl_allgatherv_large_epilogue {};
 
 template <typename T>
 ccl::event allgatherv_large_impl_ipc_ce(sycl::queue& q,

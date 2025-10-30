@@ -6,7 +6,7 @@
 
 // Kernel name template for allgatherv_small
 template <typename T, int VS, int SGS, int LB, int GB, int TILES>
-struct oneccl_allgatherv_small_gather {};
+class oneccl_allgatherv_small_gather {};
 
 template <typename T, int N>
 inline void gather_kernel(std::array<void*, MAX_NODE_RANKS> out,

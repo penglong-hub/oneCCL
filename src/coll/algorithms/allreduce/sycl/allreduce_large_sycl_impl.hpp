@@ -6,34 +6,34 @@
 
 // Kernel name templates for allreduce_large
 template <typename T, int vec_size, int GPUS>
-struct oneccl_allreduce_large_rw_ipc {};
+class oneccl_allreduce_large_rw_ipc {};
 
 template <typename T, int vec_size, int GPUS>
-struct oneccl_allreduce_large_rw_tmp {};
+class oneccl_allreduce_large_rw_tmp {};
 
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_allreduce_large_prologue {};
+class oneccl_allreduce_large_prologue {};
 
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_allreduce_large_main {};
+class oneccl_allreduce_large_main {};
 
 template <typename T, bool use_full_vector, int vec_size, int TILES>
-struct oneccl_allreduce_large_rem {};
+class oneccl_allreduce_large_rem {};
 
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_allreduce_large_allgatherv {};
+class oneccl_allreduce_large_allgatherv {};
 
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_allreduce_large_epilogue_reduce {};
+class oneccl_allreduce_large_epilogue_reduce {};
 
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_allreduce_large_epilogue_rw {};
+class oneccl_allreduce_large_epilogue_rw {};
 
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_allreduce_large_epilogue_copy {};
+class oneccl_allreduce_large_epilogue_copy {};
 
 template <typename T, bool use_full_vector, int vec_size, int GPUS>
-struct oneccl_allreduce_large_final_rw {};
+class oneccl_allreduce_large_final_rw {};
 
 template <typename T, int vec_size>
 ccl::event allreduce_large_read_write_ipc(const void *send_buf,

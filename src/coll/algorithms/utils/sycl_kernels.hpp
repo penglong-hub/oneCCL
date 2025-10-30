@@ -165,9 +165,9 @@ inline void comm_barrier(ccl_comm_barrier_data barrier_data,
 
 // Kernel name templates for kernel_memcpy
 template <typename Type>
-struct oneccl_kernel_memcpy_typed {};
+class oneccl_kernel_memcpy_typed {};
 
-struct oneccl_kernel_memcpy_bytes {};
+class oneccl_kernel_memcpy_bytes {};
 
 static inline sycl::event kernel_memcpy(sycl::queue &q,
                                         const void *send_buf,
@@ -564,7 +564,7 @@ inline void pre_operation(void *buf,
 
 // Kernel name template for pre_operation
 template <typename T, int VS, int SGS>
-struct oneccl_pre_operation {};
+class oneccl_pre_operation {};
 
 template <typename T, int VS, int SGS>
 inline sycl::event pre_operation_invoke(sycl::queue &q,
@@ -595,7 +595,7 @@ inline sycl::event pre_operation_invoke(sycl::queue &q,
 
 // Kernel name template for reduce_average
 template <typename T, int VS, int SGS>
-struct oneccl_reduce_average {};
+class oneccl_reduce_average {};
 
 template <typename T>
 inline void reduce_average_kernel(void *buf, const size_t n, size_t idx) {
@@ -645,7 +645,7 @@ inline sycl::event reduce_average_invoke(sycl::queue &q,
 
 // Kernel name template for reduce_pair
 template <typename T, int VS, int SGS>
-struct oneccl_reduce_pair {};
+class oneccl_reduce_pair {};
 
 template <typename T, typename ReduceOp>
 inline void reduce_pair_kernel(const void *in1_,

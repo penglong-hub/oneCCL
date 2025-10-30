@@ -712,7 +712,7 @@ inline sycl::event submit_wait_on_events(sycl::queue q, const std::vector<sycl::
 }
 
 template <typename data_type>
-struct oneccl_sycl_check_nan {};
+class oneccl_sycl_check_nan {};
 // helper function to check NAN or INF numbers in the input buffer
 template <typename data_type>
 sycl::event sycl_check_nan(sycl::queue &queue,

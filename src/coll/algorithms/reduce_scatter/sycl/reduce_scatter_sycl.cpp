@@ -206,7 +206,7 @@ void inline copy_vec(const void* in,
 
 // single kernel with sycl::vec
 template <typename T, int vec_size, int SGS>
-struct oneccl_transposeT {};
+class oneccl_transposeT {};
 
 template <typename T, int vec_size, int SGS>
 sycl::event transposeT(sycl::queue& q,

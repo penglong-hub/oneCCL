@@ -850,7 +850,7 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
 }
 
 // Kernel name template for comm_barrier
-struct oneccl_invoke_barrier {};
+class oneccl_invoke_barrier {};
 
 // invoke the global communication barrier kernel
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,

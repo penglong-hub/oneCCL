@@ -98,7 +98,7 @@ static inline void recv_reduce_copy_send(sycl::sub_group &sg,
 #endif
 }
 
-struct oneccl_arc_ll256_allreduce {};
+class oneccl_arc_ll256_allreduce {};
 
 sycl::event arc_ll256_allreduce(const void *src,
                                 void *dst,
