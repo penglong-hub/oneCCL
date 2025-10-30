@@ -90,8 +90,8 @@ struct AllGather : public Transmit<T, Proto, SubGroupSize> {
         done = true;
 
         e = queue.submit([&](sycl::handler& cgh) {
-            cgh.parallel_for<class oneccl_allgatherv_pcie<T, Proto, SubGroupSize>>(
-                offload.getLaunchParam(step), offload);
+            cgh.parallel_for<class oneccl_allgatherv_pcie<T, Proto, SubGroupSize>>(offload.getLaunchParam(step),
+                                                                                   offload);
         });
         return e;
     }
