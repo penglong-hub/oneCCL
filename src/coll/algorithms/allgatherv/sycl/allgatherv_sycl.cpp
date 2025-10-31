@@ -9,8 +9,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
                                       size_t send_count,
                                       void* recv_buf,
                                       const ccl::vector_class<size_t>& recv_counts,
-                                      size_t orig_count,
-                                      size_t offset,
+                                      const ccl::vector_class<size_t>& offsets,
                                       ccl::datatype dtype,
                                       ccl_comm* comm,
                                       ccl_stream* global_stream,
@@ -43,9 +42,10 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         std::vector<sycl::event> dep_events = get_sycl_events(deps);
         if (send_buf != recv_buf) {
             LOG_DEBUG("single rank: out-of-place case, coll: allgatherv");
+            void* dst_buf = offsets.empty() ? recv_buf : (char*)recv_buf + offsets[0];
             sycl_e = q.submit([=](sycl::handler& h) {
                 h.depends_on(dep_events);
-                h.memcpy((char*)recv_buf + offset, send_buf, send_count * ccl_dtype.size());
+                h.memcpy((char*)dst_buf, send_buf, send_count * ccl_dtype.size());
             });
         }
         else {
@@ -65,18 +65,8 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         ccl::profile::itt::task_begin("allgatherv_ll_ring", "send_size", send_count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("invoking allgatherv LL256 kernel, send_count:", send_count, " datatype: ", dtype);
-        e = allgatherv_ll_ring(q,
-                               send_buf,
-                               send_count,
-                               recv_buf,
-                               recv_counts,
-                               orig_count,
-                               offset,
-                               dtype,
-                               comm,
-                               global_stream,
-                               deps,
-                               done);
+        e = allgatherv_ll_ring(
+            q, send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, deps, done);
         LOG_DEBUG("invoking allgatherv LL256 kernel, send_count:",
                   send_count,
                   " datatype: ",
@@ -100,17 +90,8 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
             ccl::profile::itt::task_begin("allgatherv_small", "send_size", send_count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
             LOG_DEBUG("|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype);
-            e = allgatherv_small(q,
-                                 send_buf,
-                                 send_count,
-                                 recv_buf,
-                                 recv_counts,
-                                 orig_count,
-                                 offset,
-                                 dtype,
-                                 comm,
-                                 global_stream,
-                                 deps);
+            e = allgatherv_small(
+                q, send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, deps);
             LOG_DEBUG(
                 "|CCL_SYCL| allgatherv selects small kernel, count: ", send_count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
@@ -127,8 +108,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
                                  send_count,
                                  recv_buf,
                                  recv_counts,
-                                 orig_count,
-                                 offset,
+                                 offsets,
                                  dtype,
                                  comm,
                                  global_stream,
@@ -186,7 +166,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
 
 #if defined(CCL_SYCL_VEC_SUPPORT_FP16) && defined(CCL_SYCL_VEC_SUPPORT_BF16)
         e = allgatherv_large(
-            q, send_buf, send_count, recv_buf, recv_counts, orig_count, offset, dtype, comm, global_stream, deps);
+            q, send_buf, send_count, recv_buf, recv_counts, offsets, dtype, comm, global_stream, deps);
 #else
         // allgatherv_large is sycl::vec based algorithm
         // when 16-bit datatypes are not supported, gather by int16 instead
@@ -196,16 +176,8 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
         for (size_t i = 0; i < recv_counts.size(); i++) {
             new_recv_counts.push_back(recv_counts[i] * ccl_dtype.size() / 2);
         }
-        e = allgatherv_large(send_buf,
-                             new_send_count,
-                             recv_buf,
-                             new_recv_counts,
-                             orig_count,
-                             offset,
-                             new_dtype,
-                             comm,
-                             global_stream,
-                             deps);
+        e = allgatherv_large(
+            send_buf, new_send_count, recv_buf, new_recv_counts, offsets, new_dtype, comm, global_stream, deps);
 #endif // defined(CCL_SYCL_VEC_SUPPORT_FP16) && defined(CCL_SYCL_VEC_SUPPORT_BF16)
         done = true;
         LOG_DEBUG(
@@ -273,6 +245,11 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
         scaleout_offsets[i] = global_rank * send_count * ccl_dtype.size();
     }
 
+    std::vector<size_t> scaleup_offsets(node_size);
+    for (int i = 0; i < node_size; i++) {
+        scaleup_offsets[i] = i * send_count * ccl_dtype.size();
+    }
+
     void* scaleout_buf = recv_buf;
     sycl::event sycl_ev;
     void* scaleout_send;
@@ -310,8 +287,7 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
                                       pack_count,
                                       scaleout_buf,
                                       recv_scaleout_counts,
-                                      send_count,
-                                      send_offset * ccl_dtype.size(),
+                                      scaleout_offsets,
                                       dtype,
                                       r2r_comm,
                                       iter == 0 ? deps : evs,
@@ -359,8 +335,7 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
                                                 recv_scaleout_counts[i],
                                                 (char*)recv_buf + i * node_size * send_count * ccl_dtype.size(),
                                                 scaleup_counts,
-                                                send_count,
-                                                send_offset * ccl_dtype.size(),
+                                                scaleup_offsets,
                                                 dtype,
                                                 node_comm,
                                                 global_stream,
@@ -378,8 +353,12 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
 
         if (iter < nchunks - 1) {
             send_offset += pack_count;
+            auto add_offset = pack_count * ccl_dtype.size();
             for (int i = 0; i < r2r_size; i++) {
-                scaleout_offsets[i] += pack_count * ccl_dtype.size();
+                scaleout_offsets[i] += add_offset;
+            }
+            for (int i = 0; i < node_size; i++) {
+                scaleup_offsets[i] += add_offset;
             }
         }
     }
@@ -420,7 +399,7 @@ ccl::event allgather_sycl(sycl::queue& q,
     if (is_single_node) {
         LOG_DEBUG("is_single_node");
         return allgather_sycl_single_node(
-            q, send_buf, send_count, recv_buf, recv_counts, send_count, 0, dtype, comm, op_stream, deps, done);
+            q, send_buf, send_count, recv_buf, recv_counts, {}, dtype, comm, op_stream, deps, done);
     }
 
     return allgatherv_sycl_multi_node(
