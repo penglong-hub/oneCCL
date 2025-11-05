@@ -310,18 +310,17 @@ public:
         // Step N
         p_idx = (p_idx - 1) % NRanks;
         peer = (rank + p_idx) % NRanks;
-        ProtoT::loadRecvReduceSendWrtback(ingress,
-                                          localScatterSink[peer][slot][wireId],
-                                          gatherSink[peer][slot][wireId],
-                                          egress,
-                                          wireId,
-                                          peer,
-                                          workElems,
-                                          offset,
-                                          flag,
-                                          slot,
-                                          nelems,
-                                          p2p);
+        ProtoT::loadRecvReduceWrtback(ingress,
+                                      localScatterSink[peer][slot][wireId],
+                                      egress,
+                                      wireId,
+                                      peer,
+                                      workElems,
+                                      offset,
+                                      flag,
+                                      slot,
+                                      nelems,
+                                      p2p);
     }
 
 protected:
