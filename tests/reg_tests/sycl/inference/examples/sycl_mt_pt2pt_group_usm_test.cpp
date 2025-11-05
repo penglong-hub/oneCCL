@@ -144,6 +144,13 @@ void thread_func_pt2pt(thread_params params) {
         }
         ccl::group_end();
 
+        // this is needed to check async pt2pt correctness
+        q.submit([&](handler& h) {
+            h.parallel_for(count, [=](auto id) {
+                send_buf[id] = -1;
+            });
+        });
+
         // 4. Copy results to host for validation
         std::vector<int> host_recv_buf(total_recvcount);
         q.memcpy(host_recv_buf.data(), recv_buf,

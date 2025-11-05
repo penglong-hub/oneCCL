@@ -156,6 +156,7 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
     auto& g = *ccl::global_data::get().shared_data;
     sycl::queue queue = global_stream->get_native_stream();
 
+    const int global_id = comm->global_current_id;
     const int dst = node_comm->rank();
     const int src = peer_rank;
     LOG_DEBUG(
@@ -163,8 +164,8 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
 
     // Check if group API is active
     if (group_impl::is_group_active) {
-        LOG_DEBUG("recv_mt_sycl: using group API path");
-        auto& entry = g.group_buffers[comm->global_current_id][src][dst];
+        LOG_DEBUG("recv_mt_sycl: using group API path src=", src, " dst=", dst);
+        auto& entry = g.group_buffers[global_id][src][dst];
 
         // Phase-1: discovery - register buffer immediately
         if (entry.group_discovery_phase) {
@@ -172,10 +173,10 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
             entry.group_discovery_phase = false;
 
             auto sycl_deps = get_sycl_events(deps);
-            sycl::event e = submit_wait_on_events(queue, sycl_deps);
-            e.wait();
+            entry.recv_ready = submit_wait_on_events(queue, sycl_deps);
 
-            LOG_DEBUG("recv_mt_sycl: discovery register, ptr=", recv_buf);
+            LOG_DEBUG(
+                "recv_mt_sycl: discovery register, ptr=", recv_buf, " src=", src, " dst=", dst);
             entry.buffer_ptr = recv_buf;
             entry.reg_done++; // notify sender that the buffer is registered
 
@@ -186,15 +187,17 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
         // switch discovery flag on for next phase 1
         entry.group_discovery_phase = true;
 
-        // Phase-2: wait for the сopy to be done
-        LOG_DEBUG("recv_mt_sycl: waiting for the copy to be done");
-        while (entry.copy_done.load() < entry.copy_counter)
+        // Phase-2: wait for the copy submission from the sender and then use the event
+        while (entry.copy_submitted.load() < entry.copy_counter)
             ;
-        // also increment local counter for this pair to avoid changing the global one
         entry.copy_counter++;
 
+        auto sycl_deps = get_sycl_events(deps);
+        sycl_deps.emplace_back(entry.copy_event);
+        auto e = submit_wait_on_events(queue, sycl_deps);
+
         done = true;
-        return ccl::event();
+        return ccl::event::create_from_native(e);
     }
 
     // get the operation ID from the shared handshake

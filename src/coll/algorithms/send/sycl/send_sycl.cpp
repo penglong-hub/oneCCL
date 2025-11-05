@@ -155,17 +155,17 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
     auto& g = *ccl::global_data::get().shared_data;
     sycl::queue queue = global_stream->get_native_stream();
 
+    const int global_id = comm->global_current_id;
     const int src = node_comm->rank();
     const int dst = peer_rank;
-    LOG_DEBUG(
-        "send_mt_sycl: src=", src, " dst=", dst, " global_current_id=", comm->global_current_id);
+    LOG_DEBUG("send_mt_sycl: src=", src, " dst=", dst, " global_current_id=", global_id);
 
     // Check if group API is active
     if (group_impl::is_group_active) {
-        LOG_DEBUG("send_mt_sycl: using group API path");
-        auto& entry = g.group_buffers[comm->global_current_id][src][dst];
+        LOG_DEBUG("send_mt_sycl: using group API path src=", src, " dst=", dst);
+        auto& entry = g.group_buffers[global_id][src][dst];
 
-        LOG_DEBUG("send_mt_sycl: waiting for receiver buffer");
+        LOG_DEBUG("send_mt_sycl: waiting for receiver buffer src=", src, " dst=", dst);
         while (entry.reg_done.load() < entry.reg_counter)
             ;
         // also increment local counter for this pair to avoid changing the global one
@@ -174,18 +174,20 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
         void* peer_recv_ptr = entry.buffer_ptr;
 
         auto sycl_deps = get_sycl_events(deps);
+        sycl_deps.emplace_back(entry.recv_ready);
 
         size_t bytes = ccl::get_datatype_size(dtype) * send_count;
-        LOG_DEBUG("send_mt_sycl: submit copy to the receiver buf, bytes=", bytes);
-        sycl::event copy = queue.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
-        copy.wait();
-
-        entry.copy_done++;
-        LOG_DEBUG("send_mt_sycl: notify receiver that the copy is finished, counter=",
-                  entry.copy_done.load());
+        LOG_DEBUG("send_mt_sycl: submit copy to the receiver buf, bytes=",
+                  bytes,
+                  " src=",
+                  src,
+                  " dst=",
+                  dst);
+        entry.copy_event = queue.memcpy(peer_recv_ptr, send_buf, bytes, sycl_deps);
+        entry.copy_submitted++;
 
         done = true;
-        return ccl::event::create_from_native(copy);
+        return ccl::event::create_from_native(entry.copy_event);
     }
 
     // get the operation ID from the shared handshake
