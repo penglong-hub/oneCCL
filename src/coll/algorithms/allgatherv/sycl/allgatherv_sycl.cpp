@@ -372,7 +372,7 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
     return ev;
 }
 
-ccl::event allgather_sycl(sycl::queue& q,
+ccl::event allgather_sycl(sycl::queue q,
                           const void* send_buf,
                           size_t send_count,
                           void* recv_buf,

@@ -211,7 +211,7 @@ ccl::event broadcast_sycl_multi_node(sycl::queue& q,
     return ev;
 }
 
-ccl::event broadcast_sycl(sycl::queue& q,
+ccl::event broadcast_sycl(sycl::queue q,
                           const void* send_buf,
                           void* recv_buf,
                           size_t count,

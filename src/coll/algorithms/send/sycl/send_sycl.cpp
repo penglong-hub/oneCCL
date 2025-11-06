@@ -245,7 +245,7 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
     return ccl::event::create_from_native(copy_event);
 }
 
-ccl::event send_sycl(sycl::queue& q,
+ccl::event send_sycl(sycl::queue q,
                      const void* send_buf,
                      size_t send_count,
                      ccl::datatype dtype,

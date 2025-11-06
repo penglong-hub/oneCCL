@@ -244,7 +244,7 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
     return ccl::event::create_from_native(ret_sycl_event);
 }
 
-ccl::event recv_sycl(sycl::queue& q,
+ccl::event recv_sycl(sycl::queue q,
                      void* recv_buf,
                      size_t count,
                      ccl::datatype dtype,

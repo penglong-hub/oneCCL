@@ -1147,7 +1147,7 @@ ccl::event ccl_allgather(const void* send_buf,
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
         const ccl::vector_class<size_t> recv_counts(comm->size(), count);
-        collective = [=, &q, &deps]() -> ccl::event {
+        collective = [=, &deps]() -> ccl::event {
             bool done = false;
             ccl::event ccl_event = ccl::allgather_sycl(q,
                                                        send_buf,
@@ -1256,7 +1256,7 @@ ccl::event ccl_allgatherv(const void* send_buf,
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::allgatherv_attr>();
-        collective = [=, &q, &deps]() -> ccl::event {
+        collective = [=, &deps]() -> ccl::event {
             bool done = false;
             ccl::event ccl_event = ccl::allgather_sycl(q,
                                                        send_buf,
@@ -1361,7 +1361,7 @@ ccl::event ccl_allreduce(const void* send_buf,
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::allreduce_attr>();
-        collective = [=, &q, &deps]() -> ccl::event {
+        collective = [=, &deps]() -> ccl::event {
             bool done = false;
             ccl::event ccl_event = allreduce_sycl(q,
                                                   send_buf,
@@ -1467,7 +1467,7 @@ ccl::event ccl_alltoall(const void* send_buf,
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::alltoall_attr>();
-        collective = [=, &q, &deps]() -> ccl::event {
+        collective = [=, &deps]() -> ccl::event {
             bool done = false;
             ccl::event ccl_event = ccl::alltoall_sycl(q,
                                                       send_buf,
@@ -1706,7 +1706,7 @@ ccl::event ccl_broadcast(void* buf,
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::broadcast_attr>();
-        collective = [=, &q, &deps]() -> ccl::event {
+        collective = [=, &deps]() -> ccl::event {
             bool done = false;
             ccl::event ccl_event = ccl::broadcast_sycl(
                 q, buf, buf, count, dtype, root, comm, op_stream, dummy_unused_attr, deps, done);
@@ -1802,7 +1802,7 @@ ccl::event ccl_broadcast(void* send_buf,
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::broadcast_attr>();
-        collective = [=, &q, &deps]() -> ccl::event {
+        collective = [=, &deps]() -> ccl::event {
             bool done = false;
             ccl::event ccl_event = ccl::broadcast_sycl(q,
                                                        send_buf,
@@ -1974,7 +1974,7 @@ ccl::event ccl_reduce_scatter(const void* send_buf,
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
-        collective = [=, &q, &deps]() -> ccl::event {
+        collective = [=, &deps]() -> ccl::event {
             bool done = false;
             ccl::event ccl_event = reduce_scatter_sycl(q,
                                                        send_buf,
@@ -2079,7 +2079,7 @@ ccl::event ccl_recv(void* recv_buf,
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
-        recv_operation = [=, &q, &deps]() -> ccl::event {
+        recv_operation = [=, &deps]() -> ccl::event {
             bool done = false;
             ccl::event ccl_event = recv_sycl(q,
                                              recv_buf,
@@ -2183,7 +2183,7 @@ ccl::event ccl_send(const void* send_buf,
         ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
         auto q = op_stream->get_native_stream();
         auto dummy_unused_attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
-        send_operation = [=, &q, &deps]() -> ccl::event {
+        send_operation = [=, &deps]() -> ccl::event {
             bool done = false;
             ccl::event ccl_event = send_sycl(q,
                                              send_buf,

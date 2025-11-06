@@ -40,7 +40,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
                                       bool& done,
                                       sycl_coll_scaleup_attr coll_attr = {});
 
-ccl::event allgather_sycl(sycl::queue& q,
+ccl::event allgather_sycl(sycl::queue q,
                           const void* send_buf,
                           size_t send_count,
                           void* recv_buf,

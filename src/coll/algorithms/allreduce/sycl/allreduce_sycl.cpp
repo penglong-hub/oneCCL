@@ -702,7 +702,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
     return ev;
 }
 
-event allreduce_sycl(sycl::queue& q,
+event allreduce_sycl(sycl::queue q,
                      const void* send_buf,
                      void* recv_buf,
                      size_t count,

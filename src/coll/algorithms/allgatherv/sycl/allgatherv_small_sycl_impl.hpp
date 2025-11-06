@@ -121,8 +121,6 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
                                  ccl_comm* comm,
                                  ccl_stream* global_stream,
                                  const ccl::vector_class<ccl::event>& deps) {
-    //sycl::queue q = global_stream->get_native_stream();
-
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const size_t dsize = ccl_dtype.size();
 

@@ -97,7 +97,7 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
     return e;
 }
 
-ccl::event alltoall_sycl(sycl::queue& q,
+ccl::event alltoall_sycl(sycl::queue q,
                          const void* send_buf,
                          void* recv_buf,
                          size_t count,
