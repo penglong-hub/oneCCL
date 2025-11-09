@@ -179,6 +179,7 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
                                         const std::vector<sycl::event> &dep_events) {
     constexpr size_t wg_size = 32;
     constexpr size_t sg_size = 32;
+    const size_t tmp_buf_size = ccl_tmp_bufs::buf_size;
     const size_t bytes = dsize * count;
     bool upsize = ccl::global_data::env().sycl_kernel_memcpy_upsize;
     if (upsize) {
@@ -201,7 +202,7 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
             }
         };
         auto kernel_memcpy_captured_typed =
-            [&q, &dep_events, recv_buf, send_buf_idx_ptr, recv_buf_idx_ptr]<typename Type>(
+            [&q, &dep_events, recv_buf, send_buf_idx_ptr, recv_buf_idx_ptr, tmp_buf_size]<typename Type>(
                 const Type *send_buf, size_t bytes) {
                 const size_t items = bytes / sizeof(Type);
                 const size_t nof_workgroups = items / wg_size + 1;
@@ -215,10 +216,10 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
                             if (idx < items) {
                                 size_t offset_recv_items =
                                     (recv_buf_idx_ptr ? *recv_buf_idx_ptr : 0) *
-                                    ccl_tmp_bufs::buf_size / sizeof(Type);
+                                    tmp_buf_size / sizeof(Type);
                                 size_t offset_send_items =
                                     (send_buf_idx_ptr ? *send_buf_idx_ptr : 0) *
-                                    ccl_tmp_bufs::buf_size / sizeof(Type);
+                                    tmp_buf_size / sizeof(Type);
                                 Type *recv_buf_offset =
                                     static_cast<Type *>(recv_buf) + offset_recv_items;
                                 const Type *send_buf_offset =
@@ -228,7 +229,7 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
                         });
                 });
             };
-        auto kernel_memcpy_captured = [ptr_to_datasize, &kernel_memcpy_captured_typed](
+        auto kernel_memcpy_captured = [ptr_to_datasize, &kernel_memcpy_captured_typed, tmp_buf_size](
                                           const void *send_buf, void *recv_buf, size_t bytes) {
             const void *send_ptr_end = (static_cast<const uint8_t *>(send_buf) + bytes);
             size_t start_send_size = ptr_to_datasize(send_buf);
@@ -274,9 +275,9 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
                     size_t idx = it.get_global_linear_id();
                     if (idx < bytes) {
                         size_t offset_recv_bytes =
-                            (recv_buf_idx_ptr ? *recv_buf_idx_ptr : 0) * ccl_tmp_bufs::buf_size;
+                            (recv_buf_idx_ptr ? *recv_buf_idx_ptr : 0) * tmp_buf_size;
                         size_t offset_send_bytes =
-                            (send_buf_idx_ptr ? *send_buf_idx_ptr : 0) * ccl_tmp_bufs::buf_size;
+                            (send_buf_idx_ptr ? *send_buf_idx_ptr : 0) * tmp_buf_size;
                         void *recv_buf_offset = static_cast<void *>(
                             static_cast<uint8_t *>(recv_buf) + offset_recv_bytes);
                         const void *send_buf_offset = static_cast<const void *>(
@@ -577,13 +578,14 @@ inline sycl::event pre_operation_invoke(sycl::queue &q,
     constexpr int wg_size = SGS, sg_size = SGS;
     const size_t kernel_threads = count / VS + count % VS;
     const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
+    const size_t tmp_buf_size = ccl_tmp_bufs::buf_size;
     return q.submit([=](sycl::handler &h) {
         h.depends_on(dep_events);
         h.parallel_for<oneccl_pre_operation<T, VS, SGS>>(
             sycl::nd_range<1>(kernel_size, wg_size), [=](sycl::nd_item<1> it) {
                 void *buf_local = buf;
                 if (is_recording) {
-                    size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                    size_t offset_bytes = *tmp_buf_idx * tmp_buf_size;
                     buf_local = (void *)((uintptr_t)buf + offset_bytes);
                 }
                 pre_operation<T, VS>(buf_local, count, reduction, it);

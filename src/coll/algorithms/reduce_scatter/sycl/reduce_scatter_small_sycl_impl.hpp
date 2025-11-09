@@ -25,6 +25,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     const size_t dsize = ccl_dtype.size();
+    const size_t tmp_buf_size = ccl_tmp_bufs::buf_size;
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int comm_size = node_comm->size();
@@ -121,7 +122,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                 auto local_tmp_buf_cpy = local_tmp_buf;
                                 auto remote_ptrs_offset_cpy = remote_ptrs_offset;
                                 if (is_recording) {
-                                    size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                                    size_t offset_bytes = *tmp_buf_idx * tmp_buf_size;
                                     local_tmp_buf_cpy =
                                         static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
                                     for (size_t rem_idx = 0; rem_idx < remote_ptrs_offset.size(); ++rem_idx) {
@@ -161,7 +162,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
                                 auto local_tmp_buf_cpy = local_tmp_buf;
                                 auto remote_ptrs_offset_cpy = remote_ptrs_offset;
                                 if (is_recording) {
-                                    size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                                    size_t offset_bytes = *tmp_buf_idx * tmp_buf_size;
                                     local_tmp_buf_cpy =
                                         static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
                                     for (size_t rem_idx = 0; rem_idx < remote_ptrs_offset.size(); ++rem_idx) {
