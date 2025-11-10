@@ -307,11 +307,11 @@ struct __Matrix {
     static_assert(sizeof(sycl::vec<T, N>) / sizeof(uint32_t) == NumRegs);
     using rawType = sycl::vec<uint32_t, sizeof(sycl::vec<T, N>) / sizeof(uint32_t)>;
 
-    inline typename sycl::vec<T, N>::vector_t& getStorage() {
-        return reinterpret_cast<typename sycl::vec<T, N>::vector_t&>(registerImage_);
+    inline typename sycl::vec<T, N>& getStorage() {
+        return reinterpret_cast<typename sycl::vec<T, N>&>(registerImage_);
     }
-    inline const typename sycl::vec<T, N>::vector_t& getStorage() const {
-        return reinterpret_cast<const typename sycl::vec<T, N>::vector_t&>(registerImage_);
+    inline const typename sycl::vec<T, N>& getStorage() const {
+        return reinterpret_cast<const typename sycl::vec<T, N>&>(registerImage_);
     }
     inline typename sycl::vec<T, N>& getImage() {
         return registerImage_;
@@ -321,11 +321,11 @@ struct __Matrix {
     }
 
     /* XXX: Generate unecessary copy ??? */
-    // inline typename rawType::vector_t& getRawStorage() {
-    //   return reinterpret_cast<typename rawType::vector_t&>(registerImage_);
+    // inline typename rawType& getRawStorage() {
+    //   return reinterpret_cast<typename rawType&>(registerImage_);
     // }
-    // inline const typename rawType::vector_t& getRawStorage() const {
-    //   return reinterpret_cast<const typename rawType::vector_t&>(registerImage_);
+    // inline const typename rawType& getRawStorage() const {
+    //   return reinterpret_cast<const typename rawType&>(registerImage_);
     // }
 
     __Matrix() = default;
