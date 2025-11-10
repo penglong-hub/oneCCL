@@ -4,6 +4,16 @@
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 
+// Kernel name templates for allgatherv_large
+template <typename T, int vec_size, int GPUS>
+class oneccl_allgatherv_large_ipc {};
+
+template <typename T, int vec_size, int GPUS>
+class oneccl_allgatherv_large_main {};
+
+template <typename T, int vec_size, int GPUS>
+class oneccl_allgatherv_large_epilogue {};
+
 template <typename T>
 ccl::event allgatherv_large_impl_ipc_ce(sycl::queue& q,
                                         const void* send_buf,
@@ -183,7 +193,7 @@ ccl::event allgatherv_large_impl_ipc(sycl::queue& q,
         h.depends_on(barrier_event1);
         static_for_each_gpu(
             [&]<int GPUS>() {
-                h.parallel_for(
+                h.parallel_for<oneccl_allgatherv_large_ipc<T, vec_size, GPUS>>(
                     sycl::nd_range<1>(kernel_size, work_group_size),
                     [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                         read_write<T, GPUS, vec_size>(local_peer_even_ptrs,
@@ -350,7 +360,7 @@ ccl::event allgatherv_large_impl_tmp(sycl::queue& q,
             h.depends_on(barrier_event1);
             static_for_each_gpu(
                 [&]<int GPUS>() {
-                    h.parallel_for(
+                    h.parallel_for<oneccl_allgatherv_large_main<T, vec_size, GPUS>>(
                         sycl::nd_range<1>(kernel_size, work_group_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                             read_write<T, GPUS, vec_size>(local_peer_even_ptrs,
@@ -438,7 +448,7 @@ ccl::event allgatherv_large_impl_tmp(sycl::queue& q,
 
                     static_for_each_gpu(
                         [&]<int GPUS>() {
-                            h.parallel_for(
+                            h.parallel_for<oneccl_allgatherv_large_epilogue<T, vec_size, GPUS>>(
                                 sycl::nd_range<1>(kernel_size, work_group_size),
                                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(work_group_size)]] {
                                     copy_data<T, GPUS, vec_size>(

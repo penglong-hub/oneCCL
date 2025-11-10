@@ -4,6 +4,10 @@
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/sycl_coll_base.hpp"
 
+// Kernel name template for allgatherv_small
+template <typename T, int VS, int SGS, int LB, int GB, int TILES>
+class oneccl_allgatherv_small_gather {};
+
 template <typename T, int N>
 inline void gather_kernel(std::array<void*, MAX_NODE_RANKS> out,
                           std::array<void*, MAX_NODE_RANKS> in,
@@ -204,7 +208,7 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
             h.depends_on(sycl_deps);
             static_for_each_tile(
                 [&]<int TILES>() {
-                    h.parallel_for(
+                    h.parallel_for<oneccl_allgatherv_small_gather<T, VS, SGS, LB, GB, TILES>>(
                         sycl::nd_range<1>(kernel_size, wg_size),
                         [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                             auto local_tmp_buf_cpy = local_tmp_buf;

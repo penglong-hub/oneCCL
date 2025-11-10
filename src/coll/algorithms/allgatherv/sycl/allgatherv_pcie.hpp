@@ -5,6 +5,9 @@
 #include "coll/algorithms/utils/tvisa/include/gen_visa_templates.hpp"
 #include "coll/algorithms/utils/transmit/transmit.hpp"
 
+template <typename T, template <typename, int> class Proto, int SubGroupSize>
+class oneccl_allgatherv_pcie {};
+
 template <typename T,
           template <typename, int>
           class Proto,
@@ -86,7 +89,8 @@ struct AllGather {
         done = true;
 
         e = queue.submit([&](sycl::handler& cgh) {
-            cgh.parallel_for(offload.getLaunchParam(step), offload);
+            cgh.parallel_for<class oneccl_allgatherv_pcie<T, Proto, SubGroupSize>>(offload.getLaunchParam(step),
+                                                                                   offload);
         });
         return e;
     }
