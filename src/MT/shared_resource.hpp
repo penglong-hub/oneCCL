@@ -43,8 +43,11 @@ struct op_id_entry {
 struct group_buffer_entry {
     void *buffer_ptr = nullptr;
     bool group_discovery_phase{ true };
-    std::atomic<int> copy_done{ 0 }, reg_done{ 0 }; //signaling counters
+    std::atomic<int> copy_submitted{ 0 }, reg_done{ 0 }; //signaling counters
     int copy_counter = 1, reg_counter = 1; // checking counters
+#ifdef CCL_ENABLE_SYCL
+    sycl::event recv_ready, copy_event;
+#endif // CCL_ENABLE_SYCL
 };
 
 class shared_resources {
