@@ -244,4 +244,38 @@ struct ProtoBase {
         auto *ptr = outbuf + peer * workElems + offset;
         storeOutput(ptr, v, nelems);
     }
+
+    static inline void loadRecvReduceWrtback(T *inbuf,
+                                             T *recvbuf,
+                                             T *outbuf,
+                                             int wireId,
+                                             int peer,
+                                             ssize_t workElems,
+                                             size_t offset,
+                                             uint32_t flag,
+                                             uint32_t slot,
+                                             ssize_t nelems,
+                                             bool p2p) {
+        message_t v;
+        message_t messages;
+
+        auto *ptr = inbuf + peer * workElems + offset;
+        loadInput(v, ptr, nelems);
+
+        bool retry;
+        sbarrier_wait_compat(p2p);
+        do {
+            retry = false;
+            retry |= recvMessages(messages, recvbuf, flag);
+        } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
+
+        shuffleData(v);
+        accumMessages(v, messages);
+
+        insertFlags(v, flag);
+        restoreData(v);
+
+        ptr = outbuf + offset;
+        storeOutput(ptr, v, nelems);
+    }
 };
