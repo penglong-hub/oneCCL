@@ -162,6 +162,11 @@ sycl::event arc_ll256_allreduce(const void *src,
     /* To avoid pattern not changed when "iters" is 1 */
     pattern_t pattern_prefix = ++pattern_counter << 16;
 
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
+
     sycl_e = q.submit([&](auto &h) {
         //using namespace sycl::ext::intel::experimental::esimd;
 
@@ -374,10 +379,20 @@ sycl::event arc_ll256_allreduce(const void *src,
             });
     });
 
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
+    }
+
     if (reduction == ccl::reduction::avg) {
         std::vector<sycl::event> evs;
         evs.push_back(sycl_e);
         sycl_e = sycl_average(q, dst, count, comm_size, dtype, evs);
+    }
+
+    if (comm->is_multi_thread_instance() == true) {
+        pthread_barrier_wait(
+            &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
     }
 
     return sycl_e;

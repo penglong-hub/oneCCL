@@ -66,7 +66,9 @@ void thread_func(thread_params params) {
 
     if (debug) {
         std::lock_guard<std::mutex> lock(mu);
-        std::cout << "Created comm for global_thread_id " << global_thread_id << std::endl;
+        std::cout << "Created comm for global_thread_id " << global_thread_id
+                  << ", rank_in_group=" << rank_in_group << ", group_size=" << group_size
+                  << std::endl;
     }
 
     buf_allocator<int> allocator(q);
@@ -105,6 +107,12 @@ void thread_func(thread_params params) {
     deps.push_back(ccl::create_event(e));
 
     // Perform allreduce
+    if (debug) {
+        std::lock_guard<std::mutex> lock(mu);
+        std::cout << "Thread " << global_thread_id << " starting allreduce with count=" << count
+                  << " (size=" << count * sizeof(int32_t) << " bytes)..." << std::endl;
+    }
+
     auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
     ccl::allreduce(send_buf,
                    recv_buf,
@@ -116,6 +124,11 @@ void thread_func(thread_params params) {
                    attr,
                    deps)
         .wait();
+
+    if (debug) {
+        std::lock_guard<std::mutex> lock(mu);
+        std::cout << "Thread " << global_thread_id << " completed allreduce!" << std::endl;
+    }
 
     // Verify the receive buffer
     buffer<int> check_buf1(count);
@@ -235,6 +248,16 @@ int main(int argc, char* argv[]) {
         queues.push_back(sycl::queue(context, device, { sycl::property::queue::in_order() }));
     }
 
+    std::cout << "Found " << devices.size() << " GPU devices, creating " << threads_num
+              << " threads" << std::endl;
+
+    // Ensure we have enough devices for the number of threads
+    if (devices.size() < threads_num) {
+        std::cerr << "Error: Not enough GPU devices (" << devices.size()
+                  << ") for the number of threads (" << threads_num << ")" << std::endl;
+        return 1;
+    }
+
     // Execute task based on task_name
     auto execute_task = [&](auto thread_groups, auto kvss) {
         std::vector<std::thread> threads;
@@ -248,7 +271,14 @@ int main(int argc, char* argv[]) {
     };
 
     if (task_name == "single_group") {
-        std::vector<std::vector<int>> thread_groups{ std::vector{ 0, 1, 2, 3 } };
+        std::vector<std::vector<int>> thread_groups;
+        // Create a single group containing all thread indices
+        std::vector<int> group;
+        for (int i = 0; i < threads_num; ++i) {
+            group.push_back(i);
+        }
+        thread_groups.push_back(group);
+
         std::vector<ccl::shared_ptr_class<ccl::kvs>> kvss = { ccl::create_main_kvs() };
         execute_task(thread_groups, kvss);
     }
@@ -265,6 +295,7 @@ int main(int argc, char* argv[]) {
         for (size_t i = 0; i < 6; i++) {
             kvss.push_back(ccl::create_main_kvs());
         }
+
         execute_task(thread_groups, kvss);
     }
 
