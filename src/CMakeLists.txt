@@ -71,7 +71,9 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/broadcast/sycl/broadcast_scaleout_sycl.cpp
 
         coll/algorithms/recv/sycl/recv_sycl.cpp
+        coll/algorithms/recv/sycl/recv_pcie.cpp
         coll/algorithms/send/sycl/send_sycl.cpp
+        coll/algorithms/send/sycl/send_pcie.cpp
 
         coll/algorithms/utils/sycl_coll_base.cpp
         coll/algorithms/utils/sycl_pipe_send.cpp

@@ -34,6 +34,7 @@ struct AllReduce {
               transmit(nranks,
                        input,
                        output,
+                       NULL,
                        scatterBuf,
                        gatherBuf,
                        peerBuf0,

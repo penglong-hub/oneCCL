@@ -5,7 +5,7 @@ struct Rt64_PCIE
         : public ProtoBase<T, SubGroupSize, sycl::vec<uint32_t, 4>, Rt64_PCIE<T, SubGroupSize>> {
     using message_t = sycl::vec<uint32_t, 4>;
 #if defined(__SYCL_DEVICE_ONLY__)
-    using inner_t = message_t;
+    using inner_t = message_t::vector_t;
 #endif
     constexpr static size_t wireCapacity = SubGroupSize * sizeof(message_t) / 2;
     constexpr static size_t wireTransSize = SubGroupSize * sizeof(message_t);

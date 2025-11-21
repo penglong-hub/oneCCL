@@ -51,6 +51,12 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
         return ccl::event::create_from_native(ack_event);
     }
 
+    if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device())) &&
+        !group_impl::is_group_active) {
+        ccl::event e = recv_ll(recv_buf, count, dtype, peer_rank, comm, global_stream, deps, done);
+        return e;
+    }
+
     const std::vector<ze_handle_exchange_entry::mem_desc_t> buffer = {
         { recv_buf, ccl::ze::ipc_mem_type::memory }
     };
