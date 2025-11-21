@@ -21,6 +21,15 @@ struct Rt64_PCIE
     constexpr static auto CommWriteCacheCtrl = CacheCtrl::L1UC_L3UC;
 #endif
 
+    static inline void loadByByte(message_t &v, T *src, int bytes) {
+        sycl::vec<uint8_t, 16> raw((uint8_t)0);
+        uint8_t *raw_src = reinterpret_cast<uint8_t*>(src);
+        for (int j = 0; j<bytes; ++j) {
+            raw[j] = raw_src[j];
+        }
+        v = sycl::bit_cast<message_t>(raw);
+    }
+
     // load first row of registers
     template <int unroll>
     static inline void loadInput(message_t (&v)[unroll], T *src, int nElt) {
@@ -31,7 +40,8 @@ struct Rt64_PCIE
 #pragma unroll
         for (int i = 0; i < unroll; ++i) {
             auto off = i * wireCapacityInType + local_off;
-            if (off < nElt) {
+            int nEltToLoad = nElt - off;
+            if (nEltToLoad >= (int)(sizeof(message_t) / 2 / sizeof(T))) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
                 if constexpr (SubGroupSize == 16)
                     asm volatile("\n" // Add this partial load to tvisa
@@ -44,6 +54,8 @@ struct Rt64_PCIE
                                  : "=rw"(reinterpret_cast<inner_t &>(v[i]))
                                  : "rw"(src + off));
 #endif
+            } else {
+                loadByByte(v[i], src+off, nEltToLoad*sizeof(T));
             }
         }
     }
@@ -52,8 +64,9 @@ struct Rt64_PCIE
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int off = lid * sizeof(message_t) / 2 / sizeof(T);
+        int nEltToLoad = nElt - off;
 
-        if (off < nElt) {
+        if (nEltToLoad >= (int)(sizeof(message_t) / 2 / sizeof(T))) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
             if constexpr (SubGroupSize == 16)
                 asm volatile("\n" // Add this partial load to tvisa
@@ -66,6 +79,8 @@ struct Rt64_PCIE
                              : "=rw"(reinterpret_cast<inner_t &>(v))
                              : "rw"(src + off));
 #endif
+        } else {
+            loadByByte(v, src+off, nEltToLoad*sizeof(T));
         }
     }
 
@@ -179,6 +194,14 @@ struct Rt64_PCIE
 #endif
     }
 
+    static inline void storeByByte(T *dst, message_t &v, int bytes) {
+        auto dst_bytes = reinterpret_cast<uint8_t*>(dst);
+        auto v_raw = sycl::bit_cast<sycl::vec<uint8_t, 16>>(v);
+        for (int j = 0; j < bytes; ++j) {
+            dst_bytes[j] = v_raw[j];
+        }
+    }
+
     template <int unroll>
     static inline void storeOutput(T *dst, message_t (&v)[unroll], int nElt) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
@@ -187,7 +210,8 @@ struct Rt64_PCIE
 #pragma unroll
         for (int i = 0; i < unroll; ++i) {
             auto off = i * wireCapacityInType + local_off;
-            if (off < nElt) {
+            ssize_t nEltToStore = nElt - off;
+            if (nEltToStore >= (int)(sizeof(message_t) / 2 / sizeof(T))) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
                 if constexpr (SubGroupSize == 16)
                     asm volatile(
@@ -200,6 +224,8 @@ struct Rt64_PCIE
                         "lsc_store.ugm.df.df (M1, 32) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
                         "rw"(reinterpret_cast<inner_t &>(v[i])));
 #endif
+            } else {
+                storeByByte(dst+off, v[i], nEltToStore*sizeof(T));
             }
         }
     }
@@ -208,7 +234,8 @@ struct Rt64_PCIE
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int off = lid * sizeof(message_t) / 2 / sizeof(T);
-        if (off < nElt) {
+        ssize_t nEltToStore = nElt - off;
+        if (nEltToStore >= (int)(sizeof(message_t) / 2 / sizeof(T))) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
             if constexpr (SubGroupSize == 16)
                 asm volatile(
@@ -221,6 +248,8 @@ struct Rt64_PCIE
                     "lsc_store.ugm.df.df (M1, 32) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
                     "rw"(reinterpret_cast<inner_t &>(v)));
 #endif
+        } else {
+            storeByByte(dst+off, v, nEltToStore*sizeof(T));
         }
     }
 

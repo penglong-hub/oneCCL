@@ -128,6 +128,9 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
                           dtype,
                           " done");
                 return e;
+            } else {
+                CCL_THROW("FALLBACK OCCURS");
+                assert(false);
             }
         }
         // ARC 770 does not support fp64

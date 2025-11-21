@@ -35,7 +35,10 @@ struct AllReduce {
               T* const peerBuf0[],
               T* const peerBuf1[],
               bool p2p)
-            : workSize(calcWorkSize(input, output, nelems * sizeof(T), nranks)),
+            : rank(rank),
+              nRanks(nranks),
+              workSize(calcWorkSize(input, output, nelems * sizeof(T), nranks)),
+              workSizeExactBytes(nelems * sizeof(T)),
               transmit(nranks,
                        input,
                        output,
@@ -147,13 +150,25 @@ struct AllReduce {
             auto wireOff = wireId_x * ProtoT::wireCapacity + gOff;
 
             ssize_t workLeft = workSize - wireOff;
+            // total work - work consumed by all ranks up to this one - work consumed by all subgroups within this rank
+            ssize_t gOffRank = gOff * nRanks;
+            ssize_t lRank = wireId_x*ProtoT::wireCapacity;
+            ssize_t workLeftExactBytes = workSizeExactBytes - gOffRank - lRank;
+
 #if defined(__enable_device_verbose__)
             auto local_id = pos.get_sub_group().get_local_id()[0];
             if (local_id == 0)
                 sycl::ext::oneapi::experimental::printf(
-                    "wireOff %d, workLeft %ld, wireId %d\n", wireOff, workLeft, wireId_x);
+                    "wireOff %d, workLeft %ld, workLeftExactBytes: %ld, wireId %d, workSizeExactBytes %ld, rank %d, gOff %ld\n",
+                    wireOff,
+                    workLeft,
+                    workLeftExactBytes,
+                    wireId_x,
+                    workSizeExactBytes,
+                    rank,
+                    gOff);
 #endif
-            const_cast<TransmitT*>(&transmit)->runAllreduce(wireOff, tOff, workLeft);
+            const_cast<TransmitT*>(&transmit)->runAllreduce(wireOff, tOff, workLeft, workLeftExactBytes);
         }
     }
 
@@ -168,15 +183,12 @@ private:
         auto msgSize = divUp(size, sizeof(message_t));
         auto chunkSize = divUp(msgSize, nChunks);
 
-        if (msgSize * sizeof(message_t) != size || chunkSize * sizeof(message_t) * nChunks > size) {
-            //throw std::logic_error("We don't support non-even divide yet");
-            return 0;
-        }
-
-        // TODO: Production logic needs every rank chunk
         return chunkSize * sizeof(message_t);
     }
 
+    size_t rank;
+    size_t nRanks;
     ssize_t workSize;
+    ssize_t workSizeExactBytes;
     TransmitT transmit;
 };

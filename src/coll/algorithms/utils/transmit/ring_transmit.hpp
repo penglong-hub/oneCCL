@@ -89,7 +89,7 @@ public:
         localGatherSink = reinterpret_cast<ringPtr>((uintptr_t)gatherBuf);
     }
 
-    inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft, ssize_t workLeftExactBytes) {
         if (workLeft <= 0) {
             // threads without work paticipate in exactly same number of
             // barrier as those threads with actual work
@@ -114,11 +114,12 @@ public:
         auto offset = inputOffset / sizeof(T);
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
-        auto nelems = workLeft / sizeof(T);
         auto offset_ptr = has_offsets ? offsets : NULL;
 
         uint32_t p_idx = 0;
         int peer = (rank + p_idx) % nRanks;
+        ssize_t to_deduct = workElems;
+        auto nelems = workLeftExactBytes / sizeof(T);
 
         // Step 0
         ProtoT::send(ingress,
@@ -129,7 +130,8 @@ public:
                      offset,
                      flag,
                      slot,
-                     nelems,
+                     nelems - peer * to_deduct,
+                     // nelems,
                      p2p);
 
         // Step 1 to N-1
@@ -146,7 +148,8 @@ public:
                                        offset,
                                        flag,
                                        slot,
-                                       nelems,
+                                       nelems - peer * to_deduct,
+                                       // nelems,
                                        p2p);
         }
 
@@ -163,7 +166,8 @@ public:
                                           offset,
                                           flag,
                                           slot,
-                                          nelems,
+                                          nelems - peer * to_deduct,
+                                          // nelems,
                                           p2p);
 
         // write back
@@ -181,7 +185,8 @@ public:
                                     offset,
                                     flag,
                                     slot,
-                                    nelems,
+                                    nelems - peer * to_deduct,
+                                    // nelems,
                                     p2p);
         }
 
@@ -196,7 +201,8 @@ public:
                             offset,
                             flag,
                             slot,
-                            nelems,
+                            nelems - peer * to_deduct,
+                            // nelems,
                             p2p);
     }
 
