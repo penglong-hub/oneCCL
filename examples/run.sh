@@ -428,6 +428,13 @@ run()
             ccl_base_env+=" CCL_ZE_DISABLE_FAMILY_CHECK=1"
         fi
         ccl_base_env+=" OverrideDefaultFP64Settings=1 IGC_EnableDPEmulation=1"
+        
+        #MLSL-3883
+        if [ "${DASHBOARD_PLATFORM_HW_DISCRETE_GPU}" == "arcb" ]
+        then
+            # atomics do not work at arcb
+            ccl_base_env+=" CCL_SYCL_CCL_BARRIER=1"
+        fi
 
         # removed ZE_ENABLE_VALIDATION_LAYER=1 as a w/a https://jira.devtools.intel.com/browse/MLSL-2149
         ccl_base_env+="  ZE_ENABLE_PARAMETER_VALIDATION=1"
