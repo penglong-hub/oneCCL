@@ -34,7 +34,7 @@ inline sycl::event allgatherv_ring_blocking(sycl::queue& q,
     }
 
     bool in_place = ccl::is_allgatherv_inplace(
-        send_buf, send_count, recv_buf, recv_counts.data(), ccl_dtype.size(), rank, world);
+        send_buf, send_count, recv_buf, recv_counts.data(), offsets.data(), ccl_dtype.size(), rank, world);
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
@@ -125,7 +125,7 @@ inline sycl::event allgatherv_ring_nonblocking(sycl::queue& q,
     }
 
     bool in_place = ccl::is_allgatherv_inplace(
-        send_buf, send_count, recv_buf, recv_counts.data(), ccl_dtype.size(), rank, world);
+        send_buf, send_count, recv_buf, recv_counts.data(), offsets.data(), ccl_dtype.size(), rank, world);
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
