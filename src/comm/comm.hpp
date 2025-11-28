@@ -297,7 +297,9 @@ private:
             sycl::free(ptr, *free_q.get());
         }
         else {
-            LOG_WARN("internal error, memory leak occurs");
+            if (ptr) {
+                LOG_WARN("internal error, memory leak occurs");
+            }
         }
     }
     std::shared_ptr<sycl::queue> free_q;
