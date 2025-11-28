@@ -194,17 +194,16 @@ struct alignas(CACHELINE_SIZE) ccl_large_tmp_bufs {
 class alignas(CACHELINE_SIZE) ccl_tmp_bufs {
 public:
     ccl_tmp_bufs() {
-        for (int i = 0; i < buf_count; i++)
-            tmp_bufs[i] = NULL;
+        set_ptrs_to_null();
     }
 
     ~ccl_tmp_bufs() {
-        if (tmp_bufs[0]) {
-            ZE_CALL(zeMemFree, (context, tmp_bufs[0]));
-            tmp_bufs[0] = NULL;
-        }
+        free_ptr(tmp_bufs[0]);
+        free_ptr(tmp_bufs_gpu[0]);
+        free_ptr(tmp_bufs_gpu_index);
+        free_ptr(tmp_bufs_gpu_secondary_index);
+        set_ptrs_to_null();
     }
-
     // to avoid data race towards the end of a collective and starting of
     // next collective we use different buffers on consecutive collectives.
     static constexpr int buf_count = 2;
@@ -214,6 +213,7 @@ public:
     void set_tmp_buf_idx(int* ptr, int* secondary_ptr) {
         tmp_bufs_gpu_index = ptr;
         tmp_bufs_gpu_secondary_index = secondary_ptr;
+        check_free_queue();
     }
 
     int* get_tmp_buf_idx() {
@@ -226,17 +226,16 @@ public:
 
     void set_tmp_buf(void* ptr, int idx) {
         tmp_bufs[idx] = ptr;
-        if (idx == 0) {
-            ze_device_handle_t dev{};
-            ze_memory_allocation_properties_t mem_alloc_props{};
-            if (!ccl::ze::get_buffer_context_and_device(ptr, &context, &dev, &mem_alloc_props)) {
-                CCL_THROW("unable to get context from ptr\n");
-            }
-        }
+        check_free_queue();
+    }
+
+    void set_free_queue(sycl::queue& q) {
+        this->free_q = std::make_shared<sycl::queue>(q);
     }
 
     void set_tmp_buf_gpu(void* ptr, int idx) {
         tmp_bufs_gpu[idx] = ptr;
+        check_free_queue();
     }
 
     void set_remote_tmp_bufs(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
@@ -278,7 +277,30 @@ public:
     }
 
 private:
-    ze_context_handle_t context;
+    void set_ptrs_to_null() {
+        for (int i = 0; i < buf_count; i++) {
+            tmp_bufs[i] = NULL;
+            tmp_bufs_gpu[i] = NULL;
+        }
+        tmp_bufs_gpu_index = NULL;
+        tmp_bufs_gpu_secondary_index = NULL;
+    }
+
+    void check_free_queue() {
+        if (!free_q) {
+            CCL_THROW("free_queue not set, memory leak might occur\n");
+        }
+    }
+    void free_ptr(void* ptr) {
+        if (free_q) {
+            // sycl::free accepts nullptr, no need to check
+            sycl::free(ptr, *free_q.get());
+        }
+        else {
+            LOG_WARN("internal error, memory leak occurs");
+        }
+    }
+    std::shared_ptr<sycl::queue> free_q;
     void* tmp_bufs[buf_count];
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs[buf_count];
     int *tmp_bufs_gpu_index, *tmp_bufs_gpu_secondary_index;
@@ -436,6 +458,10 @@ public:
 
     int* get_tmp_buf_secondary_idx() {
         return m_tmp_buf.get_tmp_buf_secondary_idx();
+    }
+
+    void set_free_queue(sycl::queue& q) {
+        m_tmp_buf.set_free_queue(q);
     }
 
     void set_tmp_buf(void* ptr, int idx) {
@@ -823,6 +849,9 @@ public:
         return comm_impl->get_tmp_buf_secondary_idx();
     }
 
+    void set_free_queue(sycl::queue& q) {
+        comm_impl->set_free_queue(q);
+    }
     void set_tmp_buf(void* ptr, int idx) {
         comm_impl->set_tmp_buf(ptr, idx);
     }
