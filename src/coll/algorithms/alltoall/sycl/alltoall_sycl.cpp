@@ -1,5 +1,7 @@
 #include "coll/algorithms/alltoall/sycl/alltoall_sycl.hpp"
 #include "coll/algorithms/alltoall/sycl/alltoall_ll256.hpp"
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/algorithms/utils/transmit/transmit.hpp"
 
 namespace ccl {
 namespace v1 {
@@ -43,11 +45,41 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
         return ccl::event::create_from_native(sycl_e);
     }
 
+    // PCIe ring LL256
     if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device())) &&
-        ccl::global_data::env().sycl_enable_arc_alltoall_ll) {
+        ccl::global_data::env().sycl_alltoall_tmp_buf) {
         ccl::event e;
+        if (!ccl::global_data::env().sycl_enable_arc_alltoall_ll) {
+            int node_size = comm->size();
+            size_t max_pack_count;
+
+            if (send_buf != recv_buf) {
+                q.memcpy(recv_buf, send_buf, count * ccl_dtype.size() * node_size);
+            }
+
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_begin("alltoall_ll", "send_size", count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
+            LOG_DEBUG("invoking alltoall LL256 kernel alltoall_ll, count:",
+                      count,
+                      " datatype: ",
+                      dtype);
+            e = alltoall_ll(
+                (char*)send_buf, (char*)recv_buf, count, dtype, comm, global_stream, deps, done);
+
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
+            if (done) {
+                LOG_DEBUG(
+                    "invoking alltoall LL256 kernel, count:", count, " datatype: ", dtype, " done");
+                return e;
+            }
+        }
+
         size_t dt_sz = ccl_dtype.size();
         if (((count * dt_sz) % LS_SZ == 0) && ((world & (world - 1)) == 0)) {
+            done = true;
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_begin("arc_alltoall", "send_size", count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT

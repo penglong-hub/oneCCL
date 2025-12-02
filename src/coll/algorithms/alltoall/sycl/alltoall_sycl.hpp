@@ -27,6 +27,16 @@ ccl::event alltoall_sycl(sycl::queue q,
 } // namespace v1
 } // namespace ccl
 
+// ring with LL protocols
+ccl::event alltoall_ll(const void* send_buf,
+                       void* recv_buf,
+                       size_t send_count,
+                       ccl::datatype dtype,
+                       ccl_comm* comm,
+                       ccl_stream* global_stream,
+                       const ccl::vector_class<ccl::event>& deps,
+                       bool& done);
+
 ccl::event alltoall_large(const void* send_buf,
                           void* recv_buf,
                           size_t count,
