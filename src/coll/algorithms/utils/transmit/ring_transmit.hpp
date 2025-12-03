@@ -345,7 +345,11 @@ public:
                                       p2p);
     }
 
-    inline void runSend(size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runSend(size_t inputOffset,
+                        size_t tStep,
+                        ssize_t workLeft,
+                        int my_rank,
+                        int peer_rank) {
         if (workLeft <= 0)
             return;
 
@@ -364,16 +368,20 @@ public:
 
         ProtoT::shuffleData(v);
         ProtoT::insertFlags(v, flag);
-        ProtoT::sendMessages(scatterSink[0][slot][wireId], v);
+        ProtoT::sendMessages(scatterSink[my_rank][slot][wireId], v);
 
         bool retry;
         do {
             retry = false;
-            retry |= ProtoT::recvMessages(v, localGatherSink[0][slot][wireId], flag);
+            retry |= ProtoT::recvMessages(v, localGatherSink[peer_rank][slot][wireId], flag);
         } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
     }
 
-    inline void runRecv(size_t outputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runRecv(size_t outputOffset,
+                        size_t tStep,
+                        ssize_t workLeft,
+                        int my_rank,
+                        int peer_rank) {
         if (workLeft <= 0)
             return;
 
@@ -390,11 +398,11 @@ public:
         bool retry;
         do {
             retry = false;
-            retry |= ProtoT::recvMessages(v, localScatterSink[0][slot][wireId], flag);
+            retry |= ProtoT::recvMessages(v, localScatterSink[peer_rank][slot][wireId], flag);
         } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
 
         ProtoT::insertFlags(v, flag);
-        ProtoT::sendMessages(gatherSink[0][slot][wireId], v);
+        ProtoT::sendMessages(gatherSink[my_rank][slot][wireId], v);
 
         ProtoT::restoreData(v);
 

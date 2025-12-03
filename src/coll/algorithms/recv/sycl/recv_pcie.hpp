@@ -19,7 +19,8 @@ struct Recv {
     Recv(int nranks,
          T* output,
          size_t nelems,
-         int rank,
+         int my_rank,
+         int peer_rank,
          uint32_t seqNo,
          T* scatterBuf,
          T* gatherBuf,
@@ -27,6 +28,8 @@ struct Recv {
          T* const peerBuf1[],
          bool p2p)
             : workSize(calcWorkSize(output, nelems * sizeof(T))),
+              my_rank(my_rank),
+              peer_rank(peer_rank),
               transmit(nranks,
                        output,
                        scatterBuf,
@@ -34,13 +37,12 @@ struct Recv {
                        peerBuf0,
                        peerBuf1,
                        workSize,
-                       rank,
+                       peer_rank - 1,
                        seqNo,
                        p2p) {}
 
     sycl::nd_range<1> getLaunchParam(sycl::queue q,
                                      const std::shared_ptr<ccl_comm> comm,
-                                     int peer_rank,
                                      T* ipcbuf0,
                                      T* ipcbuf1,
                                      uint32_t& updateSeqNo) const {
@@ -86,6 +88,7 @@ struct Recv {
                               T* const peerbuf0[],
                               T* const peerbuf1[],
                               size_t nelems,
+                              int my_rank,
                               int peer_rank,
                               uint32_t& step,
                               sycl::queue queue,
@@ -94,8 +97,17 @@ struct Recv {
                               bool p2p,
                               bool& done) {
         sycl::event e;
-        Recv offload(
-            nranks, output, nelems, peer_rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
+        Recv offload(nranks,
+                     output,
+                     nelems,
+                     my_rank,
+                     peer_rank,
+                     step,
+                     ipcbuf0,
+                     ipcbuf1,
+                     peerbuf0,
+                     peerbuf1,
+                     p2p);
         if (offload.workSize == 0) {
             done = false;
             return e;
@@ -105,7 +117,7 @@ struct Recv {
         // peer_rank is actual rank minus 1 because the ringTransmit calculate
         // next neighbor by rank plus 1
         const sycl::nd_range<1> ndrange =
-            offload.getLaunchParam(queue, comm, peer_rank + 1, ipcbuf0, ipcbuf1, step);
+            offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1, step);
         size_t global_range_size = ndrange.get_global_range()[0];
         size_t nWires = global_range_size / SubGroupSize;
         auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
@@ -140,7 +152,7 @@ struct Recv {
                 sycl::ext::oneapi::experimental::printf(
                     "wireOff %d, workLeft %ld, wireId %d\n", wireOff, workLeft, wireId_x);
 #endif
-            const_cast<TransmitT*>(&transmit)->runRecv(wireOff, tOff, workLeft);
+            const_cast<TransmitT*>(&transmit)->runRecv(wireOff, tOff, workLeft, my_rank, peer_rank);
         }
     }
 
@@ -165,5 +177,7 @@ private:
     }
 
     ssize_t workSize;
+    int my_rank;
+    int peer_rank;
     TransmitT transmit;
 };
