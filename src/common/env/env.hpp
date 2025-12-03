@@ -191,6 +191,13 @@ public:
     bool enable_op_sync;
     bool enable_hostname_sharing;
     bool enable_init_hostname_sharing;
+    std::string occp_server_hostname;
+    size_t occp_server_io_threads;
+    size_t occp_server_op_timeout;
+    size_t occp_server_ranks_per_thread;
+    size_t occp_client_io_threads;
+    size_t occp_client_op_timeout;
+    std::string occp_log_level;
 
     size_t chunk_count;
     size_t min_chunk_size;

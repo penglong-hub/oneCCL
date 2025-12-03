@@ -133,6 +133,12 @@ env_data::env_data()
           enable_op_sync(0),
           enable_hostname_sharing(1),
           enable_init_hostname_sharing(1),
+          occp_server_hostname("localhost"),
+          occp_server_io_threads(4),
+          occp_server_op_timeout(120),
+          occp_server_ranks_per_thread(8),
+          occp_client_io_threads(2),
+          occp_client_op_timeout(120),
 
           chunk_count(1),
           min_chunk_size(65536),
@@ -508,6 +514,12 @@ void env_data::parse() {
     p.env_2_type(CCL_OP_SYNC, enable_op_sync);
     p.env_2_type(CCL_OFI_ENABLE_HOSTNAME_SHARING, enable_hostname_sharing);
     p.env_2_type(CCL_OFI_INIT_ENABLE_HOSTNAME_SHARING, enable_init_hostname_sharing);
+    p.env_2_type(CCL_OCCP_SERVER_HOSTNAME, occp_server_hostname);
+    p.env_2_type(CCL_OCCP_SERVER_IO_THREADS, occp_server_io_threads);
+    p.env_2_type(CCL_OCCP_SERVER_OP_TIMEOUT, occp_server_op_timeout);
+    p.env_2_type(CCL_OCCP_SERVER_RANKS_PER_THREAD, occp_server_ranks_per_thread);
+    p.env_2_type(CCL_OCCP_CLIENT_IO_THREADS, occp_client_io_threads);
+    p.env_2_type(CCL_OCCP_CLIENT_OP_TIMEOUT, occp_client_op_timeout);
 
     p.env_2_type(CCL_CHUNK_COUNT, chunk_count);
     CCL_THROW_IF_NOT(chunk_count >= 1, "incorrect ", CCL_CHUNK_COUNT, " ", chunk_count);
@@ -998,6 +1010,12 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_OP_SYNC, ": ", enable_op_sync);
     LOG_INFO_PROFILED(CCL_OFI_ENABLE_HOSTNAME_SHARING, ": ", enable_hostname_sharing);
     LOG_INFO_PROFILED(CCL_OFI_INIT_ENABLE_HOSTNAME_SHARING, ": ", enable_init_hostname_sharing);
+    LOG_INFO_PROFILED(CCL_OCCP_SERVER_HOSTNAME, ": ", (occp_server_hostname.length()) ? occp_server_hostname : CCL_ENV_STR_NOT_SPECIFIED);
+    LOG_INFO_PROFILED(CCL_OCCP_SERVER_IO_THREADS, ": ", occp_server_io_threads);
+    LOG_INFO_PROFILED(CCL_OCCP_SERVER_OP_TIMEOUT, ": ", occp_server_op_timeout);
+    LOG_INFO_PROFILED(CCL_OCCP_SERVER_RANKS_PER_THREAD, ": ", occp_server_ranks_per_thread);
+    LOG_INFO_PROFILED(CCL_OCCP_CLIENT_IO_THREADS, ": ", occp_client_io_threads);
+    LOG_INFO_PROFILED(CCL_OCCP_CLIENT_OP_TIMEOUT, ": ", occp_client_op_timeout);
 
     LOG_INFO_PROFILED(CCL_CHUNK_COUNT, ": ", chunk_count);
     LOG_INFO_PROFILED(CCL_MIN_CHUNK_SIZE, ": ", min_chunk_size);

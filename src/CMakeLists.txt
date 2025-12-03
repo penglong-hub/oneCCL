@@ -129,6 +129,19 @@ set(CCL_SRC
     atl/util/pm/pmi_rt/pmi/simple_pmi.c
     atl/util/pm/pmi_rt/pmi/simple_pmiutil.c
 
+    occp/inc/futex.cpp
+    occp/inc/sockaddr.cpp
+    occp/inc/utils.cpp
+    occp/infra/acceptor.cpp
+    occp/infra/asio.cpp
+    occp/infra/socket.cpp
+    occp/occp/coordinator.cpp
+    occp/occp/occp_client.cpp
+    occp/occp/occp_commands.cpp
+    occp/occp/occp_server.cpp
+    occp/protocol/occp.cpp
+    occp/protocol/protocol.cpp
+
     coll/attr/ccl_common_op_attrs.cpp
     coll/attr/ccl_allgather_op_attr.cpp
     coll/attr/ccl_allgatherv_op_attr.cpp
@@ -330,6 +343,12 @@ endif()
 
 list(APPEND SRC_INCLUDE_DIRS
      ${PROJECT_SOURCE_DIR}/include
+     ${PROJECT_SOURCE_DIR}/src
+     ${PROJECT_SOURCE_DIR}/src/atl
+     ${PROJECT_SOURCE_DIR}/src/occp
+     ${PROJECT_SOURCE_DIR}/src/occp/inc
+     ${PROJECT_SOURCE_DIR}/src/occp/infra
+     ${PROJECT_SOURCE_DIR}/src/occp/protocol
      ${PROJECT_SOURCE_DIR}/src
      ${PROJECT_SOURCE_DIR}/src/atl
      ${LEVEL_ZERO_INCLUDE_DIR}
