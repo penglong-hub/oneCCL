@@ -142,6 +142,9 @@ struct Send {
 
         auto loopSize = nWires * ProtoT::wireCapacity / transmit.parallel_sg;
 
+        // wait for receiver to be ready
+        const_cast<TransmitT*>(&transmit)->runSendStart(my_rank, peer_rank);
+
         for (size_t gOff = 0, tOff = 0; gOff < workSize; gOff += loopSize, ++tOff) {
             auto wireOff = wireId_x * ProtoT::wireCapacity + gOff;
 
