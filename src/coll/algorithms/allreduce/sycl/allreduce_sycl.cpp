@@ -128,9 +128,6 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
                           dtype,
                           " done");
                 return e;
-            } else {
-                CCL_THROW("FALLBACK OCCURS");
-                assert(false);
             }
         }
         // ARC 770 does not support fp64
@@ -141,39 +138,6 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
             done = false;
             return e;
         }
-#ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_begin("arc_allreduce", "send_size", count * ccl_dtype.size());
-#endif // CCL_ENABLE_ITT
-        done = true;
-        size_t nchunks = calculate_chunking_pack_count(chunk_size, count, dsize, max_pack_count);
-        size_t send_offset = 0;
-        for (size_t iter = 0; iter < nchunks; iter++) {
-            size_t pack_count = (iter < nchunks - 1) ? max_pack_count : count - send_offset;
-            LOG_DEBUG("invoking allreduce LL256 kernel arc_allreduce, count:",
-                      count,
-                      " datatype: ",
-                      dtype,
-                      " iter: ",
-                      iter,
-                      " nchunks: ",
-                      nchunks);
-            e = arc_allreduce((char*)send_buf + send_offset * dsize,
-                              (char*)recv_buf + send_offset * dsize,
-                              pack_count,
-                              dtype,
-                              reduction,
-                              global_comm,
-                              global_stream);
-            LOG_DEBUG("invoking allreduce LL256 kernel arc_allreduce, count:",
-                      count,
-                      " datatype: ",
-                      dtype,
-                      " done");
-            send_offset += pack_count;
-        }
-#ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_end();
-#endif // CCL_ENABLE_ITT
         return e;
     }
 
