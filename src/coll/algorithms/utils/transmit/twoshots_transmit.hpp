@@ -1,5 +1,7 @@
 #pragma once
 
+#include "coll/algorithms/utils/transmit/work_size_data.hpp"
+
 // sub-group level two-shots transmit, minimum latency expected
 
 template <typename T, template <typename, int> class Proto, int SubGroupSize = 16>
@@ -55,7 +57,7 @@ public:
         }
     }
 
-    inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft, WorkSizeData<message_t> workSizeData) {
         if (workLeft <= 0) {
             return;
         }
@@ -68,6 +70,8 @@ public:
 
         auto inputOffInType = inputOffset / sizeof(T);
         auto flag = seqNo + tStep / nSlot;
+        // auto nelems = workSizeData.GetNElems(peer) - offset;
+        // TODO adapt this to the unaligned case
         auto nelems = workLeft / sizeof(T);
 
         const int unroll = 1;

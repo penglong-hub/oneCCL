@@ -5,6 +5,8 @@
 #include "coll/algorithms/utils/tvisa/include/gen_visa_templates.hpp"
 #include "coll/algorithms/utils/transmit/transmit.hpp"
 
+#include "coll/algorithms/utils/transmit/work_size_data.hpp"
+
 template <typename T,
           template <typename, int>
           class Proto,
@@ -23,6 +25,7 @@ struct AllReduce {
     using TransmitT = Transmit<T, Proto, SubGroupSize>;
     using ProtoT = Proto<T, SubGroupSize>;
     using message_t = typename ProtoT::message_t;
+    using WorkSizeDataT = WorkSizeData<message_t>;
 
     AllReduce(int nranks,
               T* input,
@@ -37,8 +40,7 @@ struct AllReduce {
               bool p2p)
             : rank(rank),
               nRanks(nranks),
-              workSize(calcWorkSize(input, output, nelems * sizeof(T), nranks)),
-              workSizeExactBytes(nelems * sizeof(T)),
+              workSizeData(calcWorkSize(input, output, nelems * sizeof(T), nranks)),
               transmit(nranks,
                        input,
                        output,
@@ -47,7 +49,7 @@ struct AllReduce {
                        gatherBuf,
                        peerBuf0,
                        peerBuf1,
-                       workSize,
+                       workSizeData.workSize,
                        rank,
                        seqNo,
                        p2p) {}
@@ -71,7 +73,7 @@ struct AllReduce {
 #endif
         int w = transmit.parallel_sg;
         size_t wirePerSS = nThreads / w;
-        size_t nWire = divUp(workSize, ProtoT::wireCapacity);
+        size_t nWire = divUp(workSizeData.workSize, ProtoT::wireCapacity);
         size_t nSS = divUp(nWire, wirePerSS);
         auto actualSS = std::min(nSS, maxSS);
         auto nSteps = divUp(nWire, actualSS * wirePerSS);
@@ -113,7 +115,7 @@ struct AllReduce {
         sycl::event e;
         AllReduce offload(
             nranks, input, output, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
-        if (offload.workSize == 0) {
+        if (offload.workSizeData.workSize == 0) {
             done = false;
             return e;
         }
@@ -140,55 +142,47 @@ struct AllReduce {
     // Total cables will deliver the full capacity of single loop.
     //
     void operator() [[sycl::reqd_sub_group_size(SubGroupSize)]] (sycl::nd_item<1> pos) const {
-        auto nWires = pos.get_global_range(0) / SubGroupSize;
-        auto wireId_x = pos.get_global_id(0) / SubGroupSize / transmit.parallel_sg;
+        size_t nWires = pos.get_global_range(0) / SubGroupSize;
+        size_t wireId_x = pos.get_global_id(0) / SubGroupSize / transmit.parallel_sg;
 
-        auto loopSize = nWires * ProtoT::wireCapacity / transmit.parallel_sg;
-        auto local_id = pos.get_sub_group().get_local_id()[0];
+        size_t loopSize = nWires * ProtoT::wireCapacity / transmit.parallel_sg;
+        size_t local_id = pos.get_sub_group().get_local_id()[0];
 
-        for (size_t gOff = 0, tOff = 0; gOff < workSize; gOff += loopSize, ++tOff) {
-            auto wireOff = wireId_x * ProtoT::wireCapacity + gOff;
+        for (size_t gOff = 0, tOff = 0; gOff < workSizeData.workSize; gOff += loopSize, ++tOff) {
+            size_t wireOff = wireId_x * ProtoT::wireCapacity + gOff;
 
-            ssize_t workLeft = workSize - wireOff;
-            // total work - work consumed by all ranks up to this one - work consumed by all subgroups within this rank
-            ssize_t gOffRank = gOff * nRanks;
-            ssize_t lRank = wireId_x*ProtoT::wireCapacity;
-            ssize_t workLeftExactBytes = workSizeExactBytes - gOffRank - lRank;
+            ssize_t workLeft = workSizeData.workSize - wireOff;
 
 #if defined(__enable_device_verbose__)
-            auto local_id = pos.get_sub_group().get_local_id()[0];
             if (local_id == 0)
                 sycl::ext::oneapi::experimental::printf(
-                    "wireOff %d, workLeft %ld, workLeftExactBytes: %ld, wireId %d, workSizeExactBytes %ld, rank %d, gOff %ld\n",
+                    "wireOff %d, workLeft %ld, wireId %d, rank %d, gOff %ld, loopSize: %ld\n",
                     wireOff,
                     workLeft,
-                    workLeftExactBytes,
                     wireId_x,
-                    workSizeExactBytes,
                     rank,
-                    gOff);
+                    gOff,
+                    loopSize);
 #endif
-            const_cast<TransmitT*>(&transmit)->runAllreduce(wireOff, tOff, workLeft, workLeftExactBytes);
+            const_cast<TransmitT*>(&transmit)->runAllreduce(wireOff, tOff, workLeft, workSizeData);
         }
     }
 
 private:
     // TODO: buffer plan and start point calc
-    static size_t calcWorkSize(T* input, T* output, size_t size, int NRanks) {
+    static WorkSizeDataT calcWorkSize(T* input, T* output, size_t size, int NRanks) {
         // Input must be message size align
         if ((uintptr_t)input % sizeof(message_t) != 0 || (uintptr_t)output % sizeof(message_t) != 0)
             throw std::logic_error("We only support aligned pointer for now");
 
-        auto nChunks = NRanks;
-        auto msgSize = divUp(size, sizeof(message_t));
-        auto chunkSize = divUp(msgSize, nChunks);
-
-        return chunkSize * sizeof(message_t);
+        return WorkSizeDataT(NRanks, size, sizeof(T));
     }
+
+
+    // remainder data
+    WorkSizeDataT workSizeData;
 
     size_t rank;
     size_t nRanks;
-    ssize_t workSize;
-    ssize_t workSizeExactBytes;
     TransmitT transmit;
 };

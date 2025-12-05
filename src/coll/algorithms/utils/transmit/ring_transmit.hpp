@@ -1,9 +1,13 @@
 #pragma once
 
+#include "coll/algorithms/utils/transmit/work_size_data.hpp"
+#include "common/utils/rounding.hpp"
+
 //
 // For those do not have sub-group level independent forward progress
 // or PCIE connection without switch (remote polling).
 //
+
 
 template <typename T, template <typename, int> class Proto, int SubGroupSize = 16>
 class RingTransmit {
@@ -21,6 +25,7 @@ public:
 #endif
     constexpr static size_t ringSize = maxLaunch * ProtoT::wireTransSize * nSlot;
     static_assert(ringSize <= 4 * 1024 * 1024ull * SubGroupSize / 16);
+
 
     typedef T (*ringPtr)[nSlot][maxLaunch][ProtoT::wireTransElems];
 
@@ -89,7 +94,7 @@ public:
         localGatherSink = reinterpret_cast<ringPtr>((uintptr_t)gatherBuf);
     }
 
-    inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft, ssize_t workLeftExactBytes) {
+    inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft, WorkSizeData<message_t> workSizeData) {
         if (workLeft <= 0) {
             // threads without work paticipate in exactly same number of
             // barrier as those threads with actual work
@@ -111,27 +116,24 @@ public:
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
-        auto offset = inputOffset / sizeof(T);
-        auto flag = seqNo + tStep / nSlot;
-        auto slot = (seqNo + tStep) % nSlot;
-        auto offset_ptr = has_offsets ? offsets : NULL;
+        size_t offset = inputOffset / sizeof(T);
+        size_t flag = seqNo + tStep / nSlot;
+        size_t slot = (seqNo + tStep) % nSlot;
+        size_t *offset_ptr = has_offsets ? offsets : NULL;
 
         uint32_t p_idx = 0;
-        int peer = (rank + p_idx) % nRanks;
-        ssize_t to_deduct = workElems;
-        auto nelems = workLeftExactBytes / sizeof(T);
+        ssize_t peer = (rank + p_idx) % nRanks;
 
         // Step 0
         ProtoT::send(ingress,
                      scatterSink[peer][slot][wireId],
                      wireId,
                      peer,
-                     workElems,
-                     offset,
+                     0,
+                     workSizeData.GetOffset(peer) + offset,
                      flag,
                      slot,
-                     nelems - peer * to_deduct,
-                     // nelems,
+                     workSizeData.GetNElems(peer) - offset,
                      p2p);
 
         // Step 1 to N-1
@@ -144,12 +146,11 @@ public:
                                        scatterSink[peer][slot][wireId],
                                        wireId,
                                        peer,
-                                       workElems,
-                                       offset,
+                                       0,
+                                       workSizeData.GetOffset(peer) + offset,
                                        flag,
                                        slot,
-                                       nelems - peer * to_deduct,
-                                       // nelems,
+                                       workSizeData.GetNElems(peer) - offset,
                                        p2p);
         }
 
@@ -162,12 +163,11 @@ public:
                                           egress,
                                           wireId,
                                           peer,
-                                          workElems,
-                                          offset,
+                                          0,
+                                          workSizeData.GetOffset(peer) + offset,
                                           flag,
                                           slot,
-                                          nelems - peer * to_deduct,
-                                          // nelems,
+                                          workSizeData.GetNElems(peer) - offset,
                                           p2p);
 
         // write back
@@ -181,12 +181,11 @@ public:
                                     offset_ptr,
                                     wireId,
                                     peer,
-                                    workElems,
-                                    offset,
+                                    0,
+                                    workSizeData.GetOffset(peer) + offset,
                                     flag,
                                     slot,
-                                    nelems - peer * to_deduct,
-                                    // nelems,
+                                    workSizeData.GetNElems(peer) - offset,
                                     p2p);
         }
 
@@ -197,12 +196,11 @@ public:
                             offset_ptr,
                             wireId,
                             peer,
-                            workElems,
-                            offset,
+                            0,
+                            workSizeData.GetOffset(peer) + offset,
                             flag,
                             slot,
-                            nelems - peer * to_deduct,
-                            // nelems,
+                            workSizeData.GetNElems(peer) - offset,
                             p2p);
     }
 

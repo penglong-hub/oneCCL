@@ -6,10 +6,10 @@ struct ProtoBase {
     using message_t = MessageT;
 
     template <int unroll>
-    static inline void loadInput(message_t (&v)[unroll], T *src, int nElt) {
+    static inline void loadInput(message_t (&v)[unroll], T *src, ssize_t nElt) {
         Derived::loadInput<unroll>(v, src, nElt);
     }
-    static inline void loadInput(message_t &v, T *src, int nElt) {
+    static inline void loadInput(message_t &v, T *src, ssize_t nElt) {
         Derived::loadInput(v, src, nElt);
     }
     template <int unroll>
@@ -52,10 +52,10 @@ struct ProtoBase {
         Derived::storeOutput(dst, v);
     }
     template <int unroll>
-    static inline void storeOutput(T *dst, message_t (&v)[unroll], int nElt) {
+    static inline void storeOutput(T *dst, message_t (&v)[unroll], ssize_t nElt) {
         Derived::storeOutput<unroll>(dst, v, nElt);
     }
-    static inline void storeOutput(T *dst, message_t &v, int nElt) {
+    static inline void storeOutput(T *dst, message_t &v, ssize_t nElt) {
         Derived::storeOutput(dst, v, nElt);
     }
 
