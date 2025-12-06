@@ -126,6 +126,8 @@ struct Recv {
             cgh.depends_on(dep_events);
             cgh.parallel_for(ndrange, offload);
         });
+        // FIXME: workaround
+        e.wait();
         return e;
     }
     //

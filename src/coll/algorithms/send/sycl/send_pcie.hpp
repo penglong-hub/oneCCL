@@ -126,6 +126,8 @@ struct Send {
             cgh.depends_on(dep_events);
             cgh.parallel_for(ndrange, offload);
         });
+        // FIXME: work-around
+        e.wait();
         return e;
     }
     //
