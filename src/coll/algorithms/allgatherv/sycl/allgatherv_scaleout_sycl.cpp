@@ -90,6 +90,13 @@ ccl::event allgatherv_scaleout_sycl_direct(sycl::queue& q,
         });
     });
 
+    if (copy_to_host && aux_buf == nullptr) {
+        op_end = q.submit([=](sycl::handler& h) {
+            h.depends_on(op_end);
+            h.memcpy(recv_buf, scaleout_recv_buf, total_scaleout_count * ccl_dtype.size());
+        });
+    }
+
     done = true;
     return ccl::event::create_from_native(op_end);
 }

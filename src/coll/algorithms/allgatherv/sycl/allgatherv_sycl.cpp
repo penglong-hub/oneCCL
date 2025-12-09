@@ -229,28 +229,154 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
     return e;
 }
 
-ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
-                                      const void* send_buf,
-                                      size_t send_count,
-                                      void* recv_buf,
-                                      const ccl::vector_class<size_t>& recv_counts,
-                                      ccl::datatype dtype,
-                                      ccl_comm* global_comm,
-                                      ccl_stream* global_stream,
-                                      const vector_class<event>& deps,
-                                      bool& done) {
+ccl::event allgatherv_sycl_multi_node_small_msg(sycl::queue& q,
+                                                const void* send_buf,
+                                                size_t send_count,
+                                                void* recv_buf,
+                                                const ccl::vector_class<size_t>& recv_counts,
+                                                ccl::datatype dtype,
+                                                ccl_comm* global_comm,
+                                                ccl_stream* global_stream,
+                                                const vector_class<event>& deps,
+                                                bool& done) {
+    ccl::event ev;
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    ccl_comm* r2r_comm = global_comm->get_r2r_comm().get();
+    ccl_comm* node_comm = global_comm->get_node_comm().get();
+    size_t r2r_size = r2r_comm->size();
+    size_t node_size = node_comm->size();
+
+    LOG_DEBUG("allgatherv_sycl send_count=", send_count);
+
+    std::vector<size_t> scaleout_offsets(r2r_size);
+    size_t total_scaleout_count = send_count * r2r_size;
+
+    // ----- Scaleout Allgatherv Phase -----
+    const int scaleout_buf_size = global_comm->get_scaleout_device_buf_size();
+    void* scaleout_buf = global_comm->get_scaleout_device_buf(q);
+    size_t max_pack_count;
+    if (total_scaleout_count * ccl_dtype.size() <= scaleout_buf_size) {
+        max_pack_count = send_count;
+    }
+    else {
+        max_pack_count = scaleout_buf_size / r2r_size;
+        max_pack_count = max_pack_count / ccl_dtype.size();
+    }
+
+    std::vector<size_t> scaleup_offsets(node_size);
+    for (int i = 0; i < node_size; i++) {
+        scaleup_offsets[i] = i * send_count * ccl_dtype.size();
+    }
+
+    bool copy_to_host = false;
+    std::vector<event> evs;
+    void* scaleout_send;
+    int send_offset = 0;
+    int nchunks = (send_count + max_pack_count - 1) / max_pack_count;
+    for (int iter = 0; iter < nchunks; iter++) {
+        int pack_count = (iter < nchunks - 1) ? max_pack_count : send_count - send_offset;
+
+        // ----- Scaleout Allgatherv Phase -----
+        scaleout_send = (char*)send_buf + send_offset * ccl_dtype.size();
+        std::vector<size_t> recv_scaleout_counts(r2r_size, pack_count);
+        for (int i = 0; i < r2r_size; i++) {
+            scaleout_offsets[i] = i * pack_count * ccl_dtype.size();
+        }
+
+        sycl_allgatherv_tune_attr tune_attr = allgatherv_select_tune_attr(
+            pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
+
+        if (tune_attr.algo == allgatherv_scaleout_algo::direct) {
+            copy_to_host = ccl::global_data::env().sycl_enable_direct_gpu_rdma ? false : true;
+            ze_device_handle_t ze_dev = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(q.get_device());
+            if (should_disable_rdma(ze_dev)) {
+                copy_to_host = true;
+            }
+        }
+
+        ev = allgatherv_scaleout_sycl(q,
+                                      scaleout_send,
+                                      pack_count,
+                                      scaleout_buf,
+                                      recv_scaleout_counts,
+                                      scaleout_offsets,
+                                      dtype,
+                                      r2r_comm,
+                                      iter == 0 ? deps : evs,
+                                      iter == 0 ? true : false,
+                                      done,
+                                      tune_attr,
+                                      copy_to_host);
+        if (!done) {
+            LOG_INFO("allgatherv_sycl scaleout was not done -- falling back");
+            return ev;
+        }
+
+        // ----- Scaleup Allgatherv Inplace Phase -----
+        {
+            std::vector<size_t> scaleup_counts(node_size, pack_count);
+            sycl_coll_scaleup_attr coll_attr;
+            coll_attr.force_use_tmp = true;
+            for (int i = 0; i < r2r_size; i++) {
+                ev = allgather_sycl_single_node(q,
+                                                (char*)(scaleout_buf) + scaleout_offsets[i],
+                                                recv_scaleout_counts[i],
+                                                (char*)recv_buf + i * node_size * send_count * ccl_dtype.size(),
+                                                scaleup_counts,
+                                                scaleup_offsets,
+                                                dtype,
+                                                node_comm,
+                                                global_stream,
+                                                evs,
+                                                done,
+                                                coll_attr);
+
+                if (!done) {
+                    // fallback
+                    LOG_ERROR("allgatherv_sycl allgatherv single node was not done -- falling back");
+                    return ev;
+                }
+            }
+        }
+
+        if (iter < nchunks - 1) {
+            send_offset += pack_count;
+            auto add_offset = pack_count * ccl_dtype.size();
+            for (int i = 0; i < node_size; i++) {
+                scaleup_offsets[i] += add_offset;
+            }
+        }
+    }
+
+    global_comm->put_scaleout_device_buf(scaleout_buf);
+
+    return ev;
+}
+
+ccl::event allgatherv_sycl_multi_node_large_msg(sycl::queue& q,
+                                                const void* send_buf,
+                                                size_t send_count,
+                                                void* recv_buf,
+                                                const ccl::vector_class<size_t>& recv_counts,
+                                                ccl::datatype dtype,
+                                                ccl_comm* global_comm,
+                                                ccl_stream* global_stream,
+                                                const vector_class<event>& deps,
+                                                bool& done) {
     ccl::event ev;
     std::vector<event> evs;
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
-    ccl_comm* node_comm = global_comm->get_node_comm().get();
     ccl_comm* r2r_comm = global_comm->get_r2r_comm().get();
+    ccl_comm* node_comm = global_comm->get_node_comm().get();
     size_t r2r_size = r2r_comm->size();
     size_t node_size = node_comm->size();
 
     LOG_DEBUG("allgatherv_sycl send_count=", send_count);
 
     bool overlap = ccl::global_data::env().sycl_allgatherv_scaleout_overlap;
-    bool direct = ccl::global_data::env().sycl_allgatherv_scaleout_algo == "direct";
+    sycl_allgatherv_tune_attr tune_attr =
+        allgatherv_select_tune_attr(send_count * ccl_dtype.size(), r2r_size, ccl_dtype, use_recording_path(q));
+    bool direct = tune_attr.algo == allgatherv_scaleout_algo::direct;
     bool copy_to_host = ccl::global_data::env().sycl_enable_direct_gpu_rdma ? false : true;
     ze_device_handle_t ze_dev = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(q.get_device());
     if (should_disable_rdma(ze_dev)) {
@@ -260,13 +386,16 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
     ccl_buffer buf_info;
     size_t max_pack_count;
     if (direct) {
-        auto scaleout_buf_size = global_comm->get_scaleout_host_buf_size();
+        auto scaleout_buf_size = overlap ? std::min(ccl::global_data::env().sycl_allgatherv_overlap_buf_size,
+                                                    global_comm->get_scaleout_host_buf_size())
+                                         : global_comm->get_scaleout_host_buf_size();
         if (copy_to_host) {
             auto host_ptr = global_comm->get_scaleout_host_buf();
             buf_info.set(host_ptr, scaleout_buf_size, 0);
         }
         if (send_count * r2r_size * ccl_dtype.size() <= scaleout_buf_size) {
             max_pack_count = send_count;
+            overlap = false;
         }
         else {
             max_pack_count = scaleout_buf_size / r2r_size;
@@ -275,6 +404,7 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
     }
     else {
         max_pack_count = send_count;
+        overlap = false;
     }
 
     std::vector<size_t> scaleout_offsets(r2r_size);
@@ -289,36 +419,18 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
     }
 
     void* scaleout_buf = recv_buf;
-    sycl::event sycl_ev;
+    sycl::event sycl_ev, copy_ev;
     void* scaleout_send;
     int send_offset = 0;
     int nchunks = (send_count + max_pack_count - 1) / max_pack_count;
-    auto scaleup_q = sycl::queue(q.get_context(), q.get_device(), sycl::property::queue::in_order{});
-    auto copy_q = sycl::queue(q.get_context(), q.get_device(), sycl::property::queue::in_order{});
-    if (!overlap) {
-        copy_q = scaleup_q = q;
-    }
+    auto scaleup_q = overlap ? sycl::queue(q.get_context(), q.get_device(), sycl::property::queue::in_order{}) : q;
+    auto copy_q = overlap ? sycl::queue(q.get_context(), q.get_device(), sycl::property::queue::in_order{}) : q;
     for (int iter = 0; iter < nchunks; iter++) {
         int pack_count = (iter < nchunks - 1) ? max_pack_count : send_count - send_offset;
 
         // ----- Scaleout Allgatherv Phase -----
         scaleout_send = (char*)send_buf + send_offset * ccl_dtype.size();
         std::vector<size_t> recv_scaleout_counts(r2r_size, pack_count);
-
-        sycl_allgatherv_tune_attr tune_attr = allgatherv_select_tune_attr(
-            pack_count * ccl_dtype.size(), r2r_comm->size(), ccl_dtype, use_recording_path(q));
-
-        if (tune_attr.algo == allgatherv_scaleout_algo::direct) {
-            direct = true;
-            if (copy_to_host && buf_info.get_src() == nullptr) {
-                auto scaleout_buf_size = global_comm->get_scaleout_host_buf_size();
-                auto host_ptr = global_comm->get_scaleout_host_buf();
-                buf_info.set(host_ptr, scaleout_buf_size, 0);
-            }
-        }
-        else {
-            direct = false;
-        }
 
         ev = allgatherv_scaleout_sycl(q,
                                       scaleout_send,
@@ -343,7 +455,10 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
         if (direct && copy_to_host) {
             sycl_ev = ev.get_native();
         }
-        else {
+        // if there is only one process per node and scaleout algorithm
+        // is not direct with extra copy, then receive buffer keeps all
+        // the data already
+        else if (node_size > 1) {
             evs.clear();
             evs.push_back(std::move(ev));
         }
@@ -354,9 +469,9 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
         coll_attr.force_use_tmp = true;
         for (int i = 0; i < r2r_size; i++) {
             if (direct && copy_to_host) {
-                // even if there is just 1 rank on the node, we need to complete scaleout phase
-                // by copying data into the receive buffer
-                auto copy_ev = copy_q.submit([=](sycl::handler& h) {
+                // if there is just one process per node, we need to complete
+                // scaleout phase by copying data into the receive buffer
+                copy_ev = copy_q.submit([=](sycl::handler& h) {
                     h.depends_on(sycl_ev);
                     h.memcpy((char*)scaleout_buf + scaleout_offsets[i],
                              (char*)(buf_info.get_ptr()) + i * pack_count * ccl_dtype.size(),
@@ -401,10 +516,22 @@ ccl::event allgatherv_sycl_multi_node(sycl::queue& q,
         }
     }
 
-    if (node_size == 1) {
-        auto sycl_evs = get_sycl_events(evs);
-        auto sycl_event = submit_wait_on_events(q, sycl_evs);
-        ev = ccl::event::create_from_native(sycl_event);
+    if (overlap) {
+        if (!direct || !copy_to_host || node_size > 1) {
+            evs.clear();
+            evs.push_back(std::move(ev));
+        }
+
+        auto sycl_deps = get_sycl_events(evs);
+        sycl_ev = submit_wait_on_events(q, sycl_deps);
+
+        return ccl::event::create_from_native(sycl_ev);
+    }
+
+    if (direct && copy_to_host && node_size == 1) {
+        // if there is only one process per node, then
+        // scaleup phase is skipped, so we need to return copy event
+        return ccl::event::create_from_native(copy_ev);
     }
 
     return ev;
@@ -440,7 +567,14 @@ ccl::event allgather_sycl(sycl::queue q,
             q, send_buf, send_count, recv_buf, recv_counts, {}, dtype, comm, op_stream, deps, done);
     }
 
-    return allgatherv_sycl_multi_node(
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    auto r2r_comm = comm->get_r2r_comm().get();
+    if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_small_threshold) {
+        return allgatherv_sycl_multi_node_small_msg(
+            q, send_buf, send_count, recv_buf, recv_counts, dtype, comm, op_stream, deps, done);
+    }
+
+    return allgatherv_sycl_multi_node_large_msg(
         q, send_buf, send_count, recv_buf, recv_counts, dtype, comm, op_stream, deps, done);
 }
 
