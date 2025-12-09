@@ -8,7 +8,6 @@
 // or PCIE connection without switch (remote polling).
 //
 
-
 template <typename T, template <typename, int> class Proto, int SubGroupSize = 16>
 class RingTransmit {
 protected:
@@ -25,7 +24,6 @@ public:
 #endif
     constexpr static size_t ringSize = maxLaunch * ProtoT::wireTransSize * nSlot;
     static_assert(ringSize <= 4 * 1024 * 1024ull * SubGroupSize / 16);
-
 
     typedef T (*ringPtr)[nSlot][maxLaunch][ProtoT::wireTransElems];
 
@@ -94,7 +92,10 @@ public:
         localGatherSink = reinterpret_cast<ringPtr>((uintptr_t)gatherBuf);
     }
 
-    inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft, WorkSizeData<message_t> workSizeData) {
+    inline void runAllreduce(size_t inputOffset,
+                             size_t tStep,
+                             ssize_t workLeft,
+                             WorkSizeData<message_t> workSizeData) {
         if (workLeft <= 0) {
             // threads without work paticipate in exactly same number of
             // barrier as those threads with actual work
@@ -119,7 +120,7 @@ public:
         size_t offset = inputOffset / sizeof(T);
         size_t flag = seqNo + tStep / nSlot;
         size_t slot = (seqNo + tStep) % nSlot;
-        size_t *offset_ptr = has_offsets ? offsets : NULL;
+        size_t* offset_ptr = has_offsets ? offsets : NULL;
 
         uint32_t p_idx = 0;
         ssize_t peer = (rank + p_idx) % nRanks;

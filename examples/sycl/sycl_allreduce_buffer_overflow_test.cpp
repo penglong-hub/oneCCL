@@ -29,13 +29,13 @@ static std::vector<sycl::device> select_devices() {
     std::vector<sycl::device> devices;
     std::vector<sycl::queue> queues;
     auto platform_list = sycl::platform::get_platforms();
-    for (const auto& platform : platform_list) {
+    for (const auto &platform : platform_list) {
         auto platform_name = platform.get_info<sycl::info::platform::name>();
         bool is_level_zero = platform_name.find("Level-Zero") != std::string::npos;
         if (is_level_zero) {
             std::cout << "Platform_name is:  " << platform_name << std::endl;
             auto device_list = platform.get_devices();
-            for (const auto& device : device_list) {
+            for (const auto &device : device_list) {
                 if (device.is_gpu()) {
                     devices.push_back(device);
                 }
@@ -52,17 +52,16 @@ int sum_reduction(size_t base_size,
                   ccl::stream &stream,
                   int size,
                   int rank) {
+    uint32_t send_canary[] = { 0xFFFFFFFF, 0xDDDDDDDD, 0xBBBBBBBB, 0x99999999,
+                               0x77777777, 0x55555555, 0x44444444, 0x22222222,
+                               0xFFFFFFFF, 0xDDDDDDDD, 0xBBBBBBBB, 0x99999999,
+                               0x77777777, 0x55555555, 0x44444444, 0x22222222 };
+    uint32_t recv_canary[] = { 0xEEEEEEEE, 0xCCCCCCCC, 0xAAAAAAAA, 0x88888888,
+                               0x66666666, 0x44444444, 0x33333333, 0x11111111,
+                               0xEEEEEEEE, 0xCCCCCCCC, 0xAAAAAAAA, 0x88888888,
+                               0x66666666, 0x44444444, 0x33333333, 0x11111111 };
 
-    uint32_t send_canary[] = {
-        0xFFFFFFFF, 0xDDDDDDDD, 0xBBBBBBBB, 0x99999999, 0x77777777, 0x55555555, 0x44444444, 0x22222222,
-        0xFFFFFFFF, 0xDDDDDDDD, 0xBBBBBBBB, 0x99999999, 0x77777777, 0x55555555, 0x44444444, 0x22222222
-    };
-    uint32_t recv_canary[] = {
-        0xEEEEEEEE, 0xCCCCCCCC, 0xAAAAAAAA, 0x88888888, 0x66666666, 0x44444444, 0x33333333, 0x11111111,
-        0xEEEEEEEE, 0xCCCCCCCC, 0xAAAAAAAA, 0x88888888, 0x66666666, 0x44444444, 0x33333333, 0x11111111
-    };
-
-    size_t allocation_size = base_size + sizeof(send_canary)/sizeof(send_canary[0]);
+    size_t allocation_size = base_size + sizeof(send_canary) / sizeof(send_canary[0]);
 
     std::vector<uint32_t> send_buf_cpu(allocation_size);
     std::vector<uint32_t> recv_buf_cpu(allocation_size);
@@ -72,52 +71,51 @@ int sum_reduction(size_t base_size,
     uint32_t *recv_buf = sycl::aligned_alloc_device<uint32_t>(4 * 1024, allocation_size, q);
 
     // add data
-    for (size_t i=0; i<base_size; ++i) {
+    for (size_t i = 0; i < base_size; ++i) {
         send_buf_cpu[i] = 1 + size + rank + i;
         // the expected sum:
         // (size + size*size + sum(0:size) + i*size
         // size + size*size +size*(size-1)/2
-        expected_sum_cpu[i] = size + size*size + size*(size-1)/2 + i*size;
+        expected_sum_cpu[i] = size + size * size + size * (size - 1) / 2 + i * size;
     }
 
     // add canary
-    for (size_t i=base_size, k=0; i<allocation_size; ++i, ++k) {
-        assert(k < sizeof(send_canary)/sizeof(send_canary[0]));
-        assert(k < sizeof(recv_canary)/sizeof(recv_canary[0]));
+    for (size_t i = base_size, k = 0; i < allocation_size; ++i, ++k) {
+        assert(k < sizeof(send_canary) / sizeof(send_canary[0]));
+        assert(k < sizeof(recv_canary) / sizeof(recv_canary[0]));
         send_buf_cpu[i] = send_canary[k];
         expected_sum_cpu[i] = recv_canary[k];
     }
 
-    q.memcpy(send_buf, send_buf_cpu.data(), send_buf_cpu.size()*sizeof(uint32_t)).wait();
+    q.memcpy(send_buf, send_buf_cpu.data(), send_buf_cpu.size() * sizeof(uint32_t)).wait();
     q.memset(recv_buf, static_cast<int>(0x00), allocation_size).wait();
     // copy recv canary
     q.memcpy(recv_buf + base_size, recv_canary, sizeof(recv_canary)).wait();
 
     /* invoke allreduce */
     auto attr = ccl::create_operation_attr<ccl::allreduce_attr>();
-    ccl::allreduce(send_buf,
-                   recv_buf,
-                   base_size,
-                   ccl::datatype::uint32,
-                   ccl::reduction::sum, // TODO check other reductions, they are currently unsupported on BMG
-                   comm,
-                   stream,
-                   attr)
+    ccl::allreduce(
+        send_buf,
+        recv_buf,
+        base_size,
+        ccl::datatype::uint32,
+        ccl::reduction::sum, // TODO check other reductions, they are currently unsupported on BMG
+        comm,
+        stream,
+        attr)
         .wait();
 
     /* open recv_buf and check its correctness on the device side */
-    q.memcpy(recv_buf_cpu.data(), recv_buf, recv_buf_cpu.size()*sizeof(uint32_t)).wait();
+    q.memcpy(recv_buf_cpu.data(), recv_buf, recv_buf_cpu.size() * sizeof(uint32_t)).wait();
     int ret = 0;
     /* print out the result of the test on the host side */
     {
         size_t i;
         for (i = 0; i < allocation_size; i++) {
             if (recv_buf_cpu[i] != expected_sum_cpu[i]) {
-                std::cout
-                    << "size " << base_size
-                    << " failure at idx [" << i << "]; found [" << std::hex <<
-                    (int)recv_buf_cpu[i] << "] instead of [" <<
-                    (int)expected_sum_cpu[i] << "]" << std::endl;
+                std::cout << "size " << base_size << " failure at idx [" << i << "]; found ["
+                          << std::hex << (int)recv_buf_cpu[i] << "] instead of ["
+                          << (int)expected_sum_cpu[i] << "]" << std::endl;
                 std::cout << "send_buf_cpu[i]: " << send_buf_cpu[i] << std::endl;
                 std::cout << "FAILED\n";
                 ret = 1;
@@ -152,7 +150,7 @@ int main(int argc, char *argv[]) {
     auto devices = select_devices();
     assert(devices.size() >= size);
 
-    sycl::property_list props { sycl::property::queue::in_order{} };
+    sycl::property_list props{ sycl::property::queue::in_order{} };
     sycl::queue q(devices[rank], props);
 
     /* create kvs */
@@ -177,7 +175,13 @@ int main(int argc, char *argv[]) {
     auto stream = ccl::create_stream(q);
 
     /* run examples */
-    int ret = sum_reduction(16, q, comm, stream, size, rank); // smallest size that is fully and correctly divided without a remainder
+    int ret = sum_reduction(
+        16,
+        q,
+        comm,
+        stream,
+        size,
+        rank); // smallest size that is fully and correctly divided without a remainder
     if (ret == 0)
         ret = sum_reduction(4, q, comm, stream, size, rank);
     if (ret == 0)
@@ -207,21 +211,21 @@ int main(int argc, char *argv[]) {
     if (ret == 0)
         ret = sum_reduction(64, q, comm, stream, size, rank);
     if (ret == 0)
-        ret = sum_reduction(4096-7, q, comm, stream, size, rank);
+        ret = sum_reduction(4096 - 7, q, comm, stream, size, rank);
     if (ret == 0)
-        ret = sum_reduction(4096-6, q, comm, stream, size, rank);
+        ret = sum_reduction(4096 - 6, q, comm, stream, size, rank);
     if (ret == 0)
-        ret = sum_reduction(4096-5, q, comm, stream, size, rank);
+        ret = sum_reduction(4096 - 5, q, comm, stream, size, rank);
     if (ret == 0)
-        ret = sum_reduction(4096-4, q, comm, stream, size, rank);
+        ret = sum_reduction(4096 - 4, q, comm, stream, size, rank);
     if (ret == 0)
-        ret = sum_reduction(4096-2, q, comm, stream, size, rank);
+        ret = sum_reduction(4096 - 2, q, comm, stream, size, rank);
     if (ret == 0)
-        ret = sum_reduction(4096-1, q, comm, stream, size, rank);
+        ret = sum_reduction(4096 - 1, q, comm, stream, size, rank);
     if (ret == 0)
         ret = sum_reduction(4096, q, comm, stream, size, rank);
     if (ret == 0)
-        ret = sum_reduction(4096+1, q, comm, stream, size, rank);
+        ret = sum_reduction(4096 + 1, q, comm, stream, size, rank);
     if (ret == 0)
         ret = sum_reduction(40960, q, comm, stream, size, rank);
     if (ret == 0)

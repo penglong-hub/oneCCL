@@ -23,8 +23,8 @@ struct Rt64_PCIE
 
     static inline void loadByByte(message_t &v, T *src, ssize_t bytes) {
         sycl::vec<uint8_t, 16> raw((uint8_t)0);
-        uint8_t *raw_src = reinterpret_cast<uint8_t*>(src);
-        for (ssize_t j = 0; j<bytes; ++j) {
+        uint8_t *raw_src = reinterpret_cast<uint8_t *>(src);
+        for (ssize_t j = 0; j < bytes; ++j) {
             raw[j] = raw_src[j];
         }
         v = sycl::bit_cast<message_t>(raw);
@@ -54,8 +54,9 @@ struct Rt64_PCIE
                                  : "=rw"(reinterpret_cast<inner_t &>(v[i]))
                                  : "rw"(src + off));
 #endif
-            } else {
-                loadByByte(v[i], src+off, nEltToLoad*sizeof(T));
+            }
+            else {
+                loadByByte(v[i], src + off, nEltToLoad * sizeof(T));
             }
         }
     }
@@ -79,8 +80,9 @@ struct Rt64_PCIE
                              : "=rw"(reinterpret_cast<inner_t &>(v))
                              : "rw"(src + off));
 #endif
-        } else {
-            loadByByte(v, src+off, nEltToLoad*sizeof(T));
+        }
+        else {
+            loadByByte(v, src + off, nEltToLoad * sizeof(T));
         }
     }
 
@@ -195,7 +197,7 @@ struct Rt64_PCIE
     }
 
     static inline void storeByByte(T *dst, message_t &v, ssize_t bytes) {
-        auto dst_bytes = reinterpret_cast<uint8_t*>(dst);
+        auto dst_bytes = reinterpret_cast<uint8_t *>(dst);
         auto v_raw = sycl::bit_cast<sycl::vec<uint8_t, 16>>(v);
         for (ssize_t j = 0; j < bytes; ++j) {
             dst_bytes[j] = v_raw[j];
@@ -224,8 +226,9 @@ struct Rt64_PCIE
                         "lsc_store.ugm.df.df (M1, 32) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
                         "rw"(reinterpret_cast<inner_t &>(v[i])));
 #endif
-            } else {
-                storeByByte(dst+off, v[i], nEltToStore*sizeof(T));
+            }
+            else {
+                storeByByte(dst + off, v[i], nEltToStore * sizeof(T));
             }
         }
     }
@@ -248,8 +251,9 @@ struct Rt64_PCIE
                     "lsc_store.ugm.df.df (M1, 32) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
                     "rw"(reinterpret_cast<inner_t &>(v)));
 #endif
-        } else {
-            storeByByte(dst+off, v, nEltToStore*sizeof(T));
+        }
+        else {
+            storeByByte(dst + off, v, nEltToStore * sizeof(T));
         }
     }
 

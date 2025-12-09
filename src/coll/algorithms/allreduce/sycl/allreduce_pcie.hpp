@@ -178,7 +178,6 @@ private:
         return WorkSizeDataT(NRanks, size, sizeof(T));
     }
 
-
     // remainder data
     WorkSizeDataT workSizeData;
 

@@ -31,21 +31,20 @@ struct Rt64_128_PCIE : public ProtoBase<T,
 
     static inline void loadByByte(message_t &v, T *src, ssize_t bytes) {
         sycl::vec<uint8_t, 16> raw((uint8_t)0);
-        uint8_t *raw_src = reinterpret_cast<uint8_t*>(src);
-        for (ssize_t j = 0; j<bytes; ++j) {
+        uint8_t *raw_src = reinterpret_cast<uint8_t *>(src);
+        for (ssize_t j = 0; j < bytes; ++j) {
             raw[j] = raw_src[j];
         }
         v = sycl::bit_cast<message_t>(raw);
     }
 
     static inline void loadByElement(message_t &v, T *src, ssize_t nElems) {
-        sycl::vec<T, 16/sizeof(T)> raw((T)0);
-        for (ssize_t j = 0; j<nElems; ++j) {
+        sycl::vec<T, 16 / sizeof(T)> raw((T)0);
+        for (ssize_t j = 0; j < nElems; ++j) {
             raw[j] = src[j];
         }
         v = sycl::bit_cast<message_t>(raw);
     }
-
 
     //
     // Process of pack messages
@@ -64,14 +63,15 @@ struct Rt64_128_PCIE : public ProtoBase<T,
             for (int i = 0; i < unroll; ++i) {
                 auto off = i * wireCapacityInType + local_off;
                 ssize_t nEltToLoad = nElt - off;
-                if (nEltToLoad >= (ssize_t)(sizeof(message_t)/sizeof(T))) {
+                if (nEltToLoad >= (ssize_t)(sizeof(message_t) / sizeof(T))) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
                     lscLoad<SubGroupSize>(v[i], src + off);
 #else
                     (void)off;
 #endif
-                } else {
-                    loadByElement(v[i], src+off, nEltToLoad);
+                }
+                else {
+                    loadByElement(v[i], src + off, nEltToLoad);
                 }
             }
         }
@@ -84,14 +84,15 @@ struct Rt64_128_PCIE : public ProtoBase<T,
 
         if (lid < payloadChannels) {
             ssize_t nEltToLoad = nElt - off;
-            if (nEltToLoad >= (ssize_t)(sizeof(message_t)/sizeof(T))) {
+            if (nEltToLoad >= (ssize_t)(sizeof(message_t) / sizeof(T))) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
                 lscLoad<SubGroupSize>(v, src + off);
 #else
                 (void)off;
 #endif
-            } else {
-                loadByElement(v, src+off, nEltToLoad);
+            }
+            else {
+                loadByElement(v, src + off, nEltToLoad);
             }
         }
     }
@@ -340,7 +341,7 @@ struct Rt64_128_PCIE : public ProtoBase<T,
     }
 
     static inline void storeByByte(T *dst, message_t &v, ssize_t bytes) {
-        auto dst_bytes = reinterpret_cast<uint8_t*>(dst);
+        auto dst_bytes = reinterpret_cast<uint8_t *>(dst);
         auto v_raw = sycl::bit_cast<sycl::vec<uint8_t, 16>>(v);
         for (ssize_t j = 0; j < bytes; ++j) {
             dst_bytes[j] = v_raw[j];
@@ -348,7 +349,7 @@ struct Rt64_128_PCIE : public ProtoBase<T,
     }
 
     static inline void storeByElement(T *dst, message_t &v, ssize_t nElems) {
-        auto v_raw = sycl::bit_cast<sycl::vec<T, 16/sizeof(T)>>(v);
+        auto v_raw = sycl::bit_cast<sycl::vec<T, 16 / sizeof(T)>>(v);
         for (ssize_t j = 0; j < nElems; ++j) {
             dst[j] = v_raw[j];
         }
@@ -397,14 +398,15 @@ struct Rt64_128_PCIE : public ProtoBase<T,
             for (int i = 0; i < unroll; ++i) {
                 ssize_t off = i * wireCapacityInType + local_off;
                 ssize_t nEltToStore = nElt - off;
-                if (nEltToStore >= (ssize_t)(sizeof(message_t)/sizeof(T))) {
-    #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+                if (nEltToStore >= (ssize_t)(sizeof(message_t) / sizeof(T))) {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
                     lscStore<SubGroupSize>(dst + off, v[i]);
-    #else
+#else
                     (void)off;
-    #endif
-                } else {
-                    storeByElement(dst+off, v[i], nEltToStore);
+#endif
+                }
+                else {
+                    storeByElement(dst + off, v[i], nEltToStore);
                 }
             }
         }
@@ -416,14 +418,15 @@ struct Rt64_128_PCIE : public ProtoBase<T,
         ssize_t off = lid * sizeof(message_t) / sizeof(T);
         if (lid < payloadChannels) { // XXX: Fixed diverge
             ssize_t nEltToStore = nElt - off;
-            if (nEltToStore >= (ssize_t)(sizeof(message_t)/sizeof(T))) {
+            if (nEltToStore >= (ssize_t)(sizeof(message_t) / sizeof(T))) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
                 lscStore<SubGroupSize>(dst + off, v);
 #else
                 (void)off;
 #endif
-            } else {
-                storeByElement(dst+off, v, nEltToStore);
+            }
+            else {
+                storeByElement(dst + off, v, nEltToStore);
             }
         }
     }

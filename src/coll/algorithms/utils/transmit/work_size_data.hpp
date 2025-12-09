@@ -38,6 +38,7 @@ struct WorkSizeData {
     }
     // all in bytes
     size_t workSize;
+
 private:
     size_t basicSize;
     size_t chunksFullSpillover;
@@ -46,20 +47,20 @@ private:
     size_t nelems[MAX_RANKS];
     size_t offsets[MAX_RANKS];
 
-
     size_t calcNelems(size_t chunkIdx) {
         size_t ret = basicSize;
         if (chunkIdx < chunksFullSpillover) {
             ret += sizeof(message_t);
-        } else if (chunkIdx == chunksFullSpillover) {
+        }
+        else if (chunkIdx == chunksFullSpillover) {
             ret += lastChunkSpillover;
         }
-        return ret/elemSize;
+        return ret / elemSize;
     }
     size_t calcOffset(size_t chunkIdx) {
         size_t ret = 0;
         // TODO find better solution
-        for (size_t i=0; i<chunkIdx; ++i) {
+        for (size_t i = 0; i < chunkIdx; ++i) {
             ret += this->calcNelems(i);
         }
         return ret;
