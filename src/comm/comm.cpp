@@ -232,6 +232,29 @@ ccl_comm::ccl_comm() : ccl_comm(atl_comm_manager::create()) {}
 
 ccl_comm::ccl_comm(ccl::ccl_comm_attr_impl& attr) : ccl_comm(atl_comm_manager::create(attr)) {}
 
+ccl_comm::~ccl_comm() {
+    try {
+        LOG_DEBUG("ccl_comm destructor starting: this=",
+                  this,
+                  ", active_scheds=",
+                  active_sched_count.load());
+        // Wait for all active schedules using this comm to complete
+        // Workers call add_sched_reference() when starting to process a schedule,
+        // and release_sched_reference() when done
+        while (active_sched_count.load(std::memory_order_acquire) > 0) {
+            std::this_thread::yield();
+        }
+
+        LOG_DEBUG("ccl_comm destructor done: this=", this);
+    }
+    catch (const std::exception& e) {
+        LOG_WARN("Exception in ccl_comm destructor: ", e.what());
+    }
+    catch (...) {
+        LOG_WARN("Unknown exception in ccl_comm destructor");
+    }
+}
+
 ccl_comm::ccl_comm(const ccl_comm& src, int comm_id)
         : ccl_comm(comm_id, src.get_atl_comm(), true, true) {
     r2r_comm = src.r2r_comm;
@@ -302,16 +325,18 @@ ccl_comm* ccl_comm::create_subcomm(int color, int key) const {
 
 ccl_comm* ccl_comm::create_subcomm_split_independent(int color, int key) {
     std::shared_ptr<atl_base_comm> new_atl_comm = get_atl_comm()->comm_split(color, key);
-    ccl_comm* comm = new ccl_comm();
+    // Create communicator using the constructor that takes the ATL comm directly
+    // instead of the default constructor which would create an unwanted ATL comm
+    ccl_comm* comm = new ccl_comm(
+        new_atl_comm->get_comm_id(), new_atl_comm, true /*share_resources*/, false /*subcomm*/);
+
     comm->device_ptr = this->device_ptr;
     comm->context_ptr = this->context_ptr;
 
-    // is_sub_communicator is set to false because the function is creating a new communicator
-    // that is not a sub-communicator. This means that the new communicator will have its own
-    // topology manager and subcommunicators, and it will not inherit these from the parent
-    // communicator. This is necessary to ensure that the new communicator is fully independent.
-    comm->init(
-        new_atl_comm->get_comm_id(), new_atl_comm, true /*share_resources*/, false /*subcomm*/);
+    comm->env = this->env;
+    if (ccl::global_data::env().atl_transport == ccl_atl_mpi) {
+        ccl::global_data::env().enable_op_sync = 1;
+    }
 
     LOG_DEBUG("Base rank: ",
               get_atl_comm()->get_rank(),
