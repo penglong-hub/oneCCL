@@ -38,6 +38,15 @@ struct Rt64_128_PCIE : public ProtoBase<T,
         v = sycl::bit_cast<message_t>(raw);
     }
 
+    static inline void loadByElement(message_t &v, T *src, ssize_t nElems) {
+        sycl::vec<T, 16/sizeof(T)> raw((T)0);
+        for (ssize_t j = 0; j<nElems; ++j) {
+            raw[j] = src[j];
+        }
+        v = sycl::bit_cast<message_t>(raw);
+    }
+
+
     //
     // Process of pack messages
     // 1. multiple load inputs (16 round maximum)
@@ -62,7 +71,7 @@ struct Rt64_128_PCIE : public ProtoBase<T,
                     (void)off;
 #endif
                 } else {
-                    loadByByte(v[i], src+off, nEltToLoad*sizeof(T));
+                    loadByElement(v[i], src+off, nEltToLoad);
                 }
             }
         }
@@ -82,7 +91,7 @@ struct Rt64_128_PCIE : public ProtoBase<T,
                 (void)off;
 #endif
             } else {
-                loadByByte(v, src+off, nEltToLoad*sizeof(T));
+                loadByElement(v, src+off, nEltToLoad);
             }
         }
     }
@@ -338,6 +347,13 @@ struct Rt64_128_PCIE : public ProtoBase<T,
         }
     }
 
+    static inline void storeByElement(T *dst, message_t &v, ssize_t nElems) {
+        auto v_raw = sycl::bit_cast<sycl::vec<T, 16/sizeof(T)>>(v);
+        for (ssize_t j = 0; j < nElems; ++j) {
+            dst[j] = v_raw[j];
+        }
+    }
+
     template <int unroll>
     static inline void storeOutput(T *dst, message_t (&v)[unroll]) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
@@ -388,7 +404,7 @@ struct Rt64_128_PCIE : public ProtoBase<T,
                     (void)off;
     #endif
                 } else {
-                    storeByByte(dst+off, v[i], nEltToStore*sizeof(T));
+                    storeByElement(dst+off, v[i], nEltToStore);
                 }
             }
         }
@@ -407,7 +423,7 @@ struct Rt64_128_PCIE : public ProtoBase<T,
                 (void)off;
 #endif
             } else {
-                storeByByte(dst+off, v, nEltToStore*sizeof(T));
+                storeByElement(dst+off, v, nEltToStore);
             }
         }
     }
