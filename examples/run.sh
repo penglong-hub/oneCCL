@@ -434,6 +434,15 @@ run()
         then
             # atomics do not work at arcb
             ccl_base_env+=" CCL_SYCL_CCL_BARRIER=1"
+            ccl_base_env+=" EnableImplicitScaling=0"
+            # some implementations require to disable compression for BMG
+            ccl_base_env+=" RenderCompressedBuffersEnabled=0"
+            # this is needed to support disabled compression
+            ccl_base_env+=" NEOReadDebugKeys=1"
+            # ccl_base_env+=" CCL_TOPO_FABRIC_VERTEX_CONNECTION_CHECK=0"
+            # commented out to run Zhong's code instead of Richard's code
+            # ccl_base_env+=" CCL_SYCL_ALLREDUCE_ARC=1"
+            # ccl_base_env+=" CCL_SYCL_ALLTOALL_ARC_LL=1"
         fi
 
         # removed ZE_ENABLE_VALIDATION_LAYER=1 as a w/a https://jira.devtools.intel.com/browse/MLSL-2149
