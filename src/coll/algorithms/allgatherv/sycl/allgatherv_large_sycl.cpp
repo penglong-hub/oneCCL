@@ -105,8 +105,6 @@ ccl::event allgatherv_large(sycl::queue& q,
             delete exchange_entry;
             delete sched;
         }
-
-        //        coll_init(comm, global_stream);
     }
     else {
         sycl_ptrs.xelink_ptrs_rd = get_remote_even_tmp_buf(0, comm);

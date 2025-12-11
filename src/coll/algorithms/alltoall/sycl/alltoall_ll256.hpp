@@ -300,8 +300,6 @@ ccl::event arc_alltoall(const void *src,
                         ccl::datatype dtype,
                         ccl_comm *comm,
                         ccl_stream *global_stream) {
-    coll_init(comm, global_stream);
-
     auto e = arc_ll256_alltoall(src, dst, count, dtype, comm, global_stream);
 
     return ccl::event::create_from_native(e);
