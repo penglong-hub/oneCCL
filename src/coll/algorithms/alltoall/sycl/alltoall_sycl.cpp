@@ -55,7 +55,9 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
             size_t max_pack_count;
 
             if (send_buf != recv_buf) {
-                q.memcpy(recv_buf, send_buf, count * ccl_dtype.size() * node_size);
+                q.memcpy((char*)recv_buf + rank * count * ccl_dtype.size(),
+                         (char*)send_buf + rank * count * ccl_dtype.size(),
+                         count * ccl_dtype.size());
             }
 
             if (chunk_size == 0 || count * ccl_dtype.size() <= chunk_size) {
@@ -68,7 +70,7 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
                 max_pack_count = max_pack_count / ccl_dtype.size();
                 CCL_ASSERT(max_pack_count > 0);
             }
-            int send_offset = 0;
+            size_t send_offset = 0;
             int nchunks = divUp(count, max_pack_count);
             for (int iter = 0; iter < nchunks; iter++) {
                 int pack_count = (iter < nchunks - 1) ? max_pack_count : count - send_offset;
