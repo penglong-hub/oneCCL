@@ -27,6 +27,7 @@ struct AllToAll {
     AllToAll(int nranks,
              T* input,
              T* output,
+             const size_t* offsets,
              size_t nelems,
              int rank,
              uint32_t seqNo,
@@ -38,7 +39,7 @@ struct AllToAll {
               transmit(nranks,
                        input,
                        output,
-                       nullptr,
+                       offsets,
                        scatterBuf,
                        gatherBuf,
                        nullptr,
@@ -89,6 +90,7 @@ struct AllToAll {
     static sycl::event launch(int nranks,
                               T* input,
                               T* output,
+                              const size_t* offsets,
                               T* ipcbuf0,
                               T* ipcbuf1,
                               T* const peerbuf[],
@@ -100,7 +102,8 @@ struct AllToAll {
                               bool p2p,
                               bool& done) {
         sycl::event e;
-        AllToAll offload(nranks, input, output, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf, p2p);
+        AllToAll offload(
+            nranks, input, output, offsets, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf, p2p);
         if (offload.workSize == 0) {
             done = false;
             return e;

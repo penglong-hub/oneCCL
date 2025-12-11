@@ -51,22 +51,52 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
         ccl::event e;
         if (!ccl::global_data::env().sycl_enable_arc_alltoall_ll) {
             int node_size = comm->size();
+            const int chunk_size = ccl::global_data::env().sycl_alltoall_chunking_threshold;
             size_t max_pack_count;
 
             if (send_buf != recv_buf) {
                 q.memcpy(recv_buf, send_buf, count * ccl_dtype.size() * node_size);
             }
 
+            if (chunk_size == 0 || count * ccl_dtype.size() <= chunk_size) {
+                max_pack_count = count;
+            }
+            else {
+                max_pack_count = chunk_size;
+                int typesize = std::max(4, (int)ccl_dtype.size());
+                max_pack_count = max_pack_count / typesize * typesize;
+                max_pack_count = max_pack_count / ccl_dtype.size();
+                CCL_ASSERT(max_pack_count > 0);
+            }
+            int send_offset = 0;
+            int nchunks = divUp(count, max_pack_count);
+            for (int iter = 0; iter < nchunks; iter++) {
+                int pack_count = (iter < nchunks - 1) ? max_pack_count : count - send_offset;
+                std::vector<size_t> offsets(node_size);
+                for (int i = 0; i < node_size; i++) {
+                    offsets[i] = i * count * ccl_dtype.size();
+                }
 #ifdef CCL_ENABLE_ITT
-            ccl::profile::itt::task_begin("alltoall_ll", "send_size", count * ccl_dtype.size());
+                ccl::profile::itt::task_begin(
+                    "alltoall_ll", "send_size", pack_count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
-            LOG_DEBUG("invoking alltoall LL256 kernel alltoall_ll, count:",
-                      count,
-                      " datatype: ",
-                      dtype);
-            e = alltoall_ll(
-                (char*)send_buf, (char*)recv_buf, count, dtype, comm, global_stream, deps, done);
-
+                LOG_DEBUG("invoking alltoall LL256 kernel alltoall_ll, count:",
+                          pack_count,
+                          " datatype: ",
+                          dtype);
+                e = alltoall_ll((char*)send_buf + send_offset * ccl_dtype.size(),
+                                (char*)recv_buf + send_offset * ccl_dtype.size(),
+                                pack_count,
+                                offsets,
+                                dtype,
+                                comm,
+                                global_stream,
+                                deps,
+                                done);
+                if (!done)
+                    break;
+                send_offset += pack_count;
+            } // for nchunks
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT

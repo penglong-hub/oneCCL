@@ -8,6 +8,7 @@
 ccl::event alltoall_ll(const void *send_buf,
                        void *recv_buf,
                        size_t send_count,
+                       const ccl::vector_class<size_t> &offsets,
                        ccl::datatype dtype,
                        ccl_comm *comm,
                        ccl_stream *global_stream,
@@ -27,6 +28,8 @@ ccl::event alltoall_ll(const void *send_buf,
     uint32_t pattern = node_comm->get_rt_pattern(pattern_type::collective, -1);
 
     auto lambda = [&]<typename T, template <typename, int> class Proto>(int NRanks) {
+        const size_t *offs = offsets.empty() ? NULL : offsets.data();
+
         T *peerbuf0[NRanks];
         T *peerbuf1[NRanks];
         T *ipcbuf0;
@@ -53,6 +56,7 @@ ccl::event alltoall_ll(const void *send_buf,
         sycl::event e = AllToAll<T, Proto, RingTransmit>::launch(NRanks,
                                                                  (T *)send_buf,
                                                                  (T *)recv_buf,
+                                                                 offs,
                                                                  ipcbuf0,
                                                                  ipcbuf1,
                                                                  peerbuf1,

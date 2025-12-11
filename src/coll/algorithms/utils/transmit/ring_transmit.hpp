@@ -478,7 +478,11 @@ public:
             int recv_peer = (rank + nRanks - step) % nRanks;
             gatherSink = reinterpret_cast<ringPtr>((uintptr_t)gatherSinkArray[send_peer]);
 
-            auto* ptr = ingress + inputOffInType + send_peer * workElems;
+            auto* ptr = ingress + inputOffInType;
+            if (has_offsets)
+                ptr = (T*)((char*)ptr + offsets[send_peer]);
+            else
+                ptr = ptr + send_peer * workElems;
             ProtoT::loadInput(v, ptr, nelems);
             ProtoT::shuffleData(v);
             ProtoT::insertFlags(v, flag);
@@ -496,7 +500,11 @@ public:
 
             ProtoT::restoreData(v);
 
-            ptr = egress + inputOffInType + recv_peer * workElems;
+            ptr = egress + inputOffInType;
+            if (has_offsets)
+                ptr = (T*)((char*)ptr + offsets[recv_peer]);
+            else
+                ptr = ptr + recv_peer * workElems;
             ProtoT::storeOutput(ptr, v, nelems);
         }
     }

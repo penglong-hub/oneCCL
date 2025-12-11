@@ -259,6 +259,7 @@ public:
     bool sycl_enable_arc_alltoall_ll;
     bool sycl_alltoall_tmp_buf;
     size_t sycl_alltoall_ll_threshold;
+    size_t sycl_alltoall_chunking_threshold;
 
     bool enable_sycl_kernels;
 
