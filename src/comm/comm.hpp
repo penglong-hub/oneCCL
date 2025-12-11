@@ -198,11 +198,27 @@ public:
     }
 
     ~ccl_tmp_bufs() {
-        free_ptr(tmp_bufs[0]);
-        free_ptr(tmp_bufs_gpu[0]);
-        free_ptr(tmp_bufs_gpu_index);
-        free_ptr(tmp_bufs_gpu_secondary_index);
-        set_ptrs_to_null();
+        if (this->allocation_device) {
+            // this is a workaround
+            // queue/context showed issues with static object destructors in the past
+            // we store device instead and recreate the queue later
+            //
+            // WARNING the queue is recreated with the default context
+            // this only works if the allocation used the default context as well
+            sycl::queue free_q(*allocation_device.get());
+
+            // sycl::free accepts nullptr, no need to check
+            sycl::free(tmp_bufs[0], free_q);
+            sycl::free(tmp_bufs_gpu[0], free_q);
+            sycl::free(tmp_bufs_gpu_index, free_q);
+            sycl::free(tmp_bufs_gpu_secondary_index, free_q);
+            set_ptrs_to_null();
+        } else if (tmp_bufs[0]
+                   || tmp_bufs_gpu[0]
+                   || tmp_bufs_gpu_index
+                   || tmp_bufs_gpu_secondary_index) {
+            LOG_WARN("internal error, memory leak occurs");
+        }
     }
     // to avoid data race towards the end of a collective and starting of
     // next collective we use different buffers on consecutive collectives.
@@ -230,7 +246,13 @@ public:
     }
 
     void set_free_queue(sycl::queue& q) {
-        this->free_q = std::make_shared<sycl::queue>(q);
+        // this is a workaround
+        // queue/context showed issues with static object destructors in the past
+        // we store device instead and recreate the queue later
+        //
+        // WARNING the queue is recreated with the default context
+        // this only works if the allocation used the default context as well
+        this->allocation_device = std::make_shared<sycl::device>(q.get_device());
     }
 
     void set_tmp_buf_gpu(void* ptr, int idx) {
@@ -287,22 +309,11 @@ private:
     }
 
     void check_free_queue() {
-        if (!free_q) {
+        if (!allocation_device) {
             CCL_THROW("free_queue not set, memory leak might occur\n");
         }
     }
-    void free_ptr(void* ptr) {
-        if (free_q) {
-            // sycl::free accepts nullptr, no need to check
-            sycl::free(ptr, *free_q.get());
-        }
-        else {
-            if (ptr) {
-                LOG_WARN("internal error, memory leak occurs");
-            }
-        }
-    }
-    std::shared_ptr<sycl::queue> free_q;
+    std::shared_ptr<sycl::device> allocation_device;
     void* tmp_bufs[buf_count];
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs[buf_count];
     int *tmp_bufs_gpu_index, *tmp_bufs_gpu_secondary_index;
