@@ -160,6 +160,7 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
     const bool use_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
     const bool use_kernel_sync = ccl::global_data::env().sycl_kernel_sync;
     const bool is_recording = use_recording_path(q);
+    const size_t tmp_buf_size = ccl_tmp_bufs::buf_size;
 
     auto [local_tmp_buf, remote_ptrs] =
         is_recording ? node_comm->get_all_tmp_bufs_gpu(true) : node_comm->get_all_tmp_bufs(true);
@@ -214,7 +215,7 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
                             auto local_tmp_buf_cpy = local_tmp_buf;
                             auto remote_ptrs_cpy = remote_ptrs;
                             if (is_recording) {
-                                size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                                size_t offset_bytes = *tmp_buf_idx * tmp_buf_size;
                                 local_tmp_buf_cpy =
                                     static_cast<void*>(static_cast<uint8_t*>(local_tmp_buf) + offset_bytes);
                                 for (size_t rem_idx = 0; rem_idx < remote_ptrs.size(); ++rem_idx) {

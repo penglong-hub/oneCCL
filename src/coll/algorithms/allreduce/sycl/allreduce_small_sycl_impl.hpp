@@ -78,7 +78,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
         constexpr int vec_size = VS, wg_size = SGS, sg_size = SGS;
         const size_t kernel_threads = count / vec_size + count % vec_size;
         const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
-
+        const size_t tmp_buf_size = ccl_tmp_bufs::buf_size;
         // total number of hw threads is a multiple of sub_group
         CCL_THROW_IF_NOT(hw_threads % SGS == 0);
         // if synchronization is there, make sure sycl threads can be contained within hw threads
@@ -108,7 +108,7 @@ ccl::event allreduce_small_impl(const void *send_buf,
                             auto local_tmp_buf_cpy = local_tmp_buf;
                             auto remote_ptrs_cpy = remote_ptrs;
                             if (is_recording) {
-                                size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                                size_t offset_bytes = *tmp_buf_idx * tmp_buf_size;
                                 local_tmp_buf_cpy = static_cast<void *>(
                                     static_cast<uint8_t *>(local_tmp_buf) + offset_bytes);
                                 for (size_t rem_idx = 0; rem_idx < remote_ptrs.size(); ++rem_idx) {

@@ -83,6 +83,7 @@ ccl::event broadcast_small_impl(const void* send_buf,
         constexpr int vec_size = VS, wg_size = SGS, sg_size = SGS;
         const size_t kernel_threads = count / vec_size + count % vec_size;
         const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
+        const size_t tmp_buf_size = ccl_tmp_bufs::buf_size;
 
         sycl::event local_event = q.submit([=](sycl::handler& h) {
             h.depends_on(sycl_deps);
@@ -91,7 +92,7 @@ ccl::event broadcast_small_impl(const void* send_buf,
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
                     auto remote_ptrs_cpy = remote_ptrs;
                     if (is_recording) {
-                        size_t offset_bytes = *tmp_buf_idx * ccl_tmp_bufs::buf_size;
+                        size_t offset_bytes = *tmp_buf_idx * tmp_buf_size;
                         for (size_t rem_idx = 0; rem_idx < remote_ptrs.size(); ++rem_idx) {
                             remote_ptrs_cpy[rem_idx] = static_cast<void*>(
                                 static_cast<uint8_t*>(remote_ptrs[rem_idx]) + offset_bytes);
