@@ -193,9 +193,6 @@ sycl::event arc_ll256_allreduce(const void *src,
     /* To avoid pattern not changed when "iters" is 1 */
     pattern_t pattern_prefix = ++pattern_counter << 16;
 
-    // size_t persist_buf_size = ccl::global_data::env().sycl_tmp_buf_size / 3;
-    // const int GATHER_BUF_OFFSET = persist_buf_size / 2;
-
     if (comm->is_multi_thread_instance() == true) {
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
