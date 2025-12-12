@@ -213,10 +213,9 @@ public:
             sycl::free(tmp_bufs_gpu_index, free_q);
             sycl::free(tmp_bufs_gpu_secondary_index, free_q);
             set_ptrs_to_null();
-        } else if (tmp_bufs[0]
-                   || tmp_bufs_gpu[0]
-                   || tmp_bufs_gpu_index
-                   || tmp_bufs_gpu_secondary_index) {
+        }
+        else if (tmp_bufs[0] || tmp_bufs_gpu[0] || tmp_bufs_gpu_index ||
+                 tmp_bufs_gpu_secondary_index) {
             LOG_WARN("internal error, memory leak occurs");
         }
     }
