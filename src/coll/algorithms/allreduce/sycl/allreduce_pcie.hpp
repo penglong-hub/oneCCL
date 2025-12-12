@@ -114,8 +114,7 @@ struct AllReduce {
         const sycl::nd_range<1> ndrange =
             offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1, step);
         e = queue.submit([&](sycl::handler& cgh) {
-            cgh.parallel_for<class oneccl_allreduce_pcie<T, Proto, SubGroupSize>>(
-                ndrange, offload);
+            cgh.parallel_for<class oneccl_allreduce_pcie<T, Proto, SubGroupSize>>(ndrange, offload);
         });
         return e;
     }
