@@ -26,7 +26,7 @@ ccl::event allgatherv_ll_ring(sycl::queue &q,
     size_t send_size = send_count * ccl_dtype.size();
 
     bool p2p = node_comm->get_topo_manager().has_p2p_access();
-    uint32_t pattern = comm->get_rt_pattern(pattern_type::collective, -1);
+    uint32_t pattern = node_comm->get_rt_pattern(pattern_type::collective, -1);
 
     if (comm->is_multi_thread_instance() == true) {
         pthread_barrier_wait(&ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -68,10 +68,9 @@ ccl::event allgatherv_ll_ring(sycl::queue &q,
                                                                   comm_rank,
                                                                   pattern,
                                                                   q,
+                                                                  node_comm,
                                                                   p2p,
                                                                   done);
-        // update pattern
-        comm->update_rt_pattern(pattern_type::collective, -1, pattern);
         return e;
     };
 
