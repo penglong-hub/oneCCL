@@ -232,29 +232,6 @@ ccl_comm::ccl_comm() : ccl_comm(atl_comm_manager::create()) {}
 
 ccl_comm::ccl_comm(ccl::ccl_comm_attr_impl& attr) : ccl_comm(atl_comm_manager::create(attr)) {}
 
-ccl_comm::~ccl_comm() {
-    try {
-        LOG_DEBUG("ccl_comm destructor starting: this=",
-                  this,
-                  ", active_scheds=",
-                  active_sched_count.load());
-        // Wait for all active schedules using this comm to complete
-        // Workers call add_sched_reference() when starting to process a schedule,
-        // and release_sched_reference() when done
-        while (active_sched_count.load(std::memory_order_acquire) > 0) {
-            std::this_thread::yield();
-        }
-
-        LOG_DEBUG("ccl_comm destructor done: this=", this);
-    }
-    catch (const std::exception& e) {
-        LOG_WARN("Exception in ccl_comm destructor: ", e.what());
-    }
-    catch (...) {
-        LOG_WARN("Unknown exception in ccl_comm destructor");
-    }
-}
-
 ccl_comm::ccl_comm(const ccl_comm& src, int comm_id)
         : ccl_comm(comm_id, src.get_atl_comm(), true, true) {
     r2r_comm = src.r2r_comm;
@@ -325,18 +302,52 @@ ccl_comm* ccl_comm::create_subcomm(int color, int key) const {
 
 ccl_comm* ccl_comm::create_subcomm_split_independent(int color, int key) {
     std::shared_ptr<atl_base_comm> new_atl_comm = get_atl_comm()->comm_split(color, key);
-    // Create communicator using the constructor that takes the ATL comm directly
-    // instead of the default constructor which would create an unwanted ATL comm
-    ccl_comm* comm = new ccl_comm(
-        new_atl_comm->get_comm_id(), new_atl_comm, true /*share_resources*/, false /*subcomm*/);
 
+    // Create communicator with is_sub_communicator=true initially so that init()
+    // doesn't try to initialize topo_manager with nullptr device_ptr
+    ccl_comm* comm = new ccl_comm(new_atl_comm->get_comm_id(),
+                                  new_atl_comm,
+                                  true /*share_resources*/,
+                                  true /*is_sub_communicator*/);
+
+    // Copy device and context pointers from parent
     comm->device_ptr = this->device_ptr;
     comm->context_ptr = this->context_ptr;
 
-    comm->env = this->env;
-    if (ccl::global_data::env().atl_transport == ccl_atl_mpi) {
-        ccl::global_data::env().enable_op_sync = 1;
+    // Now initialize topo_manager and create topo sub-communicators for the split comm
+    // These will be properly sized for the split group (not inherited from parent)
+    comm->topo_manager.init(new_atl_comm, comm->device_ptr, comm->context_ptr);
+    if (!comm->rank() && comm->device_ptr) {
+        LOG_INFO("split comm topo_manager:", comm->topo_manager.to_string());
     }
+    comm->create_topo_subcomms(new_atl_comm);
+
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    // Initialize IPC exchange mode based on new node_comm
+    if (comm->node_comm) {
+        comm->init_ipc_exchange_mode(comm->node_comm);
+    }
+
+    // Initialize pattern_counter for SYCL kernels
+    for (int i = 0; i < ARC_MAX_NUM + 1; i++) {
+        comm->pattern_counter[i] = 0xa770;
+    }
+
+    // Initialize SYCL kernel buffers and do IPC exchange for the split communicator
+    if (ccl::global_data::env().enable_sycl_kernels && comm->device_ptr != NULL) {
+        sycl::queue q(comm->device_ptr->get_native());
+        if (q.get_context().get_backend() == sycl::backend::ext_oneapi_level_zero) {
+            ccl::stream op_stream = ccl::create_stream(q);
+            ccl::impl_dispatch disp;
+            ccl_stream* cclstream = get_stream_ptr(disp(op_stream));
+            LOG_DEBUG("invoking coll_init for split comm");
+            coll_init(comm, cclstream);
+        }
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+
+    // Inherit environment settings
+    comm->env = this->env;
 
     LOG_DEBUG("Base rank: ",
               get_atl_comm()->get_rank(),

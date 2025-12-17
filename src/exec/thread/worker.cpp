@@ -32,12 +32,6 @@ void ccl_worker::add(ccl_sched* sched) {
     CCL_ASSERT(!sched->bin);
     CCL_ASSERT(sched->get_in_bin_status() != ccl_sched_in_bin_added);
 
-    // Increment comm reference count - this schedule is now in worker queue
-    // Protects comm from destruction while schedule is being processed
-    if (sched->coll_param.comm) {
-        sched->coll_param.comm->add_sched_reference();
-    }
-
     update_wait_condition(ccl_base_thread::wait_data::update_type::increment, 1);
 
     if (sched->strict_order) {
@@ -91,11 +85,6 @@ ccl::status ccl_worker::process_strict_sched_queue() {
 
             /* now it is safe to release this sched */
             sched->complete();
-
-            // Release comm reference - schedule is no longer in worker queue
-            if (sched->coll_param.comm) {
-                sched->coll_param.comm->release_sched_reference();
-            }
             continue;
         }
 
@@ -129,11 +118,6 @@ ccl::status ccl_worker::process_strict_sched_queue() {
         else {
             /* now it is safe to release this sched */
             sched->complete();
-
-            // Release comm reference - schedule is no longer in worker queue
-            if (sched->coll_param.comm) {
-                sched->coll_param.comm->release_sched_reference();
-            }
         }
     }
 
@@ -223,12 +207,6 @@ ccl::status ccl_worker::process_sched_bin(ccl_sched_bin* bin, size_t& completed_
             bin_size--;
             LOG_DEBUG("completing request ", sched->get_request(), " for ", sched);
             sched->complete();
-
-            // Release comm reference - schedule is no longer in worker queue
-            if (sched->coll_param.comm) {
-                sched->coll_param.comm->release_sched_reference();
-            }
-
             ++completed_sched_count;
         }
         else {

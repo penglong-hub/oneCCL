@@ -565,10 +565,10 @@ public:
     ccl_comm(int size, int rank);
 
     ccl_comm(ccl_comm& src) = delete;
-    ccl_comm(ccl_comm&& src) = delete;
+    ccl_comm(ccl_comm&& src) = default;
     ccl_comm& operator=(ccl_comm& src) = delete;
-    ccl_comm& operator=(ccl_comm&& src) = delete;
-    ~ccl_comm();
+    ccl_comm& operator=(ccl_comm&& src) = default;
+    ~ccl_comm() = default;
 
     void set_parent_comm(ccl_comm* comm) {
         parent_comm = comm;
@@ -957,28 +957,12 @@ public:
     COMM_IMPL_CLASS_DECLARATION
     int global_current_id = invalid_id;
 
-    // Reference counting for active schedules using this comm
-    // Workers increment this when processing a schedule with this comm,
-    // decrement when done. Destructor waits for this to reach zero.
-    void add_sched_reference() {
-        active_sched_count.fetch_add(1, std::memory_order_relaxed);
-    }
-    void release_sched_reference() {
-        active_sched_count.fetch_sub(1, std::memory_order_release);
-    }
-    int get_active_sched_count() const {
-        return active_sched_count.load(std::memory_order_acquire);
-    }
-
 private:
     // this is an internal part of the communicator
     // we store there only the fields which should be shared
     // across ccl_comm copies/clones
     // everything else must go to ccl_comm
     std::shared_ptr<ccl_internal_comm> comm_impl;
-
-    // Tracks number of active schedules using this comm
-    std::atomic<int> active_sched_count{ 0 };
 
     ccl_comm* parent_comm = nullptr;
     // ccl::device/context hasn't got a default c-tor
