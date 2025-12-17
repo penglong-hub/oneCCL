@@ -364,7 +364,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
         // set up temp buf to be used for small collectives
         const int small_buf_ipc_idx = ipc_ptrs.size();
-        char *tmp_buf;
         if (is_arc) {
             size_t arc_size = calculate_ll_buf_size(q) * 2;
             if (arc_size > ccl_tmp_bufs::buf_size) {
@@ -375,45 +374,16 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                       " x ",
                       ccl_tmp_bufs::buf_count);
         }
-        if (node_comm->get_topo_manager().has_p2p_access()) {
-            tmp_buf = sycl::aligned_alloc_device<char>(
-                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
-        }
-        else {
-            tmp_buf = sycl::aligned_alloc_host<char>(
-                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
-        }
 
-        int *tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q);
-        int *tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q);
-
-        auto t = q.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
-        q.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
-
-        node_comm->set_free_queue(q);
-        node_comm->set_tmp_buf_idx(tmp_bufs_gpu_index, tmp_bufs_gpu_secondary_index);
+        node_comm->allocate_buffers(q, node_comm->get_topo_manager().has_p2p_access());
 
         for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
-            void *tmp_buf_ptr = tmp_buf + i * ccl_tmp_bufs::buf_size;
-            node_comm->set_tmp_buf(tmp_buf_ptr, i);
-            ipc_ptrs.push_back(tmp_buf_ptr);
+            ipc_ptrs.push_back(node_comm->get_tmp_buf(i));
         }
 
         const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
-        char *tmp_buf_gpu;
-        if (node_comm->get_topo_manager().has_p2p_access()) {
-            tmp_buf_gpu = sycl::aligned_alloc_device<char>(
-                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
-        }
-        else {
-            // when no p2p, use USM host memory for cross card communication
-            tmp_buf_gpu = sycl::aligned_alloc_host<char>(
-                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
-        }
         for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
-            void *tmp_buf_ptr_gpu = tmp_buf_gpu + i * ccl_tmp_bufs::buf_size;
-            node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);
-            ipc_ptrs.push_back(tmp_buf_ptr_gpu);
+            ipc_ptrs.push_back(node_comm->get_tmp_buf_gpu(i));
         }
 
         // add tmp buf pointers of large buffers
@@ -769,24 +739,12 @@ void coll_initExt(ccl_comm *comm,
         auto t = q.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
         q.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
 
-        node_comm->set_free_queue(q);
-        node_comm->set_tmp_buf_idx(tmp_bufs_gpu_index, tmp_bufs_gpu_secondary_index);
+        node_comm->allocate_buffers(q, node_comm->get_topo_manager().has_p2p_access());
 
         // set up temp buf to be used for small collectives
         const int small_buf_ipc_idx = ipc_ptrs.size();
-        char *tmp_buf;
-        if (node_comm->get_topo_manager().has_p2p_access()) {
-            tmp_buf = sycl::aligned_alloc_device<char>(
-                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
-        }
-        else {
-            tmp_buf = sycl::aligned_alloc_host<char>(
-                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
-        }
         for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
-            void *tmp_buf_ptr = tmp_buf + i * ccl_tmp_bufs::buf_size;
-            node_comm->set_tmp_buf(tmp_buf_ptr, i);
-            ipc_ptrs.push_back(tmp_buf_ptr);
+            ipc_ptrs.push_back(node_comm->get_tmp_buf(i));
         }
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -799,20 +757,10 @@ void coll_initExt(ccl_comm *comm,
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
         const int small_buf_ipc_gpu_idx = ipc_ptrs.size();
-        char *tmp_buf_gpu;
-        if (node_comm->get_topo_manager().has_p2p_access()) {
-            tmp_buf_gpu = sycl::aligned_alloc_device<char>(
-                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
-        }
-        else {
-            tmp_buf_gpu = sycl::aligned_alloc_host<char>(
-                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q);
-        }
         for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
-            void *tmp_buf_ptr_gpu = tmp_buf_gpu + i * ccl_tmp_bufs::buf_size;
-            node_comm->set_tmp_buf_gpu(tmp_buf_ptr_gpu, i);
-            ipc_ptrs.push_back(tmp_buf_ptr_gpu);
+            ipc_ptrs.push_back(node_comm->get_tmp_buf_gpu(i));
         }
+
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
 
