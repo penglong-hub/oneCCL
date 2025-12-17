@@ -13,7 +13,7 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
 #endif // CCL_ENABLE_SYCL
     auto supported_colls = { ccl_coll_allgather, ccl_coll_allgatherv, ccl_coll_alltoall,
                              ccl_coll_allreduce, ccl_coll_broadcast,  ccl_coll_reduce_scatter,
-                             ccl_coll_send,      ccl_coll_recv };
+                             ccl_coll_barrier,   ccl_coll_send,       ccl_coll_recv };
     RETURN_FALSE_IF(!checkers::is_coll_supported(supported_colls, param.ctype),
                     "coll is not supported");
 

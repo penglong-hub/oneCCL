@@ -60,6 +60,7 @@
 #include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
 #include "coll/algorithms/alltoall/sycl/alltoall_sycl.hpp"
 #include "coll/algorithms/broadcast/sycl/broadcast_sycl.hpp"
+#include "coll/algorithms/barrier/sycl/barrier_sycl.hpp"
 #include "coll/algorithms/recv/sycl/recv_sycl.hpp"
 #include "coll/algorithms/send/sycl/send_sycl.hpp"
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
@@ -1606,10 +1607,48 @@ ccl::event ccl_barrier(ccl_comm* comm,
         comm, "barrier", ccl::reduction::none, ccl::datatype::uint8, 0, comm_event_session);
 #endif
 
-    auto collective = [comm, stream, &deps]() -> ccl::event {
+    std::function<ccl::event()> collective = [comm, stream, &deps]() -> ccl::event {
         auto req = ccl_barrier_impl(comm, stream, deps);
         return std::unique_ptr<ccl::event_impl>(new ccl::host_event_impl(req));
     };
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    ccl_selector_param param = ccl_selector_param::create(ccl_coll_barrier,
+                                                          0,
+                                                          ccl::datatype::int32,
+                                                          comm,
+                                                          const_cast<ccl_stream*>(stream),
+                                                          NULL,
+                                                          ccl::reduction::custom,
+                                                          false, // is_vector_buf
+                                                          false, // is_sycl_buf
+                                                          CCL_INVALID_PEER_RANK_IDX, // peer_rank
+                                                          {}, // hint_algo
+                                                          false); // is_scaleout
+
+    if (can_use_sycl_kernels(param)) {
+        if (comm->is_multi_thread_instance() == true) {
+            CCL_THROW("barrier is not supported for multithreaded communicator yet");
+        }
+
+        LOG_DEBUG("|CCL_SYCL| barrier selects sycl-kernels");
+
+        ccl_stream* op_stream = const_cast<ccl_stream*>(stream);
+        auto q = op_stream->get_native_stream();
+        auto dummy_unused_attr = ccl::create_operation_attr<ccl::barrier_attr>();
+        collective = [=, &q, &deps]() -> ccl::event {
+            bool done = false;
+            ccl::event ccl_event =
+                ccl::barrier_sycl(q, comm, op_stream, dummy_unused_attr, deps, done);
+            if (done) {
+                if (ccl::global_data::env().enable_op_sync) {
+                    ccl_event.wait();
+                }
+                return ccl_event;
+            }
+            return collective();
+        };
+    }
+#endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     ccl_request* req{};
     ccl::event event = std::unique_ptr<ccl::event_impl>(
         new ccl::host_event_impl(req, group_impl::is_group_active));
