@@ -95,7 +95,8 @@ public:
     inline void runAllreduce(size_t inputOffset,
                              size_t tStep,
                              ssize_t workLeft,
-                             WorkSizeData<message_t> workSizeData) {
+                             WorkSizeData<message_t> workSizeData,
+                             AccessGranularity gr) {
         if (workLeft <= 0) {
             // threads without work paticipate in exactly same number of
             // barrier as those threads with actual work
@@ -135,7 +136,8 @@ public:
                      flag,
                      slot,
                      workSizeData.GetNElems(peer) - offset,
-                     p2p);
+                     p2p,
+                     gr);
 
         // Step 1 to N-1
 #pragma unroll
@@ -152,7 +154,8 @@ public:
                                        flag,
                                        slot,
                                        workSizeData.GetNElems(peer) - offset,
-                                       p2p);
+                                       p2p,
+                                       gr);
         }
 
         // Step N
@@ -169,7 +172,8 @@ public:
                                           flag,
                                           slot,
                                           workSizeData.GetNElems(peer) - offset,
-                                          p2p);
+                                          p2p,
+                                          gr);
 
         // write back
 #pragma unroll
@@ -187,7 +191,8 @@ public:
                                     flag,
                                     slot,
                                     workSizeData.GetNElems(peer) - offset,
-                                    p2p);
+                                    p2p,
+                                    gr);
         }
 
         p_idx = (p_idx + nRanks - 1) % nRanks;
@@ -202,7 +207,8 @@ public:
                             flag,
                             slot,
                             workSizeData.GetNElems(peer) - offset,
-                            p2p);
+                            p2p,
+                            gr);
     }
 
     inline void runAllgather(size_t inputOffset, size_t tStep, ssize_t workLeft) {

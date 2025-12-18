@@ -57,7 +57,11 @@ public:
         }
     }
 
-    inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft, WorkSizeData<message_t> workSizeData) {
+    inline void runAllreduce(size_t inputOffset,
+                             size_t tStep,
+                             ssize_t workLeft,
+                             WorkSizeData<message_t> workSizeData,
+                             AccessGranularity gr) {
         if (workLeft <= 0) {
             return;
         }
@@ -82,10 +86,11 @@ public:
         auto* ptr = ingress + y_id * workElems + inputOffInType;
         auto* o_ptr = egress + y_id * workElems + inputOffInType;
 
-        if (nelems < eltPerPack)
-            ProtoT::loadInput(v[0], ptr, nelems);
-        else
-            ProtoT::loadInput(v[0], ptr);
+        // if (nelems < eltPerPack)
+        //     ProtoT::loadInput(v[0], ptr, nelems);
+        // else
+        //     ProtoT::loadInput(v[0], ptr);
+        ProtoT::loadInput(v[0], ptr, nelems);
 
         ProtoT::shuffleData(v[0]);
 
@@ -124,10 +129,11 @@ public:
 
         ProtoT::restoreData(v[0]);
 
-        if (nelems < eltPerPack)
-            ProtoT::storeOutput(o_ptr, v[0], nelems);
-        else
-            ProtoT::storeOutput(o_ptr, v[0]);
+        // if (nelems < eltPerPack)
+        //     ProtoT::storeOutput(o_ptr, v[0], nelems);
+        // else
+        //     ProtoT::storeOutput(o_ptr, v[0]);
+        ProtoT::storeOutput(o_ptr, v[0], nelems);
     }
 
 protected:

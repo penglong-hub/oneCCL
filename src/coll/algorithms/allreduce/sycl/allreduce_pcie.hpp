@@ -40,6 +40,7 @@ struct AllReduce {
               bool p2p)
             : rank(rank),
               nRanks(nranks),
+              gr(calcAccessGranularity(input, output)),
               workSizeData(calcWorkSize(input, output, nelems * sizeof(T), nranks)),
               transmit(nranks,
                        input,
@@ -164,24 +165,32 @@ struct AllReduce {
                     gOff,
                     loopSize);
 #endif
-            const_cast<TransmitT*>(&transmit)->runAllreduce(wireOff, tOff, workLeft, workSizeData);
+            const_cast<TransmitT*>(&transmit)->runAllreduce(wireOff, tOff, workLeft, workSizeData, gr);
         }
     }
 
 private:
-    // TODO: buffer plan and start point calc
-    static WorkSizeDataT calcWorkSize(T* input, T* output, size_t size, int NRanks) {
-        // Input must be message size align
-        if ((uintptr_t)input % sizeof(message_t) != 0 || (uintptr_t)output % sizeof(message_t) != 0)
-            throw std::logic_error("We only support aligned pointer for now");
+    static AccessGranularity calcAccessGranularity(T* input, T* output) {
+        if ((uintptr_t)input % sizeof(message_t) == 0 || (uintptr_t)output % sizeof(message_t) == 0) {
+            // aligned on message_t read by vector
+            return AccessGranularity::Vector;
+        } else if ((uintptr_t)input % sizeof(T) == 0 && (uintptr_t)output % sizeof(message_t) == 0) {
+            // aligned on underlying type, read by item
+            return AccessGranularity::Item;
+        }
+        // unaligned, read by byte
+        return AccessGranularity::Byte;
+    }
 
+    static WorkSizeDataT calcWorkSize(T* input, T* output, size_t size, int NRanks) {
         return WorkSizeDataT(NRanks, size, sizeof(T));
     }
 
-    // remainder data
-    WorkSizeDataT workSizeData;
-
+    // do not reorder items
     size_t rank;
     size_t nRanks;
+    AccessGranularity gr;
+    // remainder data
+    WorkSizeDataT workSizeData;
     TransmitT transmit;
 };

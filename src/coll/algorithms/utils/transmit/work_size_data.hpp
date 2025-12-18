@@ -2,6 +2,12 @@
 
 #include "common/utils/rounding.hpp"
 
+enum class AccessGranularity {
+    Byte,
+    Item,
+    Vector
+};
+
 template <typename message_t>
 struct WorkSizeData {
     constexpr static size_t MAX_RANKS = 16; // TODO take this number from central source
