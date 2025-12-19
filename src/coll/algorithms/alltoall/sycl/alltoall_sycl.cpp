@@ -21,6 +21,7 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
     done = true;
 
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    size_t dt_sz = ccl_dtype.size();
     //
     //     const bool is_single_tile = comm->get_pair_comm()->size() == 1;
     const bool has_all_vertices_connected = comm->get_topo_manager().has_all_vertices_connected();
@@ -47,9 +48,9 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
         return ccl::event::create_from_native(sycl_e);
     }
 
+    bool is_arc = is_arc_card(ccl::global_data::get().ze_data->devices[0].family);
     // PCIe ring LL256
-    if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device())) &&
-        ccl::global_data::env().sycl_alltoall_tmp_buf) {
+    if (is_arc && ccl::global_data::env().sycl_alltoall_tmp_buf) {
         ccl::event e;
         if (!ccl::global_data::env().sycl_enable_arc_alltoall_ll) {
             int node_size = comm->size();
@@ -111,7 +112,6 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
             }
         }
 
-        size_t dt_sz = ccl_dtype.size();
         if (((count * dt_sz) % LS_SZ == 0) && ((world & (world - 1)) == 0)) {
             done = true;
 #ifdef CCL_ENABLE_ITT
@@ -141,19 +141,42 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
 #endif // CCL_ENABLE_ESIMD
 
     if (send_buf != recv_buf) {
+        // ARC does chunking as needed
+        const size_t chunk_size =
+            is_arc ? ccl::global_data::env().sycl_alltoall_chunking_threshold : 0;
+        size_t max_pack_count;
+        size_t nchunks = calculate_chunking_pack_count(chunk_size, count, dt_sz, max_pack_count);
+        size_t offset = 0;
+        for (size_t iter = 0; iter < nchunks; iter++) {
+            size_t pack_count = (iter < nchunks - 1) ? max_pack_count : count - offset;
 #ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_begin("alltoall_large", "send_size", count * ccl_dtype.size());
+            ccl::profile::itt::task_begin(
+                "alltoall_large", "send_size", pack_count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
-        LOG_DEBUG("|CCL_SYCL| alltoall selects large kernel, count: ", count, " datatype: ", dtype);
-        e = alltoall_large(send_buf, recv_buf, count, dtype, comm, global_stream, deps);
-        LOG_DEBUG("|CCL_SYCL| alltoall selects large kernel, count: ",
-                  count,
-                  " datatype: ",
-                  dtype,
-                  " done");
+            LOG_DEBUG("|CCL_SYCL| alltoall selects large kernel, count: ",
+                      pack_count,
+                      " datatype: ",
+                      dtype,
+                      "iter:",
+                      iter,
+                      "nchunks:",
+                      nchunks);
+            std::vector<size_t> scaleup_offsets(world);
+            for (size_t r = 0; r < world; r++) {
+                scaleup_offsets[r] = r * count + offset;
+            }
+            e = alltoall_large(
+                send_buf, recv_buf, pack_count, scaleup_offsets, dtype, comm, global_stream, deps);
+            LOG_DEBUG("|CCL_SYCL| alltoall selects large kernel, count: ",
+                      pack_count,
+                      " datatype: ",
+                      dtype,
+                      " done");
 #ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_end();
+            ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
+            offset += pack_count;
+        } // end for
     }
     else {
         LOG_WARN(
