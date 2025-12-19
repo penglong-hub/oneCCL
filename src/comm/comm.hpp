@@ -597,7 +597,7 @@ public:
         group_recv_requests.clear();
     }
 
-    ccl_window* window_register(ccl_comm *comm, void* ptr, size_t size) {
+    ccl_window* window_register(ccl_comm* comm, void* ptr, size_t size) {
         ccl_window* window = new ccl_window(comm);
         window->register_buf(ptr, size);
         windows.push_back(window);
@@ -1038,13 +1038,12 @@ public:
         return enable_multi_thread_instance;
     }
 
-    ccl::window window_register(void* ptr, size_t size) override {
-        ccl_window* win = comm_impl->window_register(this, ptr, size);
-        return ccl::window(win);
+    ccl_window* window_register(void* ptr, size_t size) {
+        return comm_impl->window_register(this, ptr, size);
     }
 
-    void window_deregister(ccl::window& win) override {
-        comm_impl->window_deregister(win.win);
+    void window_deregister(ccl_window* window) {
+        comm_impl->window_deregister(window);
     }
 
     std::vector<void*> get_registered_ptrs(const void* ptr, size_t size) {

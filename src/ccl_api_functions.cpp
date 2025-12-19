@@ -3,6 +3,7 @@
 #include "oneapi/ccl/api_functions.hpp"
 #include "comm/comm.hpp"
 #include "oneapi/ccl/exception.hpp"
+#include "common/window/window_impl.hpp"
 
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 #include "comm/comm_interface.hpp"
@@ -158,14 +159,27 @@ void CCL_API mem_free(const stream& op_stream, void* ptr) {
 
 /******************** WINDOW REGISTRATION CALLS ********************/
 
-window comm_window_register(const communicator& comm, void* ptr, size_t size, int win_flags) {
+window comm_window_register(const communicator& comm, void* buffer, size_t size, int win_flags) {
+    LOG_DEBUG("registering window, buffer: ", buffer, ", size: ", size);
+
     impl_dispatch disp;
-    return disp(comm)->window_register(ptr, size);
+    // Get the underlying comm implementation to access the ccl_comm
+    auto& comm_impl = disp(comm);
+
+    // Create the opaque window implementation
+    auto impl = std::make_shared<ccl_window_impl>(
+        static_cast<ccl_comm*>(comm_impl.get()), buffer, size, win_flags);
+
+    // Return the opaque wrapper (window class)
+    return window(std::move(impl));
 }
 
-void comm_window_deregister(const communicator& comm, window win) {
-    impl_dispatch disp;
-    return disp(comm)->window_deregister(win);
+void comm_window_deregister(const communicator& comm, window& win) {
+    LOG_DEBUG("deregistering window");
+
+    // Reset the window's internal implementation
+    // The destructor of ccl_window_impl will handle cleanup
+    win = window(window::impl_value_t(nullptr));
 }
 
 /******************** OPERATION ********************/

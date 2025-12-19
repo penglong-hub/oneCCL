@@ -286,6 +286,7 @@ set(CCL_SRC
     ccl_cpp_environment.cpp
     ccl_cpp_kvs.cpp
     ccl_cpp_stream.cpp
+    ccl_cpp_window.cpp
     ccl_cpp_utils.cpp
     ccl_empty_attr.cpp
     ccl_empty_coll_attr.cpp
@@ -294,6 +295,8 @@ set(CCL_SRC
     ccl_empty_init_attr.cpp
     ccl_empty_kvs_attr.cpp
     ccl_empty_stream.cpp
+
+    common/window/window_impl.cpp
 
     ${EXTENSIONS_SRC})
 

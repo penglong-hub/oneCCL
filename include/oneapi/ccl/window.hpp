@@ -4,22 +4,59 @@
 #error "Do not include this file directly. Please include 'ccl.hpp'"
 #endif
 
-class ccl_window;
 namespace ccl {
 namespace detail {
 class environment;
 }
 
+// Forward declaration of the implementation class
+class ccl_window_impl;
+
 namespace v1 {
+
 class communicator;
+struct impl_dispatch;
 
-class window {
+/**
+ * A window object is an abstraction over registered memory windows.
+ * Has no defined public constructor. Use ccl::comm_window_register
+ * for window objects creation.
+ */
+class window : public ccl_api_base_movable<window,
+                                           direct_access_policy,
+                                           ccl_window_impl,
+                                           std::shared_ptr> {
 public:
-    window(ccl_window *win): win(win) {}
+    using base_t =
+        ccl_api_base_movable<window, direct_access_policy, ccl_window_impl, std::shared_ptr>;
 
-    ccl_window *win;
+    /**
+     * Declare PIMPL type
+     */
+    using impl_value_t = typename base_t::impl_value_t;
+
+    /**
+     * Declare implementation type
+     */
+    using impl_t = typename impl_value_t::element_type;
+
+    window(window&& src);
+    window(impl_value_t&& impl);
+    window& operator=(window&& src);
+    ~window();
+
+    // Prevent copying - windows are unique resources
+    window(const window&) = delete;
+    window& operator=(const window&) = delete;
+
+private:
+    friend class ccl::detail::environment;
+    friend class ccl::v1::communicator;
+    friend struct ccl::v1::impl_dispatch;
 };
 
 } // namespace v1
+
+using v1::window;
 
 } // namespace ccl

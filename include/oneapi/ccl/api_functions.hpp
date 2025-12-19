@@ -494,9 +494,31 @@ void CCL_API mem_free(const stream& op_stream, void* ptr);
 
 /******************** WINDOW ********************/
 
-window CCL_API comm_window_register(const communicator& comm, void* ptr, size_t size, int win_flags);
+/** @defgroup window
+ * @{
+ */
 
-void CCL_API comm_window_deregister(const communicator& comm, window win);
+/**
+ * \ingroup window
+ * \brief Register a memory window with the communicator
+ * @param comm communicator to register the window with
+ * @param buffer pointer to the memory buffer
+ * @param size size of the buffer in bytes
+ * @return opaque window handle
+ */
+window CCL_API comm_window_register(const communicator& comm,
+                                    void* buffer,
+                                    size_t size,
+                                    int win_flags);
+
+/**
+ * \ingroup window
+ * \brief Deregister a previously registered memory window
+ * @param comm communicator the window was registered with
+ * @param win window to deregister (will be reset after deregistration)
+ */
+void CCL_API comm_window_deregister(const communicator& comm, window& win);
+/** @} */ // end of window
 
 /******************** OPERATION ********************/
 
