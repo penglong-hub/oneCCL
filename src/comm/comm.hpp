@@ -725,6 +725,17 @@ public:
     }
 
     std::shared_ptr<atl_base_comm> get_atl_comm() const {
+        if (!comm_impl) {
+            LOG_ERROR("get_atl_comm: comm_impl is null, this=", this);
+        }
+        CCL_THROW_IF_NOT(comm_impl, "comm_impl is null");
+        if (!comm_impl->atl_comm) {
+            LOG_ERROR("get_atl_comm: comm_impl->atl_comm is null, this=",
+                      this,
+                      ", comm_impl=",
+                      (void*)comm_impl.get());
+        }
+        CCL_THROW_IF_NOT(comm_impl->atl_comm, "comm_impl->atl_comm is null");
         return comm_impl->atl_comm;
     }
 
