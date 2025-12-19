@@ -165,16 +165,19 @@ struct AllReduce {
                     gOff,
                     loopSize);
 #endif
-            const_cast<TransmitT*>(&transmit)->runAllreduce(wireOff, tOff, workLeft, workSizeData, gr);
+            const_cast<TransmitT*>(&transmit)->runAllreduce(
+                wireOff, tOff, workLeft, workSizeData, gr);
         }
     }
 
 private:
     static AccessGranularity calcAccessGranularity(T* input, T* output) {
-        if ((uintptr_t)input % sizeof(message_t) == 0 || (uintptr_t)output % sizeof(message_t) == 0) {
+        if ((uintptr_t)input % sizeof(message_t) == 0 ||
+            (uintptr_t)output % sizeof(message_t) == 0) {
             // aligned on message_t read by vector
             return AccessGranularity::Vector;
-        } else if ((uintptr_t)input % sizeof(T) == 0 && (uintptr_t)output % sizeof(message_t) == 0) {
+        }
+        else if ((uintptr_t)input % sizeof(T) == 0 && (uintptr_t)output % sizeof(message_t) == 0) {
             // aligned on underlying type, read by item
             return AccessGranularity::Item;
         }

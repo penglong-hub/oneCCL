@@ -3,8 +3,6 @@
 #include <sys/types.h>
 #include <cstdint>
 
-
-
 template <typename T, int SubGroupSize>
 struct Rt64_128_PCIE : public ProtoBase<T,
                                         SubGroupSize,
@@ -64,7 +62,8 @@ struct Rt64_128_PCIE : public ProtoBase<T,
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
                     lscLoad<SubGroupSize>(v, src);
 #endif
-                } else {
+                }
+                else {
                     loadByElement(v, src, nElt);
                 }
                 break;
@@ -79,7 +78,10 @@ struct Rt64_128_PCIE : public ProtoBase<T,
     // 3. Shuffle flag into the middle of second register
     //
     template <int unroll>
-    static inline void loadInput(message_t (&v)[unroll], T *src, ssize_t nElt, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void loadInput(message_t (&v)[unroll],
+                                 T *src,
+                                 ssize_t nElt,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         ssize_t local_off = lid * sizeof(message_t) / sizeof(T);
@@ -97,7 +99,10 @@ struct Rt64_128_PCIE : public ProtoBase<T,
         }
     }
 
-    static inline void loadInput(message_t &v, T *src, ssize_t nElt, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void loadInput(message_t &v,
+                                 T *src,
+                                 ssize_t nElt,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int off = lid * sizeof(message_t) / sizeof(T);
@@ -111,37 +116,37 @@ struct Rt64_128_PCIE : public ProtoBase<T,
         }
     }
 
-//     template <int unroll>
-//     static inline void loadInput(message_t (&v)[unroll], T *src) {
-//         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
-//         auto lid = sg.get_local_id()[0];
-//         int local_off = lid * sizeof(message_t) / sizeof(T);
+    //     template <int unroll>
+    //     static inline void loadInput(message_t (&v)[unroll], T *src) {
+    //         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
+    //         auto lid = sg.get_local_id()[0];
+    //         int local_off = lid * sizeof(message_t) / sizeof(T);
 
-//         if (lid < payloadChannels) {
-// #pragma unroll
-//             for (int i = 0; i < unroll; ++i) {
-//                 auto off = i * wireCapacityInType + local_off;
-//                 if (nEltToStore >= (ssize_t)(sizeof(message_t) / sizeof(T))) {
-//                     nEltToStore = (ssize_t)(sizeof(message_t) / sizeof(T));
-//                 }
-//                 loadInputInner(src + off, v[i], nElt, gr);
-//             }
-//         }
-//     }
+    //         if (lid < payloadChannels) {
+    // #pragma unroll
+    //             for (int i = 0; i < unroll; ++i) {
+    //                 auto off = i * wireCapacityInType + local_off;
+    //                 if (nEltToStore >= (ssize_t)(sizeof(message_t) / sizeof(T))) {
+    //                     nEltToStore = (ssize_t)(sizeof(message_t) / sizeof(T));
+    //                 }
+    //                 loadInputInner(src + off, v[i], nElt, gr);
+    //             }
+    //         }
+    //     }
 
-//     static inline void loadInput(message_t &v, T *src) {
-//         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
-//         auto lid = sg.get_local_id()[0];
-//         int off = lid * sizeof(message_t) / sizeof(T);
+    //     static inline void loadInput(message_t &v, T *src) {
+    //         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
+    //         auto lid = sg.get_local_id()[0];
+    //         int off = lid * sizeof(message_t) / sizeof(T);
 
-//         if (lid < payloadChannels) {
-// #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-//             lscLoad<SubGroupSize>(v, src + off);
-// #else
-//             (void)off;
-// #endif
-//         }
-//     }
+    //         if (lid < payloadChannels) {
+    // #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+    //             lscLoad<SubGroupSize>(v, src + off);
+    // #else
+    //             (void)off;
+    // #endif
+    //         }
+    //     }
 
     template <int unroll>
     static inline void insertFlags(message_t (&messages)[unroll], uint32_t flag) {
@@ -383,7 +388,8 @@ struct Rt64_128_PCIE : public ProtoBase<T,
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
                     lscStore<SubGroupSize>(dst, v);
 #endif
-                } else {
+                }
+                else {
                     storeByElement(dst, v, nElt);
                 }
                 break;
@@ -391,40 +397,43 @@ struct Rt64_128_PCIE : public ProtoBase<T,
         }
     }
 
-//     template <int unroll>
-//     static inline void storeOutput(T *dst, message_t (&v)[unroll]) {
-//         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
-//         auto lid = sg.get_local_id()[0];
-//         int local_off = lid * sizeof(message_t) / sizeof(T);
-//         if (lid < payloadChannels) {
-// #pragma unroll
-//             for (int i = 0; i < unroll; ++i) {
-//                 auto off = i * wireCapacityInType + local_off;
-// #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-//                 lscStore<SubGroupSize>(dst + off, v[i]);
-// #else
-//                 (void)off;
-//                 (void)local_off;
-// #endif
-//             }
-//         }
-//     }
+    //     template <int unroll>
+    //     static inline void storeOutput(T *dst, message_t (&v)[unroll]) {
+    //         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
+    //         auto lid = sg.get_local_id()[0];
+    //         int local_off = lid * sizeof(message_t) / sizeof(T);
+    //         if (lid < payloadChannels) {
+    // #pragma unroll
+    //             for (int i = 0; i < unroll; ++i) {
+    //                 auto off = i * wireCapacityInType + local_off;
+    // #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+    //                 lscStore<SubGroupSize>(dst + off, v[i]);
+    // #else
+    //                 (void)off;
+    //                 (void)local_off;
+    // #endif
+    //             }
+    //         }
+    //     }
 
-//     static inline void storeOutput(T *dst, message_t &v) {
-//         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
-//         auto lid = sg.get_local_id()[0];
-//         int off = lid * sizeof(message_t) / sizeof(T);
-//         if (lid < payloadChannels) { // XXX: Diverge
-// #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-//             lscStore<SubGroupSize>(dst + off, v);
-// #else
-//             (void)off;
-// #endif
-//         }
-//     }
+    //     static inline void storeOutput(T *dst, message_t &v) {
+    //         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
+    //         auto lid = sg.get_local_id()[0];
+    //         int off = lid * sizeof(message_t) / sizeof(T);
+    //         if (lid < payloadChannels) { // XXX: Diverge
+    // #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+    //             lscStore<SubGroupSize>(dst + off, v);
+    // #else
+    //             (void)off;
+    // #endif
+    //         }
+    //     }
 
     template <int unroll>
-    static inline void storeOutput(T *dst, message_t (&v)[unroll], ssize_t nElt, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void storeOutput(T *dst,
+                                   message_t (&v)[unroll],
+                                   ssize_t nElt,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         ssize_t local_off = lid * sizeof(message_t) / sizeof(T);
@@ -441,7 +450,10 @@ struct Rt64_128_PCIE : public ProtoBase<T,
         }
     }
 
-    static inline void storeOutput(T *dst, message_t &v, ssize_t nElt, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void storeOutput(T *dst,
+                                   message_t &v,
+                                   ssize_t nElt,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         ssize_t off = lid * sizeof(message_t) / sizeof(T);

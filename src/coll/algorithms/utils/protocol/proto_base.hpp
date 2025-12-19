@@ -8,17 +8,27 @@ struct ProtoBase {
     using message_t = MessageT;
 
     template <int unroll>
-    static inline void loadInput(message_t (&v)[unroll], T *src, ssize_t nElt, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void loadInput(message_t (&v)[unroll],
+                                 T *src,
+                                 ssize_t nElt,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
         Derived::loadInput<unroll>(v, src, nElt, gr);
     }
-    static inline void loadInput(message_t &v, T *src, ssize_t nElt, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void loadInput(message_t &v,
+                                 T *src,
+                                 ssize_t nElt,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
         Derived::loadInput(v, src, nElt, gr);
     }
     template <int unroll>
-    static inline void loadInput(message_t (&v)[unroll], T *src, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void loadInput(message_t (&v)[unroll],
+                                 T *src,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
         Derived::loadInput<unroll>(v, src, gr);
     }
-    static inline void loadInput(message_t &v, T *src, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void loadInput(message_t &v,
+                                 T *src,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
         Derived::loadInput(v, src, gr);
     }
 
@@ -47,17 +57,27 @@ struct ProtoBase {
     }
 
     template <int unroll>
-    static inline void storeOutput(T *dst, message_t (&v)[unroll], AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void storeOutput(T *dst,
+                                   message_t (&v)[unroll],
+                                   AccessGranularity gr = AccessGranularity::Vector) {
         Derived::storeOutput<unroll>(dst, v, gr);
     }
-    static inline void storeOutput(T *dst, message_t &v, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void storeOutput(T *dst,
+                                   message_t &v,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
         Derived::storeOutput(dst, v, gr);
     }
     template <int unroll>
-    static inline void storeOutput(T *dst, message_t (&v)[unroll], ssize_t nElt, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void storeOutput(T *dst,
+                                   message_t (&v)[unroll],
+                                   ssize_t nElt,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
         Derived::storeOutput<unroll>(dst, v, nElt, gr);
     }
-    static inline void storeOutput(T *dst, message_t &v, ssize_t nElt, AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void storeOutput(T *dst,
+                                   message_t &v,
+                                   ssize_t nElt,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
         Derived::storeOutput(dst, v, nElt, gr);
     }
 
