@@ -177,6 +177,7 @@ struct alignas(CACHELINE_SIZE) ccl_large_tmp_bufs {
     std::array<void*, buf_count> tmp_bufs;
     // ipc exchanged pointers to remote tmp buffers
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs[buf_count] = {};
+    std::array<void*, MAX_NODE_RANKS> remote_numa_tmp_bufs[buf_count] = {};
     std::array<void*, MAX_GPUS> remote_even_tmp_bufs[buf_count] = {};
     std::array<void*, MAX_TILES> remote_pair_tmp_bufs[buf_count] = {};
 
@@ -185,6 +186,7 @@ struct alignas(CACHELINE_SIZE) ccl_large_tmp_bufs {
         tmp_bufs.fill(nullptr);
         for (int i = 0; i < buf_count; i++) {
             remote_tmp_bufs[i].fill(nullptr);
+            remote_numa_tmp_bufs[i].fill(nullptr);
             remote_even_tmp_bufs[i].fill(nullptr);
             remote_pair_tmp_bufs[i].fill(nullptr);
         }
@@ -674,6 +676,9 @@ private:
     void create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm);
     // needed for multithreading (single process multiple devices) approach:
     void create_topo_subcommsExt(int size, int rank);
+    int detect_numa_nodes_from_gpu_topology(std::shared_ptr<ccl_comm> node_comm,
+                                            std::shared_ptr<ccl::device> device_ptr,
+                                            std::shared_ptr<ccl::context> context_ptr);
 
     ccl_comm* get_impl() {
         return this;
@@ -762,6 +767,22 @@ public:
         }
         CCL_ASSERT(node_comm, "no node_comm");
         return node_comm;
+    }
+
+    std::shared_ptr<ccl_comm> get_numa_comm() const {
+        if (parent_comm) {
+            return parent_comm->get_numa_comm();
+        }
+        CCL_ASSERT(numa_comm, "no numa_comm");
+        return numa_comm;
+    }
+
+    std::shared_ptr<ccl_comm> get_numa_r2r_comm() const {
+        if (parent_comm) {
+            return parent_comm->get_numa_r2r_comm();
+        }
+        CCL_ASSERT(numa_r2r_comm, "no numa_r2r_comm");
+        return numa_r2r_comm;
     }
 
     std::shared_ptr<ccl_comm> get_even_comm() const {
@@ -1050,6 +1071,8 @@ private:
     // TODO: double check if these can be moved to comm_impl as shared fields
     std::shared_ptr<ccl_comm> r2r_comm;
     std::shared_ptr<ccl_comm> node_comm;
+    std::shared_ptr<ccl_comm> numa_comm;
+    std::shared_ptr<ccl_comm> numa_r2r_comm;
     std::shared_ptr<ccl_comm> even_comm;
     std::shared_ptr<ccl_comm> pair_comm;
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)

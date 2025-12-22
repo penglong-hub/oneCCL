@@ -434,6 +434,27 @@ constexpr const char* CCL_SYCL_PT2PT_READ = "CCL_SYCL_PT2PT_READ";
 constexpr const char* CCL_SYCL_PT2PT_ENABLE = "CCL_SYCL_PT2PT_ENABLE";
 constexpr const char* CCL_SYCL_MAX_PIPELINE_CHUNK_SIZE = "CCL_SYCL_MAX_PIPELINE_CHUNK_SIZE";
 constexpr const char* CCL_SYCL_PIPELINE_CHUNK_SIZE = "CCL_SYCL_PIPELINE_CHUNK_SIZE";
+
+/**
+ * @addtogroup ExpOneCCLvars
+ * @{
+ */
+
+/**
+ * @brief Specify the number of NUMA nodes per host for NUMA-aware sub-communicators
+ *
+ * @details Set the number of NUMA nodes per host to enable creation of NUMA-aware
+ * sub-communicators. This allows ranks to be grouped by their NUMA node affinity,
+ * improving performance by reducing cross-NUMA memory access. The ranks are divided
+ * into groups based on this count, creating separate communicators for ranks within
+ * the same NUMA node and for cross-NUMA communication.
+ *
+ * "<value>" : ">= 1"
+ *
+ * By-default: "1" (disabled)
+ */
+constexpr const char* CCL_SYCL_NUMA_NODES = "CCL_SYCL_NUMA_NODES";
+/** @} */
 constexpr const char* CCL_SYCL_ENABLE_PIPELINE_GPU_RDMA = "CCL_SYCL_ENABLE_PIPELINE_GPU_RDMA";
 constexpr const char* CCL_SYCL_ENABLE_DIRECT_GPU_RDMA = "CCL_SYCL_ENABLE_DIRECT_GPU_RDMA";
 constexpr const char* CCL_SYCL_PIPELINE_GPU_RDMA = "CCL_SYCL_PIPELINE_GPU_RDMA";
