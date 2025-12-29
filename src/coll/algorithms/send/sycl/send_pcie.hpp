@@ -52,7 +52,7 @@ struct Send {
 #elif defined(CCL_SYCL_ENABLE_ARCA)
         constexpr size_t maxSS = 32;
 #endif
-        int w = TransmitT::parallel_sg;
+        int w = transmit.parallel_sg;
         size_t wirePerSS = nThreads / w;
         size_t nWire = divUp(workSize, ProtoT::wireCapacity);
         size_t nSS = divUp(nWire, wirePerSS);
@@ -106,6 +106,10 @@ struct Send {
         // next neighbor by rank plus 1
         const sycl::nd_range<1> ndrange =
             offload.getLaunchParam(queue, comm, peer_rank + 1, ipcbuf0, ipcbuf1, step);
+        size_t global_range_size = ndrange.get_global_range()[0];
+        size_t nWires = global_range_size / SubGroupSize;
+        auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
+        CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
         e = queue.submit([&](sycl::handler& cgh) {
             cgh.depends_on(dep_events);
             cgh.parallel_for(ndrange, offload);
@@ -122,9 +126,9 @@ struct Send {
     //
     void operator() [[sycl::reqd_sub_group_size(SubGroupSize)]] (sycl::nd_item<1> pos) const {
         auto nWires = pos.get_global_range(0) / SubGroupSize;
-        auto wireId_x = pos.get_global_id(0) / SubGroupSize / TransmitT::parallel_sg;
+        auto wireId_x = pos.get_global_id(0) / SubGroupSize / transmit.parallel_sg;
 
-        auto loopSize = nWires / TransmitT::parallel_sg * ProtoT::wireCapacity;
+        auto loopSize = nWires * ProtoT::wireCapacity / transmit.parallel_sg;
 
         for (size_t gOff = 0, tOff = 0; gOff < workSize; gOff += loopSize, ++tOff) {
             auto wireOff = wireId_x * ProtoT::wireCapacity + gOff;

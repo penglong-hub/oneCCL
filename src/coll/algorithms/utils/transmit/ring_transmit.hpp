@@ -12,7 +12,7 @@ protected:
     using message_t = typename ProtoT::message_t;
 
 public:
-    constexpr static int parallel_sg = 1;
+    const int parallel_sg;
     constexpr static size_t nSlot = 4;
 #if defined(CCL_SYCL_ENABLE_ARCB)
     constexpr static size_t maxLaunch = 64 * 20;
@@ -36,6 +36,7 @@ public:
                  uint32_t seqNo, // Serve as flag for checking
                  bool p2p)
             : nRanks(nranks),
+              parallel_sg(1),
               workElems(workSize / sizeof(T)),
               rank(rank),
               seqNo(seqNo),
@@ -65,6 +66,7 @@ public:
                  uint32_t seqNo, // Serve as flag for checking
                  bool p2p)
             : nRanks(nranks),
+              parallel_sg(1),
               workElems(workSize / sizeof(T)),
               rank(rank),
               seqNo(seqNo),
