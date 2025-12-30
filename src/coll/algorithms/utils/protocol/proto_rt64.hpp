@@ -235,7 +235,7 @@ struct Rt64_PCIE
     static inline void storeOutputInner(T *dst, message_t &v, ssize_t nElt, AccessGranularity gr) {
         switch (gr) {
             case AccessGranularity::Byte: {
-                storeByByte(dst, v, nElt);
+                storeByByte(dst, v, nElt * sizeof(T));
                 break;
             }
             case AccessGranularity::Item: {
