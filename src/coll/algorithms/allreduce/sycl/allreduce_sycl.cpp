@@ -85,7 +85,11 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
                           " datatype: ",
                           dtype,
                           " algo: ",
-                          ccl::global_data::env().sycl_allreduce_ll_algo);
+                          ccl::global_data::env().sycl_allreduce_ll_algo,
+                          " iter: ",
+                          iter,
+                          " nchunks: ",
+                          nchunks);
                 if (ccl::global_data::env().sycl_allreduce_ll_algo == "ring") {
                     e = allreduce_ll<RingTransmit>((char*)send_buf + send_offset * dsize,
                                                    (char*)recv_buf + send_offset * dsize,
@@ -145,7 +149,11 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
             LOG_DEBUG("invoking allreduce LL256 kernel arc_allreduce, count:",
                       count,
                       " datatype: ",
-                      dtype);
+                      dtype,
+                      " iter: ",
+                      iter,
+                      " nchunks: ",
+                      nchunks);
             e = arc_allreduce((char*)send_buf + send_offset * dsize,
                               (char*)recv_buf + send_offset * dsize,
                               pack_count,
@@ -160,10 +168,6 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
                       " done");
             send_offset += pack_count;
         }
-        LOG_DEBUG(
-            "invoking allreduce LL256 kernel arc_allreduce, count:", count, " datatype: ", dtype);
-        e = arc_allreduce(send_buf, recv_buf, count, dtype, reduction, global_comm, global_stream);
-        LOG_DEBUG("invoking allreduce LL256 kernel, count:", count, " datatype: ", dtype, " done");
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::task_end();
 #endif // CCL_ENABLE_ITT
