@@ -1,4 +1,5 @@
 add_subdirectory(graph_integration)
+add_subdirectory(ll_algorithms)
 
 file(GLOB sources "*.cpp")
 
