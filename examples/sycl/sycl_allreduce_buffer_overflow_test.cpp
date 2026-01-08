@@ -203,10 +203,11 @@ int sum_reduction(size_t base_size,
         if (i == allocation_size) {
             std::cout << "size " << base_size << std::endl;
             std::cout << "PASSED\n";
-        } else if (rank == 0) {
+        }
+        else if (rank == 0) {
             // dump buffer
             std::cout << "out buffer contents: " << std::endl;
-            for (size_t t=0; t < allocation_size; ++t) {
+            for (size_t t = 0; t < allocation_size; ++t) {
                 std::cout << std::hex << (int)recv_buf_cpu[t] << " ";
             }
             std::cout << std::endl << std::endl;

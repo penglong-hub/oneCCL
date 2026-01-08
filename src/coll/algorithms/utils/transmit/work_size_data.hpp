@@ -2,11 +2,7 @@
 
 #include "common/utils/rounding.hpp"
 
-enum class AccessGranularity {
-    Byte,
-    Item,
-    Vector
-};
+enum class AccessGranularity { Byte, Item, Vector };
 
 template <typename message_t>
 struct WorkSizeData {
