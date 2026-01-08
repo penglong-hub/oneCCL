@@ -74,24 +74,17 @@ public:
 
         auto inputOffInType = inputOffset / sizeof(T);
         auto flag = seqNo + tStep / nSlot;
-        // auto nelems = workSizeData.GetNElems(peer) - offset;
-        // TODO adapt this to the unaligned case
-        auto nelems = workLeft / sizeof(T);
+        auto nelems = workSizeData.GetNElems(y_id) - inputOffInType;
 
         const int unroll = 1;
         constexpr auto eltPerPack = unroll * ProtoT::wireCapacityInType;
 
         message_t v[unroll];
 
-        auto* ptr = ingress + y_id * workElems + inputOffInType;
-        auto* o_ptr = egress + y_id * workElems + inputOffInType;
+        auto* ptr = ingress + inputOffInType + workSizeData.GetOffset(y_id);
+        auto* o_ptr = egress + inputOffInType + workSizeData.GetOffset(y_id);
 
-        // if (nelems < eltPerPack)
-        //     ProtoT::loadInput(v[0], ptr, nelems);
-        // else
-        //     ProtoT::loadInput(v[0], ptr);
         ProtoT::loadInput(v[0], ptr, nelems);
-
         ProtoT::shuffleData(v[0]);
 
         // scatter and gather
@@ -128,11 +121,6 @@ public:
         }
 
         ProtoT::restoreData(v[0]);
-
-        // if (nelems < eltPerPack)
-        //     ProtoT::storeOutput(o_ptr, v[0], nelems);
-        // else
-        //     ProtoT::storeOutput(o_ptr, v[0]);
         ProtoT::storeOutput(o_ptr, v[0], nelems);
     }
 
