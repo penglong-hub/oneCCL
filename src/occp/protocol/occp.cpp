@@ -125,16 +125,6 @@ bool occp_t::inspect_header() {
            (rx_.state != ack || (hdr.type == OCCP_PKT_ACK));
 }
 
-bool occp_t::check_payload() {
-    if (rx_.packet.msg.payload_size > rx_.cmd->payload_size()) {
-        // network packet payload has more data than user expects
-        notify_->on_error(rx_.cmd, rx_.packet, (*this), "payload size mismatch");
-        return false;
-    }
-
-    return (rx_.payload.size() > 0);
-}
-
 void occp_t::on_recv(const packet_t&, socket_base_t& s) {
     OCCP_LOG("{} {} state: {} {}", s, rx_.packet, rx_.state, rx_.cmd ? rx_.cmd->name() : "");
 
@@ -177,7 +167,7 @@ void occp_t::on_recv(const packet_t&, socket_base_t& s) {
     // copy command's param to user's buffer
     *(rx_.cmd) = rx_.packet.msg;
 
-    if (check_payload()) {
+    if (rx_.payload.size() > 0) {
         rx_.payload.next(true);
         // we can receive payload
         recv_payload();
@@ -185,5 +175,15 @@ void occp_t::on_recv(const packet_t&, socket_base_t& s) {
     }
 
     // no payload expected. received full command
+    bool error = false;
+    const char reason[32] = "payload size mismatch";
+    if (rx_.packet.msg.payload_size > rx_.cmd->payload_size()) {
+        // network packet payload has more data than user expects
+        error = true;
+        notify_->print_error(rx_.cmd, rx_.packet, (*this)->str(), reason);
+    }
     notify_->on_command(*rx_.cmd, (*this));
+    if (error) {
+        notify_->on_error(rx_.cmd, rx_.packet, (*this), reason);
+    }
 }

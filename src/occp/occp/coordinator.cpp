@@ -76,12 +76,19 @@ void coordinator_t::on_error(occp_command_t* cmd,
                              const occp_packet_t& packet,
                              occp_t& connection,
                              const char* reason) {
-    if (cmd) {
-        OCCL_COORD_ERR("expected {} .{} : [{}]. {}", *cmd, packet, connection->str(), reason);
-    }
-    else {
-        OCCL_COORD_LOG("{} : [{}]. {}", packet, connection->str(), reason);
-    }
+    print_error(cmd, packet, connection->str(), reason);
 
     drop_connection(connection);
+}
+
+void coordinator_t::print_error(occp_command_t* cmd,
+                                const occp_packet_t& packet,
+                                const std::string& str,
+                                const char* reason) {
+    if (cmd) {
+        OCCL_COORD_ERR("expected {} .{} : [{}]. {}", *cmd, packet, str, reason);
+    }
+    else {
+        OCCL_COORD_LOG("{} : [{}]. {}", packet, str, reason);
+    }
 }

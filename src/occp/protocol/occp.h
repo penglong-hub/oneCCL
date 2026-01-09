@@ -18,6 +18,11 @@ public:
     // protocol errors
     virtual void on_error(occp_command_t*, const occp_packet_t&, occp_t&, const char* /*reason*/)
         _DEF_IMPL_;
+
+    virtual void print_error(occp_command_t*,
+                             const occp_packet_t&,
+                             const std::string&,
+                             const char* /*reason*/) _DEF_IMPL_;
 };
 
 // protocol endpoint. will fire notify events on network packet parsing.
@@ -131,8 +136,6 @@ protected:
     bool send_payload();
     bool recv_header();
     bool recv_payload();
-
-    bool check_payload();
 
 public:
     occp_notify_t* notify_ = this;

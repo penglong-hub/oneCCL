@@ -65,6 +65,11 @@ protected: // occp_notify_t
                           occp_t& connection,
                           const char* reason = "") override;
 
+    virtual void print_error(occp_command_t* cmd,
+                             const occp_packet_t& packet,
+                             const std::string& str,
+                             const char* reason) override;
+
 public:
     coordinator_t() = default;
     virtual ~coordinator_t() {
