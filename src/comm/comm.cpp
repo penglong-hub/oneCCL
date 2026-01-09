@@ -396,7 +396,8 @@ int ccl_comm::detect_numa_nodes_from_gpu_topology(std::shared_ptr<ccl_comm> node
         int numa = all_gpu_numa_info[rank].numa_node;
         if (numa >= 0) {
             numa_to_ranks[numa].push_back(rank);
-            numa_nodes_per_host = std::max(numa_nodes_per_host, numa + 1);
+            numa_nodes_per_host =
+                std::max(numa_nodes_per_host, static_cast<int>(numa_to_ranks.size()));
         }
     }
 
