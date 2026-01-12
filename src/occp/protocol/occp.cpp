@@ -176,7 +176,7 @@ void occp_t::on_recv(const packet_t&, socket_base_t& s) {
 
     // no payload expected. received full command
     bool error = false;
-    const char reason[32] = "payload size mismatch";
+    const char* reason = "payload size mismatch";
     if (rx_.packet.msg.payload_size > rx_.cmd->payload_size()) {
         // network packet payload has more data than user expects
         error = true;
