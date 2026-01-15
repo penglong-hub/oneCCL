@@ -345,7 +345,27 @@ public:
                                       p2p);
     }
 
-    inline void runSend(size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runSendStart(int my_rank, int peer_rank) {
+        auto wireId =
+            sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
+
+        auto flag = seqNo;
+        auto slot = seqNo % nSlot;
+
+        message_t v;
+        // wait for receiver to be ready
+        bool retry;
+        do {
+            retry = false;
+            retry |= ProtoT::recvMessages(v, localGatherSink[peer_rank][slot][wireId], flag);
+        } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
+    }
+
+    inline void runSend(size_t inputOffset,
+                        size_t tStep,
+                        ssize_t workLeft,
+                        int my_rank,
+                        int peer_rank) {
         if (workLeft <= 0)
             return;
 
@@ -357,6 +377,7 @@ public:
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
 
+        bool retry;
         message_t v;
 
         auto* ptr = ingress + inputOffInType;
@@ -364,16 +385,29 @@ public:
 
         ProtoT::shuffleData(v);
         ProtoT::insertFlags(v, flag);
-        ProtoT::sendMessages(scatterSink[0][slot][wireId], v);
+        ProtoT::sendMessages(scatterSink[my_rank][slot][wireId], v);
 
-        bool retry;
         do {
             retry = false;
-            retry |= ProtoT::recvMessages(v, localGatherSink[0][slot][wireId], flag);
+            retry |= ProtoT::recvMessages(v, localGatherSink[peer_rank][slot][wireId], flag);
         } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
     }
 
-    inline void runRecv(size_t outputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runRecvStart(int my_rank, int peer_rank) {
+        auto wireId =
+            sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
+        auto flag = seqNo;
+        auto slot = seqNo % nSlot;
+        message_t v;
+        ProtoT::insertFlags(v, flag);
+        ProtoT::sendMessages(gatherSink[my_rank][slot][wireId], v);
+    }
+
+    inline void runRecv(size_t outputOffset,
+                        size_t tStep,
+                        ssize_t workLeft,
+                        int my_rank,
+                        int peer_rank) {
         if (workLeft <= 0)
             return;
 
@@ -390,11 +424,11 @@ public:
         bool retry;
         do {
             retry = false;
-            retry |= ProtoT::recvMessages(v, localScatterSink[0][slot][wireId], flag);
+            retry |= ProtoT::recvMessages(v, localScatterSink[peer_rank][slot][wireId], flag);
         } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
 
         ProtoT::insertFlags(v, flag);
-        ProtoT::sendMessages(gatherSink[0][slot][wireId], v);
+        ProtoT::sendMessages(gatherSink[my_rank][slot][wireId], v);
 
         ProtoT::restoreData(v);
 
