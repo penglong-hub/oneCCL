@@ -199,21 +199,19 @@ public:
         set_ptrs_to_null();
     }
 
+    ccl_tmp_bufs(ccl_tmp_bufs& other) = delete;
+
+    ccl_tmp_bufs& operator=(ccl_tmp_bufs& other) = delete;
+
     ~ccl_tmp_bufs() {
-        if (this->allocation_device) {
-            // this is a workaround
-            // queue/context showed issues with static object destructors in the past
-            // we store device instead and recreate the queue later
-            //
-            // WARNING the queue is recreated with the default context
-            // this only works if the allocation used the default context as well
-            sycl::queue free_q(*allocation_device.get());
+        if (this->free_q) {
+            sycl::queue& free_q_ref = *this->free_q.get();
 
             // sycl::free accepts nullptr, no need to check
-            sycl::free(tmp_bufs[0], free_q);
-            sycl::free(tmp_bufs_gpu[0], free_q);
-            sycl::free(tmp_bufs_gpu_index, free_q);
-            sycl::free(tmp_bufs_gpu_secondary_index, free_q);
+            sycl::free(tmp_bufs[0], free_q_ref);
+            sycl::free(tmp_bufs_gpu[0], free_q_ref);
+            sycl::free(tmp_bufs_gpu_index, free_q_ref);
+            sycl::free(tmp_bufs_gpu_secondary_index, free_q_ref);
             set_ptrs_to_null();
         }
         else if (tmp_bufs[0] || tmp_bufs_gpu[0] || tmp_bufs_gpu_index ||
@@ -227,12 +225,6 @@ public:
     // use largest threshold among all the small buffers algorithms
     static size_t buf_size;
 
-    void set_tmp_buf_idx(int* ptr, int* secondary_ptr) {
-        tmp_bufs_gpu_index = ptr;
-        tmp_bufs_gpu_secondary_index = secondary_ptr;
-        check_free_queue();
-    }
-
     int* get_tmp_buf_idx() {
         return tmp_bufs_gpu_index;
     }
@@ -241,24 +233,43 @@ public:
         return tmp_bufs_gpu_secondary_index;
     }
 
-    void set_tmp_buf(void* ptr, int idx) {
-        tmp_bufs[idx] = ptr;
-        check_free_queue();
-    }
+    void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
+        this->free_q = std::make_shared<sycl::queue>(q);
+        sycl::queue& q_ref = *this->free_q.get();
 
-    void set_free_queue(sycl::queue& q) {
-        // this is a workaround
-        // queue/context showed issues with static object destructors in the past
-        // we store device instead and recreate the queue later
-        //
-        // WARNING the queue is recreated with the default context
-        // this only works if the allocation used the default context as well
-        this->allocation_device = std::make_shared<sycl::device>(q.get_device());
-    }
+        char* tmp_buf = nullptr;
+        char* tmp_buf_gpu = nullptr;
 
-    void set_tmp_buf_gpu(void* ptr, int idx) {
-        tmp_bufs_gpu[idx] = ptr;
-        check_free_queue();
+        if (tmp_in_device) {
+            tmp_buf = sycl::aligned_alloc_device<char>(
+                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q_ref);
+            tmp_buf_gpu = sycl::aligned_alloc_device<char>(
+                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q_ref);
+        }
+        else {
+            // when no p2p, use USM host memory for cross card communication
+            tmp_buf = sycl::aligned_alloc_host<char>(
+                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q_ref);
+            tmp_buf_gpu = sycl::aligned_alloc_host<char>(
+                CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q_ref);
+        }
+
+        int* tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q_ref);
+        int* tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q_ref);
+
+        auto t = q.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
+        q.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
+
+        this->tmp_bufs_gpu_index = tmp_bufs_gpu_index;
+        this->tmp_bufs_gpu_secondary_index = tmp_bufs_gpu_secondary_index;
+
+        for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
+            void* tmp_buf_ptr = tmp_buf + i * ccl_tmp_bufs::buf_size;
+            void* tmp_buf_ptr_gpu = tmp_buf_gpu + i * ccl_tmp_bufs::buf_size;
+
+            this->tmp_bufs[i] = tmp_buf_ptr;
+            this->tmp_bufs_gpu[i] = tmp_buf_ptr_gpu;
+        }
     }
 
     void set_remote_tmp_bufs(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
@@ -309,12 +320,7 @@ private:
         tmp_bufs_gpu_secondary_index = NULL;
     }
 
-    void check_free_queue() {
-        if (!allocation_device) {
-            CCL_THROW("free_queue not set, memory leak might occur\n");
-        }
-    }
-    std::shared_ptr<sycl::device> allocation_device;
+    std::shared_ptr<sycl::queue> free_q;
     void* tmp_bufs[buf_count];
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs[buf_count];
     int *tmp_bufs_gpu_index, *tmp_bufs_gpu_secondary_index;
@@ -454,6 +460,14 @@ public:
         m_barrier_data.set_count_gpu(count);
     }
 
+    void* get_tmp_buf(int idx) const {
+        return m_tmp_buf.get_tmp_buf(idx);
+    }
+
+    void* get_tmp_buf_gpu(int idx) const {
+        return m_tmp_buf.get_tmp_buf_gpu(idx);
+    }
+
     std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs(bool is_next) {
         return m_tmp_buf.get_all_tmp_bufs(is_next);
     }
@@ -462,8 +476,8 @@ public:
         return m_tmp_buf.get_all_tmp_bufs_gpu(is_next);
     }
 
-    void set_tmp_buf_idx(int* ptr, int* secondary_ptr) {
-        m_tmp_buf.set_tmp_buf_idx(ptr, secondary_ptr);
+    void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
+        m_tmp_buf.allocate_buffers(q, tmp_in_device);
     }
 
     int* get_tmp_buf_idx() {
@@ -472,18 +486,6 @@ public:
 
     int* get_tmp_buf_secondary_idx() {
         return m_tmp_buf.get_tmp_buf_secondary_idx();
-    }
-
-    void set_free_queue(sycl::queue& q) {
-        m_tmp_buf.set_free_queue(q);
-    }
-
-    void set_tmp_buf(void* ptr, int idx) {
-        m_tmp_buf.set_tmp_buf(ptr, idx);
-    }
-
-    void set_tmp_buf_gpu(void* ptr, int idx) {
-        m_tmp_buf.set_tmp_buf_gpu(ptr, idx);
     }
 
     void set_remote_tmp_bufs(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
@@ -873,16 +875,24 @@ public:
         comm_impl->set_barrier_ptrs(ptrs0, ptrs1, count);
     }
 
+    void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
+        comm_impl->allocate_buffers(q, tmp_in_device);
+    }
+
+    void* get_tmp_buf(int idx) const {
+        return comm_impl->get_tmp_buf(idx);
+    }
+
+    void* get_tmp_buf_gpu(int idx) const {
+        return comm_impl->get_tmp_buf_gpu(idx);
+    }
+
     std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs(bool is_next) {
         return comm_impl->get_all_tmp_bufs(is_next);
     }
 
     std::pair<void*, std::array<void*, MAX_NODE_RANKS>> get_all_tmp_bufs_gpu(bool is_next) {
         return comm_impl->get_all_tmp_bufs_gpu(is_next);
-    }
-
-    void set_tmp_buf_idx(int* ptr, int* secondary_ptr) {
-        comm_impl->set_tmp_buf_idx(ptr, secondary_ptr);
     }
 
     int* get_tmp_buf_idx() {
@@ -893,19 +903,8 @@ public:
         return comm_impl->get_tmp_buf_secondary_idx();
     }
 
-    void set_free_queue(sycl::queue& q) {
-        comm_impl->set_free_queue(q);
-    }
-    void set_tmp_buf(void* ptr, int idx) {
-        comm_impl->set_tmp_buf(ptr, idx);
-    }
-
     void set_remote_tmp_bufs(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
         comm_impl->set_remote_tmp_bufs(ptrs, idx);
-    }
-
-    void set_tmp_buf_gpu(void* ptr, int idx) {
-        comm_impl->set_tmp_buf_gpu(ptr, idx);
     }
 
     void set_remote_tmp_bufs_gpu(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
