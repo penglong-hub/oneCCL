@@ -12,10 +12,6 @@
 using namespace std;
 using namespace sycl;
 
-// TODO integrate this file
-// command to build:
-// icpx ../examples/sycl/sycl_allreduce_buffer_overflow_test.cpp -o test -fsycl -lccl -lmpi
-
 static void mpi_finalize() {
     int is_finalized = 0;
     MPI_Finalized(&is_finalized);

@@ -180,8 +180,6 @@ private:
         else if ((uintptr_t)input % sizeof(T) == 0 && (uintptr_t)output % sizeof(T) == 0) {
             // aligned on underlying type, read by item
             return AccessGranularity::Item;
-            // TODO this should be the one but there are issues
-            // return AccessGranularity::Byte;
         }
         // unaligned, read by byte
         return AccessGranularity::Byte;
