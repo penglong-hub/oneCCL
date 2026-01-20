@@ -172,7 +172,7 @@ struct AllReduce {
 
 private:
     static AccessGranularity calcAccessGranularity(T* input, T* output) {
-        if ((uintptr_t)input % sizeof(message_t) == 0 ||
+        if ((uintptr_t)input % sizeof(message_t) == 0 &&
             (uintptr_t)output % sizeof(message_t) == 0) {
             // aligned on message_t read by vector
             return AccessGranularity::Vector;
