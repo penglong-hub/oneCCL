@@ -135,7 +135,6 @@ struct ProtoBase {
         message_t v;
         auto *ptr = inbuf + peer * workElems + offset;
         loadInput(v, ptr, nelems, gr);
-        // loadInput(v, ptr, nelems - peer * workElems);
 
         shuffleData(v);
         insertFlags(v, flag);
@@ -161,7 +160,6 @@ struct ProtoBase {
 
         auto *ptr = inbuf + peer * workElems + offset;
         loadInput(v, ptr, nelems, gr);
-        // loadInput(v, ptr, nelems - peer * workElems);
 
         bool retry;
         sbarrier_wait_compat(p2p);
@@ -195,7 +193,6 @@ struct ProtoBase {
         message_t messages;
 
         auto *ptr = inbuf + peer * workElems + offset;
-        // loadInput(v, ptr, nelems - peer * workElems);
         loadInput(v, ptr, nelems, gr);
 
         bool retry;
@@ -215,7 +212,6 @@ struct ProtoBase {
         restoreData(v);
 
         ptr = outbuf + peer * workElems + offset;
-        // storeOutput(ptr, v, nelems - peer * workElems);
         storeOutput(ptr, v, nelems, gr);
     }
 
@@ -252,7 +248,6 @@ struct ProtoBase {
             ptr = (T *)((char *)ptr + offsets[peer]);
         else
             ptr = ptr + peer * workElems;
-        // storeOutput(ptr, v, nelems - peer * workElems);
         storeOutput(ptr, v, nelems, gr);
     }
 
@@ -284,7 +279,6 @@ struct ProtoBase {
             ptr = (T *)((char *)ptr + offsets[peer]);
         else
             ptr = ptr + peer * workElems;
-        // storeOutput(ptr, v, nelems - peer * workElems);
         storeOutput(ptr, v, nelems, gr);
     }
 
@@ -304,7 +298,6 @@ struct ProtoBase {
         message_t messages;
 
         auto *ptr = inbuf + peer * workElems + offset;
-        // loadInput(v, ptr, nelems - peer * workElems);
         loadInput(v, ptr, nelems, gr);
 
         bool retry;
@@ -321,7 +314,6 @@ struct ProtoBase {
         restoreData(v);
 
         ptr = outbuf + offset;
-        // storeOutput(ptr, v, nelems - peer * workElems);
         storeOutput(ptr, v, nelems, gr);
     }
 };
