@@ -50,8 +50,16 @@ static std::string get_global_ranks_str(const std::shared_ptr<ccl_comm>& node_co
     std::string ranks_str;
     for (int node_rank = 0; node_rank < node_size; node_rank++) {
         int global_rank = node_comm->get_global_rank(node_rank);
-        int rank_color =
-            is_numa_comm ? (node_rank / ranks_per_numa) : (node_rank % numa_nodes_per_host);
+        int rank_color = 0;
+
+        if (is_numa_comm) {
+            // Avoid division by zero
+            rank_color = (ranks_per_numa > 0) ? (node_rank / ranks_per_numa) : 0;
+        }
+        else {
+            // Avoid modulo by zero
+            rank_color = (numa_nodes_per_host > 0) ? (node_rank % numa_nodes_per_host) : 0;
+        }
 
         if (rank_color == target_color) {
             if (!ranks_str.empty())
