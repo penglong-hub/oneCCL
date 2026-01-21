@@ -725,20 +725,6 @@ void coll_initExt(ccl_comm *comm,
             comm_large_tmp_bufs.tmp_bufs[i] = thread_tmp_bufs[i];
         }
 
-        int *tmp_bufs_gpu_index;
-        int *tmp_bufs_gpu_secondary_index;
-        if (node_comm->get_topo_manager().has_p2p_access()) {
-            tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q);
-            tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q);
-        }
-        else {
-            tmp_bufs_gpu_index = sycl::malloc_host<int>(1, q);
-            tmp_bufs_gpu_secondary_index = sycl::malloc_host<int>(1, q);
-        }
-
-        auto t = q.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
-        q.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
-
         node_comm->allocate_buffers(q, node_comm->get_topo_manager().has_p2p_access());
 
         // set up temp buf to be used for small collectives
