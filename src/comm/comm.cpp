@@ -50,15 +50,15 @@ static std::string get_global_ranks_str(const std::shared_ptr<ccl_comm>& node_co
     std::string ranks_str;
     for (int node_rank = 0; node_rank < node_size; node_rank++) {
         int global_rank = node_comm->get_global_rank(node_rank);
-        int rank_color = 0;
+        int rank_color = -1;
 
         if (is_numa_comm) {
             // Avoid division by zero
-            rank_color = (ranks_per_numa > 0) ? (node_rank / ranks_per_numa) : 0;
+            rank_color = (ranks_per_numa > 0) ? (node_rank / ranks_per_numa) : -1;
         }
         else {
             // Avoid modulo by zero
-            rank_color = (numa_nodes_per_host > 0) ? (node_rank % numa_nodes_per_host) : 0;
+            rank_color = (numa_nodes_per_host > 0) ? (node_rank % numa_nodes_per_host) : -1;
         }
 
         if (rank_color == target_color) {
@@ -385,7 +385,7 @@ int ccl_comm::detect_numa_nodes_from_gpu_topology(std::shared_ptr<ccl_comm> node
     std::vector<gpu_numa_info> all_gpu_numa_info(node_size);
 
     bool gather_success = ccl::utils::allgather(
-        get_atl_comm(), &my_info, all_gpu_numa_info.data(), sizeof(gpu_numa_info));
+        node_comm->get_atl_comm(), &my_info, all_gpu_numa_info.data(), sizeof(gpu_numa_info));
     CCL_THROW_IF_NOT(gather_success, "Failed to gather GPU NUMA information across node_comm");
 
     // Step 3: Determine number of NUMA nodes and assign ranks to NUMA groups
