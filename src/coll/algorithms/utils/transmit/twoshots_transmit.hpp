@@ -29,7 +29,7 @@ public:
                      T* const peerBuf1[],
                      ssize_t workSize,
                      int rank,
-                     uint32_t seqNo, // Serve as flag for checking
+                     uint32_t* seqNo, // Serve as flag for checking
                      bool p2p)
             : NRanks(nranks),
               parallel_sg(nranks),
@@ -62,6 +62,7 @@ public:
                              ssize_t workLeft,
                              WorkSizeData<message_t> workSizeData,
                              AccessGranularity gr) {
+        // return; // TODO only temporary
         if (workLeft <= 0) {
             return;
         }
@@ -73,7 +74,7 @@ public:
         auto x_id = wireId / NRanks * NRanks;
 
         auto inputOffInType = inputOffset / sizeof(T);
-        auto flag = seqNo + tStep / nSlot;
+        auto flag = *seqNo + tStep / nSlot;
         auto nelems = workSizeData.GetNElems(y_id) - inputOffInType;
 
         const int unroll = 1;
@@ -131,7 +132,7 @@ protected:
     int NRanks;
     ssize_t workElems;
     int rank;
-    uint32_t seqNo;
+    uint32_t* seqNo;
     bool p2p;
 
     twoshotsPtr scatterSinks[ARC_MAX_NUM];

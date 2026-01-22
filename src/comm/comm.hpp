@@ -41,6 +41,87 @@ using ccl_rank2rank_map = std::vector<int>;
 
 class ikvs_wrapper;
 
+using ll_pattern_t = uint32_t;
+using ll_storage_pattern_t = uint16_t;
+
+struct LLPatternData {
+    // ll_pattern_t tmp_pattern_counter; // tb used by the kernel, val before inc
+    ll_pattern_t *tmp_pattern_counter{}; // tb used by the kernel, val before inc
+    ll_storage_pattern_t *pattern_array{};
+    // ll_storage_pattern_t pattern_array[ARC_MAX_NUM + 1];
+    // ll_storage_pattern_t
+    // void init(ll_pattern_t *tmp_pattern_counter, ll_storage_pattern_t *pattern_array) { // TODO call this !
+    // WARNING this class only stores `tmp_pattern_counter` and `pattern_array[ARC_MAX_NUM+1]`
+    // the memory has to be managed externally !
+    // void init(ll_pattern_t* tmp_pattern_counter, ll_storage_pattern_t *pattern_array) {
+    void init() const {
+        // this->tmp_pattern_counter = tmp_pattern_counter;
+        // this->pattern_array = pattern_array;
+
+        for (int i = 0; i < ARC_MAX_NUM + 1; i++)
+            pattern_array[i] = 0xa770;
+    }
+    // TODO should these functions be marked as "const" ? they are modified within the kernel...
+    void process_update(pattern_type type, uint32_t global_current_id, uint32_t own_rank, uint32_t peer_rank, uint32_t nSteps) const {
+        // should be compatible with device-side code (single_task)
+        ll_pattern_t tmp = get_rt_pattern(type, own_rank, peer_rank);
+        // sycl::ext::oneapi::experimental::printf(
+        //     "type %u, own_rank: %u, peer_rank: %u, nSteps: %u, tmp: %ld\n",
+        //  type, own_rank, peer_rank, nSteps, tmp);
+        *this->tmp_pattern_counter = tmp;
+        update_rt_pattern(type, peer_rank, tmp, nSteps); // TODO check if crashes
+    }
+private:
+    // pattern: XYYY xxxx xxxx xxxx
+    // X: 1 is collective, 0 is pt2pt
+    // YYY: is the source rank of the pt2pt
+    ll_pattern_t get_rt_pattern(pattern_type type, uint32_t own_rank, uint32_t peer_rank) const {
+        uint32_t pattern{};
+        if (type == pattern_type::collective) {
+            const uint32_t mask = (1U << (32 - 1)) - 1;
+            uint32_t counter = pattern_array[ARC_MAX_NUM];
+            pattern = counter & mask | (1U << (32 - 1));
+        }
+        else if (type == pattern_type::send || type == pattern_type::recv) {
+            const int pof2 =
+                sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
+            const uint32_t mask = (1 << (32 - 1 - pof2)) - 1;
+            // this is GPU code, cannot throw from here
+            // former check left for reference
+            // CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
+            uint32_t counter = pattern_array[peer_rank];
+            int src_rank = type == pattern_type::send ? own_rank : peer_rank;
+            pattern = counter & mask | src_rank << (32 - 1 - pof2);
+        }
+
+        return pattern;
+    }
+    
+    void update_rt_pattern(pattern_type type, int peer_rank, uint32_t pattern, uint32_t nSteps) const {
+        // TODO check recording; if recording, modify the internal data
+        if (type == pattern_type::collective) {
+            const uint32_t mask = (1U << (32 - 1)) - 1;
+            // cannot be called within a kernel, left for reference
+            // CCL_ASSERT(nSteps <= mask);
+            uint32_t counter = pattern & mask;
+            counter = (counter + nSteps) & mask;
+            pattern_array[ARC_MAX_NUM] = counter;
+        }
+        else if (type == pattern_type::send || type == pattern_type::recv) {
+            const int pof2 = sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
+            const int mask = (1 << (32 - 1 - pof2)) - 1;
+            uint32_t counter = pattern & mask;
+            counter = (counter + nSteps) & mask;
+            // cannot be called within a kernel, left for reference
+            // CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
+            pattern_array[peer_rank] = counter;
+        }
+        // TODO add a check for pattern wrap-around
+    }
+};
+
+
+
 inline ccl_stream* get_stream_ptr(const ccl::stream::impl_value_t& stream) {
     if (stream.get() && stream->is_sycl_device_stream())
         return stream.get();
@@ -195,6 +276,7 @@ struct alignas(CACHELINE_SIZE) ccl_large_tmp_bufs {
 
 class alignas(CACHELINE_SIZE) ccl_tmp_bufs {
 public:
+    uint32_t allocation_counter = 0; // TODO only temp
     ccl_tmp_bufs() {
         set_ptrs_to_null();
     }
@@ -212,6 +294,9 @@ public:
             sycl::free(tmp_bufs_gpu[0], free_q_ref);
             sycl::free(tmp_bufs_gpu_index, free_q_ref);
             sycl::free(tmp_bufs_gpu_secondary_index, free_q_ref);
+            sycl::free(gpu_pattern_data.tmp_pattern_counter, free_q_ref);
+            sycl::free(gpu_pattern_data.pattern_array, free_q_ref);
+
             set_ptrs_to_null();
         }
         else if (tmp_bufs[0] || tmp_bufs_gpu[0] || tmp_bufs_gpu_index ||
@@ -234,6 +319,7 @@ public:
     }
 
     void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
+        allocation_counter++;
         this->free_q = std::make_shared<sycl::queue>(q);
         sycl::queue& q_ref = *this->free_q.get();
 
@@ -257,8 +343,17 @@ public:
         int* tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q_ref);
         int* tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q_ref);
 
-        auto t = q.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
-        q.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
+        auto t = q_ref.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
+        q_ref.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
+
+        this->gpu_pattern_data.tmp_pattern_counter = sycl::malloc_device<ll_pattern_t>(1, q_ref);
+        this->gpu_pattern_data.pattern_array = sycl::malloc_device<ll_storage_pattern_t>(ARC_MAX_NUM + 1, q_ref);
+        LLPatternData temp_gpu_pattern_data = this->gpu_pattern_data;
+        q_ref.submit([temp_gpu_pattern_data](auto &h) { // TODO add deps ?
+            h.single_task([temp_gpu_pattern_data]() {
+                temp_gpu_pattern_data.init();
+            });
+        }).wait();
 
         this->tmp_bufs_gpu_index = tmp_bufs_gpu_index;
         this->tmp_bufs_gpu_secondary_index = tmp_bufs_gpu_secondary_index;
@@ -270,6 +365,7 @@ public:
             this->tmp_bufs[i] = tmp_buf_ptr;
             this->tmp_bufs_gpu[i] = tmp_buf_ptr_gpu;
         }
+        (void)get_pattern_data();
     }
 
     void set_remote_tmp_bufs(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
@@ -310,6 +406,10 @@ public:
         return { get_tmp_buf_gpu(idx), get_remote_tmp_buf_gpu(idx) };
     }
 
+    LLPatternData get_pattern_data() {
+        return this->gpu_pattern_data;
+    }
+
 private:
     void set_ptrs_to_null() {
         for (int i = 0; i < buf_count; i++) {
@@ -318,6 +418,8 @@ private:
         }
         tmp_bufs_gpu_index = NULL;
         tmp_bufs_gpu_secondary_index = NULL;
+        gpu_pattern_data.tmp_pattern_counter = NULL;
+        gpu_pattern_data.pattern_array = NULL;
     }
 
     std::shared_ptr<sycl::queue> free_q;
@@ -326,6 +428,7 @@ private:
     int *tmp_bufs_gpu_index, *tmp_bufs_gpu_secondary_index;
     void* tmp_bufs_gpu[buf_count];
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs_gpu[buf_count];
+    LLPatternData gpu_pattern_data;
 
     int index = 0;
 };
@@ -552,6 +655,10 @@ public:
     void clear_group_requests() {
         group_send_requests.clear();
         group_recv_requests.clear();
+    }
+
+    LLPatternData get_pattern_data() {
+        return m_tmp_buf.get_pattern_data();
     }
 
 #endif // CCL_ENABLE_SYCL
@@ -969,72 +1076,77 @@ public:
         return enable_multi_thread_instance;
     }
 
-    // pattern: XYYY xxxx xxxx xxxx
-    // X: 1 is collective, 0 is pt2pt
-    // YYY: is the source rank of the pt2pt
-    uint32_t get_rt_pattern(pattern_type type, int peer_rank) {
-        uint32_t pattern;
-        uint16_t counter;
-        if (type == pattern_type::collective) {
-            const uint32_t mask = (1U << (32 - 1)) - 1;
-            counter = pattern_counter[ARC_MAX_NUM];
-            pattern = counter & mask | (1U << (32 - 1));
-        }
-        else if (type == pattern_type::send || type == pattern_type::recv) {
-            const int pof2 =
-                sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
-            const uint32_t mask = (1 << (32 - 1 - pof2)) - 1;
-            CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
-            counter = pattern_counter[peer_rank];
-            int src_rank = type == pattern_type::send ? comm_rank : peer_rank;
-            pattern = counter & mask | src_rank << (32 - 1 - pof2);
-        }
+    // // pattern: XYYY xxxx xxxx xxxx
+    // // X: 1 is collective, 0 is pt2pt
+    // // YYY: is the source rank of the pt2pt
+    // uint32_t get_rt_pattern(pattern_type type, int peer_rank) {
+    //     uint32_t pattern;
+    //     uint16_t counter;
+    //     if (type == pattern_type::collective) {
+    //         const uint32_t mask = (1U << (32 - 1)) - 1;
+    //         counter = pattern_counter[ARC_MAX_NUM];
+    //         pattern = counter & mask | (1U << (32 - 1));
+    //     }
+    //     else if (type == pattern_type::send || type == pattern_type::recv) {
+    //         const int pof2 =
+    //             sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
+    //         const uint32_t mask = (1 << (32 - 1 - pof2)) - 1;
+    //         CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
+    //         counter = pattern_counter[peer_rank];
+    //         int src_rank = type == pattern_type::send ? comm_rank : peer_rank;
+    //         pattern = counter & mask | src_rank << (32 - 1 - pof2);
+    //     }
 
-        return pattern;
+    //     return pattern;
+    // }
+
+    // uint32_t increase_rt_pattern(pattern_type type,
+    //                              int peer_rank,
+    //                              uint32_t pattern,
+    //                              size_t inc = 1) {
+    //     uint32_t counter;
+    //     uint32_t new_pattern;
+    //     if (type == pattern_type::collective) {
+    //         const uint32_t mask = (1U << (32 - 1)) - 1;
+    //         CCL_ASSERT(inc <= mask);
+    //         counter = pattern & mask;
+    //         counter = (counter + inc) & mask;
+    //         pattern_counter[ARC_MAX_NUM] = counter;
+    //         new_pattern = (counter & mask) | (1U << (32 - 1));
+    //     }
+    //     else if (type == pattern_type::send || type == pattern_type::recv) {
+    //         const int pof2 =
+    //             sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
+    //         const uint32_t mask = (1 << (32 - 1 - pof2)) - 1;
+    //         CCL_ASSERT(inc <= mask);
+    //         counter = pattern & mask;
+    //         counter = (counter + inc) & mask;
+    //         CCL_THROW_IF_NOT(
+    //             peer_rank >= 0 && peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
+    //         pattern_counter[peer_rank] = counter;
+    //         int src_rank = type == pattern_type::send ? comm_rank : peer_rank;
+    //         new_pattern = counter & mask | src_rank << (32 - 1 - pof2);
+    //         //const uint32_t high_mask = ((uint32_t)~0) << (32 - 1 - pof2);
+    //         //new_pattern = (counter & mask) | (pattern & high_mask);
+    //     }
+
+    //     return new_pattern;
+    // }
+
+    // void pattern_reset_set_due() {
+    //     pattern_reset_due = ccl_tmp_bufs::buf_count;
+    // }
+    // int pattern_reset_is_due() {
+    //     return pattern_reset_due;
+    // }
+    // void pattern_reset_performed() {
+    //     pattern_reset_due--;
+    // }
+
+    LLPatternData get_pattern_data() {
+        return comm_impl->get_pattern_data();
     }
 
-    uint32_t increase_rt_pattern(pattern_type type,
-                                 int peer_rank,
-                                 uint32_t pattern,
-                                 size_t inc = 1) {
-        uint32_t counter;
-        uint32_t new_pattern;
-        if (type == pattern_type::collective) {
-            const uint32_t mask = (1U << (32 - 1)) - 1;
-            CCL_ASSERT(inc <= mask);
-            counter = pattern & mask;
-            counter = (counter + inc) & mask;
-            pattern_counter[ARC_MAX_NUM] = counter;
-            new_pattern = (counter & mask) | (1U << (32 - 1));
-        }
-        else if (type == pattern_type::send || type == pattern_type::recv) {
-            const int pof2 =
-                sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
-            const uint32_t mask = (1 << (32 - 1 - pof2)) - 1;
-            CCL_ASSERT(inc <= mask);
-            counter = pattern & mask;
-            counter = (counter + inc) & mask;
-            CCL_THROW_IF_NOT(
-                peer_rank >= 0 && peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
-            pattern_counter[peer_rank] = counter;
-            int src_rank = type == pattern_type::send ? comm_rank : peer_rank;
-            new_pattern = counter & mask | src_rank << (32 - 1 - pof2);
-            //const uint32_t high_mask = ((uint32_t)~0) << (32 - 1 - pof2);
-            //new_pattern = (counter & mask) | (pattern & high_mask);
-        }
-
-        return new_pattern;
-    }
-
-    void pattern_reset_set_due() {
-        pattern_reset_due = ccl_tmp_bufs::buf_count;
-    }
-    int pattern_reset_is_due() {
-        return pattern_reset_due;
-    }
-    void pattern_reset_performed() {
-        pattern_reset_due--;
-    }
 #endif // CCL_ENABLE_SYCL
 
     // collectives operation declarations
@@ -1092,7 +1204,7 @@ private:
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     std::shared_ptr<ccl::ze::fd_manager> fd_manager;
     void init_ipc_exchange_mode(std::shared_ptr<ccl_comm> comm);
-    uint16_t pattern_counter[ARC_MAX_NUM + 1];
+    // uint16_t pattern_counter[ARC_MAX_NUM + 1];
     int pattern_reset_due = 0;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 

@@ -305,7 +305,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         }
 
         bool is_arc = is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()));
-
         // do one time initializations
         if (is_initial_invocation) {
             is_initial_invocation = false;

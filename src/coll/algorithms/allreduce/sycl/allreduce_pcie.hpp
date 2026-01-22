@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cerrno>
+#include <cmath>
 #include <sycl/sycl.hpp>
 
 #include "coll/algorithms/utils/tvisa/include/gen_visa_templates.hpp"
@@ -32,7 +34,7 @@ struct AllReduce {
               T* output,
               size_t nelems,
               int rank,
-              uint32_t seqNo,
+              uint32_t* seqNo,
               T* scatterBuf,
               T* gatherBuf,
               T* const peerBuf0[],
@@ -58,11 +60,10 @@ struct AllReduce {
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
     static int stage2Verify(T* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
 
-    sycl::nd_range<1> getLaunchParam(sycl::queue q,
-                                     const std::shared_ptr<ccl_comm> comm,
-                                     T* ipcbuf0,
-                                     T* ipcbuf1,
-                                     uint32_t& updateSeqNo) const {
+    std::pair<sycl::nd_range<1>, uint64_t> getLaunchParam(sycl::queue q,
+                                                          const std::shared_ptr<ccl_comm> comm,
+                                                          T* ipcbuf0,
+                                                          T* ipcbuf1) const {
         constexpr uint32_t nThreads = 64; /* TODO: get EU/thread config */
 // TODO: can be queried
 #if defined(CCL_SYCL_ENABLE_PVC)
@@ -80,26 +81,28 @@ struct AllReduce {
         auto nSteps = divUp(nWire, actualSS * wirePerSS);
         auto nSlot = Transmit<T, Proto, SubGroupSize>::nSlot;
         nSteps = (nSteps + nSlot - 1) / nSlot;
-        auto newSeqNo =
-            comm->increase_rt_pattern(pattern_type::collective, -1, updateSeqNo, nSteps);
+        // auto newSeqNo =
+        //     comm->increase_rt_pattern(pattern_type::collective, -1, updateSeqNo, nSteps);
         // check for pattern wraparound
-        rt_check_pattern<T>(q,
-                            comm,
-                            updateSeqNo,
-                            newSeqNo,
-                            ipcbuf0,
-                            ipcbuf1,
-                            RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T));
-        updateSeqNo = newSeqNo;
+        // TODO this needs to be ported to device code !
+        // rt_check_pattern<T>(q,
+        //                     comm,
+        //                     updateSeqNo,
+        //                     newSeqNo,
+        //                     ipcbuf0,
+        //                     ipcbuf1,
+        //                     RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T));
+        // updateSeqNo = newSeqNo;
         //
         // XXX: we over updated sequence number. Should be nSteps / nSlot
         // No harm, but not nice.
         //
 
-        return sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize);
+        return std::make_pair(sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize), nSteps);
     }
 
-    static sycl::event launch(int nranks,
+    static sycl::event launch(LLPatternData ll_pattern_data,
+                              int nranks,
                               T* input,
                               T* output,
                               T* ipcbuf0,
@@ -108,31 +111,41 @@ struct AllReduce {
                               T* const peerbuf1[],
                               size_t nelems,
                               int rank,
-                              uint32_t& step,
+                              int peer_rank,
+                              int global_current_id,
                               sycl::queue queue,
+                              pattern_type type,
                               const std::shared_ptr<ccl_comm> comm,
                               bool p2p,
                               bool& done) {
-        sycl::event e;
+        sycl::event e1, e2;
+
         AllReduce offload(
-            nranks, input, output, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
+            nranks, input, output, nelems, rank, ll_pattern_data.tmp_pattern_counter, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
         if (offload.workSizeData.workSize == 0) {
             done = false;
-            return e;
+            return e1;
         }
         done = true;
 
-        const sycl::nd_range<1> ndrange =
-            offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1, step);
-        size_t global_range_size = ndrange.get_global_range()[0];
-        size_t nWires = global_range_size / SubGroupSize;
-        auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
-        CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
-        e = queue.submit([&](sycl::handler& cgh) {
+        auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+
+        e1 = queue.submit([&](sycl::handler& h) { // TODO add deps ?
+            h.single_task([ll_pattern_data, type, global_current_id, rank, peer_rank, n_steps]() {
+                ll_pattern_data.process_update(type, global_current_id, rank, peer_rank, n_steps);
+            });
+        });
+
+        // e1.wait(); // TODO workaround for a compiler bug !
+
+        e2 = queue.submit([&](sycl::handler& cgh) {
             cgh.parallel_for<class oneccl_allreduce_pcie<T, Proto, SubGroupSize, Transmit>>(
                 ndrange, offload);
         });
-        return e;
+
+        e1.wait(); // TODO workaround for a compiler bug !
+
+        return e2;
     }
     //
     // Found this analogy fascinating:
@@ -143,6 +156,7 @@ struct AllReduce {
     // Total cables will deliver the full capacity of single loop.
     //
     void operator() [[sycl::reqd_sub_group_size(SubGroupSize)]] (sycl::nd_item<1> pos) const {
+        // return;  // TODO temporary TOOD works here
         size_t nWires = pos.get_global_range(0) / SubGroupSize;
         size_t wireId_x = pos.get_global_id(0) / SubGroupSize / transmit.parallel_sg;
 
@@ -165,6 +179,7 @@ struct AllReduce {
                     gOff,
                     loopSize);
 #endif
+            // return; // TODO temporary
             const_cast<TransmitT*>(&transmit)->runAllreduce(
                 wireOff, tOff, workLeft, workSizeData, gr);
         }

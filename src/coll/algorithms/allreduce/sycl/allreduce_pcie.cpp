@@ -24,7 +24,6 @@ ccl::event allreduce_ll(const void *src,
     size_t dt_sz = ccl_dtype.size();
 
     bool p2p = node_comm->get_topo_manager().has_p2p_access();
-    uint32_t pattern = node_comm->get_rt_pattern(pattern_type::collective, -1);
 
     if (comm->is_multi_thread_instance() == true) {
         pthread_barrier_wait(
@@ -55,7 +54,8 @@ ccl::event allreduce_ll(const void *src,
             ipcbuf0 = (T *)local_tmp_buf;
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
-        sycl::event e = AllReduce<T, Proto, Transmit>::launch(NRanks,
+        sycl::event e = AllReduce<T, Proto, Transmit>::launch(comm->get_node_comm()->get_pattern_data(),
+                                                              NRanks,
                                                               (T *)src,
                                                               (T *)dst,
                                                               ipcbuf0,
@@ -64,8 +64,10 @@ ccl::event allreduce_ll(const void *src,
                                                               peerbuf1,
                                                               count,
                                                               comm_rank,
-                                                              pattern,
+                                                              -1,
+                                                              comm->global_current_id,
                                                               q,
+                                                              pattern_type::collective,
                                                               node_comm,
                                                               p2p,
                                                               done);

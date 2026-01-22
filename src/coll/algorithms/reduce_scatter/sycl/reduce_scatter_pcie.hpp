@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cerrno>
 #include <sycl/sycl.hpp>
 
 #include "coll/algorithms/utils/tvisa/include/gen_visa_templates.hpp"
@@ -24,7 +25,7 @@ struct ReduceScatter {
                   T* output,
                   size_t nelems,
                   int rank,
-                  uint32_t seqNo,
+                  uint32_t* seqNo,
                   T* scatterBuf,
                   T* gatherBuf,
                   T* const peerBuf0[],
@@ -47,11 +48,10 @@ struct ReduceScatter {
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
     static int stage2Verify(T* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
 
-    sycl::nd_range<1> getLaunchParam(sycl::queue q,
+   std::pair<sycl::nd_range<1>, uint64_t> getLaunchParam(sycl::queue q,
                                      const std::shared_ptr<ccl_comm> comm,
                                      T* ipcbuf0,
-                                     T* ipcbuf1,
-                                     uint32_t& updateSeqNo) const {
+                                     T* ipcbuf1) const {
         constexpr uint32_t nThreads = 64; /* TODO: get EU/thread config */
 // TODO: can be queried
 #if defined(CCL_SYCL_ENABLE_PVC)
@@ -69,25 +69,14 @@ struct ReduceScatter {
         auto nSteps = divUp(nWire, actualSS * wirePerSS);
         auto nSlot = Transmit<T, Proto, SubGroupSize>::nSlot;
         nSteps = (nSteps + nSlot - 1) / nSlot;
-        auto newSeqNo = comm->increase_rt_pattern(pattern_type::collective, -1, updateSeqNo, nSteps);
-        // check for pattern wraparound
-        rt_check_pattern<T>(q,
-                            comm,
-                            updateSeqNo,
-                            newSeqNo,
-                            ipcbuf0,
-                            ipcbuf1,
-                            RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T));
-        updateSeqNo = newSeqNo;
-        //
         // XXX: we over updated sequence number. Should be nSteps / nSlot
         // No harm, but not nice.
         //
-
-        return sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize);
+        return std::make_pair(sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize), nSteps);
     }
 
-    static sycl::event launch(int nranks,
+    static sycl::event launch(LLPatternData ll_pattern_data,
+                              int nranks,
                               T* input,
                               T* output,
                               T* ipcbuf0,
@@ -96,29 +85,44 @@ struct ReduceScatter {
                               T* const peerbuf1[],
                               size_t nelems,
                               int rank,
-                              uint32_t& step,
+                              int peer_rank,
+                              int global_current_id,
                               sycl::queue queue,
+                              pattern_type type,
                               const std::shared_ptr<ccl_comm> comm,
                               bool p2p,
                               bool& done) {
-        sycl::event e;
+        sycl::event e1, e2;
+
         ReduceScatter offload(
-            nranks, input, output, nelems, rank, step, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
+            nranks, input, output, nelems, rank, ll_pattern_data.tmp_pattern_counter, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
         if (offload.workSize == 0) {
             done = false;
-            return e;
+            return e1;
         }
         done = true;
 
-        const sycl::nd_range<1> ndrange = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1, step);
+        auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+
+        // TODO the returned event - we are relying on in-order queues
+        // there should be implicit dependency between the calls
+        e1 = queue.submit([&](auto &h) { // TODO add deps ?
+            h.single_task([ll_pattern_data, type, global_current_id, rank, peer_rank, n_steps]() {
+                ll_pattern_data.process_update(type, global_current_id, rank, peer_rank, n_steps);
+            });
+        });
+
+        e1.wait(); // FIXME workaround
+
         size_t global_range_size = ndrange.get_global_range()[0];
         size_t nWires = global_range_size / SubGroupSize;
         auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
         CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
-        e = queue.submit([&](sycl::handler& cgh) {
+        e2 = queue.submit([&](sycl::handler& cgh) {
             cgh.parallel_for<class oneccl_reduce_scatter_pcie<T, Proto, SubGroupSize>>(ndrange, offload);
         });
-        return e;
+
+        return e2;
     }
     //
     // Found this analogy fascinating:

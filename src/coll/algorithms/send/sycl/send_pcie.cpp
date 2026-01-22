@@ -24,7 +24,6 @@ ccl::event send_ll(const void *send_buf,
     size_t send_size = send_count * ccl_dtype.size();
 
     bool p2p = node_comm->get_topo_manager().has_p2p_access();
-    uint32_t pattern = node_comm->get_rt_pattern(pattern_type::send, peer_rank);
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
 
@@ -37,7 +36,8 @@ ccl::event send_ll(const void *send_buf,
         }
         T *ipcbuf0 = (T *)get_tmp_buf(0, comm);
         T *ipcbuf1 = (T *)get_tmp_buf(1, comm);
-        sycl::event e = Send<T, Proto, RingTransmit>::launch(NRanks,
+        sycl::event e = Send<T, Proto, RingTransmit>::launch(comm->get_node_comm()->get_pattern_data(),
+                                                             NRanks,
                                                              (T *)send_buf,
                                                              ipcbuf0,
                                                              ipcbuf1,
@@ -46,8 +46,9 @@ ccl::event send_ll(const void *send_buf,
                                                              send_count,
                                                              comm_rank,
                                                              peer_rank,
-                                                             pattern,
+                                                             comm->global_current_id,
                                                              q,
+                                                             pattern_type::send,
                                                              node_comm,
                                                              dep_events,
                                                              p2p,

@@ -197,9 +197,6 @@ void ccl_comm::init(int comm_id,
     }
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    for (int i = 0; i < ARC_MAX_NUM + 1; i++)
-        pattern_counter[i] = 0xa770;
-
     if (ccl::global_data::env().enable_sycl_kernels && device_ptr != NULL) {
         sycl::queue q(device_ptr->get_native());
         if (q.get_context().get_backend() == sycl::backend::ext_oneapi_level_zero) {
@@ -527,11 +524,6 @@ ccl_comm* ccl_comm::create_subcomm_split_independent(int color, int key) {
     // Initialize IPC exchange mode based on new node_comm
     if (comm->node_comm) {
         comm->init_ipc_exchange_mode(comm->node_comm);
-    }
-
-    // Initialize pattern_counter for SYCL kernels
-    for (int i = 0; i < ARC_MAX_NUM + 1; i++) {
-        comm->pattern_counter[i] = 0xa770;
     }
 
     // Initialize SYCL kernel buffers and do IPC exchange for the split communicator
