@@ -1,23 +1,35 @@
 #pragma once
 
+#include "coll/algorithms/utils/transmit/work_size_data.hpp"
+
 template <typename T, int SubGroupSize, typename MessageT, typename Derived>
 struct ProtoBase {
     // Use derived class's message_t
     using message_t = MessageT;
 
     template <int unroll>
-    static inline void loadInput(message_t (&v)[unroll], T *src, int nElt) {
-        Derived::loadInput<unroll>(v, src, nElt);
+    static inline void loadInput(message_t (&v)[unroll],
+                                 T *src,
+                                 ssize_t nElt,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
+        Derived::loadInput<unroll>(v, src, nElt, gr);
     }
-    static inline void loadInput(message_t &v, T *src, int nElt) {
-        Derived::loadInput(v, src, nElt);
+    static inline void loadInput(message_t &v,
+                                 T *src,
+                                 ssize_t nElt,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
+        Derived::loadInput(v, src, nElt, gr);
     }
     template <int unroll>
-    static inline void loadInput(message_t (&v)[unroll], T *src) {
-        Derived::loadInput<unroll>(v, src);
+    static inline void loadInput(message_t (&v)[unroll],
+                                 T *src,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
+        Derived::loadInput<unroll>(v, src, gr);
     }
-    static inline void loadInput(message_t &v, T *src) {
-        Derived::loadInput(v, src);
+    static inline void loadInput(message_t &v,
+                                 T *src,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
+        Derived::loadInput(v, src, gr);
     }
 
     template <int unroll>
@@ -45,18 +57,28 @@ struct ProtoBase {
     }
 
     template <int unroll>
-    static inline void storeOutput(T *dst, message_t (&v)[unroll]) {
-        Derived::storeOutput<unroll>(dst, v);
+    static inline void storeOutput(T *dst,
+                                   message_t (&v)[unroll],
+                                   AccessGranularity gr = AccessGranularity::Vector) {
+        Derived::storeOutput<unroll>(dst, v, gr);
     }
-    static inline void storeOutput(T *dst, message_t &v) {
-        Derived::storeOutput(dst, v);
+    static inline void storeOutput(T *dst,
+                                   message_t &v,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
+        Derived::storeOutput(dst, v, gr);
     }
     template <int unroll>
-    static inline void storeOutput(T *dst, message_t (&v)[unroll], int nElt) {
-        Derived::storeOutput<unroll>(dst, v, nElt);
+    static inline void storeOutput(T *dst,
+                                   message_t (&v)[unroll],
+                                   ssize_t nElt,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
+        Derived::storeOutput<unroll>(dst, v, nElt, gr);
     }
-    static inline void storeOutput(T *dst, message_t &v, int nElt) {
-        Derived::storeOutput(dst, v, nElt);
+    static inline void storeOutput(T *dst,
+                                   message_t &v,
+                                   ssize_t nElt,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
+        Derived::storeOutput(dst, v, nElt, gr);
     }
 
     template <int unroll>
@@ -108,10 +130,11 @@ struct ProtoBase {
                             uint32_t flag,
                             uint32_t slot,
                             ssize_t nelems,
-                            bool p2p) {
+                            bool p2p,
+                            AccessGranularity gr = AccessGranularity::Vector) {
         message_t v;
         auto *ptr = inbuf + peer * workElems + offset;
-        loadInput(v, ptr, nelems);
+        loadInput(v, ptr, nelems, gr);
 
         shuffleData(v);
         insertFlags(v, flag);
@@ -130,12 +153,13 @@ struct ProtoBase {
                                           uint32_t flag,
                                           uint32_t slot,
                                           ssize_t nelems,
-                                          bool p2p) {
+                                          bool p2p,
+                                          AccessGranularity gr = AccessGranularity::Vector) {
         message_t v;
         message_t messages;
 
         auto *ptr = inbuf + peer * workElems + offset;
-        loadInput(v, ptr, nelems);
+        loadInput(v, ptr, nelems, gr);
 
         bool retry;
         sbarrier_wait_compat(p2p);
@@ -163,12 +187,13 @@ struct ProtoBase {
                                                  uint32_t flag,
                                                  uint32_t slot,
                                                  ssize_t nelems,
-                                                 bool p2p) {
+                                                 bool p2p,
+                                                 AccessGranularity gr = AccessGranularity::Vector) {
         message_t v;
         message_t messages;
 
         auto *ptr = inbuf + peer * workElems + offset;
-        loadInput(v, ptr, nelems);
+        loadInput(v, ptr, nelems, gr);
 
         bool retry;
         sbarrier_wait_compat(p2p);
@@ -187,7 +212,7 @@ struct ProtoBase {
         restoreData(v);
 
         ptr = outbuf + peer * workElems + offset;
-        storeOutput(ptr, v, nelems);
+        storeOutput(ptr, v, nelems, gr);
     }
 
     static inline void recvSendWrtback(T *recvbuf,
@@ -201,7 +226,8 @@ struct ProtoBase {
                                        uint32_t flag,
                                        uint32_t slot,
                                        ssize_t nelems,
-                                       bool p2p) {
+                                       bool p2p,
+                                       AccessGranularity gr = AccessGranularity::Vector) {
         message_t v;
 
         bool retry;
@@ -222,7 +248,7 @@ struct ProtoBase {
             ptr = (T *)((char *)ptr + offsets[peer]);
         else
             ptr = ptr + peer * workElems;
-        storeOutput(ptr, v, nelems);
+        storeOutput(ptr, v, nelems, gr);
     }
 
     static inline void recvWrtback(T *recvbuf,
@@ -235,7 +261,8 @@ struct ProtoBase {
                                    uint32_t flag,
                                    uint32_t slot,
                                    ssize_t nelems,
-                                   bool p2p) {
+                                   bool p2p,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
         message_t v;
 
         sbarrier_wait_compat(p2p);
@@ -252,7 +279,7 @@ struct ProtoBase {
             ptr = (T *)((char *)ptr + offsets[peer]);
         else
             ptr = ptr + peer * workElems;
-        storeOutput(ptr, v, nelems);
+        storeOutput(ptr, v, nelems, gr);
     }
 
     static inline void loadRecvReduceWrtback(T *inbuf,
@@ -265,12 +292,13 @@ struct ProtoBase {
                                              uint32_t flag,
                                              uint32_t slot,
                                              ssize_t nelems,
-                                             bool p2p) {
+                                             bool p2p,
+                                             AccessGranularity gr = AccessGranularity::Vector) {
         message_t v;
         message_t messages;
 
         auto *ptr = inbuf + peer * workElems + offset;
-        loadInput(v, ptr, nelems);
+        loadInput(v, ptr, nelems, gr);
 
         bool retry;
         sbarrier_wait_compat(p2p);
@@ -286,6 +314,6 @@ struct ProtoBase {
         restoreData(v);
 
         ptr = outbuf + offset;
-        storeOutput(ptr, v, nelems);
+        storeOutput(ptr, v, nelems, gr);
     }
 };

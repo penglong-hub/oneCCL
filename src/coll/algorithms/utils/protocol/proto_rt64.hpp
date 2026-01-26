@@ -21,99 +21,90 @@ struct Rt64_PCIE
     constexpr static auto CommWriteCacheCtrl = CacheCtrl::L1UC_L3UC;
 #endif
 
-    // load first row of registers
-    template <int unroll>
-    static inline void loadInput(message_t (&v)[unroll], T *src, int nElt) {
-        auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
-        auto lid = sg.get_local_id()[0];
-        int local_off = lid * sizeof(message_t) / 2 / sizeof(T);
+    static inline void loadByByte(message_t &v, T *src, ssize_t bytes) {
+        sycl::vec<uint8_t, 16> raw((uint8_t)0);
+        uint8_t *raw_src = reinterpret_cast<uint8_t *>(src);
+        for (ssize_t j = 0; j < bytes; ++j) {
+            raw[j] = raw_src[j];
+        }
+        v = sycl::bit_cast<message_t>(raw);
+    }
 
-#pragma unroll
-        for (int i = 0; i < unroll; ++i) {
-            auto off = i * wireCapacityInType + local_off;
-            if (off < nElt) {
+    static inline void loadByElement(message_t &v, T *src, ssize_t nElt) {
+        sycl::vec<T, 16 / sizeof(T)> raw((T)0);
+        for (ssize_t j = 0; j < nElt; ++j) {
+            raw[j] = src[j];
+        }
+        v = sycl::bit_cast<message_t>(raw);
+    }
+
+    static inline void loadInputInner(message_t &v, T *src, ssize_t nElt, AccessGranularity gr) {
+        switch (gr) {
+            case AccessGranularity::Byte: {
+                loadByByte(v, src, nElt * sizeof(T));
+                break;
+            }
+            case AccessGranularity::Item: {
+                loadByElement(v, src, nElt);
+                break;
+            }
+            case AccessGranularity::Vector: {
+                if (nElt == (ssize_t)(sizeof(message_t) / 2 / sizeof(T))) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-                if constexpr (SubGroupSize == 16)
-                    asm volatile("\n" // Add this partial load to tvisa
-                                 "lsc_load.ugm.df.df (M1, 16) %0:d32x2 flat[%1]:a64\n"
-                                 : "=rw"(reinterpret_cast<inner_t &>(v[i]))
-                                 : "rw"(src + off));
-                if constexpr (SubGroupSize == 32)
-                    asm volatile("\n" // Add this partial load to tvisa
-                                 "lsc_load.ugm.df.df (M1, 32) %0:d32x2 flat[%1]:a64\n"
-                                 : "=rw"(reinterpret_cast<inner_t &>(v[i]))
-                                 : "rw"(src + off));
+                    if constexpr (SubGroupSize == 16)
+                        asm volatile("\n" // Add this partial load to tvisa
+                                     "lsc_load.ugm.df.df (M1, 16) %0:d32x2 flat[%1]:a64\n"
+                                     : "=rw"(reinterpret_cast<inner_t &>(v))
+                                     : "rw"(src));
+                    if constexpr (SubGroupSize == 32)
+                        asm volatile("\n" // Add this partial load to tvisa
+                                     "lsc_load.ugm.df.df (M1, 32) %0:d32x2 flat[%1]:a64\n"
+                                     : "=rw"(reinterpret_cast<inner_t &>(v))
+                                     : "rw"(src));
 #endif
+                }
+                else {
+                    loadByElement(v, src, nElt);
+                }
+                break;
             }
         }
     }
 
-    static inline void loadInput(message_t &v, T *src, int nElt) {
-        auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
-        auto lid = sg.get_local_id()[0];
-        int off = lid * sizeof(message_t) / 2 / sizeof(T);
-
-        if (off < nElt) {
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-            if constexpr (SubGroupSize == 16)
-                asm volatile("\n" // Add this partial load to tvisa
-                             "lsc_load.ugm.df.df (M1, 16) %0:d32x2 flat[%1]:a64\n"
-                             : "=rw"(reinterpret_cast<inner_t &>(v))
-                             : "rw"(src + off));
-            if constexpr (SubGroupSize == 32)
-                asm volatile("\n" // Add this partial load to tvisa
-                             "lsc_load.ugm.df.df (M1, 32) %0:d32x2 flat[%1]:a64\n"
-                             : "=rw"(reinterpret_cast<inner_t &>(v))
-                             : "rw"(src + off));
-#endif
-        }
-    }
-
+    // load first row of registers
     template <int unroll>
-    static inline void loadInput(message_t (&v)[unroll], T *src) {
+    static inline void loadInput(message_t (&v)[unroll],
+                                 T *src,
+                                 ssize_t nElt,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
-        int local_off = lid * sizeof(message_t) / 2 / sizeof(T);
+        ssize_t local_off = lid * sizeof(message_t) / 2 / sizeof(T);
 
 #pragma unroll
         for (int i = 0; i < unroll; ++i) {
-            auto off = i * wireCapacityInType + local_off;
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-            if constexpr (SubGroupSize == 16)
-                asm volatile("\n" // Add this partial load to tvisa
-                             "lsc_load.ugm.df.df (M1, 16) %0:d32x2 flat[%1]:a64\n"
-                             : "=rw"(reinterpret_cast<inner_t &>(v[i]))
-                             : "rw"(src + off));
-            if constexpr (SubGroupSize == 32)
-                asm volatile("\n" // Add this partial load to tvisa
-                             "lsc_load.ugm.df.df (M1, 32) %0:d32x2 flat[%1]:a64\n"
-                             : "=rw"(reinterpret_cast<inner_t &>(v[i]))
-                             : "rw"(src + off));
-#else
-            (void)off;
-#endif
+            ssize_t off = i * wireCapacityInType + local_off;
+            ssize_t nEltToLoad = nElt - off;
+            if (nEltToLoad >= (ssize_t)(sizeof(message_t) / 2 / sizeof(T))) {
+                nEltToLoad = (ssize_t)(sizeof(message_t) / 2 / sizeof(T));
+            }
+            loadInputInner(v[i], src + off, nEltToLoad, gr);
         }
     }
 
-    static inline void loadInput(message_t &v, T *src) {
+    static inline void loadInput(message_t &v,
+                                 T *src,
+                                 ssize_t nElt,
+                                 AccessGranularity gr = AccessGranularity::Vector) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
-        int off = lid * sizeof(message_t) / 2 / sizeof(T);
+        ssize_t off = lid * sizeof(message_t) / 2 / sizeof(T);
+        ssize_t nEltToLoad = nElt - off;
 
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-        if constexpr (SubGroupSize == 16)
-            asm volatile("\n" // Add this partial load to tvisa
-                         "lsc_load.ugm.df.df (M1, 16) %0:d32x2 flat[%1]:a64\n"
-                         : "=rw"(reinterpret_cast<inner_t &>(v))
-                         : "rw"(src + off));
-        if constexpr (SubGroupSize == 32)
-            asm volatile("\n" // Add this partial load to tvisa
-                         "lsc_load.ugm.df.df (M1, 32) %0:d32x2 flat[%1]:a64\n"
-                         : "=rw"(reinterpret_cast<inner_t &>(v))
-                         : "rw"(src + off));
-#else
-        (void)off;
-#endif
+        if (nEltToLoad >= (ssize_t)(sizeof(message_t) / 2 / sizeof(T))) {
+            nEltToLoad = (ssize_t)(sizeof(message_t) / 2 / sizeof(T));
+        }
+        loadInputInner(v, src + off, nEltToLoad, gr);
     }
 
     //Insert flags to second row
@@ -136,92 +127,85 @@ struct Rt64_PCIE
     static inline void restoreData(message_t (&messages)[unroll]) {}
     static inline void restoreData(message_t &messages) {}
 
-    template <int unroll>
-    static inline void storeOutput(T *dst, message_t (&v)[unroll]) {
-        auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
-        auto lid = sg.get_local_id()[0];
-        int local_off = lid * sizeof(message_t) / 2 / sizeof(T);
-#pragma unroll
-        for (int i = 0; i < unroll; ++i) {
-            auto off = i * wireCapacityInType + local_off;
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-            if constexpr (SubGroupSize == 16)
-                asm volatile(
-                    "\n"
-                    "lsc_store.ugm.df.df (M1, 16) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
-                    "rw"(reinterpret_cast<inner_t &>(v[i])));
-            if constexpr (SubGroupSize == 32)
-                asm volatile(
-                    "\n"
-                    "lsc_store.ugm.df.df (M1, 32) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
-                    "rw"(reinterpret_cast<inner_t &>(v[i])));
-#else
-            (void)off;
-#endif
+    static inline void storeByByte(T *dst, message_t &v, ssize_t bytes) {
+        auto dst_bytes = reinterpret_cast<uint8_t *>(dst);
+        auto v_raw = sycl::bit_cast<sycl::vec<uint8_t, 16>>(v);
+        for (ssize_t j = 0; j < bytes; ++j) {
+            dst_bytes[j] = v_raw[j];
         }
     }
 
-    static inline void storeOutput(T *dst, message_t &v) {
-        auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
-        auto lid = sg.get_local_id()[0];
-        int off = lid * sizeof(message_t) / 2 / sizeof(T);
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-        if constexpr (SubGroupSize == 16)
-            asm volatile("\n"
-                         "lsc_store.ugm.df.df (M1, 16) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
-                         "rw"(reinterpret_cast<inner_t &>(v)));
-        if constexpr (SubGroupSize == 32)
-            asm volatile("\n"
-                         "lsc_store.ugm.df.df (M1, 32) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
-                         "rw"(reinterpret_cast<inner_t &>(v)));
-#else
-        (void)off;
-#endif
+    static inline void storeByElement(T *dst, message_t &v, ssize_t nElems) {
+        auto v_raw = sycl::bit_cast<sycl::vec<T, 16 / sizeof(T)>>(v);
+        for (ssize_t j = 0; j < nElems; ++j) {
+            dst[j] = v_raw[j];
+        }
     }
 
-    template <int unroll>
-    static inline void storeOutput(T *dst, message_t (&v)[unroll], int nElt) {
-        auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
-        auto lid = sg.get_local_id()[0];
-        int local_off = lid * sizeof(message_t) / 2 / sizeof(T);
-#pragma unroll
-        for (int i = 0; i < unroll; ++i) {
-            auto off = i * wireCapacityInType + local_off;
-            if (off < nElt) {
+    static inline void storeOutputInner(T *dst, message_t &v, ssize_t nElt, AccessGranularity gr) {
+        switch (gr) {
+            case AccessGranularity::Byte: {
+                storeByByte(dst, v, nElt * sizeof(T));
+                break;
+            }
+            case AccessGranularity::Item: {
+                storeByElement(dst, v, nElt);
+                break;
+            }
+            case AccessGranularity::Vector: {
+                if (nElt == (ssize_t)(sizeof(message_t) / 2 / sizeof(T))) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-                if constexpr (SubGroupSize == 16)
-                    asm volatile(
-                        "\n"
-                        "lsc_store.ugm.df.df (M1, 16) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
-                        "rw"(reinterpret_cast<inner_t &>(v[i])));
-                if constexpr (SubGroupSize == 32)
-                    asm volatile(
-                        "\n"
-                        "lsc_store.ugm.df.df (M1, 32) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
-                        "rw"(reinterpret_cast<inner_t &>(v[i])));
+                    if constexpr (SubGroupSize == 16)
+                        asm volatile(
+                            "\n"
+                            "lsc_store.ugm.df.df (M1, 16) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst),
+                            "rw"(reinterpret_cast<inner_t &>(v)));
+                    if constexpr (SubGroupSize == 32)
+                        asm volatile(
+                            "\n"
+                            "lsc_store.ugm.df.df (M1, 32) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst),
+                            "rw"(reinterpret_cast<inner_t &>(v)));
 #endif
+                }
+                else {
+                    storeByElement(dst, v, nElt);
+                }
+                break;
             }
         }
     }
 
-    static inline void storeOutput(T *dst, message_t &v, int nElt) {
+    template <int unroll>
+    static inline void storeOutput(T *dst,
+                                   message_t (&v)[unroll],
+                                   ssize_t nElt,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
-        int off = lid * sizeof(message_t) / 2 / sizeof(T);
-        if (off < nElt) {
-#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-            if constexpr (SubGroupSize == 16)
-                asm volatile(
-                    "\n"
-                    "lsc_store.ugm.df.df (M1, 16) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
-                    "rw"(reinterpret_cast<inner_t &>(v)));
-            if constexpr (SubGroupSize == 32)
-                asm volatile(
-                    "\n"
-                    "lsc_store.ugm.df.df (M1, 32) flat[%0]:a64 %1:d32x2\n" ::"rw"(dst + off),
-                    "rw"(reinterpret_cast<inner_t &>(v)));
-#endif
+        ssize_t local_off = lid * sizeof(message_t) / 2 / sizeof(T);
+#pragma unroll
+        for (int i = 0; i < unroll; ++i) {
+            ssize_t off = i * wireCapacityInType + local_off;
+            ssize_t nEltToStore = nElt - off;
+            if (nEltToStore >= (ssize_t)(sizeof(message_t) / 2 / sizeof(T))) {
+                nEltToStore = (ssize_t)(sizeof(message_t) / 2 / sizeof(T));
+            }
+            storeOutputInner(dst + off, v[i], nEltToStore, gr);
         }
+    }
+
+    static inline void storeOutput(T *dst,
+                                   message_t &v,
+                                   ssize_t nElt,
+                                   AccessGranularity gr = AccessGranularity::Vector) {
+        auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
+        auto lid = sg.get_local_id()[0];
+        ssize_t off = lid * sizeof(message_t) / 2 / sizeof(T);
+        ssize_t nEltToStore = nElt - off;
+        if (nEltToStore >= (ssize_t)(sizeof(message_t) / 2 / sizeof(T))) {
+            nEltToStore = (ssize_t)(sizeof(message_t) / 2 / sizeof(T));
+        }
+        storeOutputInner(dst + off, v, nEltToStore, gr);
     }
 
     template <int unroll>
@@ -341,14 +325,14 @@ struct Rt64 : public ProtoBase<T, SubGroupSize, sycl::vec<uint32_t, 2>, Rt64<T, 
 
     // load first row of registers
     template <int unroll>
-    static inline void loadInput(message_t (&v)[unroll], T *src, int nElt) {
+    static inline void loadInput(message_t (&v)[unroll], T *src, ssize_t nElt) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
-        int local_off = lid * sizeof(uint32_t) / sizeof(T);
+        ssize_t local_off = lid * sizeof(uint32_t) / sizeof(T);
 
 #pragma unroll
         for (int i = 0; i < unroll; ++i) {
-            auto off = i * wireCapacityInType + local_off;
+            ssize_t off = i * wireCapacityInType + local_off;
             if (off < nElt) {
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
                 if constexpr (SubGroupSize == 16)
@@ -368,7 +352,7 @@ struct Rt64 : public ProtoBase<T, SubGroupSize, sycl::vec<uint32_t, 2>, Rt64<T, 
         }
     }
 
-    static inline void loadInput(message_t &v, T *src, int nElt) {
+    static inline void loadInput(message_t &v, T *src, ssize_t nElt) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int off = lid * sizeof(uint32_t) / sizeof(T);
@@ -500,7 +484,7 @@ struct Rt64 : public ProtoBase<T, SubGroupSize, sycl::vec<uint32_t, 2>, Rt64<T, 
     }
 
     template <int unroll>
-    static inline void storeOutput(T *dst, message_t (&v)[unroll], int nElt) {
+    static inline void storeOutput(T *dst, message_t (&v)[unroll], ssize_t nElt) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int local_off = lid * sizeof(uint32_t) / sizeof(T);
@@ -526,7 +510,7 @@ struct Rt64 : public ProtoBase<T, SubGroupSize, sycl::vec<uint32_t, 2>, Rt64<T, 
         }
     }
 
-    static inline void storeOutput(T *dst, message_t &v, int nElt) {
+    static inline void storeOutput(T *dst, message_t &v, ssize_t nElt) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         int off = lid * sizeof(uint32_t) / sizeof(T);

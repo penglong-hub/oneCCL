@@ -270,6 +270,28 @@ for exec_name in "${test_names[@]}"; do
 done
 popd
 
+algo_names=("ring" "twoshots")
+test_names=("sycl_allreduce_buffer_overflow_test")
+ppns=(2 4)
+thresholds=(0 1000000000)
+
+pushd ll_algorithms
+for threshold in "${thresholds[@]}"; do
+    for ppn in "${ppns[@]}"; do
+        for exec_name in "${test_names[@]}"; do
+            for algo in "${algo_names[@]}"; do
+                TEST_LOG="test_${algo}_${ppn}_${threshold}_${exec_name}.log"
+                cmd="NEOReadDebugKeys=1 RenderCompressedBuffersEnabled=0 CCL_SYCL_ALLREDUCE_LL_THRESHOLD=${threshold} CCL_SYCL_ALLREDUCE_LL=${algo} CCL_SYCL_ALLREDUCE_ARC=0 CCL_TOPO_P2P_ACCESS=1 mpiexec -n ${ppn} ./${exec_name} > ${TEST_LOG} 2>&1"
+                echo "${cmd}"
+                run_cmd_no_exit "${cmd}"
+                check_log_and_print ${TEST_LOG}
+                test $? -eq 1 && cat "${TEST_LOG}"
+            done
+        done
+    done
+done
+popd
+
 # Final pass/fail report
 if [ ${FAIL_COUNT} -gt 0 ]; then
     echo "Some tests failed. Total failures: ${FAIL_COUNT}"

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "coll/algorithms/utils/transmit/work_size_data.hpp"
+
 // sub-group level two-shots transmit, minimum latency expected
 
 template <typename T, template <typename, int> class Proto, int SubGroupSize = 16>
@@ -55,7 +57,11 @@ public:
         }
     }
 
-    inline void runAllreduce(size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runAllreduce(size_t inputOffset,
+                             size_t tStep,
+                             ssize_t workLeft,
+                             WorkSizeData<message_t> workSizeData,
+                             AccessGranularity gr) {
         if (workLeft <= 0) {
             return;
         }
@@ -68,21 +74,17 @@ public:
 
         auto inputOffInType = inputOffset / sizeof(T);
         auto flag = seqNo + tStep / nSlot;
-        auto nelems = workLeft / sizeof(T);
+        auto nelems = workSizeData.GetNElems(y_id) - inputOffInType;
 
         const int unroll = 1;
         constexpr auto eltPerPack = unroll * ProtoT::wireCapacityInType;
 
         message_t v[unroll];
 
-        auto* ptr = ingress + y_id * workElems + inputOffInType;
-        auto* o_ptr = egress + y_id * workElems + inputOffInType;
+        auto* ptr = ingress + inputOffInType + workSizeData.GetOffset(y_id);
+        auto* o_ptr = egress + inputOffInType + workSizeData.GetOffset(y_id);
 
-        if (nelems < eltPerPack)
-            ProtoT::loadInput(v[0], ptr, nelems);
-        else
-            ProtoT::loadInput(v[0], ptr);
-
+        ProtoT::loadInput(v[0], ptr, nelems);
         ProtoT::shuffleData(v[0]);
 
         // scatter and gather
@@ -119,11 +121,7 @@ public:
         }
 
         ProtoT::restoreData(v[0]);
-
-        if (nelems < eltPerPack)
-            ProtoT::storeOutput(o_ptr, v[0], nelems);
-        else
-            ProtoT::storeOutput(o_ptr, v[0]);
+        ProtoT::storeOutput(o_ptr, v[0], nelems);
     }
 
 protected:
