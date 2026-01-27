@@ -4,6 +4,7 @@
 #include "atl/util/pm/pmi_resizable_rt/pmi_resizable/kvs/internal_kvs.h"
 #include "atl/util/pm/pmi_resizable_rt/pmi_resizable_simple_internal.h"
 #include "atl/ofi/atl_ofi.hpp"
+#include "atl/ofi/atl_comp.hpp"
 #include "exec/exec.hpp"
 
 atl_ofi_comm::atl_ofi_comm() {
@@ -192,6 +193,203 @@ atl_status_t atl_ofi_comm::allgatherv(size_t ep_idx,
 
     tag_counter++;
 
+    return ATL_STATUS_SUCCESS;
+}
+
+atl_status_t atl_ofi_comm::allreduce(size_t ep_idx,
+                                     const void* send_buf,
+                                     void* recv_buf,
+                                     size_t len,
+                                     atl_datatype_t dtype,
+                                     atl_reduction_t op,
+                                     atl_req_t& req) {
+    // simple recursive double algorithm
+    atl_status_t ret;
+    int newrank, mask;
+    int dsize = get_atl_datatype_size(dtype);
+    size_t total_size = len * dsize;
+
+    int tag_comm_id = (comm_id != atl_comm_id_storage::invalid_comm_id)
+                          ? comm_id
+                          : atl_comm_id_storage::max_comm_id;
+
+    int tagc = tag_counter_allreduce++;
+
+    LOG_DEBUG("ofi_allreduce: comm_rank: ",
+              rank,
+              ", comm_size: ",
+              size,
+              ", len: ",
+              len,
+              ", comm_id: ",
+              comm_id,
+              ", tag_comm_id: ",
+              tag_comm_id,
+              ", tag_counter: ",
+              tagc);
+
+    if (send_buf != recv_buf && send_buf != MPI_IN_PLACE) {
+        memcpy(recv_buf, send_buf, total_size);
+    }
+
+    void* tmp_buf = malloc(total_size);
+    CCL_THROW_IF_NOT(tmp_buf, "malloc failed");
+
+    int pof2 = ccl::utils::pof2(size);
+    int rem = size - pof2;
+
+    if (rank < 2 * rem) {
+        if (rank % 2 == 0) { /* even */
+            atl_req send_req;
+            uint64_t op_tag = tag_creator->create(rank, tag_comm_id, tagc, 2);
+            do {
+                ret = send(ep_idx, recv_buf, total_size, rank + 1, op_tag, send_req);
+                CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "send failed");
+                if (ret == ATL_STATUS_AGAIN) {
+                    ccl_yield(ccl::global_data::env().yield_type);
+                }
+            } while (ret == ATL_STATUS_AGAIN);
+            while (!send_req.is_completed) {
+                poll(ep_idx);
+                if (!send_req.is_completed) {
+                    CCL_THROW_IF_NOT(check(ep_idx, send_req) != ATL_STATUS_FAILURE,
+                                     "check send failed");
+                }
+            }
+
+            /* temporarily set the rank to -1 so that this
+             * process does not pariticipate in recursive
+             * doubling */
+            newrank = -1;
+        }
+        else { /* odd */
+            atl_req recv_req;
+            uint64_t op_tag = tag_creator->create(rank - 1, tag_comm_id, tagc, 2);
+            do {
+                ret = recv(ep_idx, tmp_buf, total_size, rank - 1, op_tag, recv_req);
+                CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "recv failed");
+                if (ret == ATL_STATUS_AGAIN) {
+                    ccl_yield(ccl::global_data::env().yield_type);
+                }
+            } while (ret == ATL_STATUS_AGAIN);
+            while (!recv_req.is_completed) {
+                poll(ep_idx);
+                if (!recv_req.is_completed) {
+                    CCL_THROW_IF_NOT(check(ep_idx, recv_req) != ATL_STATUS_FAILURE,
+                                     "check recv failed");
+                }
+            }
+
+            /* do the reduction on received data. since the
+             * ordering is right, it doesn't matter whether
+             * the operation is commutative or not. */
+            size_t out_count;
+            ret = atl_comp_reduce_regular(tmp_buf, len, recv_buf, &out_count, dtype, op);
+            CCL_THROW_IF_NOT(ret == ATL_STATUS_SUCCESS, "atl_comp_reduce_regular failed");
+
+            /* change the rank */
+            newrank = rank / 2;
+        }
+    }
+    else {
+        newrank = rank - rem;
+    }
+
+    if (newrank != -1) {
+        mask = 0x1;
+        while (mask < pof2) {
+            int newdst = newrank ^ mask;
+            /* find real rank of dest */
+            int dst = (newdst < rem) ? newdst * 2 + 1 : newdst + rem;
+
+            /* Send the most current data, which is in recvbuf. Recv
+             * into tmp_buf */
+            atl_req send_req, recv_req;
+            uint64_t op_tag = tag_creator->create(rank, tag_comm_id, tagc, 2);
+            do {
+                ret = send(ep_idx, recv_buf, total_size, dst, op_tag, send_req);
+                CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "send failed");
+                if (ret == ATL_STATUS_AGAIN) {
+                    ccl_yield(ccl::global_data::env().yield_type);
+                }
+            } while (ret == ATL_STATUS_AGAIN);
+            op_tag = tag_creator->create(dst, tag_comm_id, tagc, 2);
+            do {
+                ret = recv(ep_idx, tmp_buf, total_size, dst, op_tag, recv_req);
+                CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "recv failed");
+                if (ret == ATL_STATUS_AGAIN) {
+                    ccl_yield(ccl::global_data::env().yield_type);
+                }
+            } while (ret == ATL_STATUS_AGAIN);
+            while (!send_req.is_completed || !recv_req.is_completed) {
+                poll(ep_idx);
+                if (!send_req.is_completed) {
+                    CCL_THROW_IF_NOT(check(ep_idx, send_req) != ATL_STATUS_FAILURE,
+                                     "check send failed");
+                }
+                if (!recv_req.is_completed) {
+                    CCL_THROW_IF_NOT(check(ep_idx, recv_req) != ATL_STATUS_FAILURE,
+                                     "check recv failed");
+                }
+            }
+
+            /* tmp_buf contains data received in this step.
+             * recvbuf contains data accumulated so far */
+
+            size_t out_count;
+            // assume the op is always commutative
+            ret = atl_comp_reduce_regular(tmp_buf, len, recv_buf, &out_count, dtype, op);
+            CCL_THROW_IF_NOT(ret == ATL_STATUS_SUCCESS, "atl_comp_reduce_regular failed");
+            mask <<= 1;
+        }
+    }
+
+    if (rank < 2 * rem) {
+        if (rank % 2) { /* odd */
+            atl_req send_req;
+            uint64_t op_tag = tag_creator->create(rank, tag_comm_id, tagc, 2);
+            do {
+                ret = send(ep_idx, recv_buf, total_size, rank - 1, op_tag, send_req);
+                CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "send failed");
+                if (ret == ATL_STATUS_AGAIN) {
+                    ccl_yield(ccl::global_data::env().yield_type);
+                }
+            } while (ret == ATL_STATUS_AGAIN);
+            while (!send_req.is_completed) {
+                poll(ep_idx);
+                if (!send_req.is_completed) {
+                    CCL_THROW_IF_NOT(check(ep_idx, send_req) != ATL_STATUS_FAILURE,
+                                     "check send failed");
+                }
+            }
+        }
+        else { /* even */
+            atl_req recv_req;
+            uint64_t op_tag = tag_creator->create(rank + 1, tag_comm_id, tagc, 2);
+            do {
+                ret = recv(ep_idx, recv_buf, total_size, rank + 1, op_tag, recv_req);
+                CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "recv failed");
+                if (ret == ATL_STATUS_AGAIN) {
+                    ccl_yield(ccl::global_data::env().yield_type);
+                }
+            } while (ret == ATL_STATUS_AGAIN);
+            while (!recv_req.is_completed) {
+                poll(ep_idx);
+                if (!recv_req.is_completed) {
+                    CCL_THROW_IF_NOT(check(ep_idx, recv_req) != ATL_STATUS_FAILURE,
+                                     "check recv failed");
+                }
+            }
+        }
+    }
+
+    // to let user complete this operation through wait(req)
+    req.is_completed = false;
+
+    atl_ofi_req_t* ofi_req = ((atl_ofi_req_t*)req.internal);
+    ofi_req->comp_state = ATL_OFI_COMP_COMPLETED;
+
+    free(tmp_buf);
     return ATL_STATUS_SUCCESS;
 }
 
