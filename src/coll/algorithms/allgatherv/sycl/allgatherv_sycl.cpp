@@ -62,7 +62,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
             return e;
         }
         if (send_count * ccl_dtype.size() < 256 * 1024 || !ccl::global_data::env().sycl_ccl_barrier ||
-            ccl::global_data::env().sycl_allgatherv_tmp_buf) {
+            ccl::global_data::env().sycl_allgatherv_ll_enable) {
             int node_size = comm->size();
             const int chunk_size = ccl::global_data::env().sycl_allgatherv_chunking_threshold;
             size_t max_pack_count;
