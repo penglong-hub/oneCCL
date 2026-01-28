@@ -116,7 +116,7 @@ ccl::event allreduce_scaleout_sycl(sycl::queue& q,
     bool copy_to_host = ccl::global_data::env().sycl_enable_direct_gpu_rdma ? false : true;
     ze_device_handle_t ze_dev =
         sycl::get_native<sycl::backend::ext_oneapi_level_zero>(q.get_device());
-    if (should_disable_rdma(ze_dev)) {
+    if (should_disable_rdma(ze_dev) || ccl::global_data::env().atl_transport == ccl_atl_ofi) {
         copy_to_host = true;
     }
     allreduce_scaleout_algo algo = tune_attr.algo;
