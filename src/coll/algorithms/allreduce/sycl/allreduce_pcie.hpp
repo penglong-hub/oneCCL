@@ -136,14 +136,14 @@ struct AllReduce {
             });
         });
 
-        // e1.wait(); // TODO workaround for a compiler bug !
-
         e2 = queue.submit([&](sycl::handler& cgh) {
             cgh.parallel_for<class oneccl_allreduce_pcie<T, Proto, SubGroupSize, Transmit>>(
                 ndrange, offload);
         });
 
-        e1.wait(); // TODO workaround for a compiler bug !
+        if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
+            e1.wait();
+        }
 
         return e2;
     }

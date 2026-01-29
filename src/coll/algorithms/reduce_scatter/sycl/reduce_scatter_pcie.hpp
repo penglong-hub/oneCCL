@@ -112,7 +112,9 @@ struct ReduceScatter {
             });
         });
 
-        e1.wait(); // FIXME workaround
+        if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
+            e1.wait();
+        }
 
         size_t global_range_size = ndrange.get_global_range()[0];
         size_t nWires = global_range_size / SubGroupSize;

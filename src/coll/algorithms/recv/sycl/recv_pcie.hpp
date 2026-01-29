@@ -127,7 +127,9 @@ struct Recv {
             });
         });
 
-        e1.wait(); // FIXME workaround
+        if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
+            e1.wait();
+        }
 
         size_t global_range_size = ndrange.get_global_range()[0];
         size_t nWires = global_range_size / SubGroupSize;
@@ -137,8 +139,10 @@ struct Recv {
             cgh.depends_on(dep_events);
             cgh.parallel_for(ndrange, offload);
         });
-        // FIXME: workaround
-        e2.wait();
+
+        if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
+            e2.wait();
+        }
 
         return e2;
     }
