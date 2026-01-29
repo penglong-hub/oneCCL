@@ -80,7 +80,7 @@ private:
         if (type == pattern_type::collective) {
             const uint32_t mask = (1U << (32 - 1)) - 1;
             uint32_t counter = pattern_array[ARC_MAX_NUM];
-            pattern = counter & mask | (1U << (32 - 1));
+            pattern = (counter & mask) | (1U << (32 - 1));
         }
         else if (type == pattern_type::send || type == pattern_type::recv) {
             const int pof2 =
@@ -91,7 +91,7 @@ private:
             // CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
             uint32_t counter = pattern_array[peer_rank];
             int src_rank = type == pattern_type::send ? own_rank : peer_rank;
-            pattern = counter & mask | src_rank << (32 - 1 - pof2);
+            pattern = (counter & mask) | src_rank << (32 - 1 - pof2);
         }
 
         return pattern;
