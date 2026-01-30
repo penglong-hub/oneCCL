@@ -8,6 +8,7 @@
 #include "comm/atl_tag.hpp"
 #include "common/log/log.hpp"
 #include "common/stream/stream.hpp"
+
 #include "common/utils/tree.hpp"
 #include "common/utils/utils.hpp"
 #include "oneapi/ccl/types.hpp"
@@ -28,6 +29,9 @@
 #include "sched/entry/ze/ze_primitives.hpp"
 #include "sched/entry/ze/ze_handle_exchange_entry.hpp"
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+#ifdef CCL_ENABLE_UMF
+#include "umf/ipc.hpp"
+#endif
 #include "types_generator_defines.hpp"
 #include "topology/topo_manager.hpp"
 #include "unordered_coll/unordered_coll.hpp"
@@ -207,11 +211,27 @@ public:
         if (this->free_q) {
             sycl::queue& free_q_ref = *this->free_q.get();
 
-            // sycl::free accepts nullptr, no need to check
-            sycl::free(tmp_bufs[0], free_q_ref);
-            sycl::free(tmp_bufs_gpu[0], free_q_ref);
-            sycl::free(tmp_bufs_gpu_index, free_q_ref);
-            sycl::free(tmp_bufs_gpu_secondary_index, free_q_ref);
+#ifdef CCL_ENABLE_UMF
+            if (umf_allocated) {
+                // Free memory allocated via UMF
+                if (tmp_bufs[0])
+                    umf_free(tmp_bufs[0]);
+                if (tmp_bufs_gpu[0])
+                    umf_free(tmp_bufs_gpu[0]);
+                if (tmp_bufs_gpu_index)
+                    umf_free(tmp_bufs_gpu_index);
+                if (tmp_bufs_gpu_secondary_index)
+                    umf_free(tmp_bufs_gpu_secondary_index);
+            }
+            else
+#endif
+            {
+                // sycl::free accepts nullptr, no need to check
+                sycl::free(tmp_bufs[0], free_q_ref);
+                sycl::free(tmp_bufs_gpu[0], free_q_ref);
+                sycl::free(tmp_bufs_gpu_index, free_q_ref);
+                sycl::free(tmp_bufs_gpu_secondary_index, free_q_ref);
+            }
             set_ptrs_to_null();
         }
         else if (tmp_bufs[0] || tmp_bufs_gpu[0] || tmp_bufs_gpu_index ||
@@ -233,14 +253,24 @@ public:
         return tmp_bufs_gpu_secondary_index;
     }
 
-    void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
+    void allocate_buffers(sycl::queue& q, bool tmp_in_device, bool umf_enable = false) {
         this->free_q = std::make_shared<sycl::queue>(q);
         sycl::queue& q_ref = *this->free_q.get();
 
         char* tmp_buf = nullptr;
         char* tmp_buf_gpu = nullptr;
 
-        if (tmp_in_device) {
+#ifdef CCL_ENABLE_UMF
+        if (umf_enable && tmp_in_device) {
+            this->umf_allocated = true;
+            tmp_buf = static_cast<char*>(umf_alloc_device_aligned(
+                q_ref, CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count));
+            tmp_buf_gpu = static_cast<char*>(umf_alloc_device_aligned(
+                q_ref, CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count));
+        }
+        else
+#endif
+            if (tmp_in_device) {
             tmp_buf = sycl::aligned_alloc_device<char>(
                 CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q_ref);
             tmp_buf_gpu = sycl::aligned_alloc_device<char>(
@@ -254,8 +284,19 @@ public:
                 CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q_ref);
         }
 
-        int* tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q_ref);
-        int* tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q_ref);
+        int* tmp_bufs_gpu_index;
+        int* tmp_bufs_gpu_secondary_index;
+#ifdef CCL_ENABLE_UMF
+        if (umf_enable && tmp_in_device) {
+            tmp_bufs_gpu_index = static_cast<int*>(umf_alloc_device(q_ref, sizeof(int)));
+            tmp_bufs_gpu_secondary_index = static_cast<int*>(umf_alloc_device(q_ref, sizeof(int)));
+        }
+        else
+#endif
+        {
+            tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q_ref);
+            tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q_ref);
+        }
 
         auto t = q.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
         q.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
@@ -328,6 +369,7 @@ private:
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs_gpu[buf_count];
 
     int index = 0;
+    bool umf_allocated = false;
 };
 
 class alignas(CACHELINE_SIZE) ccl_scaleout_host_bufs {
@@ -476,8 +518,8 @@ public:
         return m_tmp_buf.get_all_tmp_bufs_gpu(is_next);
     }
 
-    void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
-        m_tmp_buf.allocate_buffers(q, tmp_in_device);
+    void allocate_buffers(sycl::queue& q, bool tmp_in_device, bool umf_enable = false) {
+        m_tmp_buf.allocate_buffers(q, tmp_in_device, umf_enable);
     }
 
     int* get_tmp_buf_idx() {
@@ -875,8 +917,8 @@ public:
         comm_impl->set_barrier_ptrs(ptrs0, ptrs1, count);
     }
 
-    void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
-        comm_impl->allocate_buffers(q, tmp_in_device);
+    void allocate_buffers(sycl::queue& q, bool tmp_in_device, bool umf_enable = false) {
+        comm_impl->allocate_buffers(q, tmp_in_device, umf_enable);
     }
 
     void* get_tmp_buf(int idx) const {
