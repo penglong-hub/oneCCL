@@ -66,6 +66,12 @@ public:
         return static_cast<ccl::comm_interface_ptr>(this);
     }
 
+    ccl::window window_register(void* ptr, size_t size) override {
+        return ccl::window(NULL);
+    }
+
+    void window_deregister(ccl::window& win) override {}
+
 private:
     stub_comm* get_impl() {
         return this;

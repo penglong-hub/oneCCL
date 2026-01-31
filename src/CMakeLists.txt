@@ -80,6 +80,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/utils/sycl_pipe_send.cpp
         coll/algorithms/utils/sycl_selection.cpp
         coll/algorithms/utils/sycl_ll256.cpp
+        coll/algorithms/utils/simple_ipc.cpp
     )
     if (ENABLE_ESIMD)
         list(APPEND EXTENSIONS_SRC
@@ -192,6 +193,7 @@ set(CCL_SRC
     comm/mt_comm.cpp
     comm/comm.cpp
     comm/comm_selector.cpp
+    comm/windows.cpp
 
     common/context/context.cpp
     common/datatype/datatype.cpp

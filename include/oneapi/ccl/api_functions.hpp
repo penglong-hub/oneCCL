@@ -468,6 +468,12 @@ void CCL_API group_start();
 void CCL_API group_end();
 /** @} */ // end of group_calls
 
+/******************** WINDOW ********************/
+
+window CCL_API comm_window_register(const communicator& comm, void* ptr, size_t size, int win_flags);
+
+void CCL_API comm_window_deregister(const communicator& comm, window win);
+
 /******************** OPERATION ********************/
 
 /** @defgroup operation

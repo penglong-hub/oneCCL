@@ -134,6 +134,18 @@ void group_end() {
     group_impl::end();
 }
 
+/******************** WINDOW REGISTRATION CALLS ********************/
+
+window comm_window_register(const communicator& comm, void* ptr, size_t size, int win_flags) {
+    impl_dispatch disp;
+    return disp(comm)->window_register(ptr, size);
+}
+
+void comm_window_deregister(const communicator& comm, window win) {
+    impl_dispatch disp;
+    return disp(comm)->window_deregister(win);
+}
+
 /******************** OPERATION ********************/
 
 #define CHECK_DEPS(deps) \

@@ -103,6 +103,9 @@ struct comm_interface : public comm_selector {
                                const barrier_attr& attr,
                                const vector_class<event>& deps = {}) = 0;
 
+    virtual ccl::window window_register(void* ptr, size_t size) = 0;
+    virtual void window_deregister(ccl::window& win) = 0;
+
     COMM_INTERFACE_COLL_METHODS(DECLARATION);
 #ifdef CCL_ENABLE_SYCL
     SYCL_COMM_INTERFACE_COLL_METHODS(DECLARATION);
