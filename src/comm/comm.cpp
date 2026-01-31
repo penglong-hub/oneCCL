@@ -637,6 +637,10 @@ void ccl_comm::init_ipc_exchange_mode(std::shared_ptr<ccl_comm> comm) {
             LOG_DEBUG("drmfd exchange mode is verified successfully");
         }
 #endif // CCL_ENABLE_DRM
+        else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::none) {
+            ccl::global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::none;
+            LOG_DEBUG("auto ipc mode is selected");
+        }
         else {
             ccl::global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::sockets;
             LOG_DEBUG("sockets mode is selected");
