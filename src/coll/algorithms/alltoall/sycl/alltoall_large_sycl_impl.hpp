@@ -759,9 +759,23 @@ ccl::event alltoall_large_impl(const void *send_buf,
         }
     }
     else {
-        auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
-        send_pointers = get_ipc_ptrs<T, MAX_NODE_RANKS>(node_comm, 0, (void *)send_buf, sched);
-        recv_pointers = get_ipc_ptrs<T, MAX_NODE_RANKS>(node_comm, 1, (void *)recv_buf, sched);
+        auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+        std::vector<void *> registered_send_ptrs =
+            node_comm->get_registered_ptrs(send_buf, count * comm_size * ccl_dtype.size());
+        std::vector<void *> registered_recv_ptrs =
+            node_comm->get_registered_ptrs(recv_buf, count * comm_size * ccl_dtype.size());
+        if (registered_send_ptrs.size() && registered_recv_ptrs.size()) {
+            LOG_DEBUG("alltoall pointers are registered \n");
+            send_pointers = get_ipc_ptrs<T, MAX_NODE_RANKS>(
+                registered_send_ptrs, comm, node_comm, (void *)send_buf);
+            recv_pointers = get_ipc_ptrs<T, MAX_NODE_RANKS>(
+                registered_recv_ptrs, comm, node_comm, (void *)recv_buf);
+        }
+        else {
+            auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
+            send_pointers = get_ipc_ptrs<T, MAX_NODE_RANKS>(node_comm, 0, (void *)send_buf, sched);
+            recv_pointers = get_ipc_ptrs<T, MAX_NODE_RANKS>(node_comm, 1, (void *)recv_buf, sched);
+        }
     }
     auto dep = invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
