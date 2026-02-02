@@ -134,6 +134,28 @@ void group_end() {
     group_impl::end();
 }
 
+/******************** MEMORY CALLS ********************/
+
+void CCL_API mem_alloc(const stream& op_stream, size_t size, void** ptr) {
+#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+    impl_dispatch disp;
+    auto global_stream = disp(op_stream);
+    sycl::queue q = global_stream->get_native_stream();
+    *ptr = sycl::malloc_device<char>(size, q);
+#else
+    *ptr = nullptr;
+#endif
+}
+
+void CCL_API mem_free(const stream& op_stream, void* ptr) {
+#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+    impl_dispatch disp;
+    auto global_stream = disp(op_stream);
+    sycl::queue q = global_stream->get_native_stream();
+    sycl::free(ptr, q);
+#endif
+}
+
 /******************** WINDOW REGISTRATION CALLS ********************/
 
 window comm_window_register(const communicator& comm, void* ptr, size_t size, int win_flags) {
