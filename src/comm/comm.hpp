@@ -916,11 +916,10 @@ public:
             return fd_manager;
         }
     }
-    // void set_handle_exchange_data(std::shared_ptr<ze_handle_exchange_entry> handle_exchange_entry,
-    //                               std::shared_ptr<ccl_sched> handle_exchange_sched) {
-    //     this->handle_exchange_entry = handle_exchange_entry;
-    //     this->handle_exchange_sched = handle_exchange_sched;
-    // }
+
+    void set_handle_exchange_data(std::shared_ptr<void> handle_exchange_data) {
+        this->handle_exchange_data = handle_exchange_data;
+    }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     std::shared_ptr<ccl_comm_env> get_env() const {
@@ -1171,8 +1170,7 @@ private:
     std::shared_ptr<ccl_comm> even_comm;
     std::shared_ptr<ccl_comm> pair_comm;
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    // std::shared_ptr<ze_handle_exchange_entry> handle_exchange_entry;
-    // std::shared_ptr<ccl_sched> handle_exchange_sched;
+    std::shared_ptr<void> handle_exchange_data;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     // these fields are duplicate with the ones in ccl_internal_comm
