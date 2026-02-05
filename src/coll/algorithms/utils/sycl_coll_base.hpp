@@ -9,6 +9,7 @@
 #include <sycl/sycl.hpp>
 #include <sycl/ext/intel/esimd.hpp>
 #include "common/log/log.hpp"
+#include "umf/ipc.hpp"
 
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 #include "comm/comm_interface.hpp"
@@ -20,6 +21,7 @@
 #include "ccl_api_functions_generators.hpp"
 #include "common/global/global.hpp"
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
+#include "MT/shared_resource.hpp"
 
 // TODO: timers can re used, but place in more general place
 class timer {
@@ -311,40 +313,50 @@ sycl::event gpu_recv_plain(sycl::queue &q,
                            ccl_comm *comm,
                            const ccl::vector_class<sycl::event> &deps);
 
-class ccl_kernel_barrier_data {
-public:
-    static constexpr int slots = 3;
+void do_ipc_exchangeExt(
+    // shared_resources &resources,
+    ccl_comm *comm,
+    std::unordered_map<int, pthread_barrier_t> &barrier_waits,
+    std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> &hash_table,
+    ccl_stream *stream,
+    std::vector<void *> ptrs,
+    int exchange_id = 0,
+    bool is_pt2pt = false);
 
-    ccl_kernel_barrier_data() = default;
-    ccl_kernel_barrier_data(const ccl_kernel_barrier_data &) = default;
-    ccl_kernel_barrier_data &operator=(const ccl_kernel_barrier_data &) = default;
+template <typename T, int N>
+std::array<T *, N> get_ipc_ptrsExt(
+    ccl::shared_resources &resources,
+    std::shared_ptr<ccl_comm> comm,
+    std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> &hash_table,
+    const int comm_index,
+    const int handle_index,
+    void *local_ptr,
+    int exchange_id = 0,
+    std::shared_ptr<ccl_comm> even_comm = nullptr,
+    std::shared_ptr<ccl_comm> pair_comm = nullptr) {
+    std::array<T *, N> remote_ptrs = {};
+    const int rank = comm->rank();
+    const int size = comm->size();
 
-    void set_sync_ptrs(size_t *ptrs) {
-        m_sync_ptrs = ptrs;
+    remote_ptrs[rank] = (T *)local_ptr;
+    for (int i = 1; i < size; i++) {
+        int peer_rank = (rank + i) % size;
+        int peer_rank_node = peer_rank;
+        if (comm_index > 0) {
+            int ranks[2] = { even_comm->rank(), pair_comm->rank() };
+            ranks[comm_index - 1] = peer_rank;
+            peer_rank_node = resources.get_node_rank(ranks, pair_comm->size());
+            // peer_rank_node = get_node_rank(ranks, pair_comm->size());
+        }
+        if (hash_table.find(exchange_id) != hash_table.end() &&
+            hash_table[exchange_id].find(peer_rank_node) != hash_table[exchange_id].end()) {
+            const auto &ptr = hash_table[exchange_id][peer_rank_node][handle_index];
+            remote_ptrs[peer_rank] = (T *)ptr;
+        }
+        CCL_ASSERT(remote_ptrs[peer_rank] != NULL);
     }
-
-    // advance to the next slot
-    ccl_kernel_barrier_data inc_slot(int count = 1) {
-        m_count += count;
-        return *this;
-    }
-
-    // get current slot pointer
-    size_t *get_sync_ptr() const {
-        size_t curr_slot = m_count % slots;
-        return m_sync_ptrs + curr_slot;
-    }
-
-    // reset data in the farthest slot
-    void reset_sync_data() {
-        size_t reset_slot = (m_count + (slots - 1)) % slots;
-        m_sync_ptrs[reset_slot] = 0;
-    }
-
-private:
-    size_t *m_sync_ptrs;
-    size_t m_count = 0;
-};
+    return remote_ptrs;
+}
 
 std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *comm,
                                                                    ccl_stream *stream,
@@ -802,25 +814,6 @@ inline size_t calculate_chunking_pack_count(size_t chunk_size,
     nchunks = (count + max_pack_count - 1) / max_pack_count;
     return nchunks;
 }
-
-// template <typename T>
-// inline void rt_check_pattern(sycl::queue q,
-//                              const std::shared_ptr<ccl_comm> comm,
-//                              uint32_t seqNo,
-//                              uint32_t newSeqNo,
-//                              T *ipcbuf0,
-//                              T *ipcbuf1,
-//                              size_t count) {
-//     if (newSeqNo < seqNo || comm->pattern_reset_is_due()) {
-//         if (newSeqNo < seqNo) {
-//             comm->pattern_reset_set_due();
-//         }
-//         comm->pattern_reset_performed();
-//         q.fill(ipcbuf0, 0, count);
-//         q.fill(ipcbuf1, 0, count);
-//         invoke_barrier(comm, q, {}, true);
-//     }
-// }
 
 sycl::event sycl_average(sycl::queue &q,
                          void *reduce_buf,

@@ -200,7 +200,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
 
         if (is_recording) {
             memcpy_event =
-                kernel_memcpy(q, send_buf, local_tmp_buf, nullptr, tmp_buf_idx, copy_count, dsize, dep_events);
+                kernel_memcpy(q, send_buf, local_tmp_buf, nullptr, tmp_buf_idx, copy_count, dsize, ccl_tmp_bufs::buf_size, dep_events);
         }
         else {
             memcpy_event = q.submit([=](sycl::handler& h) {
@@ -213,7 +213,7 @@ ccl::event reduce_scatter_small_impl(const void* send_buf,
             // first applying pre-operation on each copied data element,
             // supports recording path
             memcpy_event = pre_operation_invoke<T, VS, 32>(
-                q, local_tmp_buf, copy_count, is_recording, tmp_buf_idx, reduction_op, { memcpy_event });
+                q, local_tmp_buf, copy_count, is_recording, tmp_buf_idx, reduction_op, ccl_tmp_bufs::buf_size, { memcpy_event });
         }
 
         sycl::event barrier_event = invoke_barrier(node_comm, q, { memcpy_event }, use_cpu_barrier);

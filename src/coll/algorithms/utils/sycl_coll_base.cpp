@@ -79,6 +79,24 @@ std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *com
     return { sched, exchange_entry };
 }
 
+void do_ipc_exchangeExt(
+    ccl_comm *comm,
+    std::unordered_map<int, pthread_barrier_t> &barrier_waits,
+    std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> &hash_table,
+    ccl_stream *stream,
+    std::vector<void *> ptrs,
+    int exchange_id,
+    bool is_pt2pt) {
+    {
+        static std::mutex hash_table_mutex;
+        std::lock_guard<std::mutex> guard(hash_table_mutex);
+        hash_table[exchange_id][comm->rank()] = ptrs;
+    }
+    if (!is_pt2pt) {
+        pthread_barrier_wait(&barrier_waits[comm->global_current_id]);
+    }
+}
+
 static int get_num_queues(sycl::queue q, int ordinal) {
     sycl::device dev = q.get_device();
     ze_device_handle_t ze_dev = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(dev);
@@ -601,9 +619,9 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             q_worker.wait();
 
-            comm->set_handle_exchange_data(
-                std::shared_ptr<ze_handle_exchange_entry>(exchange_entry),
-                std::shared_ptr<ccl_sched>(sched));
+            // comm->set_handle_exchange_data(
+            //     std::shared_ptr<ze_handle_exchange_entry>(exchange_entry),
+            //     std::shared_ptr<ccl_sched>(sched));
 
 #ifdef CCL_ENABLE_UMF
         }
@@ -749,8 +767,8 @@ void coll_initExt(ccl_comm *comm,
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
 
-        ccl::global_data::get().shared_data->do_ipc_exchangeExt(
-            comm, hash_table, global_stream, ipc_ptrs, comm->global_current_id);
+        do_ipc_exchangeExt(
+            comm, ccl::global_data::get().shared_data->barrier_waits, hash_table, global_stream, ipc_ptrs, comm->global_current_id);
 
         // add comm_barrier sync pointers to each communicator
         size_t sub_comms_size = sub_comms.size();
@@ -768,7 +786,8 @@ void coll_initExt(ccl_comm *comm,
             size_t ptrs0_idx = i;
             size_t ptrs1_idx = j;
             auto remote_ptrs0 =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
+                get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
+                    *ccl::global_data::get().shared_data.get(),
                     sub_comms[i],
                     hash_table,
                     i,
@@ -778,7 +797,8 @@ void coll_initExt(ccl_comm *comm,
                     even_comm,
                     pair_comm);
             auto remote_ptrs1 =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
+                get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
+                    *ccl::global_data::get().shared_data.get(),
                     sub_comms[i],
                     hash_table,
                     i,
@@ -796,7 +816,8 @@ void coll_initExt(ccl_comm *comm,
         // get ipc pointers for small tmp buffers and add them to node_comm
         for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
             auto remote_ptrs =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
+                get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
+                    *ccl::global_data::get().shared_data.get(),
                     node_comm,
                     hash_table,
                     0 /*node*/,
@@ -813,7 +834,8 @@ void coll_initExt(ccl_comm *comm,
         // get ipc pointers for small tmp gpu buffers and add them to node_comm
         for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
             auto remote_ptrs =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
+                get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
+                    *ccl::global_data::get().shared_data.get(),
                     node_comm,
                     hash_table,
                     0 /*node*/,
@@ -830,7 +852,8 @@ void coll_initExt(ccl_comm *comm,
         // get ipc pointers for large tmp_buffers
         for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
             comm_large_tmp_bufs.remote_tmp_bufs[i] =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
+                get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
+                    *ccl::global_data::get().shared_data.get(),
                     node_comm,
                     hash_table,
                     0 /*node*/,
@@ -840,7 +863,8 @@ void coll_initExt(ccl_comm *comm,
                     even_comm,
                     pair_comm);
             comm_large_tmp_bufs.remote_even_tmp_bufs[i] =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_GPUS>(
+                get_ipc_ptrsExt<void, MAX_GPUS>(
+                    *ccl::global_data::get().shared_data.get(),
                     even_comm,
                     hash_table,
                     1 /*even*/,
@@ -850,7 +874,8 @@ void coll_initExt(ccl_comm *comm,
                     even_comm,
                     pair_comm);
             comm_large_tmp_bufs.remote_pair_tmp_bufs[i] =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, 2>(
+                get_ipc_ptrsExt<void, 2>(
+                    *ccl::global_data::get().shared_data.get(),
                     pair_comm,
                     hash_table,
                     2 /*pair*/,

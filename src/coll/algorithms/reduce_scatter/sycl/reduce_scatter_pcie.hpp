@@ -81,6 +81,7 @@ struct ReduceScatter {
                               T* output,
                               T* ipcbuf0,
                               T* ipcbuf1,
+                              size_t tmp_buf_size,
                               T* const peerbuf0[],
                               T* const peerbuf1[],
                               size_t nelems,
@@ -95,7 +96,7 @@ struct ReduceScatter {
         sycl::event e1, e2;
 
         ReduceScatter offload(
-            nranks, input, output, nelems, rank, ll_pattern_data.tmp_pattern_counter, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
+            nranks, input, output, nelems, rank, &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
         if (offload.workSize == 0) {
             done = false;
             return e1;
@@ -106,9 +107,10 @@ struct ReduceScatter {
 
         // TODO the returned event - we are relying on in-order queues
         // there should be implicit dependency between the calls
+        ccl_comm_barrier_data barrier_data = comm->barrier_data();
         e1 = queue.submit([&](auto &h) { // TODO add deps ?
-            h.single_task([ll_pattern_data, type, global_current_id, rank, peer_rank, n_steps]() {
-                ll_pattern_data.process_update(type, global_current_id, rank, peer_rank, n_steps);
+            h.parallel_for(sycl::nd_range<1>({ 16 }, 16), [ll_pattern_data, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, global_current_id, rank, peer_rank, n_steps](sycl::nd_item<1> it) {
+                ll_pattern_data.process_update(it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, global_current_id, rank, peer_rank, n_steps);
             });
         });
 

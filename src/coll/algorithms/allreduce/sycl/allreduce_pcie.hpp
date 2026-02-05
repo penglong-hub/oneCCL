@@ -81,19 +81,6 @@ struct AllReduce {
         auto nSteps = divUp(nWire, actualSS * wirePerSS);
         auto nSlot = Transmit<T, Proto, SubGroupSize>::nSlot;
         nSteps = (nSteps + nSlot - 1) / nSlot;
-        // auto newSeqNo =
-        //     comm->increase_rt_pattern(pattern_type::collective, -1, updateSeqNo, nSteps);
-        // check for pattern wraparound
-        // TODO this needs to be ported to device code !
-        // rt_check_pattern<T>(q,
-        //                     comm,
-        //                     updateSeqNo,
-        //                     newSeqNo,
-        //                     ipcbuf0,
-        //                     ipcbuf1,
-        //                     RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T));
-        // updateSeqNo = newSeqNo;
-        //
         // XXX: we over updated sequence number. Should be nSteps / nSlot
         // No harm, but not nice.
         //
@@ -107,6 +94,7 @@ struct AllReduce {
                               T* output,
                               T* ipcbuf0,
                               T* ipcbuf1,
+                              size_t tmp_buf_size,
                               T* const peerbuf0[],
                               T* const peerbuf1[],
                               size_t nelems,
@@ -121,7 +109,7 @@ struct AllReduce {
         sycl::event e1, e2;
 
         AllReduce offload(
-            nranks, input, output, nelems, rank, ll_pattern_data.tmp_pattern_counter, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
+            nranks, input, output, nelems, rank, &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
         if (offload.workSizeData.workSize == 0) {
             done = false;
             return e1;
@@ -129,10 +117,11 @@ struct AllReduce {
         done = true;
 
         auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+        ccl_comm_barrier_data barrier_data = comm->barrier_data();
 
         e1 = queue.submit([&](sycl::handler& h) { // TODO add deps ?
-            h.single_task([ll_pattern_data, type, global_current_id, rank, peer_rank, n_steps]() {
-                ll_pattern_data.process_update(type, global_current_id, rank, peer_rank, n_steps);
+            h.parallel_for(sycl::nd_range<1>({ 16 }, 16), [ll_pattern_data, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, global_current_id, rank, peer_rank, n_steps](sycl::nd_item<1> it) {
+                ll_pattern_data.process_update(it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, global_current_id, rank, peer_rank, n_steps);
             });
         });
 

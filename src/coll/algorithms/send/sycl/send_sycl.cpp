@@ -81,8 +81,8 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
         exchange_entry->update();
     }
 
-    comm->set_handle_exchange_data(std::shared_ptr<ze_handle_exchange_entry>(exchange_entry),
-                                   std::shared_ptr<ccl_sched>(sched));
+    // comm->set_handle_exchange_data(std::shared_ptr<ze_handle_exchange_entry>(exchange_entry),
+    //                                std::shared_ptr<ccl_sched>(sched));
 
     ccl::event ret_evt;
     auto sycl_deps = get_sycl_events(deps);
@@ -212,7 +212,8 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
     }
 
     // publish local pointer if needed
-    g.do_ipc_exchangeExt(comm,
+    do_ipc_exchangeExt(comm,
+                         g.barrier_waits,
                          g.pt2pt_hash_table,
                          global_stream,
                          { const_cast<void*>(send_buf) },
@@ -225,7 +226,8 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
 
     // Now we safely get the receiver pointer
     using arr_t = std::array<char*, 1>;
-    arr_t remote_ptrs = g.get_ipc_ptrsExt<char, 1>(node_comm,
+    arr_t remote_ptrs = get_ipc_ptrsExt<char, 1>(g,
+                                                 node_comm,
                                                    g.pt2pt_hash_table,
                                                    /*comm_index=*/0,
                                                    /*handle_index=*/0,

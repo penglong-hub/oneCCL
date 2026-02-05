@@ -60,6 +60,8 @@ ccl::event allreduce_ll(const void *src,
                                                               (T *)dst,
                                                               ipcbuf0,
                                                               ipcbuf1,
+                                                              // TODO it can also be a two-shot transmit !
+                                                              RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T),
                                                               peerbuf0,
                                                               peerbuf1,
                                                               count,

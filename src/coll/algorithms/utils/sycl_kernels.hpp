@@ -2,24 +2,123 @@
 
 #include "common/global/global.hpp"
 // for ccl_kernel_barrier_data and ccl_comm_barrier_data definitions
-#include "coll/algorithms/utils/sycl_coll_base.hpp"
-#include "comm/comm.hpp"
+#include "coll/algorithms/utils/consts.hpp"
 // reduction types
 #include "coll/reduction/reduction.hpp"
-
-namespace ccl::v1 {
-struct impl_dispatch {
-    template <class Object>
-    const typename Object::impl_value_t &operator()(const Object &obj) const {
-        return obj.get_impl();
-    }
-};
-}; // namespace ccl::v1
 
 struct sycl_ptrs_type {
     void *mdfi_ptr_rd{ nullptr }, *mdfi_ptr_wr{ nullptr };
     std::array<void *, MAX_GPUS> xelink_ptrs_rd, xelink_ptrs_wr;
     std::array<void *, MAX_NODE_RANKS> node_ptrs_rd, node_ptrs_wr;
+};
+
+class ccl_kernel_barrier_data {
+public:
+    static constexpr int slots = 3;
+
+    ccl_kernel_barrier_data() = default;
+    ccl_kernel_barrier_data(const ccl_kernel_barrier_data &) = default;
+    ccl_kernel_barrier_data &operator=(const ccl_kernel_barrier_data &) = default;
+
+    void set_sync_ptrs(size_t *ptrs) {
+        m_sync_ptrs = ptrs;
+    }
+
+    // advance to the next slot
+    ccl_kernel_barrier_data inc_slot(int count = 1) {
+        m_count += count;
+        return *this;
+    }
+
+    // get current slot pointer
+    size_t *get_sync_ptr() const {
+        size_t curr_slot = m_count % slots;
+        return m_sync_ptrs + curr_slot;
+    }
+
+    // reset data in the farthest slot
+    void reset_sync_data() {
+        size_t reset_slot = (m_count + (slots - 1)) % slots;
+        m_sync_ptrs[reset_slot] = 0;
+    }
+
+private:
+    size_t *m_sync_ptrs;
+    size_t m_count = 0;
+};
+
+class alignas(CACHELINE_SIZE) ccl_comm_barrier_data {
+private:
+    int m_rank;
+    int m_size;
+    size_t m_count = slots - 1;
+    size_t* d_count = nullptr;
+    bool m_is_set = false;
+    std::array<size_t*, MAX_NODE_RANKS> m_remote_ptrs{};
+    std::array<size_t*, MAX_NODE_RANKS> d_remote_ptrs{};
+
+public:
+    static constexpr int slots = 3;
+
+    ccl_comm_barrier_data(int rank, int size) : m_rank(rank), m_size(size) {}
+
+    int rank() const {
+        return m_rank;
+    }
+
+    int size() const {
+        return m_size;
+    }
+
+    bool is_set() const {
+        return m_is_set;
+    }
+
+    size_t inc(size_t n) {
+        m_count += n;
+        return m_count;
+    }
+
+    size_t count() const {
+        return m_count / slots;
+    }
+
+    int slot() const {
+        return m_count % slots;
+    }
+
+    std::array<size_t*, MAX_NODE_RANKS> remote_ptrs() const {
+        return m_remote_ptrs;
+    }
+
+    size_t inc_gpu(size_t n) {
+        *d_count = *d_count + n;
+        return *d_count;
+    }
+
+    size_t count_gpu() const {
+        return *d_count / slots;
+    }
+
+    int slot_gpu() const {
+        return *d_count % slots;
+    }
+
+    std::array<size_t*, MAX_NODE_RANKS> remote_ptrs_gpu() const {
+        return d_remote_ptrs;
+    }
+
+    void set_count_gpu(size_t* count) {
+        d_count = count;
+    }
+
+    void set_remote_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs,
+                         std::array<size_t*, MAX_NODE_RANKS> gpu_barrier_ptrs) {
+        assert(!is_set());
+        m_is_set = true;
+        m_remote_ptrs = ptrs;
+        d_remote_ptrs = gpu_barrier_ptrs;
+    }
 };
 
 /* COPY KERNELS */
@@ -176,10 +275,10 @@ static inline sycl::event kernel_memcpy(sycl::queue &q,
                                         int *recv_buf_idx_ptr,
                                         size_t count,
                                         size_t dsize,
+                                        size_t tmp_buf_size,
                                         const std::vector<sycl::event> &dep_events) {
     constexpr size_t wg_size = 32;
     constexpr size_t sg_size = 32;
-    const size_t tmp_buf_size = ccl_tmp_bufs::buf_size;
     const size_t bytes = dsize * count;
     bool upsize = ccl::global_data::env().sycl_kernel_memcpy_upsize;
     if (upsize) {
@@ -577,11 +676,11 @@ inline sycl::event pre_operation_invoke(sycl::queue &q,
                                         const bool is_recording,
                                         int *tmp_buf_idx,
                                         const ccl_reduction_data reduction,
+                                        size_t tmp_buf_size,
                                         const std::vector<sycl::event> &dep_events) {
     constexpr int wg_size = SGS, sg_size = SGS;
     const size_t kernel_threads = count / VS + count % VS;
     const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
-    const size_t tmp_buf_size = ccl_tmp_bufs::buf_size;
     return q.submit([=](sycl::handler &h) {
         h.depends_on(dep_events);
         h.parallel_for<oneccl_pre_operation<T, VS, SGS>>(

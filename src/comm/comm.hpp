@@ -27,6 +27,8 @@
 #include "common/global/ze/ze_fd_manager.hpp"
 #include "sched/entry/ze/ze_primitives.hpp"
 #include "sched/entry/ze/ze_handle_exchange_entry.hpp"
+#include "coll/algorithms/utils/sycl_kernels.hpp"
+#include "coll/algorithms/utils/consts.hpp"
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 #include "types_generator_defines.hpp"
 #include "topology/topo_manager.hpp"
@@ -43,84 +45,6 @@ class ikvs_wrapper;
 
 using ll_pattern_t = uint32_t;
 using ll_storage_pattern_t = uint16_t;
-
-struct LLPatternData {
-    // ll_pattern_t tmp_pattern_counter; // tb used by the kernel, val before inc
-    ll_pattern_t *tmp_pattern_counter{}; // tb used by the kernel, val before inc
-    ll_storage_pattern_t *pattern_array{};
-    // ll_storage_pattern_t pattern_array[ARC_MAX_NUM + 1];
-    // ll_storage_pattern_t
-    // void init(ll_pattern_t *tmp_pattern_counter, ll_storage_pattern_t *pattern_array) { // TODO call this !
-    // WARNING this class only stores `tmp_pattern_counter` and `pattern_array[ARC_MAX_NUM+1]`
-    // the memory has to be managed externally !
-    // void init(ll_pattern_t* tmp_pattern_counter, ll_storage_pattern_t *pattern_array) {
-    void init() const {
-        // this->tmp_pattern_counter = tmp_pattern_counter;
-        // this->pattern_array = pattern_array;
-
-        for (int i = 0; i < ARC_MAX_NUM + 1; i++)
-            pattern_array[i] = 0xa770;
-    }
-    // TODO should these functions be marked as "const" ? they are modified within the kernel...
-    void process_update(pattern_type type, uint32_t global_current_id, uint32_t own_rank, uint32_t peer_rank, uint32_t nSteps) const {
-        // should be compatible with device-side code (single_task)
-        ll_pattern_t tmp = get_rt_pattern(type, own_rank, peer_rank);
-        // sycl::ext::oneapi::experimental::printf(
-        //     "type %u, own_rank: %u, peer_rank: %u, nSteps: %u, tmp: %ld\n",
-        //  type, own_rank, peer_rank, nSteps, tmp);
-        *this->tmp_pattern_counter = tmp;
-        update_rt_pattern(type, peer_rank, tmp, nSteps); // TODO check if crashes
-    }
-private:
-    // pattern: XYYY xxxx xxxx xxxx
-    // X: 1 is collective, 0 is pt2pt
-    // YYY: is the source rank of the pt2pt
-    ll_pattern_t get_rt_pattern(pattern_type type, uint32_t own_rank, uint32_t peer_rank) const {
-        uint32_t pattern{};
-        if (type == pattern_type::collective) {
-            const uint32_t mask = (1U << (32 - 1)) - 1;
-            uint32_t counter = pattern_array[ARC_MAX_NUM];
-            pattern = (counter & mask) | (1U << (32 - 1));
-        }
-        else if (type == pattern_type::send || type == pattern_type::recv) {
-            const int pof2 =
-                sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
-            const uint32_t mask = (1 << (32 - 1 - pof2)) - 1;
-            // this is GPU code, cannot throw from here
-            // former check left for reference
-            // CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
-            uint32_t counter = pattern_array[peer_rank];
-            int src_rank = type == pattern_type::send ? own_rank : peer_rank;
-            pattern = (counter & mask) | src_rank << (32 - 1 - pof2);
-        }
-
-        return pattern;
-    }
-    
-    void update_rt_pattern(pattern_type type, int peer_rank, uint32_t pattern, uint32_t nSteps) const {
-        // TODO check recording; if recording, modify the internal data
-        if (type == pattern_type::collective) {
-            const uint32_t mask = (1U << (32 - 1)) - 1;
-            // cannot be called within a kernel, left for reference
-            // CCL_ASSERT(nSteps <= mask);
-            uint32_t counter = pattern & mask;
-            counter = (counter + nSteps) & mask;
-            pattern_array[ARC_MAX_NUM] = counter;
-        }
-        else if (type == pattern_type::send || type == pattern_type::recv) {
-            const int pof2 = sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
-            const int mask = (1 << (32 - 1 - pof2)) - 1;
-            uint32_t counter = pattern & mask;
-            counter = (counter + nSteps) & mask;
-            // cannot be called within a kernel, left for reference
-            // CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
-            pattern_array[peer_rank] = counter;
-        }
-        // TODO add a check for pattern wrap-around
-    }
-};
-
-
 
 inline ccl_stream* get_stream_ptr(const ccl::stream::impl_value_t& stream) {
     if (stream.get() && stream->is_sycl_device_stream())
@@ -172,82 +96,142 @@ private:
 };
 
 #ifdef CCL_ENABLE_SYCL
-constexpr size_t MAX_TILES = ccl::topo_manager::max_ranks_per_card;
-constexpr size_t MAX_GPUS = ccl::topo_manager::max_ranks_per_plane;
-constexpr size_t MAX_NODE_RANKS =
-    ccl::topo_manager::max_ranks_per_card * ccl::topo_manager::max_ranks_per_plane;
 
-class alignas(CACHELINE_SIZE) ccl_comm_barrier_data {
+struct LLPatternDataInternal {
+    ll_storage_pattern_t pattern_array[ARC_MAX_NUM + 1];
+    ll_pattern_t tmp_pattern_counter{}; // tb used by the kernel, val before inc
+    int32_t pattern_reset_due = 0;
+    size_t buf_count;
+};
+
+struct LLPatternData {
+    LLPatternDataInternal *ll_pattern_data_internal;
+    // WARNING this class only stores `LLPatternDataInternal`
+    // the memory has to be managed externally !
+    void init(size_t buf_count) const {
+
+        for (int i = 0; i < ARC_MAX_NUM + 1; i++) {
+            ll_pattern_data_internal->pattern_array[i] = 0xa770;
+        }
+        ll_pattern_data_internal->tmp_pattern_counter = 0;
+        ll_pattern_data_internal->pattern_reset_due = 0;
+        ll_pattern_data_internal->buf_count = buf_count;
+    }
+    template <typename T>
+    void process_update(const sycl::nd_item<1> it,
+                        ccl_comm_barrier_data barrier_data,
+                        T *ipcbuf0,
+                        T *ipcbuf1,
+                        size_t tmp_buf_size,
+                        pattern_type type,
+                        uint32_t global_current_id,
+                        uint32_t own_rank,
+                        uint32_t peer_rank,
+                        uint32_t nSteps) const {
+        // should be compatible with device-side code
+        ll_pattern_t tmp = get_rt_pattern(type, own_rank, peer_rank);
+        // sycl::ext::oneapi::experimental::printf(
+        //     "type %u, own_rank: %u, peer_rank: %u, nSteps: %u, tmp: %ld\n",
+        //  type, own_rank, peer_rank, nSteps, tmp);
+
+        ll_pattern_data_internal->tmp_pattern_counter = tmp;
+        update_rt_pattern(it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, peer_rank, tmp, nSteps);
+    }
 private:
-    int m_rank;
-    int m_size;
-    size_t m_count = slots - 1;
-    size_t* d_count = nullptr;
-    bool m_is_set = false;
-    std::array<size_t*, MAX_NODE_RANKS> m_remote_ptrs{};
-    std::array<size_t*, MAX_NODE_RANKS> d_remote_ptrs{};
+    // pattern: XYYY xxxx xxxx xxxx
+    // X: 1 is collective, 0 is pt2pt
+    // YYY: is the source rank of the pt2pt
+    ll_pattern_t get_rt_pattern(pattern_type type, uint32_t own_rank, uint32_t peer_rank) const {
+        uint32_t pattern{};
+        if (type == pattern_type::collective) {
+            const uint32_t mask = (1U << (32 - 1)) - 1;
+            uint32_t counter = ll_pattern_data_internal->pattern_array[ARC_MAX_NUM];
+            pattern = (counter & mask) | (1U << (32 - 1));
+        }
+        else if (type == pattern_type::send || type == pattern_type::recv) {
+            const int pof2 =
+                sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
+            const uint32_t mask = (1 << (32 - 1 - pof2)) - 1;
+            // this is GPU code, cannot throw from here
+            // former check left for reference
+            // CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
+            uint32_t counter = ll_pattern_data_internal->pattern_array[peer_rank];
+            int src_rank = type == pattern_type::send ? own_rank : peer_rank;
+            pattern = (counter & mask) | src_rank << (32 - 1 - pof2);
+        }
 
-public:
-    static constexpr int slots = 3;
-
-    ccl_comm_barrier_data(int rank, int size) : m_rank(rank), m_size(size) {}
-
-    int rank() const {
-        return m_rank;
+        return pattern;
     }
 
-    int size() const {
-        return m_size;
+    template <typename T>
+    void update_rt_pattern(const sycl::nd_item<1> it,
+                                 ccl_comm_barrier_data barrier_data,
+                           T *ipcbuf0,
+                           T *ipcbuf1,
+                           size_t tmp_buf_size,
+                           pattern_type type,
+                           int peer_rank,
+                           uint32_t pattern,
+                           uint32_t nSteps) const {
+        uint32_t new_pattern{};
+        if (type == pattern_type::collective) {
+            const uint32_t mask = (1U << (32 - 1)) - 1;
+            // cannot be called within a kernel, left for reference
+            // CCL_ASSERT(nSteps <= mask);
+            uint32_t counter = pattern & mask;
+            counter = (counter + nSteps) & mask;
+            ll_pattern_data_internal->pattern_array[ARC_MAX_NUM] = counter;
+            new_pattern = (counter & mask) | (1U << (32 - 1));
+        }
+        else if (type == pattern_type::send || type == pattern_type::recv) {
+            const int pof2 = sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
+            const int mask = (1 << (32 - 1 - pof2)) - 1;
+            uint32_t counter = pattern & mask;
+            counter = (counter + nSteps) & mask;
+            // cannot be called within a kernel, left for reference
+            // CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
+            ll_pattern_data_internal->pattern_array[peer_rank] = counter;
+            new_pattern = (counter & mask) | (1U << (32 - 1));
+        }
+        rt_check_pattern(it, barrier_data, pattern, new_pattern, ipcbuf0, ipcbuf1, tmp_buf_size);
     }
 
-    bool is_set() const {
-        return m_is_set;
+
+    void pattern_reset_set_due() const {
+        ll_pattern_data_internal->pattern_reset_due = ll_pattern_data_internal->buf_count;
     }
 
-    size_t inc(size_t n) {
-        m_count += n;
-        return m_count;
+    int pattern_reset_is_due() const {
+        return ll_pattern_data_internal->pattern_reset_due;
     }
 
-    size_t count() const {
-        return m_count / slots;
+    void pattern_reset_performed() const {
+        ll_pattern_data_internal->pattern_reset_due--;
     }
 
-    int slot() const {
-        return m_count % slots;
-    }
-
-    std::array<size_t*, MAX_NODE_RANKS> remote_ptrs() const {
-        return m_remote_ptrs;
-    }
-
-    size_t inc_gpu(size_t n) {
-        *d_count = *d_count + n;
-        return *d_count;
-    }
-
-    size_t count_gpu() const {
-        return *d_count / slots;
-    }
-
-    int slot_gpu() const {
-        return *d_count % slots;
-    }
-
-    std::array<size_t*, MAX_NODE_RANKS> remote_ptrs_gpu() const {
-        return d_remote_ptrs;
-    }
-
-    void set_count_gpu(size_t* count) {
-        d_count = count;
-    }
-
-    void set_remote_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs,
-                         std::array<size_t*, MAX_NODE_RANKS> gpu_barrier_ptrs) {
-        assert(!is_set());
-        m_is_set = true;
-        m_remote_ptrs = ptrs;
-        d_remote_ptrs = gpu_barrier_ptrs;
+    template <typename T>
+    inline void rt_check_pattern(const sycl::nd_item<1> it,
+                                 ccl_comm_barrier_data barrier_data,
+                                 uint32_t seqNo,
+                                 uint32_t newSeqNo,
+                                 T *ipcbuf0,
+                                 T *ipcbuf1,
+                                 size_t tmp_buf_size) const {
+        if (newSeqNo < seqNo || pattern_reset_is_due()) {
+            if (it.get_global_linear_id() == 0) {
+                if (newSeqNo < seqNo) {
+                    pattern_reset_set_due();
+                }
+                pattern_reset_performed();
+            }
+            size_t per_item_count = tmp_buf_size / it.get_global_range()[0];
+            size_t offset = per_item_count * it.get_global_linear_id();
+            for (size_t i = offset; i < offset + per_item_count; ++i) {
+                ipcbuf0[i] = 0;
+                ipcbuf1[i] = 0;
+            }
+            comm_barrier(barrier_data, it, true, true);
+        }
     }
 };
 
@@ -294,8 +278,7 @@ public:
             sycl::free(tmp_bufs_gpu[0], free_q_ref);
             sycl::free(tmp_bufs_gpu_index, free_q_ref);
             sycl::free(tmp_bufs_gpu_secondary_index, free_q_ref);
-            sycl::free(gpu_pattern_data.tmp_pattern_counter, free_q_ref);
-            sycl::free(gpu_pattern_data.pattern_array, free_q_ref);
+            sycl::free(gpu_pattern_data.ll_pattern_data_internal, free_q_ref);
 
             set_ptrs_to_null();
         }
@@ -346,12 +329,14 @@ public:
         auto t = q_ref.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
         q_ref.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
 
-        this->gpu_pattern_data.tmp_pattern_counter = sycl::malloc_device<ll_pattern_t>(1, q_ref);
-        this->gpu_pattern_data.pattern_array = sycl::malloc_device<ll_storage_pattern_t>(ARC_MAX_NUM + 1, q_ref);
+        // this->gpu_pattern_data.tmp_pattern_counter = sycl::malloc_device<ll_pattern_t>(1, q_ref);
+        // this->gpu_pattern_data.pattern_array = sycl::malloc_device<ll_storage_pattern_t>(ARC_MAX_NUM + 1, q_ref);
+        this->gpu_pattern_data.ll_pattern_data_internal = sycl::malloc_device<LLPatternDataInternal>(ARC_MAX_NUM + 1, q_ref);
         LLPatternData temp_gpu_pattern_data = this->gpu_pattern_data;
-        q_ref.submit([temp_gpu_pattern_data](auto &h) { // TODO add deps ?
+
+        q_ref.submit([&](auto &h) { // TODO add deps ?
             h.single_task([temp_gpu_pattern_data]() {
-                temp_gpu_pattern_data.init();
+                temp_gpu_pattern_data.init(buf_count);
             });
         }).wait();
 
@@ -418,8 +403,7 @@ private:
         }
         tmp_bufs_gpu_index = NULL;
         tmp_bufs_gpu_secondary_index = NULL;
-        gpu_pattern_data.tmp_pattern_counter = NULL;
-        gpu_pattern_data.pattern_array = NULL;
+        gpu_pattern_data.ll_pattern_data_internal = NULL;
     }
 
     std::shared_ptr<sycl::queue> free_q;
@@ -689,7 +673,7 @@ private:
 
 class alignas(CACHELINE_SIZE) ccl_comm : public ccl::comm_interface {
 public:
-    static constexpr int invalid_rank = -1;
+    static constexpr int invalid_rank = ccl::utils::invalid_rank;
     static constexpr int invalid_size = -1;
     static constexpr int invalid_id = -1;
 
@@ -932,11 +916,11 @@ public:
             return fd_manager;
         }
     }
-    void set_handle_exchange_data(std::shared_ptr<ze_handle_exchange_entry> handle_exchange_entry,
-                                  std::shared_ptr<ccl_sched> handle_exchange_sched) {
-        this->handle_exchange_entry = handle_exchange_entry;
-        this->handle_exchange_sched = handle_exchange_sched;
-    }
+    // void set_handle_exchange_data(std::shared_ptr<ze_handle_exchange_entry> handle_exchange_entry,
+    //                               std::shared_ptr<ccl_sched> handle_exchange_sched) {
+    //     this->handle_exchange_entry = handle_exchange_entry;
+    //     this->handle_exchange_sched = handle_exchange_sched;
+    // }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     std::shared_ptr<ccl_comm_env> get_env() const {
@@ -1187,8 +1171,8 @@ private:
     std::shared_ptr<ccl_comm> even_comm;
     std::shared_ptr<ccl_comm> pair_comm;
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    std::shared_ptr<ze_handle_exchange_entry> handle_exchange_entry;
-    std::shared_ptr<ccl_sched> handle_exchange_sched;
+    // std::shared_ptr<ze_handle_exchange_entry> handle_exchange_entry;
+    // std::shared_ptr<ccl_sched> handle_exchange_sched;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     // these fields are duplicate with the ones in ccl_internal_comm
@@ -1204,8 +1188,6 @@ private:
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     std::shared_ptr<ccl::ze::fd_manager> fd_manager;
     void init_ipc_exchange_mode(std::shared_ptr<ccl_comm> comm);
-    // uint16_t pattern_counter[ARC_MAX_NUM + 1];
-    int pattern_reset_due = 0;
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
     ccl_sched_id_t next_sched_id_internal{};
