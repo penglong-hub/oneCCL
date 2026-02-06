@@ -105,11 +105,10 @@ struct LLPatternDataInternal {
 };
 
 struct LLPatternData {
-    LLPatternDataInternal *ll_pattern_data_internal;
+    LLPatternDataInternal* ll_pattern_data_internal;
     // WARNING this class only stores `LLPatternDataInternal`
     // the memory has to be managed externally !
     void init(size_t buf_count) const {
-
         for (int i = 0; i < ARC_MAX_NUM + 1; i++) {
             ll_pattern_data_internal->pattern_array[i] = 0xa770;
         }
@@ -120,8 +119,8 @@ struct LLPatternData {
     template <typename T>
     void process_update(const sycl::nd_item<1> it,
                         ccl_comm_barrier_data barrier_data,
-                        T *ipcbuf0,
-                        T *ipcbuf1,
+                        T* ipcbuf0,
+                        T* ipcbuf1,
                         size_t tmp_buf_size,
                         pattern_type type,
                         uint32_t global_current_id,
@@ -135,8 +134,10 @@ struct LLPatternData {
         //  type, own_rank, peer_rank, nSteps, tmp);
 
         ll_pattern_data_internal->tmp_pattern_counter = tmp;
-        update_rt_pattern(it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, peer_rank, tmp, nSteps);
+        update_rt_pattern(
+            it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, peer_rank, tmp, nSteps);
     }
+
 private:
     // pattern: XYYY xxxx xxxx xxxx
     // X: 1 is collective, 0 is pt2pt
@@ -165,9 +166,9 @@ private:
 
     template <typename T>
     void update_rt_pattern(const sycl::nd_item<1> it,
-                                 ccl_comm_barrier_data barrier_data,
-                           T *ipcbuf0,
-                           T *ipcbuf1,
+                           ccl_comm_barrier_data barrier_data,
+                           T* ipcbuf0,
+                           T* ipcbuf1,
                            size_t tmp_buf_size,
                            pattern_type type,
                            int peer_rank,
@@ -184,7 +185,8 @@ private:
             new_pattern = (counter & mask) | (1U << (32 - 1));
         }
         else if (type == pattern_type::send || type == pattern_type::recv) {
-            const int pof2 = sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
+            const int pof2 =
+                sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)ARC_MAX_NUM) - 1;
             const int mask = (1 << (32 - 1 - pof2)) - 1;
             uint32_t counter = pattern & mask;
             counter = (counter + nSteps) & mask;
@@ -195,7 +197,6 @@ private:
         }
         rt_check_pattern(it, barrier_data, pattern, new_pattern, ipcbuf0, ipcbuf1, tmp_buf_size);
     }
-
 
     void pattern_reset_set_due() const {
         ll_pattern_data_internal->pattern_reset_due = ll_pattern_data_internal->buf_count;
@@ -214,8 +215,8 @@ private:
                                  ccl_comm_barrier_data barrier_data,
                                  uint32_t seqNo,
                                  uint32_t newSeqNo,
-                                 T *ipcbuf0,
-                                 T *ipcbuf1,
+                                 T* ipcbuf0,
+                                 T* ipcbuf1,
                                  size_t tmp_buf_size) const {
         if (newSeqNo < seqNo || pattern_reset_is_due()) {
             if (it.get_global_linear_id() == 0) {
@@ -327,18 +328,22 @@ public:
         int* tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q_ref);
 
         auto t = q_ref.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
-        q_ref.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t).wait();
+        q_ref.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t)
+            .wait();
 
         // this->gpu_pattern_data.tmp_pattern_counter = sycl::malloc_device<ll_pattern_t>(1, q_ref);
         // this->gpu_pattern_data.pattern_array = sycl::malloc_device<ll_storage_pattern_t>(ARC_MAX_NUM + 1, q_ref);
-        this->gpu_pattern_data.ll_pattern_data_internal = sycl::malloc_device<LLPatternDataInternal>(ARC_MAX_NUM + 1, q_ref);
+        this->gpu_pattern_data.ll_pattern_data_internal =
+            sycl::malloc_device<LLPatternDataInternal>(ARC_MAX_NUM + 1, q_ref);
         LLPatternData temp_gpu_pattern_data = this->gpu_pattern_data;
 
-        q_ref.submit([&](auto &h) { // TODO add deps ?
-            h.single_task([temp_gpu_pattern_data]() {
-                temp_gpu_pattern_data.init(buf_count);
-            });
-        }).wait();
+        q_ref
+            .submit([&](auto& h) { // TODO add deps ?
+                h.single_task([temp_gpu_pattern_data]() {
+                    temp_gpu_pattern_data.init(buf_count);
+                });
+            })
+            .wait();
 
         this->tmp_bufs_gpu_index = tmp_bufs_gpu_index;
         this->tmp_bufs_gpu_secondary_index = tmp_bufs_gpu_secondary_index;

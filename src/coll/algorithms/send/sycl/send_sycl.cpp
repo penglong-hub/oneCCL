@@ -83,7 +83,10 @@ static ccl::event send_sycl_single_node(sycl::queue& q,
 
     class HandleExchangeData {
     public:
-        HandleExchangeData(std::shared_ptr<ze_handle_exchange_entry> exchange_entry, std::shared_ptr<ccl_sched> sched) : exchange_entry(exchange_entry), sched(sched) {}
+        HandleExchangeData(std::shared_ptr<ze_handle_exchange_entry> exchange_entry,
+                           std::shared_ptr<ccl_sched> sched)
+                : exchange_entry(exchange_entry),
+                  sched(sched) {}
 
         std::shared_ptr<ze_handle_exchange_entry> exchange_entry;
         std::shared_ptr<ccl_sched> sched;
@@ -221,12 +224,12 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
 
     // publish local pointer if needed
     do_ipc_exchangeExt(comm,
-                         g.barrier_waits,
-                         g.pt2pt_hash_table,
-                         global_stream,
-                         { const_cast<void*>(send_buf) },
-                         comm->global_current_id,
-                         true /* is_pt2pt */
+                       g.barrier_waits,
+                       g.pt2pt_hash_table,
+                       global_stream,
+                       { const_cast<void*>(send_buf) },
+                       comm->global_current_id,
+                       true /* is_pt2pt */
     );
 
     // Wait for the "receiver_ready_event" from the global map
@@ -236,11 +239,11 @@ static ccl::event send_mt_sycl_single_node(sycl::queue& q,
     using arr_t = std::array<char*, 1>;
     arr_t remote_ptrs = get_ipc_ptrsExt<char, 1>(g,
                                                  node_comm,
-                                                   g.pt2pt_hash_table,
-                                                   /*comm_index=*/0,
-                                                   /*handle_index=*/0,
-                                                   const_cast<void*>(send_buf),
-                                                   comm->global_current_id);
+                                                 g.pt2pt_hash_table,
+                                                 /*comm_index=*/0,
+                                                 /*handle_index=*/0,
+                                                 const_cast<void*>(send_buf),
+                                                 comm->global_current_id);
 
     char* peer_recv_ptr = remote_ptrs[peer_rank];
 

@@ -130,7 +130,7 @@ public:
         //         "seqNo: %p, *seqNo: %ld\n",
         //         (void*)seqNo,
         //         *seqNo);
-        
+
         // TODO eof
         size_t* offset_ptr = has_offsets ? offsets : NULL;
 
@@ -469,7 +469,7 @@ protected:
     int nRanks;
     ssize_t workElems;
     int rank;
-    uint32_t *seqNo;
+    uint32_t* seqNo;
     bool p2p;
 
     ringPtr scatterSink;

@@ -82,7 +82,10 @@ static ccl::event recv_sycl_single_node(sycl::queue& q,
 
     class HandleExchangeData {
     public:
-        HandleExchangeData(std::shared_ptr<ze_handle_exchange_entry> exchange_entry, std::shared_ptr<ccl_sched> sched) : exchange_entry(exchange_entry), sched(sched) {}
+        HandleExchangeData(std::shared_ptr<ze_handle_exchange_entry> exchange_entry,
+                           std::shared_ptr<ccl_sched> sched)
+                : exchange_entry(exchange_entry),
+                  sched(sched) {}
 
         std::shared_ptr<ze_handle_exchange_entry> exchange_entry;
         std::shared_ptr<ccl_sched> sched;
@@ -219,12 +222,12 @@ static ccl::event recv_mt_sycl_single_node(sycl::queue& q,
 
     // publish our pointer in pt2pt_hash_table
     do_ipc_exchangeExt(comm,
-                        g.barrier_waits,
-                         g.pt2pt_hash_table,
-                         global_stream,
-                         { recv_buf },
-                         comm->global_current_id,
-                         true /* is_pt2pt */
+                       g.barrier_waits,
+                       g.pt2pt_hash_table,
+                       global_stream,
+                       { recv_buf },
+                       comm->global_current_id,
+                       true /* is_pt2pt */
     );
 
     // produce a device event that signals "my dependencies are done, my buffer is ready"

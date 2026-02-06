@@ -48,10 +48,10 @@ struct ReduceScatter {
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
     static int stage2Verify(T* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
 
-   std::pair<sycl::nd_range<1>, uint64_t> getLaunchParam(sycl::queue q,
-                                     const std::shared_ptr<ccl_comm> comm,
-                                     T* ipcbuf0,
-                                     T* ipcbuf1) const {
+    std::pair<sycl::nd_range<1>, uint64_t> getLaunchParam(sycl::queue q,
+                                                          const std::shared_ptr<ccl_comm> comm,
+                                                          T* ipcbuf0,
+                                                          T* ipcbuf1) const {
         constexpr uint32_t nThreads = 64; /* TODO: get EU/thread config */
 // TODO: can be queried
 #if defined(CCL_SYCL_ENABLE_PVC)
@@ -72,7 +72,8 @@ struct ReduceScatter {
         // XXX: we over updated sequence number. Should be nSteps / nSlot
         // No harm, but not nice.
         //
-        return std::make_pair(sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize), nSteps);
+        return std::make_pair(sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize),
+                              nSteps);
     }
 
     static sycl::event launch(LLPatternData ll_pattern_data,
@@ -95,8 +96,17 @@ struct ReduceScatter {
                               bool& done) {
         sycl::event e1, e2;
 
-        ReduceScatter offload(
-            nranks, input, output, nelems, rank, &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
+        ReduceScatter offload(nranks,
+                              input,
+                              output,
+                              nelems,
+                              rank,
+                              &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter,
+                              ipcbuf0,
+                              ipcbuf1,
+                              peerbuf0,
+                              peerbuf1,
+                              p2p);
         if (offload.workSize == 0) {
             done = false;
             return e1;
@@ -108,10 +118,29 @@ struct ReduceScatter {
         // TODO the returned event - we are relying on in-order queues
         // there should be implicit dependency between the calls
         ccl_comm_barrier_data barrier_data = comm->barrier_data();
-        e1 = queue.submit([&](auto &h) { // TODO add deps ?
-            h.parallel_for(sycl::nd_range<1>({ 16 }, 16), [ll_pattern_data, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, global_current_id, rank, peer_rank, n_steps](sycl::nd_item<1> it) {
-                ll_pattern_data.process_update(it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, global_current_id, rank, peer_rank, n_steps);
-            });
+        e1 = queue.submit([&](auto& h) { // TODO add deps ?
+            h.parallel_for(sycl::nd_range<1>({ 16 }, 16),
+                           [ll_pattern_data,
+                            barrier_data,
+                            ipcbuf0,
+                            ipcbuf1,
+                            tmp_buf_size,
+                            type,
+                            global_current_id,
+                            rank,
+                            peer_rank,
+                            n_steps](sycl::nd_item<1> it) {
+                               ll_pattern_data.process_update(it,
+                                                              barrier_data,
+                                                              ipcbuf0,
+                                                              ipcbuf1,
+                                                              tmp_buf_size,
+                                                              type,
+                                                              global_current_id,
+                                                              rank,
+                                                              peer_rank,
+                                                              n_steps);
+                           });
         });
 
         if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"

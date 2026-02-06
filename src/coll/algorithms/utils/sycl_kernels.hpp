@@ -52,10 +52,10 @@ private:
     int m_rank;
     int m_size;
     size_t m_count = slots - 1;
-    size_t* d_count = nullptr;
+    size_t *d_count = nullptr;
     bool m_is_set = false;
-    std::array<size_t*, MAX_NODE_RANKS> m_remote_ptrs{};
-    std::array<size_t*, MAX_NODE_RANKS> d_remote_ptrs{};
+    std::array<size_t *, MAX_NODE_RANKS> m_remote_ptrs{};
+    std::array<size_t *, MAX_NODE_RANKS> d_remote_ptrs{};
 
 public:
     static constexpr int slots = 3;
@@ -87,7 +87,7 @@ public:
         return m_count % slots;
     }
 
-    std::array<size_t*, MAX_NODE_RANKS> remote_ptrs() const {
+    std::array<size_t *, MAX_NODE_RANKS> remote_ptrs() const {
         return m_remote_ptrs;
     }
 
@@ -104,16 +104,16 @@ public:
         return *d_count % slots;
     }
 
-    std::array<size_t*, MAX_NODE_RANKS> remote_ptrs_gpu() const {
+    std::array<size_t *, MAX_NODE_RANKS> remote_ptrs_gpu() const {
         return d_remote_ptrs;
     }
 
-    void set_count_gpu(size_t* count) {
+    void set_count_gpu(size_t *count) {
         d_count = count;
     }
 
-    void set_remote_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs,
-                         std::array<size_t*, MAX_NODE_RANKS> gpu_barrier_ptrs) {
+    void set_remote_ptrs(std::array<size_t *, MAX_NODE_RANKS> ptrs,
+                         std::array<size_t *, MAX_NODE_RANKS> gpu_barrier_ptrs) {
         assert(!is_set());
         m_is_set = true;
         m_remote_ptrs = ptrs;

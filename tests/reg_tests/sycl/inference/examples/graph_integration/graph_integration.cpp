@@ -64,7 +64,8 @@ inline bool is_arc_card(ze_device_handle_t device) {
     uint32_t id = dev_props.deviceId & 0xfff0;
 
     // TODO check sycl_force_pcie env variable and add this as a condition
-    return id == device_id::id4 || id == device_id::id5 || id == device_id::id6 || id == device_id::id7;
+    return id == device_id::id4 || id == device_id::id5 || id == device_id::id6 ||
+           id == device_id::id7;
 }
 
 enum class TestScope {
@@ -90,7 +91,9 @@ void run_regular_tests() {
     sycl::queue temp;
     sycl::device temp_device = temp.get_device();
 
-    TestScope ts = is_arc_card(sycl::get_native<sycl::backend::ext_oneapi_level_zero>(temp_device)) ? TestScope::LimitedNoFallback : TestScope::Full;
+    TestScope ts = is_arc_card(sycl::get_native<sycl::backend::ext_oneapi_level_zero>(temp_device))
+                       ? TestScope::LimitedNoFallback
+                       : TestScope::Full;
 
     size_t msg_size = 1;
     size_t iterations = 13;

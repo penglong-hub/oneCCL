@@ -85,7 +85,9 @@ struct AllReduce {
         // No harm, but not nice.
         //
 
-        return std::make_pair(sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize), nSteps);
+        return std::make_pair(
+            sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize),
+            nSteps);
     }
 
     static sycl::event launch(LLPatternData ll_pattern_data,
@@ -108,8 +110,17 @@ struct AllReduce {
                               bool& done) {
         sycl::event e1, e2;
 
-        AllReduce offload(
-            nranks, input, output, nelems, rank, &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter, ipcbuf0, ipcbuf1, peerbuf0, peerbuf1, p2p);
+        AllReduce offload(nranks,
+                          input,
+                          output,
+                          nelems,
+                          rank,
+                          &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter,
+                          ipcbuf0,
+                          ipcbuf1,
+                          peerbuf0,
+                          peerbuf1,
+                          p2p);
         if (offload.workSizeData.workSize == 0) {
             done = false;
             return e1;
@@ -120,9 +131,28 @@ struct AllReduce {
         ccl_comm_barrier_data barrier_data = comm->barrier_data();
 
         e1 = queue.submit([&](sycl::handler& h) { // TODO add deps ?
-            h.parallel_for(sycl::nd_range<1>({ 16 }, 16), [ll_pattern_data, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, global_current_id, rank, peer_rank, n_steps](sycl::nd_item<1> it) {
-                ll_pattern_data.process_update(it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, global_current_id, rank, peer_rank, n_steps);
-            });
+            h.parallel_for(sycl::nd_range<1>({ 16 }, 16),
+                           [ll_pattern_data,
+                            barrier_data,
+                            ipcbuf0,
+                            ipcbuf1,
+                            tmp_buf_size,
+                            type,
+                            global_current_id,
+                            rank,
+                            peer_rank,
+                            n_steps](sycl::nd_item<1> it) {
+                               ll_pattern_data.process_update(it,
+                                                              barrier_data,
+                                                              ipcbuf0,
+                                                              ipcbuf1,
+                                                              tmp_buf_size,
+                                                              type,
+                                                              global_current_id,
+                                                              rank,
+                                                              peer_rank,
+                                                              n_steps);
+                           });
         });
 
         e2 = queue.submit([&](sycl::handler& cgh) {
