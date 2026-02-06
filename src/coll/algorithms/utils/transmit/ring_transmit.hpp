@@ -551,7 +551,10 @@ public:
         ProtoT::storeOutput(ptr, v, nelems, gr);
     }
 
-    inline void runAllToAll(size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runAllToAll(size_t inputOffset, 
+                            size_t tStep, 
+                            ssize_t workLeft,
+                            AccessGranularity gr) {
         if (workLeft <= 0) {
             for (int step = 1; step < nRanks; step++) {
                 ProtoT::sbarrier_signal_compat(p2p);
@@ -563,7 +566,7 @@ public:
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
-        auto inputOffInType = inputOffset / sizeof(T);
+        auto offset = inputOffset / sizeof(T);
         uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
@@ -576,12 +579,12 @@ public:
             int recv_peer = (rank + nRanks - step) % nRanks;
             gatherSink = reinterpret_cast<ringPtr>((uintptr_t)gatherSinkArray[send_peer]);
 
-            auto* ptr = ingress + inputOffInType;
+            auto* ptr = ingress + offset;
             if (has_offsets)
                 ptr = (T*)((char*)ptr + offsets[send_peer]);
             else
                 ptr = ptr + send_peer * workElems;
-            ProtoT::loadInput(v, ptr, nelems);
+            ProtoT::loadInput(v, ptr, nelems, gr);
             ProtoT::shuffleData(v);
             ProtoT::insertFlags(v, flag);
             ProtoT::sendMessages(gatherSink[rank][slot][wireId], v);
@@ -598,12 +601,12 @@ public:
 
             ProtoT::restoreData(v);
 
-            ptr = egress + inputOffInType;
+            ptr = egress + offset;
             if (has_offsets)
                 ptr = (T*)((char*)ptr + offsets[recv_peer]);
             else
                 ptr = ptr + recv_peer * workElems;
-            ProtoT::storeOutput(ptr, v, nelems);
+            ProtoT::storeOutput(ptr, v, nelems, gr);
         }
     }
 
