@@ -58,14 +58,11 @@ enum device_id : uint32_t {
 
 // inline: avoid conflicts with oneCCL symbols
 inline bool is_arc_card(ze_device_handle_t device) {
-    ze_device_properties_t dev_props{};
-    ze_result_t result = zeDeviceGetProperties(device, &dev_props);
-    assert(result == ZE_RESULT_SUCCESS);
-    uint32_t id = dev_props.deviceId & 0xfff0;
-
-    // TODO check sycl_force_pcie env variable and add this as a condition
-    return id == device_id::id4 || id == device_id::id5 || id == device_id::id6 ||
-           id == device_id::id7;
+#if defined(CCL_SYCL_ENABLE_ARCA) || defined(CCL_SYCL_ENABLE_ARCB)
+    return true;
+#else
+    return false;
+#endif
 }
 
 enum class TestScope {
@@ -94,6 +91,10 @@ void run_regular_tests() {
     TestScope ts = is_arc_card(sycl::get_native<sycl::backend::ext_oneapi_level_zero>(temp_device))
                        ? TestScope::LimitedNoFallback
                        : TestScope::Full;
+
+    if (ts == TestScope::LimitedNoFallback) {
+        std::cout << "Running on ARC card, limited scope of SYCL GRAPH testing !" << std::endl;
+    }
 
     size_t msg_size = 1;
     size_t iterations = 13;
