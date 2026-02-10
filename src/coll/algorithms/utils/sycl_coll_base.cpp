@@ -265,9 +265,14 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
     sycl::queue q = global_stream->get_native_stream();
 
+    bool is_arc = is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()));
+
     // if communicator is used for first time then do ipc exchage
     // to get remote ptrs used for barrier counting and remote tmp bufs
     if (!bd.is_set()) {
+        // set atomics capability, this does not seem to work on CI machine
+        node_comm->set_remote_atomics(node_comm->get_topo_manager().has_p2p_atomics());
+
         std::shared_ptr<ccl_comm> numa_comm = comm->get_numa_comm();
         std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
         std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
@@ -281,7 +286,8 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
         // alloc sync pointers to be used for global comm_barrier across ranks
         constexpr int num_slots = ccl_comm_barrier_data::slots;
-        const size_t ptr_count = num_slots * sub_comms.size();
+        const size_t ptr_count_comm = node_comm->size() * num_slots;
+        const size_t ptr_count = ptr_count_comm * sub_comms.size();
         size_t *ptrs0;
 #ifdef CCL_ENABLE_UMF
         if (ccl::global_data::env().umf_enable && node_comm->get_topo_manager().has_p2p_access()) {
@@ -314,13 +320,12 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
         std::vector<void *> ipc_ptrs;
         for (int i = 0; i < sub_comms.size(); i++) {
-            ipc_ptrs.push_back(ptrs0 + i * num_slots);
+            ipc_ptrs.push_back(ptrs0 + i * ptr_count_comm);
         }
         for (int i = 0; i < sub_comms.size(); i++) {
-            ipc_ptrs.push_back(ptrs1 + i * num_slots);
+            ipc_ptrs.push_back(ptrs1 + i * ptr_count_comm);
         }
 
-        bool is_arc = is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()));
         // do one time initializations
         if (is_initial_invocation) {
             is_initial_invocation = false;
@@ -670,6 +675,9 @@ void coll_initExt(ccl_comm *comm,
     // if communicator is used for the first time then do ipc exchange
     // to get remote pointers used for barrier counting and remote tmp bufs
     if (!bd.is_set()) {
+        // set atomics capability
+        node_comm->set_remote_atomics(node_comm->get_topo_manager().has_p2p_atomics());
+
         std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
         std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
         std::vector<std::shared_ptr<ccl_comm>> sub_comms{ node_comm, even_comm, pair_comm };

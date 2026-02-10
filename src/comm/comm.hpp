@@ -648,6 +648,14 @@ public:
     void reset(int rank, int size);
 
 #ifdef CCL_ENABLE_SYCL
+    bool use_remote_atomics() const {
+        return m_barrier_data.use_remote_atomics();
+    }
+
+    void set_remote_atomics(bool use_remote_atomics) {
+        m_barrier_data.set_remote_atomics(use_remote_atomics);
+    }
+
     ccl_comm_barrier_data barrier_data() const {
         return m_barrier_data;
     }
@@ -1102,6 +1110,14 @@ public:
     }
 
 #ifdef CCL_ENABLE_SYCL
+    bool use_remote_atomics() const {
+        return comm_impl->use_remote_atomics();
+    }
+
+    void set_remote_atomics(bool use_remote_atomics) {
+        comm_impl->set_remote_atomics(use_remote_atomics);
+    }
+
     ccl_comm_barrier_data barrier_data() const {
         return comm_impl->barrier_data();
     }

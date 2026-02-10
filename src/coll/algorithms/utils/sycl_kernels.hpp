@@ -6,6 +6,20 @@
 // reduction types
 #include "coll/reduction/reduction.hpp"
 
+#define __LscLoadUnCached(var, addr) \
+    __asm__ __volatile__("lsc_load.ugm.uc.uc   (M1, 16)  %0:d64  flat[%1]:a64" \
+                         : "=rw"(var) \
+                         : "rw"(addr) \
+                         : "memory")
+
+#define __LscStoreUnCached(addr, var) \
+    __asm__ __volatile__("lsc_store.ugm.uc.uc  (M1, 16)  flat[%0]:a64  %1:d64" \
+                         : \
+                         : "rw"(addr), "rw"(var) \
+                         : "memory")
+
+#define __LscFlushCache() __asm__ __volatile__("lsc_fence.ugm.evict.gpu")
+
 struct sycl_ptrs_type {
     void *mdfi_ptr_rd{ nullptr }, *mdfi_ptr_wr{ nullptr };
     std::array<void *, MAX_GPUS> xelink_ptrs_rd, xelink_ptrs_wr;
@@ -70,13 +84,19 @@ private:
     size_t m_count = slots - 1;
     size_t *d_count = nullptr;
     bool m_is_set = false;
+    bool m_use_remote_atomics;
     std::array<size_t *, MAX_NODE_RANKS> m_remote_ptrs{};
     std::array<size_t *, MAX_NODE_RANKS> d_remote_ptrs{};
 
 public:
     static constexpr int slots = 3;
 
-    ccl_comm_barrier_data(int rank, int size) : m_rank(rank), m_size(size) {}
+    // setting use_remote_atomics is postponed in coll_init
+    // until topo manager is created.
+    ccl_comm_barrier_data(int rank, int size)
+            : m_rank(rank),
+              m_size(size),
+              m_use_remote_atomics(false) {}
 
     int rank() const {
         return m_rank;
@@ -88,6 +108,14 @@ public:
 
     bool is_set() const {
         return m_is_set;
+    }
+
+    bool use_remote_atomics() const {
+        return m_use_remote_atomics;
+    }
+
+    void set_remote_atomics(bool use_remote_atomics) {
+        m_use_remote_atomics = use_remote_atomics;
     }
 
     size_t inc(size_t n) {
@@ -218,13 +246,98 @@ inline void kernel_barrier(size_t *sync_ptr, const sycl::nd_item<1> it) {
     }
 }
 
+// communication barrier for PCIe-based system when remote atomics
+// does not work. This is used for BMG with vISA instruction set
+template <bool use_root_sync = false>
+inline void comm_barrier_visa(ccl_comm_barrier_data barrier_data,
+                              const sycl::nd_item<1> it,
+                              const bool gpu_counter_increase = false) {
+    const size_t idx = it.get_global_linear_id();
+    sycl::sub_group sg = it.get_sub_group();
+    const size_t sidx = sg.get_local_id();
+
+    const int comm_rank = barrier_data.rank();
+    const int comm_size = barrier_data.size();
+
+    if (gpu_counter_increase) {
+        if (idx == 0) {
+            barrier_data.inc_gpu(1);
+        }
+        if constexpr (use_root_sync) {
+            // similar to oneCCL kernel_barrier
+            sycl::group_barrier(it.ext_oneapi_get_root_group());
+        }
+        // this works because there is only a single workgroup
+        // the barrier does not work between workgroups
+        // and multiple workgroups yield incorrect results
+        else {
+            sycl::group_barrier(it.get_group());
+        }
+    }
+
+    const size_t barrier_count =
+        gpu_counter_increase ? barrier_data.count_gpu() : barrier_data.count();
+    const int buffer_idx = gpu_counter_increase ? barrier_data.slot_gpu() : barrier_data.slot();
+    std::array<size_t *, MAX_NODE_RANKS> sync_remote_ptrs =
+        gpu_counter_increase ? barrier_data.remote_ptrs_gpu() : barrier_data.remote_ptrs();
+
+    // flush data to make sure all data goes out
+    sycl::atomic_fence(sycl::memory_order::release, sycl::memory_scope::system);
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+    __LscFlushCache();
+#endif
+
+    // increment count in all remote ranks
+    // write flag without caching
+    if (idx < (size_t)comm_size) {
+        const size_t i = idx;
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+        char *dst = (char *)&(sync_remote_ptrs[i][buffer_idx * comm_size + comm_rank]);
+        __LscStoreUnCached(dst, barrier_count);
+#endif // defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+    }
+
+    if (sidx < (size_t)comm_size) {
+#if 0
+        // slower
+        char* addr = (char*)&(sync_remote_ptrs[comm_rank][buffer_idx * comm_size + sidx]);
+        size_t val = 0;
+        while (val < barrier_count) {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+            __LscLoadUnCached(val, addr);
+#endif
+        }
+#else
+        // local atmoic read
+        sycl::atomic_ref<size_t,
+                         sycl::memory_order::relaxed,
+                         sycl::memory_scope::device,
+                         sycl::access::address_space::global_space>
+            atomic_p(sync_remote_ptrs[comm_rank][buffer_idx * comm_size + sidx]);
+
+        size_t val = atomic_p.load();
+        while (val < barrier_count) {
+            val = atomic_p.load();
+        }
+#endif
+        // TODO: should every thread do acquire fence
+        sycl::atomic_fence(sycl::memory_order::acquire, sycl::memory_scope::system);
+    }
+}
+
 // communication barrier across ranks (gpus)
+template <bool use_root_sync = false>
 inline void comm_barrier(ccl_comm_barrier_data barrier_data,
                          const sycl::nd_item<1> it,
                          const bool use_gpu = true,
                          const bool gpu_counter_increase = false) {
     if (!use_gpu)
         return;
+
+    if (!barrier_data.use_remote_atomics()) {
+        comm_barrier_visa<use_root_sync>(barrier_data, it, gpu_counter_increase);
+        return;
+    }
 
     const size_t idx = it.get_global_linear_id();
     sycl::sub_group sg = it.get_sub_group();
@@ -237,10 +350,15 @@ inline void comm_barrier(ccl_comm_barrier_data barrier_data,
         if (idx == 0) {
             barrier_data.inc_gpu(1);
         }
+        if constexpr (use_root_sync) {
+            sycl::group_barrier(it.ext_oneapi_get_root_group());
+        }
         // this works because there is only a single workgroup
         // the barrier does not work between workgroups
         // and multiple workgroups yield incorrect results
-        it.barrier();
+        else {
+            sycl::group_barrier(it.get_group());
+        }
     }
 
     const size_t barrier_count =
