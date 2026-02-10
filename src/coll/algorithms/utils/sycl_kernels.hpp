@@ -5,20 +5,10 @@
 #include "coll/algorithms/utils/consts.hpp"
 // reduction types
 #include "coll/reduction/reduction.hpp"
+#include "coll/algorithms/utils/tvisa/include/gen_visa_templates.hpp"
 
-#define __LscLoadUnCached(var, addr) \
-    __asm__ __volatile__("lsc_load.ugm.uc.uc   (M1, 16)  %0:d64  flat[%1]:a64" \
-                         : "=rw"(var) \
-                         : "rw"(addr) \
-                         : "memory")
-
-#define __LscStoreUnCached(addr, var) \
-    __asm__ __volatile__("lsc_store.ugm.uc.uc  (M1, 16)  flat[%0]:a64  %1:d64" \
-                         : \
-                         : "rw"(addr), "rw"(var) \
-                         : "memory")
-
-#define __LscFlushCache() __asm__ __volatile__("lsc_fence.ugm.evict.gpu")
+#define __LscFlushCache() \
+    { __asm__ __volatile__("lsc_fence.ugm.evict.gpu"); }
 
 struct sycl_ptrs_type {
     void *mdfi_ptr_rd{ nullptr }, *mdfi_ptr_wr{ nullptr };
@@ -165,6 +155,52 @@ public:
     }
 };
 
+class alignas(CACHELINE_SIZE) ccl_comm_flag_data {
+private:
+    int m_rank;
+    int m_size;
+    size_t *d_count = nullptr;
+    std::array<size_t *, MAX_NODE_RANKS> d_remote_ptrs{};
+
+public:
+    static constexpr int slots = 4;
+
+    ccl_comm_flag_data(int rank, int size) : m_rank(rank), m_size(size) {}
+
+    int rank() const {
+        return m_rank;
+    }
+
+    int size() const {
+        return m_size;
+    }
+
+    size_t inc(size_t n) {
+        *d_count = *d_count + n;
+        return *d_count;
+    }
+
+    size_t count() const {
+        return *d_count / slots;
+    }
+
+    int slot() const {
+        return *d_count % slots;
+    }
+
+    std::array<size_t *, MAX_NODE_RANKS> remote_ptrs() const {
+        return d_remote_ptrs;
+    }
+
+    void set_count(size_t *count) {
+        d_count = count;
+    }
+
+    void set_remote_ptrs(std::array<size_t *, MAX_NODE_RANKS> ptrs) {
+        d_remote_ptrs = ptrs;
+    }
+};
+
 /* COPY KERNELS */
 
 template <typename T, int N, int vec_size>
@@ -246,6 +282,94 @@ inline void kernel_barrier(size_t *sync_ptr, const sycl::nd_item<1> it) {
     }
 }
 
+inline void p2p_barrier(ccl_comm_flag_data flag_data,
+                        const sycl::nd_item<1> it,
+                        const bool use_subgroups = false,
+                        const bool use_root_sync = false) {
+    const size_t idx = it.get_global_linear_id();
+    sycl::sub_group sg = it.get_sub_group();
+    const size_t sidx = sg.get_local_id();
+
+    const int comm_rank = flag_data.rank();
+    const int comm_size = flag_data.size();
+    const int dest_rank = (comm_rank + 1) % comm_size;
+
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+    __LscFlushCache();
+#endif
+
+    if (idx == 0) {
+        flag_data.inc(1);
+    }
+
+    if (use_root_sync) {
+        sycl::group_barrier(it.ext_oneapi_get_root_group());
+    }
+    else {
+        sycl::group_barrier(it.get_group());
+    }
+
+    size_t flag_count = flag_data.count();
+    const int buffer_idx = flag_data.slot();
+    std::array<size_t *, MAX_NODE_RANKS> sync_remote_ptrs = flag_data.remote_ptrs();
+
+    sycl::atomic_fence(sycl::memory_order::release, sycl::memory_scope::system);
+
+    // write flag to remote gpu memory
+    if (idx == 0) {
+        // TODO: should every thread writing do release fence
+        //sycl::atomic_fence(sycl::memory_order::release, sycl::memory_scope::system);
+
+#if defined(CCL_SYCL_ENABLE_ARCB) && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+        char *dst = (char *)&(sync_remote_ptrs[dest_rank][buffer_idx]);
+        //__LscStoreUnCached(dst, flag_count);
+        lscStore<16, CacheCtrl::L1UC_L3UC>(dst, flag_count);
+
+        // assemby seems to be slower
+        /*
+        sycl::atomic_fence(sycl::memory_order::seq_cst, sycl::memory_scope::system);
+        char* addr = (char*)&(sync_remote_ptrs[comm_rank][buffer_idx]);
+        size_t val = 0;
+        while(val < flag_count) {
+            __LscLoadUnCached(val, addr);
+        }
+        */
+#else
+        sync_remote_ptrs[dest_rank][buffer_idx] = flag_count;
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+        __LscFlushCache();
+#endif
+#endif
+    }
+
+    // read flag from local gpu memory
+    const size_t use_idx = use_subgroups == 1 ? sidx : idx;
+    if (use_idx == 0) {
+        sycl::atomic_ref<size_t,
+                         sycl::memory_order::relaxed,
+                         sycl::memory_scope::device,
+                         sycl::access::address_space::global_space>
+            atomic_p(sync_remote_ptrs[comm_rank][buffer_idx]);
+
+        size_t val = atomic_p.load();
+        while (val < flag_count) {
+            val = atomic_p.load();
+        }
+
+        // TODO: should every thread reading do acquire fence
+        sycl::atomic_fence(sycl::memory_order::acquire, sycl::memory_scope::system);
+    }
+
+    if (!use_subgroups) {
+        if (use_root_sync) {
+            sycl::group_barrier(it.ext_oneapi_get_root_group());
+        }
+        else {
+            sycl::group_barrier(it.get_group());
+        }
+    }
+}
+
 // communication barrier for PCIe-based system when remote atomics
 // does not work. This is used for BMG with vISA instruction set
 template <bool use_root_sync = false>
@@ -260,6 +384,10 @@ inline void comm_barrier_visa(ccl_comm_barrier_data barrier_data,
     const int comm_size = barrier_data.size();
 
     if (gpu_counter_increase) {
+        // flush cache before the sycl barrier
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+        __LscFlushCache();
+#endif
         if (idx == 0) {
             barrier_data.inc_gpu(1);
         }
@@ -281,25 +409,35 @@ inline void comm_barrier_visa(ccl_comm_barrier_data barrier_data,
     std::array<size_t *, MAX_NODE_RANKS> sync_remote_ptrs =
         gpu_counter_increase ? barrier_data.remote_ptrs_gpu() : barrier_data.remote_ptrs();
 
-    // flush data to make sure all data goes out
+    // all threads do release fence
     sycl::atomic_fence(sycl::memory_order::release, sycl::memory_scope::system);
+    // flush data to make sure all data goes out
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
-    __LscFlushCache();
+    if (!gpu_counter_increase) {
+        __LscFlushCache();
+    }
 #endif
 
     // increment count in all remote ranks
     // write flag without caching
     if (idx < (size_t)comm_size) {
         const size_t i = idx;
+
 #if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
         char *dst = (char *)&(sync_remote_ptrs[i][buffer_idx * comm_size + comm_rank]);
-        __LscStoreUnCached(dst, barrier_count);
-#endif // defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+        lscStore<16, CacheCtrl::L1UC_L3UC>(dst, barrier_count);
+#else
+        sync_remote_ptrs[i][buffer_idx * comm_size + comm_rank] = barrier_count;
+#endif
     }
+
+#if 0 && defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+    __LscFlushCache();
+#endif
 
     if (sidx < (size_t)comm_size) {
 #if 0
-        // slower
+        // slower with assembly
         char* addr = (char*)&(sync_remote_ptrs[comm_rank][buffer_idx * comm_size + sidx]);
         size_t val = 0;
         while (val < barrier_count) {

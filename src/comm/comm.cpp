@@ -178,7 +178,8 @@ ccl_internal_comm::ccl_internal_comm(int comm_id,
         : m_dtree(size, rank)
 #ifdef CCL_ENABLE_SYCL
           ,
-          m_barrier_data(rank, size)
+          m_barrier_data(rank, size),
+          m_flag_data(rank, size)
 #endif // CCL_ENABLE_SYCL
 {
     atl_comm = atl_comm_manager::create_with_id(comm, comm_id);
