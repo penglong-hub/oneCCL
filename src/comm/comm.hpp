@@ -1146,8 +1146,7 @@ public:
         return comm_impl->flag_data();
     }
 
-    void set_flag_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs,
-                       size_t* count) {
+    void set_flag_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs, size_t* count) {
         comm_impl->set_flag_ptrs(ptrs, count);
     }
 

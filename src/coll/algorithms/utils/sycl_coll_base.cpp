@@ -15,7 +15,7 @@ static ccl_kernel_barrier_data kernel_barrier_data;
 static ccl_kernel_barrier_data thread_kernel_barrier_data;
 
 // three tmp buffers - 1: work_buf, 2: tmp_send_buf, 3: tmp_recv_buf
-constexpr int tmp_bufs_count = 3;
+constexpr int tmp_bufs_count = ccl_large_tmp_bufs::buf_count;
 // tmp_bufs are used as work buf and to copy input/output
 static std::array<void *, tmp_bufs_count> tmp_bufs;
 
@@ -362,7 +362,8 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             //set up temp buf to be used for large collectives
             // WA : use smaller tmp buffer for client GPUs
-            if (is_arc && ccl::global_data::env().sycl_tmp_buf_size == 3 * 128 * 1024 * 1024) {
+            if (is_arc &&
+                ccl::global_data::env().sycl_tmp_buf_size == tmp_bufs_count * 128 * 1024 * 1024) {
                 ccl::global_data::env().sycl_tmp_buf_size =
                     tmp_bufs_count * calculate_ll_buf_size(q);
                 LOG_DEBUG("Allocate LL ring buffer of size: ",
@@ -1042,9 +1043,8 @@ sycl::event invoke_p2p_barrier(const std::shared_ptr<ccl_comm> comm,
             h.depends_on(dep_events);
             h.parallel_for(
                 sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),
-                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
-                    p2p_barrier(flag_data, it);
-                });
+                [=](sycl::nd_item<1> it)
+                    [[sycl::reqd_sub_group_size(16)]] { p2p_barrier(flag_data, it); });
         });
     }
     return e;
