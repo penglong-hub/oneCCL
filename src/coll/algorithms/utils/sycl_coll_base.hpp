@@ -219,18 +219,20 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
 
     for (int i = 1; i < size; ++i) {
         int peer_rank = (rank + i) % size;
-        int global_peer_rank = comm->get_global_rank(peer_rank);
+        // ipc_handle_map is indexed by node_comm local rank (not global rank)
+        // since handles were exchanged via node_comm allgather
+        int map_key = peer_rank;
 
-        if (ipc_handle_map[global_peer_rank].size() <= handle_index) {
+        if (ipc_handle_map[map_key].size() <= handle_index) {
             CCL_THROW("handle_index is not expected: ",
                       handle_index,
-                      ", count of ipc handles per rank",
-                      ipc_handle_map[global_peer_rank].size(),
-                      ", global peer rank: ",
-                      global_peer_rank);
+                      ", count of ipc handles per rank: ",
+                      ipc_handle_map[map_key].size(),
+                      ", peer rank: ",
+                      peer_rank);
         }
 
-        umf_ipc_handle_t ipc_handle = ipc_handle_map[global_peer_rank][handle_index];
+        umf_ipc_handle_t ipc_handle = ipc_handle_map[map_key][handle_index];
         int dev_id = get_device_index(q, sycl_device);
         void *ptr = nullptr;
 
