@@ -57,10 +57,6 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
 
     // PCIe ring LL256
     if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()))) {
-        if (!is_aligned(send_buf, recv_buf, send_count, ccl_dtype.size(), 4)) {
-            done = false;
-            return e;
-        }
         if (send_count * ccl_dtype.size() < 256 * 1024 || !ccl::global_data::env().sycl_ccl_barrier ||
             ccl::global_data::env().sycl_allgatherv_ll_enable) {
             int node_size = comm->size();
