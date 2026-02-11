@@ -295,7 +295,11 @@ public:
                             p2p);
     }
 
-    inline void runReduceScatter(size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runReduceScatter(size_t inputOffset,
+                            size_t tStep,
+                            ssize_t workLeft,
+                            ssize_t workSizeData,
+                            AccessGranularity gr) {
         if (workLeft <= 0) {
             ProtoT::sbarrier_signal_compat(p2p);
             for (uint32_t i = 1; i < nRanks - 1; ++i) {
@@ -314,7 +318,7 @@ public:
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
 
-        uint32_t p_idx = -1;
+        uint32_t p_idx = nRanks - 1;
         int peer = (rank + nRanks + p_idx) % nRanks;
 
         // Step 0
@@ -327,7 +331,8 @@ public:
                      flag,
                      slot,
                      nelems,
-                     p2p);
+                     p2p,
+                     gr);
 
         // Step 1 to N-1
 #pragma unroll
@@ -344,7 +349,8 @@ public:
                                        flag,
                                        slot,
                                        nelems,
-                                       p2p);
+                                       p2p,
+                                       gr);
         }
 
         // Step N
@@ -360,7 +366,8 @@ public:
                                       flag,
                                       slot,
                                       nelems,
-                                      p2p);
+                                      p2p,
+                                      gr);
     }
 
     inline void runSendStart(int my_rank, int peer_rank) {
