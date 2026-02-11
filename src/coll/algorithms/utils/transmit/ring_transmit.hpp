@@ -243,7 +243,10 @@ public:
                             gr);
     }
 
-    inline void runAllgather(size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runAllgather(size_t inputOffset,
+                             size_t tStep,
+                             ssize_t workLeft,
+                             AccessGranularity gr) {
         if (workLeft <= 0) {
             ProtoT::sbarrier_signal_compat(p2p);
             for (uint32_t i = 1; i < nRanks - 1; ++i) {
@@ -257,7 +260,7 @@ public:
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
-        auto inputOffInType = inputOffset / sizeof(T);
+        auto offset = inputOffset / sizeof(T);
         uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
@@ -269,17 +272,17 @@ public:
         uint32_t p_idx = 0;
         int peer = (rank + p_idx) % nRanks;
 
-        auto* ptr = ingress + inputOffInType;
-        ProtoT::loadInput(v, ptr, nelems);
+        auto* ptr = ingress + offset;
+        ProtoT::loadInput(v, ptr, nelems, gr);
 
-        auto* o_ptr = egress + inputOffInType;
+        auto* o_ptr = egress + offset;
         if (has_offsets)
             o_ptr = (T*)((char*)o_ptr + offsets[peer]);
         else
             o_ptr = o_ptr + peer * workElems;
 
         if (ptr != o_ptr)
-            ProtoT::storeOutput(o_ptr, v, nelems);
+            ProtoT::storeOutput(o_ptr, v, nelems, gr);
 
         ProtoT::shuffleData(v);
         ProtoT::insertFlags(v, flag);
@@ -298,11 +301,12 @@ public:
                                     wireId,
                                     peer,
                                     workElems,
-                                    inputOffInType,
+                                    offset,
                                     flag,
                                     slot,
                                     nelems,
-                                    p2p);
+                                    p2p,
+                                    gr);
         }
 
         p_idx = (p_idx + nRanks - 1) % nRanks;
@@ -314,11 +318,12 @@ public:
                             wireId,
                             peer,
                             workElems,
-                            inputOffInType,
+                            offset,
                             flag,
                             slot,
                             nelems,
-                            p2p);
+                            p2p,
+                            gr);
     }
 
     inline void runReduceScatter(size_t inputOffset,
