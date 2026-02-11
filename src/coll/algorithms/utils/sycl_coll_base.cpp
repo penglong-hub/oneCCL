@@ -377,13 +377,20 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                 LOG_DEBUG("Allocate LL ring buffer of size: ",
                           ccl::global_data::env().sycl_tmp_buf_size);
             }
-            const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
+            const size_t tmp_buf_size =
+                ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count / 4096 * 4096;
+            // make sure sycl_tmp_buf_size can be divided by buf_count
+            ccl::global_data::env().sycl_tmp_buf_size = tmp_buf_size * tmp_bufs_count;
             const size_t tmp_buf_size_per_rank_orig =
                 tmp_buf_size / ccl::global_data::get().get_local_proc_count();
 
             // adjust tmp_buf_size_per_rank to align in all ranks
             const size_t align_bytes = ccl::global_data::env().kernel_mem_align;
             tmp_buf_size_per_rank = (tmp_buf_size_per_rank_orig / align_bytes) * align_bytes;
+            LOG_DEBUG("Adjusted large temp buf size: ",
+                      ccl::global_data::env().sycl_tmp_buf_size,
+                      ", tmp_buf_size_per_rank: ",
+                      tmp_buf_size_per_rank);
 
             char *tmp_buf;
 #ifdef CCL_ENABLE_UMF
