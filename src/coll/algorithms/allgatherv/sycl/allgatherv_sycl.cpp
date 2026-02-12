@@ -57,8 +57,7 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
 
     // PCIe ring LL256
     if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()))) {
-        if (send_count * ccl_dtype.size() < 256 * 1024 || !ccl::global_data::env().sycl_ccl_barrier ||
-            ccl::global_data::env().sycl_allgatherv_ll_enable) {
+        if (send_count * ccl_dtype.size() <= ccl::global_data::env().sycl_allgatherv_simple_threshold) {
             int node_size = comm->size();
             const int chunk_size = ccl::global_data::env().sycl_allgatherv_chunking_threshold;
             size_t max_pack_count;
@@ -106,8 +105,6 @@ ccl::event allgather_sycl_single_node(sycl::queue& q,
             } // for
             return e;
         }
-        CCL_THROW_IF_NOT(ccl::global_data::env().sycl_ccl_barrier,
-                         "To run on BMG, CCL_SYCL_CCL_BARRIER must be set to 1");
         CCL_THROW_IF_NOT(ccl::global_data::env().sycl_allgatherv_tmp_buf == 0,
                          "To run on BMG, CCL_SYCL_ALLGATHERV_TMP_BUF must be set to 0");
     }

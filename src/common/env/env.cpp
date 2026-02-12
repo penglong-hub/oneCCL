@@ -196,6 +196,7 @@ env_data::env_data()
           sycl_allgatherv_scaleout_algo("auto"),
           sycl_allgatherv_ll_threshold(2048),
           sycl_allgatherv_ll_enable(1),
+          sycl_allgatherv_simple_threshold(1048576),
           sycl_allgatherv_scaleout_overlap(1),
           // sycl_allgatherv_scaleout_comm_size sets the maximum size of scaleout communicator
           // this variable is introduced for development reasons
@@ -603,6 +604,7 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT, sycl_allgatherv_scaleout_algo);
     p.env_2_type(CCL_SYCL_ALLGATHERV_LL_THRESHOLD, sycl_allgatherv_ll_threshold);
     p.env_2_type(CCL_SYCL_ALLGATHERV_LL_ENABLE, sycl_allgatherv_ll_enable);
+    p.env_2_type(CCL_SYCL_ALLGATHERV_SIMPLE_THRESHOLD, sycl_allgatherv_simple_threshold);
     p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT_OVERLAP, sycl_allgatherv_scaleout_overlap);
     p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT_COMM_SIZE, sycl_allgatherv_scaleout_comm_size);
     p.env_2_type(CCL_SYCL_ALLGATHERV_OVERLAP_BUF_SIZE, sycl_allgatherv_overlap_buf_size);
@@ -1110,6 +1112,7 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SCALEOUT, ": ", (!sycl_allgatherv_scaleout_algo.empty()) ? sycl_allgatherv_scaleout_algo : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_LL_THRESHOLD, ": ", sycl_allgatherv_ll_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_LL_ENABLE, ": ", sycl_allgatherv_ll_enable);
+    LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SIMPLE_THRESHOLD, ": ", sycl_allgatherv_simple_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SCALEOUT_OVERLAP, ": ", sycl_allgatherv_scaleout_overlap);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_CHUNKING_THRESHOLD, ": ", sycl_allgatherv_chunking_threshold);
 
