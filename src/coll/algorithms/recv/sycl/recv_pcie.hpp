@@ -157,7 +157,8 @@ struct Recv {
                 sycl::ext::oneapi::experimental::printf(
                     "wireOff %d, workLeft %ld, wireId %d\n", wireOff, workLeft, wireId_x);
 #endif
-            const_cast<TransmitT*>(&transmit)->runRecv(wireOff, tOff, workLeft, my_rank, peer_rank, gr);
+            const_cast<TransmitT*>(&transmit)->runRecv(
+                wireOff, tOff, workLeft, my_rank, peer_rank, gr);
         }
     }
 

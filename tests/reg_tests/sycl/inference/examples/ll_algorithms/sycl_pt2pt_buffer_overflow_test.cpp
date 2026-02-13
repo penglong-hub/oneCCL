@@ -100,12 +100,12 @@ void tests_of_tests() {
 }
 
 int pt2pt(size_t base_size,
-                  size_t offset_bytes, // used for testing unaligned data
-                  queue &q,
-                  ccl::communicator &comm,
-                  ccl::stream &stream,
-                  int size,
-                  int rank) {
+          size_t offset_bytes, // used for testing unaligned data
+          queue &q,
+          ccl::communicator &comm,
+          ccl::stream &stream,
+          int size,
+          int rank) {
     uint32_t send_canary[] = { 0xFFFFFFFF, 0xDDDDDDDD, 0xBBBBBBBB, 0x99999999,
                                0x77777777, 0x55555555, 0x44444444, 0x22222222,
                                0xFFFFFFFF, 0xDDDDDDDD, 0xBBBBBBBB, 0x99999999,
@@ -137,9 +137,8 @@ int pt2pt(size_t base_size,
     for (size_t i = 0; i < base_size; ++i) {
         size_t t_offset_bytes = i * sizeof(uint32_t) + offset_bytes;
         write_by_byte<uint32_t>(send_buf_cpu.data(), 1 + size + rank + i, t_offset_bytes);
-        write_by_byte<uint32_t>(expected_recv_cpu.data(),
-                                1 + size + ((rank + 1) % 2) + i,
-                                t_offset_bytes);
+        write_by_byte<uint32_t>(
+            expected_recv_cpu.data(), 1 + size + ((rank + 1) % 2) + i, t_offset_bytes);
     }
 
     // add canary
@@ -162,39 +161,18 @@ int pt2pt(size_t base_size,
     /* invoke pt2pt */
     if (rank == 0) {
         ccl::send(
-            (void *)(send_buf + offset_bytes),
-            base_size,
-            ccl::datatype::uint32,
-            1,
-            comm,
-            stream
-        ).wait();
+            (void *)(send_buf + offset_bytes), base_size, ccl::datatype::uint32, 1, comm, stream)
+            .wait();
         ccl::recv(
-            (void *)(recv_buf + offset_bytes),
-            base_size,
-            ccl::datatype::uint32,
-            1,
-            comm,
-            stream
-        ).wait();
+            (void *)(recv_buf + offset_bytes), base_size, ccl::datatype::uint32, 1, comm, stream)
+            .wait();
     }
     if (rank == 1) {
         ccl::recv(
-            (void *)(recv_buf + offset_bytes),
-            base_size,
-            ccl::datatype::uint32,
-            0,
-            comm,
-            stream
-        );
+            (void *)(recv_buf + offset_bytes), base_size, ccl::datatype::uint32, 0, comm, stream);
         ccl::send(
-            (void *)(send_buf + offset_bytes),
-            base_size,
-            ccl::datatype::uint32,
-            0,
-            comm,
-            stream
-        ).wait();
+            (void *)(send_buf + offset_bytes), base_size, ccl::datatype::uint32, 0, comm, stream)
+            .wait();
     }
 
     /* open recv_buf and check its correctness on the device side */
