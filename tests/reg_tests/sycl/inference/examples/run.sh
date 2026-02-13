@@ -271,7 +271,7 @@ done
 popd
 
 algo_names=("ring" "twoshots")
-test_names=("sycl_allreduce_buffer_overflow_test" "sycl_reduce_scatter_buffer_overflow_test")
+test_names=("sycl_allreduce_buffer_overflow_test" "sycl_reduce_scatter_buffer_overflow_test" "sycl_pt2pt_buffer_overflow_test")
 ppns=(2 4)
 thresholds=(0 1000000000)
 
