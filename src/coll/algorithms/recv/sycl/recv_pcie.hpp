@@ -27,7 +27,8 @@ struct Recv {
          T* const peerBuf0[],
          T* const peerBuf1[],
          bool p2p)
-            : workSize(calcWorkSize(output, nelems * sizeof(T))),
+            : workSize(nelems * sizeof(T)),
+              gr(calcAccessGranularity(output)),
               my_rank(my_rank),
               peer_rank(peer_rank),
               transmit(nranks,
@@ -156,31 +157,26 @@ struct Recv {
                 sycl::ext::oneapi::experimental::printf(
                     "wireOff %d, workLeft %ld, wireId %d\n", wireOff, workLeft, wireId_x);
 #endif
-            const_cast<TransmitT*>(&transmit)->runRecv(wireOff, tOff, workLeft, my_rank, peer_rank);
+            const_cast<TransmitT*>(&transmit)->runRecv(wireOff, tOff, workLeft, my_rank, peer_rank, gr);
         }
     }
 
 private:
-    // TODO: buffer plan and start point calc
-    static size_t calcWorkSize(T* output, size_t output_sz) {
-        // Input must be message size align
-        if ((uintptr_t)output % sizeof(message_t) != 0) {
-            //throw std::logic_error("We only support aligned pointer for now");
-            return 0;
+    static AccessGranularity calcAccessGranularity(T* output) {
+        if ((uintptr_t)output % sizeof(message_t) == 0) {
+            // aligned on message_t read by vector
+            return AccessGranularity::Vector;
         }
-
-        auto octSize = divUp(output_sz, sizeof(message_t));
-
-        // predicates granularity
-        if (octSize * sizeof(message_t) != output_sz) {
-            //throw std::logic_error("We don't support non-even divide yet");
-            return 0;
+        else if ((uintptr_t)output % sizeof(T) == 0) {
+            // aligned on underlying type, read by item
+            return AccessGranularity::Item;
         }
-
-        return octSize * sizeof(message_t);
+        // unaligned, read by byte
+        return AccessGranularity::Byte;
     }
 
     ssize_t workSize;
+    AccessGranularity gr;
     int my_rank;
     int peer_rank;
     TransmitT transmit;
