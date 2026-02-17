@@ -101,31 +101,58 @@ ccl::event allreduce_large(const void *send_buf,
     sycl_ptrs_type sycl_ptrs;
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
 
+    // BMG
     if (is_arc_card(ccl::global_data::get().ze_data->devices[0].family) && pair_comm->size() == 1) {
         std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
-        bool is_tmp_used = ccl::global_data::env().sycl_allgatherv_tmp_buf;
+        bool is_tmp_used = ccl::global_data::env().sycl_allreduce_tmp_buf;
         if (is_tmp_used) {
-            CCL_THROW("not implemented\n");
+            LOG_DEBUG("invoking allreduce_large_su_ring_write_no_ipc");
+            auto lambda = [&]<typename T>() {
+                return allreduce_large_su_ring_write_no_ipc<T>(
+                    send_buf, recv_buf, count, dtype, reduction, comm, global_stream, deps);
+            };
+            sycl::event e = invoke_collective_sycl(lambda, dtype);
+            return ccl::event::create_from_native(e);
         }
         else {
-            std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
-            auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
+            std::vector<void *> registered_send_ptrs =
+                comm->get_registered_ptrs(send_buf, count * ccl_dtype.size());
+            std::vector<void *> registered_recv_ptrs =
+                comm->get_registered_ptrs(recv_buf, count * ccl_dtype.size());
+            if (registered_send_ptrs.size() && registered_recv_ptrs.size()) {
+                sycl_ptrs.node_ptrs_rd = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    registered_send_ptrs, comm, node_comm, (void *)send_buf);
+                sycl_ptrs.node_ptrs_wr = get_ipc_ptrs<void, MAX_NODE_RANKS>(
+                    registered_recv_ptrs, comm, node_comm, (void *)recv_buf);
+            }
+            else {
+                std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
+                auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
 
-            sycl_ptrs.node_ptrs_rd =
-                get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm, 0, (void *)send_buf, sched);
-            sycl_ptrs.node_ptrs_wr =
-                get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm, 1, recv_buf, sched);
+                sycl_ptrs.node_ptrs_rd =
+                    get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm, 0, (void *)send_buf, sched);
+                sycl_ptrs.node_ptrs_wr =
+                    get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm, 1, recv_buf, sched);
 
-            delete exchange_entry;
-            delete sched;
+                delete exchange_entry;
+                delete sched;
+            }
+            auto lambda = [&]<typename T>() {
+                return allreduce_large_su_ring<T>(send_buf,
+                                                  recv_buf,
+                                                  count,
+                                                  dtype,
+                                                  reduction,
+                                                  comm,
+                                                  global_stream,
+                                                  sycl_ptrs,
+                                                  deps);
+            };
+            sycl::event e = invoke_collective_sycl(lambda, dtype);
+            return ccl::event::create_from_native(e);
         }
-        auto lambda = [&]<typename T>() {
-            return allreduce_large_su_ring<T>(
-                send_buf, recv_buf, count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);
-        };
-        sycl::event e = invoke_collective_sycl(lambda, dtype);
-        return ccl::event::create_from_native(e);
     }
 
     // use full vector (>= 8 bytes) if buffers are 4 byte aligned
@@ -152,13 +179,11 @@ ccl::event allreduce_large(const void *send_buf,
     }
 
     if (!is_use_tmp) {
-        auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
         std::vector<void *> registered_send_ptrs =
             comm->get_registered_ptrs(send_buf, count * ccl_dtype.size());
         std::vector<void *> registered_recv_ptrs =
             comm->get_registered_ptrs(recv_buf, count * ccl_dtype.size());
         if (registered_send_ptrs.size() && registered_recv_ptrs.size()) {
-            fprintf(stderr, "allreduce pointers are registered \n");
             sycl_ptrs.xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(
                 registered_send_ptrs, comm, even_comm, (void *)send_buf);
             sycl_ptrs.xelink_ptrs_wr = get_ipc_ptrs<void, MAX_GPUS>(
