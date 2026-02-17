@@ -96,7 +96,6 @@ void tests_of_tests() {
     assert(cc == 0x22334455);
 }
 
-
 int sum_reduce_scatter(size_t element_count,
                        size_t offset_bytes,
                        queue &q,
@@ -126,10 +125,9 @@ int sum_reduce_scatter(size_t element_count,
     std::vector<uint8_t> expected_recv_cpu(recv_allocation_size, 0);
 
     // Allocate device buffers
-    uint8_t *send_buf = sycl::aligned_alloc_device<uint8_t>(4 * 1024, 
-        send_allocation_size, q);  // +1 for safety
-    uint8_t *recv_buf = sycl::aligned_alloc_device<uint8_t>(4 * 1024, 
-        recv_allocation_size, q);
+    uint8_t *send_buf =
+        sycl::aligned_alloc_device<uint8_t>(4 * 1024, send_allocation_size, q); // +1 for safety
+    uint8_t *recv_buf = sycl::aligned_alloc_device<uint8_t>(4 * 1024, recv_allocation_size, q);
 
     // Initialize front canary
     for (size_t i = 0; i < offset_bytes; ++i) {
@@ -147,7 +145,8 @@ int sum_reduce_scatter(size_t element_count,
     for (size_t i = 0; i < element_count; ++i) {
         size_t t_offset_bytes = i * sizeof(int32_t) + offset_bytes;
         size_t idx = i + rank * element_count;
-        size_t expected_recv = comm_size + comm_size * comm_size + comm_size * (comm_size - 1) / 2 + idx * comm_size;
+        size_t expected_recv =
+            comm_size + comm_size * comm_size + comm_size * (comm_size - 1) / 2 + idx * comm_size;
 
         write_by_byte<int32_t>(expected_recv_cpu.data(), expected_recv, t_offset_bytes);
     }
@@ -159,31 +158,34 @@ int sum_reduce_scatter(size_t element_count,
         size_t canary_idx = i / sizeof(int32_t);
         size_t current_send_offset = send_canary_offset + i;
         size_t current_recv_offset = recv_canary_offset + i;
-        
+
         if (canary_idx < sizeof(send_canary) / sizeof(send_canary[0])) {
-            write_by_byte<int32_t>(send_buf_cpu.data(), send_canary[canary_idx], current_send_offset);
-            write_by_byte<int32_t>(expected_recv_cpu.data(), recv_canary[canary_idx], current_recv_offset);
+            write_by_byte<int32_t>(
+                send_buf_cpu.data(), send_canary[canary_idx], current_send_offset);
+            write_by_byte<int32_t>(
+                expected_recv_cpu.data(), recv_canary[canary_idx], current_recv_offset);
         }
     }
 
     // Copy data to device
     q.memcpy(send_buf, send_buf_cpu.data(), send_buf_cpu.size()).wait();
     q.memset(recv_buf, static_cast<uint8_t>(0x00), recv_allocation_size).wait();
-    q.memset(recv_buf, static_cast<uint8_t>(0xFF), offset_bytes).wait(); // Initialize front canary with 0xFF
-    q.memcpy(recv_buf + offset_bytes+ recv_main_data_bytes, recv_canary, canary_size_bytes).wait();
+    q.memset(recv_buf, static_cast<uint8_t>(0xFF), offset_bytes)
+        .wait(); // Initialize front canary with 0xFF
+    q.memcpy(recv_buf + offset_bytes + recv_main_data_bytes, recv_canary, canary_size_bytes).wait();
 
     // Execute reduce scatter
     auto attr = ccl::create_operation_attr<ccl::reduce_scatter_attr>();
 
-    ccl::reduce_scatter(
-        (void *)(send_buf + offset_bytes),
-        (void *)(recv_buf + offset_bytes),
-        element_count,
-        ccl::datatype::int32,
-        ccl::reduction::sum,
-        comm,
-        stream,
-        attr).wait();
+    ccl::reduce_scatter((void *)(send_buf + offset_bytes),
+                        (void *)(recv_buf + offset_bytes),
+                        element_count,
+                        ccl::datatype::int32,
+                        ccl::reduction::sum,
+                        comm,
+                        stream,
+                        attr)
+        .wait();
 
     // Copy result back to host
     q.memcpy(recv_buf_cpu.data(), recv_buf, recv_buf_cpu.size()).wait();
@@ -195,11 +197,11 @@ int sum_reduce_scatter(size_t element_count,
         for (i = 0; i < recv_allocation_size; ++i) {
             int32_t received = recv_buf_cpu[i];
             int32_t expected = expected_recv_cpu[i];
-            if(received != expected){
+            if (received != expected) {
                 std::cout << "Size " << element_count << ", offset bytes " << offset_bytes
-                            << " failure at idx [" << i << "], element [" << i / sizeof(int32_t)
-                            << "]; found [" << std::hex << received << "] instead of [" << expected
-                            << "]" << std::endl;
+                          << " failure at idx [" << i << "], element [" << i / sizeof(int32_t)
+                          << "]; found [" << std::hex << received << "] instead of [" << expected
+                          << "]" << std::endl;
                 std::cout << "FAILED\n";
                 ret = 1;
                 break;
@@ -207,7 +209,9 @@ int sum_reduce_scatter(size_t element_count,
         }
 
         if (i == recv_allocation_size) {
-            std::cout << "element_count " << element_count << ", offset bytes " << offset_bytes << std::endl << "PASSED\n";
+            std::cout << "element_count " << element_count << ", offset bytes " << offset_bytes
+                      << std::endl
+                      << "PASSED\n";
         }
         else if (rank == 0) {
             // dump buffer
@@ -216,7 +220,7 @@ int sum_reduce_scatter(size_t element_count,
                 std::cout << std::hex << (int)recv_buf_cpu[t] << " ";
             }
             std::cout << std::endl;
-        } 
+        }
     }
 
     sycl::free(send_buf, q);

@@ -296,10 +296,10 @@ public:
     }
 
     inline void runReduceScatter(size_t inputOffset,
-                            size_t tStep,
-                            ssize_t workLeft,
-                            ssize_t workSizeData,
-                            AccessGranularity gr) {
+                                 size_t tStep,
+                                 ssize_t workLeft,
+                                 ssize_t workSizeData,
+                                 AccessGranularity gr) {
         if (workLeft <= 0) {
             ProtoT::sbarrier_signal_compat(p2p);
             for (uint32_t i = 1; i < nRanks - 1; ++i) {

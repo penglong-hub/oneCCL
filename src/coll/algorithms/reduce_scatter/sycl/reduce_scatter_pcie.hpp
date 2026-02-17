@@ -31,20 +31,20 @@ struct ReduceScatter {
                   T* const peerBuf0[],
                   T* const peerBuf1[],
                   bool p2p)
-                : gr(calcAccessGranularity(input, output, nelems)),
-                  workSize(nelems * sizeof(T)),
-                  transmit(nranks,
-                           input,
-                           output,
-                           NULL,
-                           scatterBuf,
-                           gatherBuf,
-                           peerBuf0,
-                           peerBuf1,
-                           workSize,
-                           rank,
-                           seqNo,
-                           p2p) {}
+            : gr(calcAccessGranularity(input, output, nelems)),
+              workSize(nelems * sizeof(T)),
+              transmit(nranks,
+                       input,
+                       output,
+                       NULL,
+                       scatterBuf,
+                       gatherBuf,
+                       peerBuf0,
+                       peerBuf1,
+                       workSize,
+                       rank,
+                       seqNo,
+                       p2p) {}
 
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
     static int stage2Verify(T* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
@@ -135,7 +135,7 @@ struct ReduceScatter {
 
         for (size_t gOff = 0, tOff = 0; gOff < workSize; gOff += loopSize, ++tOff) {
             auto wireOff = wireId_x * ProtoT::wireCapacity + gOff;
-            
+
             ssize_t workLeft = workSize - wireOff;
 #if defined(__enable_device_verbose__)
             if (local_id == 0)
@@ -154,8 +154,7 @@ struct ReduceScatter {
 
 private:
     static AccessGranularity calcAccessGranularity(T* input, T* output, size_t count) {
-        if ((uintptr_t)input % sizeof(message_t) == 0 &&
-            (uintptr_t)output % sizeof(message_t) == 0) {
+        if ((uintptr_t)input % sizeof(message_t) == 0 && (uintptr_t)output % sizeof(message_t) == 0) {
             // aligned on message_t read by vector
             return AccessGranularity::Vector;
         }
