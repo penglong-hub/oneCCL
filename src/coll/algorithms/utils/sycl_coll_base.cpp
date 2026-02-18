@@ -1076,6 +1076,10 @@ sycl::event sycl_average(sycl::queue &q,
 }
 
 bool check_mpi_supports_rdma() {
+    if (ccl::global_data::env().atl_transport != ccl_atl_mpi) {
+        // ofi collective only supports host memory
+        return false;
+    }
     auto lib_attr = atl_mpi_ctx::get_lib_attr();
     if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_IMPI && lib_attr.hmem == 1) {
         const char *env_val = getenv("I_MPI_OFFLOAD");

@@ -246,6 +246,7 @@ public:
     size_t sycl_allgatherv_scaleout_threshold;
     std::string sycl_allgatherv_scaleout_algo;
     size_t sycl_allgatherv_ll_threshold;
+    bool sycl_allgatherv_ll_enable;
     bool sycl_allgatherv_scaleout_overlap;
     size_t sycl_allgatherv_scaleout_comm_size;
     size_t sycl_allgatherv_overlap_buf_size;
