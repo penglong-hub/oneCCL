@@ -6,6 +6,10 @@
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/transmit/transmit.hpp"
 
+#ifdef CCL_ENABLE_UMF
+#include "umf/ipc.hpp"
+#endif
+
 // sync_ptrs is used for counting in local kernel_barrier
 static ccl_kernel_barrier_data kernel_barrier_data;
 static ccl_kernel_barrier_data thread_kernel_barrier_data;
@@ -297,7 +301,13 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         constexpr int num_slots = ccl_comm_barrier_data::slots;
         const size_t ptr_count = num_slots * sub_comms.size();
         size_t *ptrs0;
-        if (node_comm->get_topo_manager().has_p2p_access()) {
+#ifdef CCL_ENABLE_UMF
+        if (ccl::global_data::env().umf_enable && node_comm->get_topo_manager().has_p2p_access()) {
+            ptrs0 = static_cast<size_t *>(umf_alloc_device(q, ptr_count * sizeof(size_t)));
+        }
+        else
+#endif
+            if (node_comm->get_topo_manager().has_p2p_access()) {
             ptrs0 = sycl::malloc_device<size_t>(ptr_count, q);
         }
         else {
@@ -306,7 +316,13 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         q.memset(ptrs0, 0, ptr_count * sizeof(size_t)).wait();
 
         size_t *ptrs1;
-        if (node_comm->get_topo_manager().has_p2p_access()) {
+#ifdef CCL_ENABLE_UMF
+        if (ccl::global_data::env().umf_enable && node_comm->get_topo_manager().has_p2p_access()) {
+            ptrs1 = static_cast<size_t *>(umf_alloc_device(q, ptr_count * sizeof(size_t)));
+        }
+        else
+#endif
+            if (node_comm->get_topo_manager().has_p2p_access()) {
             ptrs1 = sycl::malloc_device<size_t>(ptr_count, q);
         }
         else {
@@ -331,7 +347,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             // allocate sync_ptrs for local kernel barrier
             size_t *sync_ptrs;
-            if (node_comm->get_topo_manager().has_p2p_access()) {
+#ifdef CCL_ENABLE_UMF
+            if (ccl::global_data::env().umf_enable &&
+                node_comm->get_topo_manager().has_p2p_access()) {
+                sync_ptrs = static_cast<size_t *>(
+                    umf_alloc_device(q, ccl_kernel_barrier_data::slots * sizeof(size_t)));
+            }
+            else
+#endif
+                if (node_comm->get_topo_manager().has_p2p_access()) {
                 sync_ptrs = sycl::malloc_device<size_t>(ccl_kernel_barrier_data::slots, q);
             }
             else {
@@ -361,7 +385,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
             tmp_buf_size_per_rank = (tmp_buf_size_per_rank_orig / align_bytes) * align_bytes;
 
             char *tmp_buf;
-            if (node_comm->get_topo_manager().has_p2p_access()) {
+#ifdef CCL_ENABLE_UMF
+            if (ccl::global_data::env().umf_enable &&
+                node_comm->get_topo_manager().has_p2p_access()) {
+                tmp_buf = static_cast<char *>(umf_alloc_device_aligned(
+                    q, CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count));
+            }
+            else
+#endif
+                if (node_comm->get_topo_manager().has_p2p_access()) {
                 tmp_buf = sycl::aligned_alloc_device<char>(
                     CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count, q);
             }
@@ -392,7 +424,8 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                       ccl_tmp_bufs::buf_count);
         }
 
-        node_comm->allocate_buffers(q, node_comm->get_topo_manager().has_p2p_access());
+        node_comm->allocate_buffers(
+            q, node_comm->get_topo_manager().has_p2p_access(), ccl::global_data::env().umf_enable);
 
         for (int i = 0; i < ccl_tmp_bufs::buf_count; i++) {
             ipc_ptrs.push_back(node_comm->get_tmp_buf(i));
@@ -672,7 +705,13 @@ void coll_initExt(ccl_comm *comm,
         constexpr int num_slots = ccl_comm_barrier_data::slots;
         const size_t ptr_count = num_slots * sub_comms.size();
         size_t *ptrs0;
-        if (node_comm->get_topo_manager().has_p2p_access()) {
+#ifdef CCL_ENABLE_UMF
+        if (ccl::global_data::env().umf_enable && node_comm->get_topo_manager().has_p2p_access()) {
+            ptrs0 = static_cast<size_t *>(umf_alloc_device(q, ptr_count * sizeof(size_t)));
+        }
+        else
+#endif
+            if (node_comm->get_topo_manager().has_p2p_access()) {
             ptrs0 = sycl::malloc_device<size_t>(ptr_count, q);
         }
         else {
@@ -681,7 +720,13 @@ void coll_initExt(ccl_comm *comm,
         q.memset(ptrs0, 0, ptr_count * sizeof(size_t)).wait();
 
         size_t *ptrs1;
-        if (node_comm->get_topo_manager().has_p2p_access()) {
+#ifdef CCL_ENABLE_UMF
+        if (ccl::global_data::env().umf_enable && node_comm->get_topo_manager().has_p2p_access()) {
+            ptrs1 = static_cast<size_t *>(umf_alloc_device(q, ptr_count * sizeof(size_t)));
+        }
+        else
+#endif
+            if (node_comm->get_topo_manager().has_p2p_access()) {
             ptrs1 = sycl::malloc_device<size_t>(ptr_count, q);
         }
         else {
@@ -702,7 +747,15 @@ void coll_initExt(ccl_comm *comm,
 
             // allocate sync_ptrs for local kernel barrier
             size_t *sync_ptrs;
-            if (node_comm->get_topo_manager().has_p2p_access()) {
+#ifdef CCL_ENABLE_UMF
+            if (ccl::global_data::env().umf_enable &&
+                node_comm->get_topo_manager().has_p2p_access()) {
+                sync_ptrs = static_cast<size_t *>(
+                    umf_alloc_device(q, ccl_kernel_barrier_data::slots * sizeof(size_t)));
+            }
+            else
+#endif
+                if (node_comm->get_topo_manager().has_p2p_access()) {
                 sync_ptrs = sycl::malloc_device<size_t>(ccl_kernel_barrier_data::slots, q);
             }
             else {
@@ -732,7 +785,15 @@ void coll_initExt(ccl_comm *comm,
             tmp_buf_size_per_rank = (tmp_buf_size_per_rank_orig / align_bytes) * align_bytes;
 
             char *tmp_buf;
-            if (node_comm->get_topo_manager().has_p2p_access()) {
+#ifdef CCL_ENABLE_UMF
+            if (ccl::global_data::env().umf_enable &&
+                node_comm->get_topo_manager().has_p2p_access()) {
+                tmp_buf = static_cast<char *>(umf_alloc_device_aligned(
+                    q, CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count));
+            }
+            else
+#endif
+                if (node_comm->get_topo_manager().has_p2p_access()) {
                 tmp_buf = sycl::aligned_alloc_device<char>(
                     CCL_REG_MSG_ALIGNMENT, tmp_buf_size * tmp_bufs_count, q);
             }
@@ -752,7 +813,8 @@ void coll_initExt(ccl_comm *comm,
             comm_large_tmp_bufs.tmp_bufs[i] = thread_tmp_bufs[i];
         }
 
-        node_comm->allocate_buffers(q, node_comm->get_topo_manager().has_p2p_access());
+        node_comm->allocate_buffers(
+            q, node_comm->get_topo_manager().has_p2p_access(), ccl::global_data::env().umf_enable);
 
         // set up temp buf to be used for small collectives
         const int small_buf_ipc_idx = ipc_ptrs.size();
@@ -1045,6 +1107,10 @@ sycl::event sycl_average(sycl::queue &q,
 }
 
 bool check_mpi_supports_rdma() {
+    if (ccl::global_data::env().atl_transport != ccl_atl_mpi) {
+        // ofi collective only supports host memory
+        return false;
+    }
     auto lib_attr = atl_mpi_ctx::get_lib_attr();
     if (lib_attr.type == atl_mpi_ctx::ATL_MPI_LIB_IMPI && lib_attr.hmem == 1) {
         const char *env_val = getenv("I_MPI_OFFLOAD");

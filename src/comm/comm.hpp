@@ -8,6 +8,7 @@
 #include "comm/atl_tag.hpp"
 #include "common/log/log.hpp"
 #include "common/stream/stream.hpp"
+
 #include "common/utils/tree.hpp"
 #include "common/utils/utils.hpp"
 #include "oneapi/ccl/types.hpp"
@@ -30,6 +31,9 @@
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/consts.hpp"
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
+#ifdef CCL_ENABLE_UMF
+#include "umf/ipc.hpp"
+#endif
 #include "types_generator_defines.hpp"
 #include "topology/topo_manager.hpp"
 #include "unordered_coll/unordered_coll.hpp"
@@ -261,7 +265,6 @@ struct alignas(CACHELINE_SIZE) ccl_large_tmp_bufs {
 
 class alignas(CACHELINE_SIZE) ccl_tmp_bufs {
 public:
-    uint32_t allocation_counter = 0; // TODO only temp
     ccl_tmp_bufs() {
         set_ptrs_to_null();
     }
@@ -274,13 +277,30 @@ public:
         if (this->free_q) {
             sycl::queue& free_q_ref = *this->free_q.get();
 
-            // sycl::free accepts nullptr, no need to check
-            sycl::free(tmp_bufs[0], free_q_ref);
-            sycl::free(tmp_bufs_gpu[0], free_q_ref);
-            sycl::free(tmp_bufs_gpu_index, free_q_ref);
-            sycl::free(tmp_bufs_gpu_secondary_index, free_q_ref);
-            sycl::free(gpu_pattern_data.ll_pattern_data_internal, free_q_ref);
-
+#ifdef CCL_ENABLE_UMF
+            if (umf_allocated) {
+                // Free memory allocated via UMF
+                if (tmp_bufs[0])
+                    umf_free(tmp_bufs[0]);
+                if (tmp_bufs_gpu[0])
+                    umf_free(tmp_bufs_gpu[0]);
+                if (tmp_bufs_gpu_index)
+                    umf_free(tmp_bufs_gpu_index);
+                if (tmp_bufs_gpu_secondary_index)
+                    umf_free(tmp_bufs_gpu_secondary_index);
+                if (gpu_pattern_data.ll_pattern_data_internal)
+                    umf_free(gpu_pattern_data.ll_pattern_data_internal);
+            }
+            else
+#endif
+            {
+                // sycl::free accepts nullptr, no need to check
+                sycl::free(tmp_bufs[0], free_q_ref);
+                sycl::free(tmp_bufs_gpu[0], free_q_ref);
+                sycl::free(tmp_bufs_gpu_index, free_q_ref);
+                sycl::free(tmp_bufs_gpu_secondary_index, free_q_ref);
+                sycl::free(gpu_pattern_data.ll_pattern_data_internal, free_q_ref);
+            }
             set_ptrs_to_null();
         }
         else if (tmp_bufs[0] || tmp_bufs_gpu[0] || tmp_bufs_gpu_index ||
@@ -302,15 +322,24 @@ public:
         return tmp_bufs_gpu_secondary_index;
     }
 
-    void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
-        allocation_counter++;
+    void allocate_buffers(sycl::queue& q, bool tmp_in_device, bool umf_enable = false) {
         this->free_q = std::make_shared<sycl::queue>(q);
         sycl::queue& q_ref = *this->free_q.get();
 
         char* tmp_buf = nullptr;
         char* tmp_buf_gpu = nullptr;
 
-        if (tmp_in_device) {
+#ifdef CCL_ENABLE_UMF
+        if (umf_enable && tmp_in_device) {
+            this->umf_allocated = true;
+            tmp_buf = static_cast<char*>(umf_alloc_device_aligned(
+                q_ref, CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count));
+            tmp_buf_gpu = static_cast<char*>(umf_alloc_device_aligned(
+                q_ref, CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count));
+        }
+        else
+#endif
+            if (tmp_in_device) {
             tmp_buf = sycl::aligned_alloc_device<char>(
                 CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q_ref);
             tmp_buf_gpu = sycl::aligned_alloc_device<char>(
@@ -324,17 +353,35 @@ public:
                 CCL_REG_MSG_ALIGNMENT, ccl_tmp_bufs::buf_size * ccl_tmp_bufs::buf_count, q_ref);
         }
 
-        int* tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q_ref);
-        int* tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q_ref);
+        int* tmp_bufs_gpu_index;
+        int* tmp_bufs_gpu_secondary_index;
+#ifdef CCL_ENABLE_UMF
+        if (umf_enable && tmp_in_device) {
+            tmp_bufs_gpu_index = static_cast<int*>(umf_alloc_device(q_ref, sizeof(int)));
+            tmp_bufs_gpu_secondary_index = static_cast<int*>(umf_alloc_device(q_ref, sizeof(int)));
+        }
+        else
+#endif
+        {
+            tmp_bufs_gpu_index = sycl::malloc_device<int>(1, q_ref);
+            tmp_bufs_gpu_secondary_index = sycl::malloc_device<int>(1, q_ref);
+        }
 
         auto t = q_ref.memset(tmp_bufs_gpu_index, 0, sizeof(*tmp_bufs_gpu_index));
         q_ref.memset(tmp_bufs_gpu_secondary_index, 0, sizeof(*tmp_bufs_gpu_secondary_index), t)
             .wait();
 
-        // this->gpu_pattern_data.tmp_pattern_counter = sycl::malloc_device<ll_pattern_t>(1, q_ref);
-        // this->gpu_pattern_data.pattern_array = sycl::malloc_device<ll_storage_pattern_t>(ARC_MAX_NUM + 1, q_ref);
-        this->gpu_pattern_data.ll_pattern_data_internal =
-            sycl::malloc_device<LLPatternDataInternal>(ARC_MAX_NUM + 1, q_ref);
+#ifdef CCL_ENABLE_UMF
+        if (umf_enable) {
+            this->gpu_pattern_data.ll_pattern_data_internal =
+                static_cast<LLPatternDataInternal*>(umf_alloc_device(q_ref, sizeof(LLPatternDataInternal)));
+        }
+        else
+#endif
+        {
+            this->gpu_pattern_data.ll_pattern_data_internal =
+                sycl::malloc_device<LLPatternDataInternal>(1, q_ref);
+        }
         LLPatternData temp_gpu_pattern_data = this->gpu_pattern_data;
 
         q_ref
@@ -420,6 +467,7 @@ private:
     LLPatternData gpu_pattern_data;
 
     int index = 0;
+    bool umf_allocated = false;
 };
 
 class alignas(CACHELINE_SIZE) ccl_scaleout_host_bufs {
@@ -568,8 +616,8 @@ public:
         return m_tmp_buf.get_all_tmp_bufs_gpu(is_next);
     }
 
-    void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
-        m_tmp_buf.allocate_buffers(q, tmp_in_device);
+    void allocate_buffers(sycl::queue& q, bool tmp_in_device, bool umf_enable = false) {
+        m_tmp_buf.allocate_buffers(q, tmp_in_device, umf_enable);
     }
 
     int* get_tmp_buf_idx() {
@@ -970,8 +1018,8 @@ public:
         comm_impl->set_barrier_ptrs(ptrs0, ptrs1, count);
     }
 
-    void allocate_buffers(sycl::queue& q, bool tmp_in_device) {
-        comm_impl->allocate_buffers(q, tmp_in_device);
+    void allocate_buffers(sycl::queue& q, bool tmp_in_device, bool umf_enable = false) {
+        comm_impl->allocate_buffers(q, tmp_in_device, umf_enable);
     }
 
     void* get_tmp_buf(int idx) const {

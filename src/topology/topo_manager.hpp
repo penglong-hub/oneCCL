@@ -233,6 +233,12 @@ private:
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     void ze_base_init(const std::shared_ptr<ccl::device>& device,
                       const std::shared_ptr<ccl::context>& context);
+    // for MT:
+    void ze_base_init(int size,
+                      int rank,
+                      int global_current_id,
+                      const std::shared_ptr<ccl::device>& device,
+                      const std::shared_ptr<ccl::context>& context);
     bool oversubscription_detected(const ze_rank_info_vec_t& ze_rank_infos,
                                    const host_info_vec_t& host_infos);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE

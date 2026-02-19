@@ -282,10 +282,7 @@ static bool do_fallback_to_scheduler(size_t size) {
     const bool is_esimd_enabled = false;
 #endif // CCL_ENABLE_ESIMD
     bool is_above_threshold = size > ccl::global_data::env().sycl_allreduce_scaleout_threshold;
-    bool exception_cases =
-        is_esimd_enabled || (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
-                             (ccl::global_data::env().sycl_allreduce_scaleout_algo == "auto" ||
-                              ccl::global_data::env().sycl_allreduce_scaleout_algo == "direct"));
+    bool exception_cases = is_esimd_enabled;
     return is_above_threshold || exception_cases;
 }
 
@@ -482,6 +479,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
     auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
     ccl_comm* node_comm = global_comm->get_node_comm().get();
     ccl_comm* r2r_comm = global_comm->get_r2r_comm().get();
+    int rank = global_comm->rank();
 
     const int last_node_comm_rank = node_comm->size() - 1;
 
@@ -593,9 +591,11 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             }
 
             sycl_allreduce_tune_attr scaleout_tune_attr = { allreduce_scaleout_algo::direct };
+            /*
             // OFI transport use ring because no direct
             if (ccl::global_data::env().atl_transport == ccl_atl_ofi)
                 scaleout_tune_attr.algo = allreduce_scaleout_algo::ring;
+*/
 
             ev = allreduce_scaleout_sycl(q,
                                          (char*)send_buf + displ,
@@ -651,8 +651,18 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                      ? counts_per_rank + remainder_count
                                      : counts_per_rank;
 
+        //#define PRINT_TIMING
+
+#ifdef PRINT_TIMING
+        q.wait();
+        cpu_timer<1> ctimer;
+#endif // PRINT_TIMING
+
         // scale-up reduce-scatter phase
         if (node_comm->size() > 1) {
+#ifdef PRINT_TIMING
+            ctimer.start(0);
+#endif // PRINT_TIMING
             ev = allreduce_sycl_multi_node_rs_phase(q,
                                                     (char*)send_buf + displ,
                                                     recv_rank_ptr,
@@ -671,6 +681,18 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                 // fallback
                 return ev;
             }
+#ifdef PRINT_TIMING
+            ev.wait();
+            q.wait(); // for multiple kernels with out-of-order queue
+            ctimer.stop(0);
+            fprintf(
+                stderr,
+                "[%d] allreduce_sycl_multi_node_rs_phase takes %f us on data: counts_per_rank: %ld displ: %ld\n",
+                rank,
+                ctimer.get_us(0),
+                counts_per_rank,
+                displ);
+#endif // PRINT_TIMING
 
             evs.clear();
             evs.push_back(std::move(ev));
@@ -697,6 +719,9 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             void* scaleout_send_ptr =
                 node_comm->size() > 1 ? recv_rank_ptr : (char*)send_buf + displ;
             bool original_deps = node_comm->size() == 1 ? (evs.size() == 0) : false;
+#ifdef PRINT_TIMING
+            ctimer.start(0);
+#endif // PRINT_TIMING
             ev = allreduce_scaleout_sycl(q,
                                          scaleout_send_ptr,
                                          recv_rank_ptr,
@@ -713,6 +738,16 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                 LOG_INFO("allreduce_sycl scaleout was not done -- falling back");
                 return ev;
             }
+#ifdef PRINT_TIMING
+            ev.wait();
+            q.wait(); // for multiple kernels with out-of-order queue
+            ctimer.stop(0);
+            fprintf(stderr,
+                    "[%d] allreduce_scaleout_sycl takes %f us on data: scaleout_counts,: %ld \n",
+                    rank,
+                    ctimer.get_us(0),
+                    scaleout_counts);
+#endif // PRINT_TIMING
 
             if (reduction == ccl::reduction::avg) {
                 // set dependencies
@@ -735,7 +770,10 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             evs.clear();
             evs.push_back(std::move(ev));
 
-            // scale-up allgatherv phase
+#ifdef PRINT_TIMING
+            ctimer.start(0);
+#endif // PRINT_TIMING \
+    // scale-up allgatherv phase
             ev = allreduce_sycl_multi_node_ag_phase(q,
                                                     recv_rank_ptr,
                                                     (char*)recv_buf + displ,
@@ -753,6 +791,17 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                 LOG_INFO("allreduce_sycl allgatherv phase was not done -- falling back");
                 return ev;
             }
+#ifdef PRINT_TIMING
+            ev.wait();
+            q.wait(); // for multiple kernels with out-of-order queue
+            ctimer.stop(0);
+            fprintf(
+                stderr,
+                "[%d] allreduce_sycl_multi_node_ag_phase takes %f us on data: counts_per_rank: %ld \n",
+                rank,
+                ctimer.get_us(0),
+                counts_per_rank);
+#endif // PRINT_TIMING
         }
 
         if (i < nchunks - 1) {
