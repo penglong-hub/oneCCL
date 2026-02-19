@@ -328,6 +328,11 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             create_copy_engine_queues(q);
 
+            if (is_arc) {
+                //avoid using atomics: not supported for Arc
+                ccl::global_data::env().sycl_ccl_barrier = 1;
+            }
+
             // allocate sync_ptrs for local kernel barrier
             size_t *sync_ptrs;
 #ifdef CCL_ENABLE_UMF
@@ -714,9 +719,17 @@ void coll_initExt(ccl_comm *comm,
                                       ptrs1, ptrs1 + num_slots, ptrs1 + 2 * num_slots
 
         };
+
+        bool is_arc = is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()));
+
         // do one-time initializations
         if (is_thread_initial_invocation) {
             is_thread_initial_invocation = false;
+
+            if (is_arc) {
+                //avoid using atomics: not supported for Arc
+                ccl::global_data::env().sycl_ccl_barrier = 1;
+            }
 
             // allocate sync_ptrs for local kernel barrier
             size_t *sync_ptrs;
@@ -743,8 +756,7 @@ void coll_initExt(ccl_comm *comm,
 
             //set up temp buf to be used for large collectives
             // WA : use smaller tmp buffer for client GPUs
-            if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device())) &&
-                ccl::global_data::env().sycl_tmp_buf_size == 3 * 128 * 1024 * 1024) {
+            if (is_arc && ccl::global_data::env().sycl_tmp_buf_size == 3 * 128 * 1024 * 1024) {
                 ccl::global_data::env().sycl_tmp_buf_size =
                     tmp_bufs_count * calculate_ll_buf_size(q);
                 LOG_DEBUG("MT: Allocate LL ring buffer of size: ",
