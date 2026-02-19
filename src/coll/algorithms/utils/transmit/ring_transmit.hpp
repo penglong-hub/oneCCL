@@ -318,7 +318,7 @@ public:
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
 
-        uint32_t p_idx = nRanks - 1;
+        int p_idx = -1;
         int peer = (rank + nRanks + p_idx) % nRanks;
 
         // Step 0
