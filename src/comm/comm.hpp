@@ -385,8 +385,8 @@ public:
 
 #ifdef CCL_ENABLE_UMF
         if (umf_enable) {
-            this->gpu_pattern_data.ll_pattern_data_internal =
-                static_cast<LLPatternDataInternal*>(umf_alloc_device(q_ref, sizeof(LLPatternDataInternal)));
+            this->gpu_pattern_data.ll_pattern_data_internal = static_cast<LLPatternDataInternal*>(
+                umf_alloc_device(q_ref, sizeof(LLPatternDataInternal)));
         }
         else
 #endif
