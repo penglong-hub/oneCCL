@@ -137,7 +137,9 @@ struct LLPatternData {
         //     "type %u, own_rank: %u, peer_rank: %u, nSteps: %u, tmp: %ld\n",
         //  type, own_rank, peer_rank, nSteps, tmp);
 
-        ll_pattern_data_internal->tmp_pattern_counter = tmp;
+        if (it.get_global_linear_id() == 0) {
+            ll_pattern_data_internal->tmp_pattern_counter = tmp;
+        }
         update_rt_pattern(
             it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, peer_rank, tmp, nSteps);
     }
@@ -185,7 +187,12 @@ private:
             // CCL_ASSERT(nSteps <= mask);
             uint32_t counter = pattern & mask;
             counter = (counter + nSteps) & mask;
-            ll_pattern_data_internal->pattern_array[ARC_MAX_NUM] = counter;
+            // only one thread should handle the pattern
+            // this only works because we have a single subgroup:
+            // one subgroup -> no races between subgroups
+            if (it.get_global_linear_id() == 0) {
+                ll_pattern_data_internal->pattern_array[ARC_MAX_NUM] = counter;
+            }
             new_pattern = (counter & mask) | (1U << (32 - 1));
         }
         else if (type == pattern_type::send || type == pattern_type::recv) {
@@ -196,7 +203,12 @@ private:
             counter = (counter + nSteps) & mask;
             // cannot be called within a kernel, left for reference
             // CCL_THROW_IF_NOT(peer_rank < ARC_MAX_NUM, "invalid rank: ", peer_rank);
-            ll_pattern_data_internal->pattern_array[peer_rank] = counter;
+            // only one thread should handle the pattern
+            // this only works because we have a single subgroup:
+            // one subgroup -> no races between subgroups
+            if (it.get_global_linear_id() == 0) {
+                ll_pattern_data_internal->pattern_array[peer_rank] = counter;
+            }
             new_pattern = (counter & mask) | (1U << (32 - 1));
         }
         rt_check_pattern(it, barrier_data, pattern, new_pattern, ipcbuf0, ipcbuf1, tmp_buf_size);
