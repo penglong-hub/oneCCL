@@ -51,11 +51,6 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
 
     // for ARC GPUs to do ring RT256
     if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()))) {
-        if (!is_aligned(send_buf, recv_buf, recv_count, ccl_dtype.size(), 4) ||
-            ccl::global_data::env().sycl_enable_arc_allreduce) {
-            done = false;
-            return e;
-        }
 #ifdef CCL_ENABLE_ITT
         ccl::profile::itt::task_begin("reduce_scatter_rt_ring", "recv_size", recv_count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
