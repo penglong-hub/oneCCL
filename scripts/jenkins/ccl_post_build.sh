@@ -14,7 +14,6 @@ JFCST_DEV="jfcst-dev.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace
 AURORA_PVC="a21-surrogate4.hpe.jf.intel.com /home/sys_ctlab/workspace/workspace/"
 ORPRE_LRZ="orpre-lrz.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
 ORPRE_DNP_SLES="orpre-dnp-sles.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
-ANBHSCSR="anbhscsr.an.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
 ANBHSCSR2="anbhscsr2.an.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
 ORPRE_DNP_SMC="orpre-smc-sles.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
 ORPRE_DNP_CI="orpre-dnp-ci.jf.intel.com /home/sys_oneccl/cloudbees/workspace/workspace"
@@ -82,7 +81,7 @@ then
 else
     for build_type in "release" "debug"
     do
-        for cluster in "${JFCST_DEV}" "${ORPRE_LRZ}" "${ORPRE_DNP_SLES}" "${ORPRE_DNP_SMC}" "${ORPRE_DNP_CI}" "${ORPRE_PVC_GRP}" "${ANBHSCSR}" "${ANBHSCSR2}"
+        for cluster in "${JFCST_DEV}" "${ORPRE_LRZ}" "${ORPRE_DNP_SLES}" "${ORPRE_DNP_SMC}" "${ORPRE_DNP_CI}" "${ORPRE_PVC_GRP}" "${ANBHSCSR2}"
         do
             host=$(echo ${cluster} | awk '{print $1}')
             workspace=$(echo ${cluster} | awk '{print $2}')
