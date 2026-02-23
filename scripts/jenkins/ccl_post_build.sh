@@ -81,7 +81,7 @@ then
 else
     for build_type in "release" "debug"
     do
-        for cluster in "${JFCST_DEV}" "${ORPRE_LRZ}" "${ORPRE_DNP_SLES}" "${ORPRE_DNP_SMC}" "${ORPRE_DNP_CI}" "${ORPRE_PVC_GRP}" "${ANBHSCSR}" "${ANBHSCSR2}"
+        for cluster in "${JFCST_DEV}" "${ORPRE_LRZ}" "${ORPRE_DNP_SLES}" "${ORPRE_DNP_SMC}" "${ORPRE_DNP_CI}" "${ORPRE_PVC_GRP}" "${ANBHSCSR2}"
         do
             host=$(echo ${cluster} | awk '{print $1}')
             workspace=$(echo ${cluster} | awk '{print $2}')
