@@ -121,10 +121,6 @@ struct AllReduce {
                           peerbuf0,
                           peerbuf1,
                           p2p);
-        if (offload.workSizeData.workSize == 0) {
-            done = false;
-            return e1;
-        }
         done = true;
 
         auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
