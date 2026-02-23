@@ -1,5 +1,7 @@
 #include "coll/algorithms/alltoall/sycl/alltoall_sycl.hpp"
 #include "coll/algorithms/alltoall/sycl/alltoall_ll256.hpp"
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/algorithms/utils/transmit/transmit.hpp"
 
 namespace ccl {
 namespace v1 {
@@ -43,11 +45,73 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
         return ccl::event::create_from_native(sycl_e);
     }
 
+    // PCIe ring LL256
     if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device())) &&
-        ccl::global_data::env().sycl_enable_arc_alltoall_ll) {
+        ccl::global_data::env().sycl_alltoall_tmp_buf) {
         ccl::event e;
+        if (!ccl::global_data::env().sycl_enable_arc_alltoall_ll) {
+            int node_size = comm->size();
+            const int chunk_size = ccl::global_data::env().sycl_alltoall_chunking_threshold;
+            size_t max_pack_count;
+
+            if (send_buf != recv_buf) {
+                q.memcpy((char*)recv_buf + rank * count * ccl_dtype.size(),
+                         (char*)send_buf + rank * count * ccl_dtype.size(),
+                         count * ccl_dtype.size());
+            }
+
+            if (chunk_size == 0 || count * ccl_dtype.size() <= chunk_size) {
+                max_pack_count = count;
+            }
+            else {
+                max_pack_count = chunk_size;
+                int typesize = std::max(4, (int)ccl_dtype.size());
+                max_pack_count = max_pack_count / typesize * typesize;
+                max_pack_count = max_pack_count / ccl_dtype.size();
+                CCL_ASSERT(max_pack_count > 0);
+            }
+            size_t send_offset = 0;
+            int nchunks = divUp(count, max_pack_count);
+            for (int iter = 0; iter < nchunks; iter++) {
+                int pack_count = (iter < nchunks - 1) ? max_pack_count : count - send_offset;
+                std::vector<size_t> offsets(node_size);
+                for (int i = 0; i < node_size; i++) {
+                    offsets[i] = i * count * ccl_dtype.size();
+                }
+#ifdef CCL_ENABLE_ITT
+                ccl::profile::itt::task_begin(
+                    "alltoall_ll", "send_size", pack_count * ccl_dtype.size());
+#endif // CCL_ENABLE_ITT
+                LOG_DEBUG("invoking alltoall LL256 kernel alltoall_ll, count:",
+                          pack_count,
+                          " datatype: ",
+                          dtype);
+                e = alltoall_ll((char*)send_buf + send_offset * ccl_dtype.size(),
+                                (char*)recv_buf + send_offset * ccl_dtype.size(),
+                                pack_count,
+                                offsets,
+                                dtype,
+                                comm,
+                                global_stream,
+                                deps,
+                                done);
+                if (!done)
+                    break;
+                send_offset += pack_count;
+            } // for nchunks
+#ifdef CCL_ENABLE_ITT
+            ccl::profile::itt::task_end();
+#endif // CCL_ENABLE_ITT
+            if (done) {
+                LOG_DEBUG(
+                    "invoking alltoall LL256 kernel, count:", count, " datatype: ", dtype, " done");
+                return e;
+            }
+        }
+
         size_t dt_sz = ccl_dtype.size();
         if (((count * dt_sz) % LS_SZ == 0) && ((world & (world - 1)) == 0)) {
+            done = true;
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_begin("arc_alltoall", "send_size", count * ccl_dtype.size());
 #endif // CCL_ENABLE_ITT
