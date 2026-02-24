@@ -1104,7 +1104,7 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_ARC_LL, ": ", sycl_enable_arc_alltoall_ll);
     LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_TMP_BUF, ":", sycl_alltoall_tmp_buf);
     LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_LL_THRESHOLD, ":", sycl_alltoall_ll_threshold);
-    LOG_INFO(CCL_SYCL_ALLTOALL_CHUNKING_THRESHOLD, ":", sycl_alltoall_chunking_threshold);
+    LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_CHUNKING_THRESHOLD, ":", sycl_alltoall_chunking_threshold);
 
     LOG_INFO_PROFILED(CCL_ENABLE_SYCL_KERNELS, ": ", enable_sycl_kernels);
 
