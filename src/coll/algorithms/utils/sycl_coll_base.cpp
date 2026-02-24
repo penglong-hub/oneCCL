@@ -332,11 +332,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             create_copy_engine_queues(q);
 
-            if (is_arc) {
-                //avoid using atomics: not supported for Arc
-                ccl::global_data::env().sycl_ccl_barrier = 1;
-            }
-
             // allocate sync_ptrs for local kernel barrier
             size_t *sync_ptrs;
 #ifdef CCL_ENABLE_UMF
@@ -732,11 +727,6 @@ void coll_initExt(ccl_comm *comm,
         // do one-time initializations
         if (is_thread_initial_invocation) {
             is_thread_initial_invocation = false;
-
-            if (is_arc) {
-                //avoid using atomics: not supported for Arc
-                ccl::global_data::env().sycl_ccl_barrier = 1;
-            }
 
             // allocate sync_ptrs for local kernel barrier
             size_t *sync_ptrs;
