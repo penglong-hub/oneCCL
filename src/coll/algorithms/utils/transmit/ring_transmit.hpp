@@ -127,8 +127,9 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         size_t offset = inputOffset / sizeof(T);
-        size_t flag = *seqNo + tStep / nSlot;
-        size_t slot = (*seqNo + tStep) % nSlot;
+        uint32_t seqNo = getSeqNo();
+        size_t flag = seqNo + tStep / nSlot;
+        size_t slot = (seqNo + tStep) % nSlot;
         // size_t flag = 0 + tStep / nSlot;
         // size_t slot = (0 + tStep) % nSlot;
         // volatile size_t temp = *seqNo;
@@ -244,8 +245,9 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto inputOffInType = inputOffset / sizeof(T);
-        auto flag = *seqNo + tStep / nSlot;
-        auto slot = (*seqNo + tStep) % nSlot;
+        uint32_t seqNo = getSeqNo();
+        auto flag = seqNo + tStep / nSlot;
+        auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
         auto offset_ptr = has_offsets ? offsets : NULL;
 
@@ -325,8 +327,9 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto offset = inputOffset / sizeof(T);
-        auto flag = *seqNo + tStep / nSlot;
-        auto slot = (*seqNo + tStep) % nSlot;
+        uint32_t seqNo = getSeqNo();
+        auto flag = seqNo + tStep / nSlot;
+        auto slot = (seqNo + tStep) % nSlot;
         // auto flag = 0 + tStep / nSlot;
         // auto slot = (0 + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
@@ -387,8 +390,9 @@ public:
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
-        auto flag = *seqNo;
-        auto slot = *seqNo % nSlot;
+        uint32_t seqNo = getSeqNo();
+        auto flag = seqNo;
+        auto slot = seqNo % nSlot;
 
         message_t v;
         // wait for receiver to be ready
@@ -411,8 +415,9 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto inputOffInType = inputOffset / sizeof(T);
-        auto flag = *seqNo + tStep / nSlot;
-        auto slot = (*seqNo + tStep) % nSlot;
+        uint32_t seqNo = getSeqNo();
+        auto flag = seqNo + tStep / nSlot;
+        auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
 
         bool retry;
@@ -434,8 +439,9 @@ public:
     inline void runRecvStart(int my_rank, int peer_rank) {
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
-        auto flag = *seqNo;
-        auto slot = *seqNo % nSlot;
+        uint32_t seqNo = getSeqNo();
+        auto flag = seqNo;
+        auto slot = seqNo % nSlot;
         message_t v;
         ProtoT::insertFlags(v, flag);
         ProtoT::sendMessages(gatherSink[my_rank][slot][wireId], v);
@@ -453,8 +459,9 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto offset = outputOffset / sizeof(T);
-        auto flag = *seqNo + tStep / nSlot;
-        auto slot = (*seqNo + tStep) % nSlot;
+        uint32_t seqNo = getSeqNo();
+        auto flag = seqNo + tStep / nSlot;
+        auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
 
         message_t v;
@@ -487,8 +494,9 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto inputOffInType = inputOffset / sizeof(T);
-        auto flag = *seqNo + tStep / nSlot;
-        auto slot = (*seqNo + tStep) % nSlot;
+        uint32_t seqNo = getSeqNo();
+        auto flag = seqNo + tStep / nSlot;
+        auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
 
         message_t v;
@@ -530,6 +538,11 @@ public:
     }
 
 protected:
+
+    inline int getSeqNo() {
+        return *seqNo;
+    }
+
     T* ingress;
     T* egress;
     size_t offsets[ARC_MAX_NUM];
