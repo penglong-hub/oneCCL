@@ -284,7 +284,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         sycl::queue q = global_stream->get_native_stream();
         sycl::queue q_worker(q.get_context(), q.get_device());
 
-        // alloc sync pointers to be used for global comm_barrier across ranks
+        // alloc sync pointers to be used for global comm_barrier
+        // and p2p_barrier across ranks.
+        // each comm_barrier requires maxcimum of node_comm->size()
+        // long integer in case remote atomics is not supported.
+        // and there is num_slots of this, on top of that each
+        // subcomm also have a comm_barrier.
+        // Following comm_barrier is the flag data for p2p_barrier.
+        // It has only one long integer with a numer of slots, and
+        // for each subcomm.
         constexpr int num_slots = ccl_comm_barrier_data::slots;
         const size_t ptr_count_comm = node_comm->size() * num_slots;
         const size_t ptr_count_flag = ccl_comm_flag_data::slots * sub_comms.size();

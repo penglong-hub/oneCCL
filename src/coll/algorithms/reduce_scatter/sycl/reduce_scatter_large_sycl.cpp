@@ -67,6 +67,7 @@ ccl::event run_reduce_scatter_large(ccl::datatype dtype,
 
 #include "coll/algorithms/utils/sycl_selection.hpp"
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_impl.hpp"
+#include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_large_sycl_ring.hpp"
 
 ccl::event reduce_scatter_large(const void *send_buf,
                                 void *recv_buf,
@@ -91,6 +92,19 @@ ccl::event reduce_scatter_large(const void *send_buf,
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
+
+    // BMG path
+    if (is_arc_card(ccl::global_data::get().ze_data->devices[0].family) && pair_comm->size() == 1) {
+        // tmp_buf flag ignored, since temp buffer is always used,
+        // we don't have an algorithm not using tmp buf
+        bool is_tmp_used = ccl::global_data::env().sycl_reduce_scatter_tmp_buf;
+        auto lambda = [&]<typename T>() {
+            return reduce_scatter_large_su_ring<T>(
+                send_buf, recv_buf, recv_count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);
+        };
+        sycl::event e = invoke_collective_sycl(lambda, dtype);
+        return ccl::event::create_from_native(e);
+    }
 
     const size_t dsize = ccl::global_data::get().dtypes->get(dtype).size();
     // use full vector (>= 8 bytes) if buffers and data size are 4 byte aligned
