@@ -47,6 +47,122 @@ void inline allgather_wrap(const void *send_buf,
     }
 }
 
+template <typename T, int vec_size>
+struct AllgatherPhaseKernel {
+    AllgatherPhaseKernel(const void *send_buf,
+                         void *recv_buf,
+                         size_t count,
+                         const coll_params params)
+            : send_buf(send_buf),
+              recv_buf(recv_buf),
+              count(count),
+              params(params) {}
+
+    void operator()(sycl::nd_item<1> pos) const {
+        allgather_wrap<T, vec_size>(send_buf, recv_buf, count, params);
+    }
+
+    auto get(syclexp::properties_tag) const {
+        return syclexp::properties{ syclexp::sub_group_size<16>, syclexp::use_root_sync };
+    }
+
+    const void *send_buf;
+    void *recv_buf;
+    size_t count;
+    const coll_params params;
+};
+
+//constexpr int pipeline_size = ccl_large_tmp_bufs::buf_count;
+
+struct rs_coll_params {
+    ccl_comm_flag_data flag_data = { -1, -1 };
+    ccl_comm_barrier_data barrier_data = { -1, -1 };
+    void *peer_recv;
+    size_t chunk_size, num_chunks;
+    std::array<void *, pipeline_size> work_bufs, remote_work_bufs;
+};
+
+template <typename T, int vec_size>
+SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::nd_range_kernel<1>))
+void inline reduce_scatter_wrap(const void *send_buf,
+                                void *recv_buf,
+                                size_t count,
+                                const rs_coll_params params) {
+    const sycl::nd_item<1> it = syclext::this_work_item::get_nd_item<1>();
+    const int comm_rank = params.flag_data.rank();
+    const int comm_size = params.flag_data.size();
+    int dsize = sizeof(T);
+    const size_t count_per_rank = count / comm_size;
+    const size_t recv_count = count_per_rank;
+    const size_t recv_bytes = recv_count * dsize;
+    const size_t rem_chunk_size = recv_bytes % params.chunk_size;
+    const size_t last_block_count = count_per_rank + count % comm_size;
+
+    const size_t offset_count = count_per_rank * comm_rank;
+    void *recv_buf_rank_offset = (T *)recv_buf + offset_count;
+    void *peer_recv_buf_rank_offset = (T *)params.peer_recv + offset_count;
+    const size_t last_recv_bytes = last_block_count * dsize;
+
+    for (size_t nc = 0; nc < params.num_chunks; nc++) {
+        const size_t chunk_offset = nc * params.chunk_size;
+        const size_t data_count =
+            ((nc < recv_bytes / params.chunk_size) ? params.chunk_size : rem_chunk_size) / dsize;
+
+        // starting indexes
+        int s = (comm_rank - 1 + comm_size) % comm_size;
+        int r = (s - 1 + comm_size) % comm_size;
+
+        for (int i = 0; i < comm_size - 1; i++) {
+            void *out1 = (i == comm_size - 2) ? (char *)recv_buf_rank_offset + chunk_offset
+                                              : params.work_bufs[i % pipeline_size];
+            void *in1 = (char *)send_buf + r * recv_bytes + chunk_offset;
+            void *in2 = params.work_bufs[i % pipeline_size];
+            void *out2 = (i == comm_size - 2) ? (char *)peer_recv_buf_rank_offset + chunk_offset
+                                              : params.remote_work_bufs[(i + 1) % pipeline_size];
+
+            // copy to remote
+            if (i == 0) {
+                void *src = (char *)send_buf + s * recv_bytes + chunk_offset;
+                void *dst = params.remote_work_bufs[i % pipeline_size];
+                copy_kernel_wrap<T, vec_size>(dst, src, data_count);
+            }
+
+            // barrier
+            p2p_barrier(params.flag_data, it, false, true /* use_root_sync */);
+            // reduce and copy to remote
+            reduce_copy_kernel_wrap<T, vec_size>(out1, in1, in2, out2, data_count);
+
+            s = r;
+            r = (s - 1 + comm_size) % comm_size;
+        }
+    }
+}
+
+template <typename T, int vec_size>
+struct ReduceScatterPhaseKernel {
+    ReduceScatterPhaseKernel(const void *send_buf,
+                             void *recv_buf,
+                             size_t count,
+                             const rs_coll_params params)
+            : send_buf(send_buf),
+              recv_buf(recv_buf),
+              count(count),
+              params(params) {}
+
+    void operator()(sycl::nd_item<1> pos) const {
+        reduce_scatter_wrap<T, vec_size>(send_buf, recv_buf, count, params);
+    }
+
+    auto get(syclexp::properties_tag) const {
+        return syclexp::properties{ syclexp::sub_group_size<16>, syclexp::use_root_sync };
+    }
+
+    const void *send_buf;
+    void *recv_buf;
+    size_t count;
+    const rs_coll_params params;
+};
+
 // CE only, no BLT
 template <typename T>
 void allreduce_large_su_ring_write_single_kernel(const void *send_buf,
@@ -73,33 +189,26 @@ void allreduce_large_su_ring_write_single_kernel(const void *send_buf,
     const int rank = node_comm->rank();
     const int peer_rank = (rank + 1) % N;
 
-    static auto exe_bndl_cr =
-        syclexp::get_kernel_bundle<allgather_wrap<T, vec_size>, sycl::bundle_state::executable>(
-            q.get_context());
-    static sycl::kernel ag_func_cr =
-        exe_bndl_cr.template ext_oneapi_get_kernel<allgather_wrap<T, vec_size>>();
-
     const size_t count_per_rank = count / N;
     const size_t last_block_count = count_per_rank + count % N;
     T *peer_send = (T *)(sycl_ptrs.node_ptrs_rd[peer_rank]);
     T *peer_recv = (T *)(sycl_ptrs.node_ptrs_wr[peer_rank]);
 
-    size_t wg_size_env = 128;
-    char *wg_size_str = getenv("CCL_WG_SIZE");
-    if (wg_size_str) {
-        wg_size_env = atol(wg_size_str);
-    }
-    sycl::device device = q.get_device();
     // Query the maximum work-group size
+    sycl::device device = q.get_device();
     const size_t max_work_group_size = device.get_info<sycl::info::device::max_work_group_size>();
-    const size_t work_group_size = wg_size_env;
-    assert(work_group_size <= max_work_group_size);
+    const size_t work_group_size = ccl::global_data::env().sycl_work_group_size;
+    assert(work_group_size > 0 && work_group_size <= max_work_group_size);
     const size_t sub_group_size = 16;
 
-    const size_t total_threads =
+    const size_t max_threads =
         ccl::global_data::get().ze_data->devices[0].total_threads * 4; // large GRF mode
+    size_t num_threads = ccl::global_data::env().sycl_num_threads;
+    if (!num_threads)
+        num_threads = max_threads;
+    num_threads = std::min(num_threads, max_threads);
     size_t kernel_threads = count_per_rank / vec_size + count_per_rank % vec_size;
-    kernel_threads = std::min(kernel_threads, total_threads);
+    kernel_threads = std::min(kernel_threads, num_threads);
     const size_t kernel_size =
         ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
     sycl::nd_range<1> nd_range(kernel_size, work_group_size);
@@ -107,14 +216,11 @@ void allreduce_large_su_ring_write_single_kernel(const void *send_buf,
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event work_event;
 
-    constexpr int pipeline_size = ccl_large_tmp_bufs::buf_count;
     std::array<void *, pipeline_size> l_remote_work_ptrs, l_work_ptrs;
 
     const size_t offset_count = count_per_rank * rank;
     const size_t recv_count = count_per_rank;
     const size_t recv_bytes = recv_count * dsize;
-    void *recv_buf_rank_offset = (T *)recv_buf + offset_count;
-    void *peer_recv_buf_rank_offset = (T *)peer_recv + offset_count;
     const size_t last_recv_bytes = last_block_count * dsize;
 
     size_t chunk_size = get_tmp_buf_size_per_rank();
@@ -130,144 +236,35 @@ void allreduce_large_su_ring_write_single_kernel(const void *send_buf,
         remote_work_bufs[i] = get_remote_node_tmp_buf(i, comm)[peer_rank];
     }
 
-    syclexp::properties props = [] {
-        if constexpr (use_root_sync) {
-            return syclexp::properties{ syclexp::use_root_sync,
-                                        syclexp::sub_group_size<sub_group_size> };
-            //return syclexp::properties{ syclexp::use_root_sync };
-        }
-        else {
-            return syclexp::properties{ syclexp::sub_group_size<sub_group_size> };
-        }
-    }();
-    ccl_comm_flag_data flag_data = node_comm->flag_data();
-
     invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
-#if 1
-    for (size_t nc = 0; nc < num_chunks; nc++) {
-        const size_t chunk_offset = nc * chunk_size;
-        const size_t data_count =
-            ((nc < recv_bytes / chunk_size) ? chunk_size : rem_chunk_size) / dsize;
+    size_t chunk_data_count = chunk_size / dsize;
+    size_t chunk_kernel_threads =
+        std::min(chunk_data_count / vec_size + chunk_data_count % vec_size, num_threads);
+    const size_t chunk_kernel_size =
+        ((chunk_kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
+    sycl::nd_range<1> nd_range_l(kernel_size, work_group_size);
 
-        size_t kernel_threads =
-            std::min(data_count / vec_size + data_count % vec_size, total_threads);
-        const size_t kernel_size =
-            ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
-        sycl::nd_range<1> nd_range_l(kernel_size, work_group_size);
+    ccl_comm_flag_data flag_data = node_comm->flag_data();
 
-        q.parallel_for(nd_range_l, props, [=](sycl::nd_item<1> it) {
-            // starting indexes
-            int s = (rank - 1 + N) % N;
-            int r = (s - 1 + N) % N;
-
-            for (int i = 0; i < N - 1; i++) {
-                void *out1 = (i == N - 2) ? (char *)recv_buf_rank_offset + chunk_offset
-                                          : work_bufs[i % pipeline_size];
-                void *in1 = (char *)send_buf + r * recv_bytes + chunk_offset;
-                void *in2 = work_bufs[i % pipeline_size];
-                void *out2 = (i == N - 2) ? (char *)peer_recv_buf_rank_offset + chunk_offset
-                                          : remote_work_bufs[(i + 1) % pipeline_size];
-
-                // copy to remote
-                if (i == 0) {
-                    void *src = (char *)send_buf + s * recv_bytes + chunk_offset;
-                    void *dst = remote_work_bufs[i % pipeline_size];
-                    copy_kernel_wrap<T, vec_size>(dst, src, data_count);
-                }
-
-                // barrier
-                p2p_barrier(flag_data, it, false, use_root_sync);
-                // reduce and copy to remote
-                reduce_copy_kernel_wrap<T, vec_size>(out1, in1, in2, out2, data_count);
-
-                s = r;
-                r = (s - 1 + N) % N;
-            }
-        });
-    }
-#else
-    for (size_t nc = 0; nc < num_chunks; nc++) {
-        const size_t chunk_offset = nc * chunk_size;
-        const size_t data_count =
-            ((nc < recv_bytes / chunk_size) ? chunk_size : rem_chunk_size) / dsize;
-
-        // starting indexes
-        int s = (rank - 1 + N) % N;
-        int r = (s - 1 + N) % N;
-
-        for (int i = 0; i < N - 1; i++) {
-            void *out1 = (i == N - 2) ? (char *)recv_buf_rank_offset + chunk_offset
-                                      : work_bufs[i % pipeline_size];
-            void *in1 = (char *)send_buf + r * recv_bytes + chunk_offset;
-            void *in2 = work_bufs[i % pipeline_size];
-            void *out2 = (i == N - 2) ? (char *)peer_recv_buf_rank_offset + chunk_offset
-                                      : remote_work_bufs[(i + 1) % pipeline_size];
-
-            size_t kernel_threads = data_count / vec_size + data_count % vec_size;
-            const size_t kernel_size =
-                ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
-            sycl::nd_range<1> nd_range_l(kernel_size, work_group_size);
-
-            // copy to remote
-            if (i == 0) {
-                void *src = (char *)send_buf + s * recv_bytes + chunk_offset;
-                void *dst = remote_work_bufs[i % pipeline_size];
-#if USE_PARALLEL_FOR
-                q.parallel_for(
-                    nd_range_l, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
-                        copy_kernel_wrap<T, vec_size>(dst, src, data_count);
-                    });
-#else
-                syclexp::nd_launch(q, nd_range_l, k_func_cp, dst, src, data_count);
-#endif
-            }
-
-            // barrier
-            invoke_p2p_barrier(node_comm, q, {}, is_cpu_barrier);
-
-            // local reduce + remote write
-#if USE_PARALLEL_FOR
-            q.parallel_for(
-                nd_range_l, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
-                    reduce_copy_kernel_wrap<T, vec_size>(out1, in1, in2, out2, data_count);
-                });
-#else
-            syclexp::nd_launch(q, nd_range_l, k_func_rc, out1, in1, in2, out2, data_count);
-#endif
-
-            s = r;
-            r = (s - 1 + N) % N;
-        }
-    }
-#endif
+    rs_coll_params rs_params;
+    rs_params.flag_data = flag_data;
+    rs_params.barrier_data = node_comm->barrier_data();
+    rs_params.peer_recv = peer_recv;
+    rs_params.chunk_size = chunk_size;
+    rs_params.num_chunks = num_chunks;
+    rs_params.work_bufs = work_bufs;
+    rs_params.remote_work_bufs = remote_work_bufs;
+    ReduceScatterPhaseKernel<T, vec_size> rs_kernel(send_buf, recv_buf, count, rs_params);
+    q.parallel_for(nd_range_l, rs_kernel);
 
     // allgather
     coll_params params;
     params.flag_data = node_comm->flag_data();
     params.barrier_data = node_comm->barrier_data();
     params.peer_recv = peer_recv;
-    q.parallel_for(nd_range, props, [=](sycl::nd_item<1> it) {
-        allgather_wrap<T, vec_size>(send_buf, recv_buf, count, params);
-    });
-    /*
-        q.parallel_for(nd_range, props, [=](sycl::nd_item<1> it) {
-            // barrier
-            p2p_barrier(flag_data, it, false, use_root_sync);
-
-            int s = rank;
-            for (int i = 1; i < N - 1; i++) {
-                s = (s - 1 + N) % N;
-                const size_t offset_count = count_per_rank * s;
-                T *src = (T *)recv_buf + offset_count;
-                T *dst = peer_recv + offset_count;
-
-                copy_kernel_wrap<T, vec_size>(dst, src, count_per_rank);
-                // barrier
-                p2p_barrier(flag_data, it, false, use_root_sync);
-            }
-        });
-        */
+    AllgatherPhaseKernel<T, vec_size> ag_kernel(send_buf, recv_buf, count, params);
+    q.parallel_for(nd_range, ag_kernel);
 }
 
 // support memcpy
@@ -296,17 +293,27 @@ void allreduce_large_su_ring_write_multi_kernel(const void *send_buf,
     const int rank = node_comm->rank();
     const int peer_rank = (rank + 1) % N;
 
+    /*
+    static auto exe_bndl_cr =
+        syclexp::get_kernel_bundle<allgather_wrap<T, vec_size>, sycl::bundle_state::executable>(
+            q.get_context());
+    static sycl::kernel ag_func_cr =
+        exe_bndl_cr.template ext_oneapi_get_kernel<allgather_wrap<T, vec_size>>();
+*/
+
     const size_t count_per_rank = count / N;
     T *peer_send = (T *)(sycl_ptrs.node_ptrs_rd[peer_rank]);
     T *peer_recv = (T *)(sycl_ptrs.node_ptrs_wr[peer_rank]);
 
     const bool use_memcpy = ccl::global_data::env().sycl_copy_engine;
-    const size_t work_group_size = 64;
+    size_t num_threads = ccl::global_data::env().sycl_num_threads;
+
+    sycl::device device = q.get_device();
+    // Query the maximum work-group size
+    const size_t max_work_group_size = device.get_info<sycl::info::device::max_work_group_size>();
+    const size_t work_group_size = ccl::global_data::env().sycl_work_group_size;
+    assert(work_group_size > 0 && work_group_size <= max_work_group_size);
     const size_t sub_group_size = 16;
-    const size_t kernel_threads = count_per_rank / vec_size + count_per_rank % vec_size;
-    const size_t kernel_size =
-        ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
-    sycl::nd_range<1> nd_range(kernel_size, work_group_size);
 
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event work_event;
@@ -349,7 +356,10 @@ void allreduce_large_su_ring_write_multi_kernel(const void *send_buf,
             void *out2 = (i == N - 2) ? (char *)peer_recv_buf_rank_offset + chunk_offset
                                       : remote_work_bufs[(i + 1) % pipeline_size];
 
-            const size_t kernel_threads = data_count / vec_size + data_count % vec_size;
+            size_t kernel_threads = data_count / vec_size + data_count % vec_size;
+            if (num_threads) {
+                kernel_threads = std::min(kernel_threads, num_threads);
+            }
             const size_t kernel_size =
                 ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
             sycl::nd_range<1> nd_range_l(kernel_size, work_group_size);
@@ -362,14 +372,10 @@ void allreduce_large_su_ring_write_multi_kernel(const void *send_buf,
                     q.memcpy(dst, src, data_count * dsize);
                 }
                 else {
-#if USE_PARALLEL_FOR
                     q.parallel_for(
                         nd_range_l, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                             copy_kernel_wrap<T, vec_size>(dst, src, data_count);
                         });
-#else
-                    syclexp::nd_launch(q, nd_range_l, k_func_cp, dst, src, data_count);
-#endif
                 }
             }
 
@@ -378,25 +384,15 @@ void allreduce_large_su_ring_write_multi_kernel(const void *send_buf,
 
             // local reduce + remote write
             if (use_memcpy) {
-#if USE_PARALLEL_FOR
                 q.parallel_for(
                     nd_range_l, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                         reduce_kernel_wrap<T, vec_size>(out1, in1, in2, data_count);
                     });
-#else
-                syclexp::nd_launch(q, nd_range_l, k_func_rs, out1, in1, in2, data_count);
-#endif
                 q.memcpy(out2, out1, data_count * dsize);
             }
             else {
-#if USE_PARALLEL_FOR
-                q.parallel_for(
-                    nd_range_l, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
-                        reduce_copy_kernel_wrap<T, vec_size>(out1, in1, in2, out2, data_count);
-                    });
-#else
-                syclexp::nd_launch(q, nd_range_l, k_func_rc, out1, in1, in2, out2, data_count);
-#endif
+                ReduceCopyKernel<T, vec_size> rc_kernel(out1, in1, in2, out2, data_count);
+                q.parallel_for(nd_range_l, rc_kernel);
             }
 
             s = r;
@@ -404,8 +400,17 @@ void allreduce_large_su_ring_write_multi_kernel(const void *send_buf,
         }
     }
 
-    // allgather
     invoke_p2p_barrier(node_comm, q, {}, is_cpu_barrier);
+
+    // allgather
+    size_t kernel_threads = count_per_rank / vec_size + count_per_rank % vec_size;
+    if (num_threads) {
+        kernel_threads = std::min(kernel_threads, num_threads);
+    }
+    const size_t kernel_size =
+        ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
+    sycl::nd_range<1> nd_range(kernel_size, work_group_size);
+
     int s = rank;
     for (int i = 1; i < N - 1; i++) {
         s = (s - 1 + N) % N;
@@ -416,14 +421,10 @@ void allreduce_large_su_ring_write_multi_kernel(const void *send_buf,
             q.memcpy(dst, src, count_per_rank * dsize);
         }
         else {
-#if USE_PARALLEL_FOR
             q.parallel_for(
                 nd_range, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                     copy_kernel_wrap<T, vec_size>(dst, src, count_per_rank);
                 });
-#else
-            syclexp::nd_launch(q, nd_range, k_func_cp, dst, src, count_per_rank);
-#endif
         }
         invoke_p2p_barrier(node_comm, q, {}, is_cpu_barrier);
     }
@@ -453,13 +454,22 @@ sycl::event allreduce_large_su_ring_write_no_ipc(const void *send_buf,
     const int N = node_comm->size();
     const int rank = node_comm->rank();
     const int peer_rank = (rank + 1) % N;
-
     const size_t count_per_rank = count / N;
 
     const bool use_memcpy = ccl::global_data::env().sycl_copy_engine;
-    const size_t work_group_size = 64;
+    size_t num_threads = ccl::global_data::env().sycl_num_threads;
+
+    sycl::device device = q.get_device();
+    // Query the maximum work-group size
+    const size_t max_work_group_size = device.get_info<sycl::info::device::max_work_group_size>();
+    const size_t work_group_size = ccl::global_data::env().sycl_work_group_size;
+    assert(work_group_size > 0 && work_group_size <= max_work_group_size);
     const size_t sub_group_size = 16;
-    const size_t kernel_threads = count_per_rank / vec_size + count_per_rank % vec_size;
+
+    size_t kernel_threads = count_per_rank / vec_size + count_per_rank % vec_size;
+    if (num_threads) {
+        kernel_threads = std::min(kernel_threads, num_threads);
+    }
     const size_t kernel_size =
         ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
     sycl::nd_range<1> nd_range(kernel_size, work_group_size);
@@ -519,14 +529,10 @@ sycl::event allreduce_large_su_ring_write_no_ipc(const void *send_buf,
                     q.memcpy(dst, src, data_count * dsize);
                 }
                 else {
-#if USE_PARALLEL_FOR
                     q.parallel_for(
                         nd_range_l, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                             copy_kernel_wrap<T, vec_size>(dst, src, data_count);
                         });
-#else
-                    syclexp::nd_launch(q, nd_range_l, k_func_cp, dst, src, data_count);
-#endif
                 }
             }
 
@@ -535,25 +541,17 @@ sycl::event allreduce_large_su_ring_write_no_ipc(const void *send_buf,
 
             // local reduce + remote write
             if (use_memcpy) {
-#if USE_PARALLEL_FOR
                 q.parallel_for(
                     nd_range_l, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                         reduce_kernel_wrap<T, vec_size>(out1, in1, in2, data_count);
                     });
-#else
-                syclexp::nd_launch(q, nd_range_l, k_func_rs, out1, in1, in2, data_count);
-#endif
                 q.memcpy(out2, out1, data_count * dsize);
             }
             else {
-#if USE_PARALLEL_FOR
                 q.parallel_for(
                     nd_range_l, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                         reduce_copy_kernel_wrap<T, vec_size>(out1, in1, in2, out2, data_count);
                     });
-#else
-                syclexp::nd_launch(q, nd_range_l, k_func_rc, out1, in1, in2, out2, data_count);
-#endif
             }
 
             s = r;
@@ -577,19 +575,15 @@ sycl::event allreduce_large_su_ring_write_no_ipc(const void *send_buf,
                 q.memcpy(remote_dst, src, data_count * dsize);
             }
             else {
-#if USE_PARALLEL_FOR
                 q.parallel_for(
                     nd_range, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                         copy_2dst_wrap<T, vec_size>(local_dst, remote_dst, src, data_count);
                     });
-#else
-                // FIXME
-                syclexp::nd_launch(q, nd_range, k_func_cp, dst, src, data_count);
-#endif
             }
             invoke_p2p_barrier(node_comm, q, {}, is_cpu_barrier);
             slot = next_slot;
         }
+        // last step
         {
             s = (s - 1 + N) % N;
             void *src = work_bufs[slot];
@@ -598,15 +592,10 @@ sycl::event allreduce_large_su_ring_write_no_ipc(const void *send_buf,
                 q.memcpy(local_dst, src, data_count * dsize);
             }
             else {
-#if USE_PARALLEL_FOR
                 q.parallel_for(
                     nd_range, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                         copy_kernel_wrap<T, vec_size>(local_dst, src, data_count);
                     });
-#else
-                // FIXME
-                syclexp::nd_launch(q, nd_range, k_func_cp, dst, src, data_count);
-#endif
             }
         }
     }
@@ -691,7 +680,11 @@ sycl::event allreduce_large_su_ring(const void *send_buf,
     const bool use_memcpy = ccl::global_data::env().sycl_copy_engine;
     const bool use_single_kernel = ccl::global_data::env().sycl_simple_single_kernel;
 
-    const size_t work_group_size = 64;
+    // Query the maximum work-group size
+    sycl::device device = q.get_device();
+    const size_t max_work_group_size = device.get_info<sycl::info::device::max_work_group_size>();
+    const size_t work_group_size = ccl::global_data::env().sycl_work_group_size;
+    assert(work_group_size > 0 && work_group_size <= max_work_group_size);
     const size_t sub_group_size = 16;
     const size_t kernel_threads = count_per_rank / vec_size + count_per_rank % vec_size;
     const size_t kernel_size =

@@ -116,6 +116,29 @@ void inline copy_kernel_wrap(void *dst_ptr, void *src_ptr, const size_t count) {
 }
 
 template <typename T, int vec_size>
+struct CopyKernel {
+    CopyKernel(void *dst_ptr, void *src_ptr, const size_t count, ccl_comm *node_comm)
+            : dst_ptr(dst_ptr),
+              src_ptr(src_ptr),
+              count(count),
+              flag_data(node_comm->flag_data()) {}
+
+    void operator()(sycl::nd_item<1> it) const {
+        copy_kernel_wrap<T, vec_size>(dst_ptr, src_ptr, count);
+        p2p_barrier(flag_data, it, false /* use_subgroups */, true /* use_root_sync */);
+    }
+
+    auto get(syclexp::properties_tag) const {
+        return syclexp::properties{ syclexp::sub_group_size<16>, syclexp::use_root_sync };
+    }
+
+    void *dst_ptr;
+    void *src_ptr;
+    size_t count;
+    ccl_comm_flag_data flag_data;
+};
+
+template <typename T, int vec_size>
 SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::nd_range_kernel<1>))
 void inline reduce_kernel_wrap(void *out, void *in1, void *in2, const size_t count) {
     const sycl::nd_item<1> it = syclext::this_work_item::get_nd_item<1>();
@@ -129,6 +152,28 @@ void inline reduce_kernel_wrap(void *out, void *in1, void *in2, const size_t cou
 }
 
 template <typename T, int vec_size>
+struct ReduceKernel {
+    ReduceKernel(void *out, void *in1, void *in2, const size_t count)
+            : out(out),
+              in1(in1),
+              in2(in2),
+              count(count) {}
+
+    void operator()(sycl::nd_item<1> pos) const {
+        reduce_kernel_wrap<T, vec_size>(out, in1, in2, count);
+    }
+
+    auto get(syclexp::properties_tag) const {
+        return syclexp::properties{ syclexp::sub_group_size<16> };
+    }
+
+    void *out;
+    void *in1;
+    void *in2;
+    size_t count;
+};
+
+template <typename T, int vec_size>
 SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::nd_range_kernel<1>))
 void inline reduce_copy_kernel_wrap(void *out1, void *in1, void *in2, void *out2, const size_t count) {
     const sycl::nd_item<1> it = syclext::this_work_item::get_nd_item<1>();
@@ -140,6 +185,30 @@ void inline reduce_copy_kernel_wrap(void *out1, void *in1, void *in2, void *out2
         reduce_copy<T, vec_size>(out1, in1, in2, out2, count, offset, it);
     }
 }
+
+template <typename T, int vec_size>
+struct ReduceCopyKernel {
+    ReduceCopyKernel(void *out1, void *in1, void *in2, void *out2, const size_t count)
+            : out1(out1),
+              in1(in1),
+              in2(in2),
+              out2(out2),
+              count(count) {}
+
+    void operator()(sycl::nd_item<1> pos) const {
+        reduce_copy_kernel_wrap<T, vec_size>(out1, in1, in2, out2, count);
+    }
+
+    auto get(syclexp::properties_tag) const {
+        return syclexp::properties{ syclexp::sub_group_size<16> };
+    }
+
+    void *out1;
+    void *in1;
+    void *in2;
+    void *out2;
+    size_t count;
+};
 
 template <typename T>
 sycl::event reduce_scatter_large_su_ring_multi_kernels(const void *send_buf,
@@ -159,6 +228,7 @@ sycl::event reduce_scatter_large_su_ring_multi_kernels(const void *send_buf,
     constexpr int use_full_vector = true;
     constexpr int vec_size = get_num_elements<T, 16, use_full_vector>();
 
+#if !RS_USE_PARALLEL_FOR
     static auto exe_bndl_cp =
         syclexp::get_kernel_bundle<copy_kernel_wrap<T, vec_size>, sycl::bundle_state::executable>(q.get_context());
     static sycl::kernel k_func_cp = exe_bndl_cp.template ext_oneapi_get_kernel<copy_kernel_wrap<T, vec_size>>();
@@ -173,6 +243,7 @@ sycl::event reduce_scatter_large_su_ring_multi_kernels(const void *send_buf,
             q.get_context());
     static sycl::kernel k_func_rc =
         exe_bndl_rc.template ext_oneapi_get_kernel<reduce_copy_kernel_wrap<T, vec_size>>();
+#endif
 
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     const int N = node_comm->size();
@@ -201,10 +272,12 @@ sycl::event reduce_scatter_large_su_ring_multi_kernels(const void *send_buf,
     invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
     const bool use_memcpy = ccl::global_data::env().sycl_copy_engine;
-    const size_t wg_size = 64;
+    sycl::device device = q.get_device();
+    // Query the maximum work-group size
+    const size_t max_work_group_size = device.get_info<sycl::info::device::max_work_group_size>();
+    const size_t wg_size = ccl::global_data::env().sycl_work_group_size;
+    assert(wg_size > 0 && wg_size <= max_work_group_size);
     const size_t sg_size = 16;
-
-    syclexp::properties props{ syclexp::sub_group_size<sg_size> };
 
     for (size_t nc = 0; nc < num_chunks; nc++) {
         const size_t chunk_offset = nc * chunk_size;
@@ -233,9 +306,10 @@ sycl::event reduce_scatter_large_su_ring_multi_kernels(const void *send_buf,
                 }
                 else {
 #if RS_USE_PARALLEL_FOR
-                    q.parallel_for(nd_range, props, [=](sycl::nd_item<1> it) {
-                        copy_kernel_wrap<T, vec_size>(dst, src, data_count);
-                    });
+                    q.parallel_for(
+                        nd_range, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
+                            copy_kernel_wrap<T, vec_size>(dst, src, data_count);
+                        });
 #else
                     syclexp::nd_launch(q, nd_range, k_func_cp, dst, src, data_count);
 #endif
@@ -249,14 +323,21 @@ sycl::event reduce_scatter_large_su_ring_multi_kernels(const void *send_buf,
             if (i < N - 2) {
                 sycl::nd_range<1> nd_range(kernel_size, wg_size);
                 if (use_memcpy) {
+#if RS_USE_PARALLEL_FOR
+                    q.parallel_for(nd_range, [=](sycl::nd_item<1> it) {
+                        reduce_kernel_wrap<T, vec_size>(out1, in1, in2, data_count);
+                    });
+#else
                     syclexp::nd_launch(q, nd_range, k_func_rs, out1, in1, in2, data_count);
+#endif
                     q.memcpy(out2, out1, data_count * sizeof(T));
                 }
                 else {
 #if RS_USE_PARALLEL_FOR
-                    q.parallel_for(nd_range, props, [=](sycl::nd_item<1> it) {
-                        reduce_copy_kernel_wrap<T, vec_size>(out1, in1, in2, out2, data_count);
-                    });
+                    q.parallel_for(
+                        nd_range, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(sg_size)]] {
+                            reduce_copy_kernel_wrap<T, vec_size>(out1, in1, in2, out2, data_count);
+                        });
 #else
                     syclexp::nd_launch(q, nd_range, k_func_rc, out1, in1, in2, out2, data_count);
 #endif
@@ -264,7 +345,7 @@ sycl::event reduce_scatter_large_su_ring_multi_kernels(const void *send_buf,
             }
             else {
 #if RS_USE_PARALLEL_FOR
-                q.parallel_for(nd_range, props, [=](sycl::nd_item<1> it) {
+                q.parallel_for(nd_range, [=](sycl::nd_item<1> it) {
                     reduce_kernel_wrap<T, vec_size>(out1, in1, in2, data_count);
                 });
 #else
@@ -298,66 +379,6 @@ struct reduce_scatter_coll_params {
     size_t chunk_size;
     std::array<void *, pipeline_size> work_bufs, remote_work_bufs;
 };
-
-template <typename T, int vec_size>
-SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::nd_range_kernel<1>))
-void inline reduce_scatter_kernel_wrap2(const void *send_buf,
-                                        void *recv_buf,
-                                        size_t recv_count,
-                                        ccl::reduction reduction,
-                                        const reduce_scatter_coll_params params) {
-    const sycl::nd_item<1> it = syclext::this_work_item::get_nd_item<1>();
-    const size_t num_threads = it.get_global_range(0);
-    const bool use_root_sync = params.use_root_sync;
-
-    const int comm_rank = params.flag.rank();
-    const int comm_size = params.flag.size();
-
-    const int dsize = sizeof(T);
-    const size_t recv_bytes = recv_count * dsize;
-    const size_t chunk_size = params.chunk_size;
-    const size_t rem_chunk_size = recv_bytes % chunk_size;
-    const size_t num_chunks = recv_bytes / chunk_size + (rem_chunk_size != 0);
-    std::array<void *, pipeline_size> work_bufs, remote_work_bufs;
-    work_bufs = params.work_bufs;
-    remote_work_bufs = params.remote_work_bufs;
-
-    comm_barrier(params.barrier_data, it, true, true, use_root_sync);
-
-    for (size_t nc = 0; nc < num_chunks; nc++) {
-        const size_t chunk_offset = nc * chunk_size;
-        const size_t count = ((nc < recv_bytes / chunk_size) ? chunk_size : rem_chunk_size) / dsize;
-        const size_t req_threads = count / vec_size + count % vec_size;
-
-        // starting indexes
-        int s = (comm_rank - 1 + comm_size) % comm_size;
-        int r = (s - 1 + comm_size) % comm_size;
-
-        for (int i = 0; i < comm_size - 1; i++) {
-            void *src =
-                (i == 0) ? (char *)send_buf + s * recv_bytes + chunk_offset : work_bufs[(i - 1) % pipeline_size];
-            void *dst = remote_work_bufs[i % pipeline_size];
-            void *out = (i == comm_size - 2) ? (char *)recv_buf + chunk_offset : work_bufs[i % pipeline_size];
-            void *in1 = (char *)send_buf + r * recv_bytes + chunk_offset;
-            void *in2 = work_bufs[i % pipeline_size];
-
-#pragma unroll
-            for (size_t offset = 0; offset < req_threads; offset += num_threads) {
-                copy<T, vec_size>(dst, src, count, offset, it);
-            }
-
-            p2p_barrier(params.flag, it, false, use_root_sync);
-
-#pragma unroll
-            for (size_t offset = 0; offset < req_threads; offset += num_threads) {
-                reduce<T, vec_size>(out, in1, in2, count, offset, it);
-            }
-
-            s = r;
-            r = (s - 1 + comm_size) % comm_size;
-        }
-    }
-}
 
 template <typename T, int vec_size>
 SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::nd_range_kernel<1>))
@@ -433,6 +454,34 @@ void inline reduce_scatter_kernel_wrap(const void *send_buf,
     }
 }
 
+template <typename T, int vec_size>
+struct ReduceScatterKernel {
+    ReduceScatterKernel(const void *send_buf,
+                        void *recv_buf,
+                        size_t recv_count,
+                        ccl::reduction reduction,
+                        const reduce_scatter_coll_params params)
+            : send_buf(send_buf),
+              recv_buf(recv_buf),
+              recv_count(recv_count),
+              reduction(reduction),
+              params(params) {}
+
+    void operator()(sycl::nd_item<1> pos) const {
+        reduce_scatter_kernel_wrap<T, vec_size>(send_buf, recv_buf, recv_count, reduction, params);
+    }
+
+    auto get(syclexp::properties_tag) const {
+        return syclexp::properties{ syclexp::sub_group_size<16>, syclexp::use_root_sync };
+    }
+
+    const void *send_buf;
+    void *recv_buf;
+    size_t recv_count;
+    ccl::reduction reduction;
+    const reduce_scatter_coll_params params;
+};
+
 template <typename T>
 sycl::event reduce_scatter_large_su_ring_single_kernel(const void *send_buf,
                                                        void *recv_buf,
@@ -472,17 +521,23 @@ sycl::event reduce_scatter_large_su_ring_single_kernel(const void *send_buf,
     sycl::event work_event;
 
     sycl::device device = q.get_device();
-    size_t wg_size_env = device.get_info<sycl::info::device::max_work_group_size>();
-    char *wg_size_str = getenv("CCL_WG_SIZE");
-    if (wg_size_str) {
-        wg_size_env = atol(wg_size_str);
-    }
-
-    const size_t wg_size = wg_size_env;
+    const size_t max_work_group_size = device.get_info<sycl::info::device::max_work_group_size>();
+    const size_t wg_size = ccl::global_data::env().sycl_work_group_size;
+    assert(wg_size > 0 && wg_size <= max_work_group_size);
     const size_t sg_size = 16;
 
     constexpr bool use_root_sync = true;
-    const size_t total_threads = ccl::global_data::get().ze_data->devices[0].total_threads * 4; // large GRF mode
+    const size_t max_threads = ccl::global_data::get().ze_data->devices[0].total_threads * 4; // large GRF mode
+    size_t num_threads = ccl::global_data::env().sycl_num_threads;
+    if (!num_threads)
+        num_threads = max_threads;
+    num_threads = std::min(num_threads, max_threads);
+
+    const size_t data_count = std::min(chunk_size / dsize, recv_count);
+    const size_t kernel_threads_actual = data_count / vec_size + data_count % vec_size;
+    const size_t kernel_threads = std::min(kernel_threads_actual, num_threads);
+    const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
+    sycl::nd_range<1> nd_range(kernel_size, wg_size);
 
     reduce_scatter_coll_params params;
     params.flag = node_comm->flag_data();
@@ -491,23 +546,8 @@ sycl::event reduce_scatter_large_su_ring_single_kernel(const void *send_buf,
     params.remote_work_bufs = remote_work_bufs;
     params.chunk_size = chunk_size;
 
-    const size_t data_count = std::min(chunk_size / dsize, recv_count);
-    const size_t kernel_threads_actual = data_count / vec_size + data_count % vec_size;
-    const size_t kernel_threads = std::min(kernel_threads_actual, total_threads);
-    const size_t kernel_size = ((kernel_threads + wg_size - 1) / wg_size) * wg_size;
-    sycl::nd_range<1> nd_range(kernel_size, wg_size);
-    syclexp::properties props = [] {
-        if constexpr (use_root_sync) {
-            return syclexp::properties{ syclexp::use_root_sync, syclexp::sub_group_size<sg_size> };
-        }
-        else {
-            return syclexp::properties{ syclexp::sub_group_size<sg_size> };
-        }
-    }();
-
-    q.parallel_for(nd_range, props, [=](sycl::nd_item<1> it) {
-        reduce_scatter_kernel_wrap<T, vec_size>(send_buf, recv_buf, recv_count, reduction, params);
-    });
+    ReduceScatterKernel<T, vec_size> rs_kernel(send_buf, recv_buf, recv_count, reduction, params);
+    q.parallel_for(nd_range, rs_kernel);
 
     if (reduction == ccl::reduction::avg) {
         std::vector<sycl::event> evs;

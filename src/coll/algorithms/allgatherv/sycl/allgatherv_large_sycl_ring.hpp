@@ -62,6 +62,31 @@ void inline copy_2dst_wrap(void* dst_ptr1, void* dst_ptr2, const void* src_ptr, 
     }
 }
 
+template <typename T, int vec_size>
+struct Copy2Kernel {
+    Copy2Kernel(void* dst_ptr1, void* dst_ptr2, const void* src_ptr, const size_t count, ccl_comm* node_comm)
+            : dst_ptr1(dst_ptr1),
+              dst_ptr2(dst_ptr2),
+              src_ptr(src_ptr),
+              count(count),
+              flag_data(node_comm->flag_data()) {}
+
+    void operator()(sycl::nd_item<1> it) const {
+        copy_2dst_wrap<T, vec_size>(dst_ptr1, dst_ptr2, src_ptr, count);
+        p2p_barrier(flag_data, it, false /* use_subgroups */, true /* use_root_sync */);
+    }
+
+    auto get(syclexp::properties_tag) const {
+        return syclexp::properties{ syclexp::sub_group_size<16>, syclexp::use_root_sync };
+    }
+
+    void* dst_ptr1;
+    void* dst_ptr2;
+    const void* src_ptr;
+    size_t count;
+    ccl_comm_flag_data flag_data;
+};
+
 // CE only
 template <typename T>
 sycl::event allgatherv_large_su_ring_chunking_single_kernel(sycl::queue& q,
@@ -88,19 +113,19 @@ sycl::event allgatherv_large_su_ring_chunking_single_kernel(sycl::queue& q,
     constexpr int use_full_vector = true;
     constexpr int vec_size = get_num_elements<T, 16, use_full_vector>();
 
-    size_t wg_size_env = 128;
-    char* wg_size_str = getenv("CCL_WG_SIZE");
-    if (wg_size_str) {
-        wg_size_env = atol(wg_size_str);
-    }
     sycl::device device = q.get_device();
-    assert(wg_size_env < device.get_info<sycl::info::device::max_work_group_size>());
-    const size_t work_group_size = wg_size_env;
+    const size_t max_work_group_size = device.get_info<sycl::info::device::max_work_group_size>();
+    const size_t work_group_size = ccl::global_data::env().sycl_work_group_size;
+    assert(work_group_size > 0 && work_group_size <= max_work_group_size);
     const size_t sg_size = 16;
 
-    const size_t total_threads = ccl::global_data::get().ze_data->devices[0].total_threads * 4;
+    const size_t max_threads = ccl::global_data::get().ze_data->devices[0].total_threads * 4;
+    size_t num_threads = ccl::global_data::env().sycl_num_threads;
+    if (!num_threads)
+        num_threads = max_threads;
+    num_threads = std::min(num_threads, max_threads);
     size_t kernel_threads = send_count / vec_size + send_count % vec_size;
-    kernel_threads = std::min(kernel_threads, total_threads);
+    kernel_threads = std::min(kernel_threads, num_threads);
     const size_t kernel_size = ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
     sycl::nd_range<1> nd_range(kernel_size, work_group_size);
 
@@ -109,14 +134,6 @@ sycl::event allgatherv_large_su_ring_chunking_single_kernel(sycl::queue& q,
     constexpr bool use_root_sync = true;
     bool is_recording = use_recording_path(q);
 
-    syclexp::properties props = [] {
-        if constexpr (use_root_sync) {
-            return syclexp::properties{ syclexp::use_root_sync, syclexp::sub_group_size<16> };
-        }
-        else {
-            return syclexp::properties{ syclexp::sub_group_size<16> };
-        }
-    }();
     ccl_comm_flag_data flag_data = node_comm->flag_data();
 
     int right = (rank + 1) % world;
@@ -128,29 +145,16 @@ sycl::event allgatherv_large_su_ring_chunking_single_kernel(sycl::queue& q,
         char* dst = (char*)peer_recv + offsets[s];
 
         if (in_place || iter > 0) {
-#if USE_PARALLEL_FOR
-            q.parallel_for(nd_range, props, [=](sycl::nd_item<1> it) {
-                copy_kernel_wrap<T, vec_size>(dst, src, send_count);
-                p2p_barrier(flag_data, it, false /* use_subgroups */, use_root_sync);
-            });
-#else
-            syclexp::nd_launch(q, nd_range, k_func_cp, dst, src, send_size);
-#endif
+            CopyKernel<T, vec_size> cp_kernel(dst, src, send_count, node_comm.get());
+            q.parallel_for(nd_range, cp_kernel);
         }
         else {
             // for out-of-place and the first iteration, copy from send buf
             // to both recv_buf and right neighbor's recv_buf
             void* dst2 = (char*)recv_buf + offsets[rank];
             const void* src = send_buf;
-#if USE_PARALLEL_FOR
-            q.parallel_for(
-                nd_range, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
-                    copy_2dst_wrap<T, vec_size>(dst, dst2, src, send_count);
-                });
-#else
-            syclexp::nd_launch(q, nd_range, k_func_cp2, dst, src, send_size);
-#endif
-            invoke_p2p_barrier(node_comm, q, {}, is_cpu_barrier);
+            Copy2Kernel<T, vec_size> cp2_kernel(dst, dst2, src, send_count, node_comm.get());
+            q.parallel_for(nd_range, cp2_kernel);
         }
 
         s = (s + world - 1) % world;
@@ -183,7 +187,11 @@ sycl::event allgatherv_large_su_ring_chunking(sycl::queue& q,
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
 
     constexpr int use_full_vector = true;
-    const size_t work_group_size = 64;
+    sycl::device device = q.get_device();
+    // Query the maximum work-group size
+    const size_t max_work_group_size = device.get_info<sycl::info::device::max_work_group_size>();
+    const size_t work_group_size = ccl::global_data::env().sycl_work_group_size;
+    assert(work_group_size > 0 && work_group_size <= max_work_group_size);
     constexpr int vec_size = get_num_elements<T, 16, use_full_vector>();
     const size_t kernel_threads = send_count / vec_size + send_count % vec_size;
     const size_t kernel_size = ((kernel_threads + work_group_size - 1) / work_group_size) * work_group_size;
@@ -214,28 +222,20 @@ sycl::event allgatherv_large_su_ring_chunking(sycl::queue& q,
         }
         else {
             if (in_place || iter > 0) {
-#if USE_PARALLEL_FOR
                 q.parallel_for(
                     nd_range, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                         copy_kernel_wrap<T, vec_size>(dst, src, send_count);
                     });
-#else
-                syclexp::nd_launch(q, nd_range, k_func_cp, dst, src, send_size);
-#endif
             }
             else {
                 // for out-of-place, in the first iteration, copy from send buf
                 // to both recv_buf and right neighbor's recv_buf
                 void* dst2 = (char*)recv_buf + offsets[rank];
                 const void* src = send_buf;
-#if USE_PARALLEL_FOR
                 q.parallel_for(
                     nd_range, [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
                         copy_2dst_wrap<T, vec_size>(dst, dst2, src, send_count);
                     });
-#else
-                syclexp::nd_launch(q, nd_range, k_func_cp2, dst, src, send_size);
-#endif
             }
         }
         invoke_p2p_barrier(node_comm, q, {}, is_cpu_barrier);
@@ -290,6 +290,7 @@ sycl::event allgatherv_large_su_ring(sycl::queue& q,
 
     const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
+
     invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
     size_t send_offset = 0;

@@ -254,6 +254,8 @@ env_data::env_data()
           sycl_force_pcie(0),
           sycl_ll_buffer_global(0),
           sycl_simple_single_kernel(0),
+          sycl_num_threads(0),
+          sycl_work_group_size(64),
 #endif // CCL_ENABLE_SYCL
 
           allreduce_nreduce_buffering(0),
@@ -655,6 +657,8 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_FORCE_PCIE, sycl_force_pcie);
     p.env_2_type(CCL_SYCL_LL_BUFFER_GLOBAL, sycl_ll_buffer_global);
     p.env_2_type(CCL_SYCL_SIMPLE_SINGLE_KERNEL, sycl_simple_single_kernel);
+    p.env_2_type(CCL_SYCL_NUM_THREADS, sycl_num_threads);
+    p.env_2_type(CCL_SYCL_WORK_GROUP_SIZE, sycl_work_group_size);
 #endif // CCL_ENABLE_SYCL
 
     p.env_2_type(CCL_ALLREDUCE_NREDUCE_BUFFERING, allreduce_nreduce_buffering);
@@ -1157,6 +1161,8 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_FORCE_PCIE, ": ", sycl_force_pcie);
     LOG_INFO_PROFILED(CCL_SYCL_LL_BUFFER_GLOBAL, ": ", sycl_ll_buffer_global);
     LOG_INFO_PROFILED(CCL_SYCL_SIMPLE_SINGLE_KERNEL, ": ", sycl_simple_single_kernel);
+    LOG_INFO_PROFILED(CCL_SYCL_NUM_THREADS, ": ", sycl_num_threads);
+    LOG_INFO_PROFILED(CCL_SYCL_WORK_GROUP_SIZE, ": ", sycl_work_group_size);
 #endif // CCL_ENABLE_SYCL
 
     LOG_INFO_PROFILED(CCL_ALLREDUCE_NREDUCE_BUFFERING, ": ", allreduce_nreduce_buffering);

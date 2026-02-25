@@ -299,6 +299,8 @@ public:
     bool sycl_pt2pt_read;
     bool sycl_pt2pt_enable;
     bool sycl_simple_single_kernel;
+    size_t sycl_num_threads;
+    size_t sycl_work_group_size;
 #endif // CCL_ENABLE_SYCL
 
     bool allreduce_nreduce_buffering;
