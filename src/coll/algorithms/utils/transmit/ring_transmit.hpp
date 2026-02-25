@@ -2,6 +2,7 @@
 
 #include "coll/algorithms/utils/transmit/work_size_data.hpp"
 #include "common/utils/rounding.hpp"
+#include "work_size_data.hpp"
 
 //
 // For those do not have sub-group level independent forward progress
@@ -411,7 +412,8 @@ public:
                         size_t tStep,
                         ssize_t workLeft,
                         int my_rank,
-                        int peer_rank) {
+                        int peer_rank,
+                        AccessGranularity gr) {
         if (workLeft <= 0)
             return;
 
@@ -428,7 +430,7 @@ public:
         message_t v;
 
         auto* ptr = ingress + inputOffInType;
-        ProtoT::loadInput(v, ptr, nelems);
+        ProtoT::loadInput(v, ptr, nelems, gr);
 
         ProtoT::shuffleData(v);
         ProtoT::insertFlags(v, flag);
@@ -455,7 +457,8 @@ public:
                         size_t tStep,
                         ssize_t workLeft,
                         int my_rank,
-                        int peer_rank) {
+                        int peer_rank,
+                        AccessGranularity gr) {
         if (workLeft <= 0)
             return;
 
@@ -482,7 +485,7 @@ public:
         ProtoT::restoreData(v);
 
         auto* ptr = egress + offset;
-        ProtoT::storeOutput(ptr, v, nelems);
+        ProtoT::storeOutput(ptr, v, nelems, gr);
     }
 
     inline void runAllToAll(size_t inputOffset, size_t tStep, ssize_t workLeft) {
