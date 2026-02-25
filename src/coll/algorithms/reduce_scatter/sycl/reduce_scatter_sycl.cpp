@@ -3,6 +3,7 @@
 
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 #include "coll/algorithms/reduce_scatter/sycl/reduce_scatter_sycl.hpp"
+#include "coll/algorithms/utils/sycl_kernels.hpp"
 #endif // defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
 
 namespace ccl {
@@ -414,7 +415,7 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
     size_t displ = 0;
     int nchunks = (recv_count + max_pack_count - 1) / max_pack_count;
 
-    bool need_rearrange = nchunks > 1 || node_comm->size() > 1;
+    bool need_rearrange = nchunks > 1 || node_comm->size() > 1 || reduce_has_pre_operation;
     void* staging_buf = need_rearrange ? comm->get_scaleout_device_buf(q) : (void*)send_buf;
 
     std::vector<ccl::event> evs;
@@ -512,6 +513,22 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
         }
         else {
             scaleup_buf = staging_buf;
+
+            if (reduce_has_pre_operation) {
+                ccl_reduction_data reduction_op = make_reduction_operation(reduction);
+                std::vector<sycl::event> sycl_evs = get_sycl_events(evs);
+                sycl::event sycl_e;
+
+                auto lambda = [&]<typename T>() {
+                    sycl_e = pre_operation_invoke<T, 1, 32>(
+                        q, scaleup_buf, pack_count * r2r_comm->size(), false, nullptr, reduction_op, { sycl_e });
+
+                    return ccl::event::create_from_native(sycl_e);
+                };
+                ev = invoke_collective(lambda, dtype);
+                evs.clear();
+                evs.push_back(std::move(ev));
+            }
         }
 
         // scale out

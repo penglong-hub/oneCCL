@@ -111,16 +111,6 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().allreduce_algo_raw,
                         " not supported");
-        /*RETURN_FALSE_IF(
-            param.reduction == ccl::reduction::custom,
-            "allreduce supports only sum/min/max/prod/avg and user-defined reduction operations");*/
-        bool is_single_rank_per_node = param.comm->get_node_comm()->size() == 1;
-        if (!is_single_node && is_single_rank_per_node) {
-            // TODO: enable ring, rabenseifner and direct scale-out collectives
-            RETURN_FALSE_IF(
-                ccl_reduction_type_storage::is_custom(param.reduction),
-                "user-defined reduction operations are not supported for scale-out only path");
-        }
     }
 
     // Conditions specific to allgather
@@ -202,12 +192,6 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
         RETURN_FALSE_IF(
             param.reduction == ccl::reduction::custom,
             "reduce_scatter supports only sum/min/max/prod/avg and user-defined reduction operations");
-        bool is_single_rank_per_node = param.comm->get_node_comm()->size() == 1;
-        if (!is_single_node && is_single_rank_per_node) {
-            RETURN_FALSE_IF(
-                ccl_reduction_type_storage::is_custom(param.reduction),
-                "user-defined reduction operations are not supported for scale-out only path");
-        }
     }
 
     if (!ccl::global_data::env().disable_ze_port_check) {
