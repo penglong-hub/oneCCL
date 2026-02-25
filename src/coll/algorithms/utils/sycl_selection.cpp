@@ -110,9 +110,9 @@ bool can_use_sycl_kernels(const ccl_selector_param& param) {
                         " is specified explicitly as: ",
                         ccl::global_data::env().allreduce_algo_raw,
                         " not supported");
-        RETURN_FALSE_IF(
+        /*RETURN_FALSE_IF(
             param.reduction == ccl::reduction::custom,
-            "allreduce supports only sum/min/max/prod/avg and user-defined reduction operations");
+            "allreduce supports only sum/min/max/prod/avg and user-defined reduction operations");*/
         bool is_single_rank_per_node = param.comm->get_node_comm()->size() == 1;
         if (!is_single_node && is_single_rank_per_node) {
             // TODO: enable ring, rabenseifner and direct scale-out collectives
