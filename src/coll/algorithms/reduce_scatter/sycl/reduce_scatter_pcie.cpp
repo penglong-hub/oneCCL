@@ -51,13 +51,13 @@ ccl::event reduce_scatter_rt_ring(const void *src,
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
         sycl::event e =
-            ReduceScatter<T, Proto, RingTransmit>::launch(comm->get_node_comm()->get_pattern_data(),
+            ReduceScatter<T, Proto, RingTransmit, true>::launch(comm->get_node_comm()->get_pattern_data(),
                                                           NRanks,
                                                           (T *)src,
                                                           (T *)dst,
                                                           ipcbuf0,
                                                           ipcbuf1,
-                                                          RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T),
+                                                          RingTransmit<int, Rt64_128_PCIE, true>::ringSize / sizeof(T),
                                                           peerbuf0,
                                                           peerbuf1,
                                                           recv_count,

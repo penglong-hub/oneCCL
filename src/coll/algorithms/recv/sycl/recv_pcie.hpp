@@ -8,11 +8,12 @@
 template <typename T,
           template <typename, int>
           class Proto,
-          template <typename, template <typename, int> class, int>
+          template <typename, template <typename, int> class, bool, int>
           class Transmit,
+          bool loadSeqNoInRuntime,
           int SubGroupSize = 16>
 struct Recv {
-    using TransmitT = Transmit<T, Proto, SubGroupSize>;
+    using TransmitT = Transmit<T, Proto, loadSeqNoInRuntime, SubGroupSize>;
     using ProtoT = Proto<T, SubGroupSize>;
     using message_t = typename ProtoT::message_t;
 
@@ -21,7 +22,8 @@ struct Recv {
          size_t nelems,
          int my_rank,
          int peer_rank,
-         uint32_t* seqNo,
+         uint32_t* seqNoPtr,
+         uint32_t seqNo,
          T* scatterBuf,
          T* gatherBuf,
          T* const peerBuf0[],
@@ -38,6 +40,7 @@ struct Recv {
                        peerBuf1,
                        workSize,
                        peer_rank - 1,
+                       seqNoPtr,
                        seqNo,
                        p2p) {}
 
@@ -94,6 +97,7 @@ struct Recv {
                      my_rank,
                      peer_rank,
                      &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter,
+                     0, // TODO update seqNo to actual CPU value
                      ipcbuf0,
                      ipcbuf1,
                      peerbuf0,

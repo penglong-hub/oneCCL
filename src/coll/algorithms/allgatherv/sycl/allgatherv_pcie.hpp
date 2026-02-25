@@ -11,11 +11,12 @@ class oneccl_allgatherv_pcie {};
 template <typename T,
           template <typename, int>
           class Proto,
-          template <typename, template <typename, int> class, int>
+          template <typename, template <typename, int> class, bool, int>
           class Transmit,
+          bool loadSeqNoInRuntime,
           int SubGroupSize = 16>
 struct AllGather {
-    using TransmitT = Transmit<T, Proto, SubGroupSize>;
+    using TransmitT = Transmit<T, Proto, loadSeqNoInRuntime, SubGroupSize>;
     using ProtoT = Proto<T, SubGroupSize>;
     using message_t = typename ProtoT::message_t;
 
@@ -25,7 +26,8 @@ struct AllGather {
               const size_t* offsets,
               size_t nelems,
               int rank,
-              uint32_t* seqNo,
+              uint32_t* seqNoPtr,
+              uint32_t seqNo,
               T* scatterBuf,
               T* gatherBuf,
               T* const peerBuf0[],
@@ -42,6 +44,7 @@ struct AllGather {
                        peerBuf1,
                        workSize,
                        rank,
+                       seqNoPtr,
                        seqNo,
                        p2p) {}
 
@@ -63,7 +66,7 @@ struct AllGather {
         size_t nSS = divUp(nWire, wirePerSS);
         auto actualSS = std::min(nSS, maxSS);
         auto nSteps = divUp(nWire, actualSS * wirePerSS);
-        auto nSlot = Transmit<T, Proto, SubGroupSize>::nSlot;
+        auto nSlot = Transmit<T, Proto, loadSeqNoInRuntime, SubGroupSize>::nSlot;
         nSteps = (nSteps + nSlot - 1) / nSlot;
         // XXX: we over updated sequence number. Should be nSteps / nSlot
         // No harm, but not nice.
@@ -101,6 +104,7 @@ struct AllGather {
                           nelems,
                           rank,
                           &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter,
+                          0, // TODO update seqNo to actual CPU value
                           ipcbuf0,
                           ipcbuf1,
                           peerbuf0,

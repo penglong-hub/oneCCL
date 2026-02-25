@@ -9,18 +9,19 @@ template <typename T,
           template <typename, int>
           class Proto,
           int SubGroupSize,
-          template <typename, template <typename, int> class, int>
+          template <typename, template <typename, int> class, bool, int>
           class Transmit>
 class oneccl_alltoall_pcie {};
 
 template <typename T,
           template <typename, int>
           class Proto,
-          template <typename, template <typename, int> class, int>
+          template <typename, template <typename, int> class, bool, int>
           class Transmit,
+          bool loadSeqNoInRuntime,
           int SubGroupSize = 16>
 struct AllToAll {
-    using TransmitT = Transmit<T, Proto, SubGroupSize>;
+    using TransmitT = Transmit<T, Proto, loadSeqNoInRuntime, SubGroupSize>;
     using ProtoT = Proto<T, SubGroupSize>;
     using message_t = typename ProtoT::message_t;
 
@@ -30,7 +31,8 @@ struct AllToAll {
              const size_t* offsets,
              size_t nelems,
              int rank,
-             uint32_t* seqNo,
+             uint32_t* seqNoPtr,
+             uint32_t seqNo,
              T* scatterBuf,
              T* gatherBuf,
              T* const peerBuf[],
@@ -46,6 +48,7 @@ struct AllToAll {
                        peerBuf,
                        workSize,
                        rank,
+                       seqNoPtr,
                        seqNo,
                        p2p) {}
 
@@ -104,6 +107,7 @@ struct AllToAll {
                          nelems,
                          rank,
                          &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter,
+                         0, // TODO update seqNo to actual CPU value
                          ipcbuf0,
                          ipcbuf1,
                          peerbuf,

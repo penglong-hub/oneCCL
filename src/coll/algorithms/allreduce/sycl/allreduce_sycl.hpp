@@ -61,7 +61,7 @@ ccl::event allreduce_large(const void* send_buf,
                            const ccl::vector_class<ccl::event>& deps);
 
 // LL protocols
-template <template <typename, template <typename, int> class, int> class Transmit>
+template <template <typename, template <typename, int> class, bool, int> class Transmit>
 ccl::event allreduce_ll(const void* src,
                         void* dst,
                         size_t count,

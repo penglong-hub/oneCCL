@@ -36,13 +36,13 @@ ccl::event recv_ll(const void *recv_buf,
         }
         T *ipcbuf0 = (T *)get_tmp_buf(0, comm);
         T *ipcbuf1 = (T *)get_tmp_buf(1, comm);
-        sycl::event e = Recv<T, Proto, RingTransmit>::launch(
+        sycl::event e = Recv<T, Proto, RingTransmit, true>::launch(
             comm->get_node_comm()->get_pattern_data(),
             NRanks,
             (T *)recv_buf,
             ipcbuf0,
             ipcbuf1,
-            RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T),
+            RingTransmit<int, Rt64_128_PCIE, true>::ringSize / sizeof(T),
             peerbuf0,
             peerbuf1,
             recv_count,

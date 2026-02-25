@@ -8,7 +8,7 @@
 // or PCIE connection without switch (remote polling).
 //
 
-template <typename T, template <typename, int> class Proto, int SubGroupSize = 16>
+template <typename T, template <typename, int> class Proto, bool loadSeqNoInRuntime, int SubGroupSize = 16>
 class RingTransmit {
 protected:
     using ProtoT = Proto<T, SubGroupSize>;
@@ -36,12 +36,14 @@ public:
                  T* const peerBuf1[],
                  ssize_t workSize,
                  int rank,
-                 uint32_t* seqNo, // Serve as flag for checking
+                 uint32_t* seqNoPtr, // Serves as gpu-based flag (sycl graph)
+                 uint32_t seqNo, // Serves as const flag for checking (not recording)
                  bool p2p)
             : nRanks(nranks),
               parallel_sg(1),
               workElems(workSize / sizeof(T)),
               rank(rank),
+              seqNoPtr(seqNoPtr),
               seqNo(seqNo),
               p2p(p2p) {
         auto next = (rank + 1) % nRanks;
@@ -66,12 +68,14 @@ public:
                  T* const peerBuf1[],
                  ssize_t workSize,
                  int rank,
-                 uint32_t* seqNo, // Serve as flag for checking
+                 uint32_t* seqNoPtr, // Serves as gpu-based flag (sycl graph)
+                 uint32_t seqNo, // Serves as const flag for checking (not recording)
                  bool p2p)
             : nRanks(nranks),
               parallel_sg(1),
               workElems(workSize / sizeof(T)),
               rank(rank),
+              seqNoPtr(seqNoPtr),
               seqNo(seqNo),
               p2p(p2p) {
         auto next = (rank + 1) % nRanks;
@@ -540,7 +544,13 @@ public:
 protected:
 
     inline int getSeqNo() {
-        return *seqNo;
+        // the variable is a template parameter
+        // should be optimized out
+        if (loadSeqNoInRuntime) {
+            return *seqNoPtr;
+        } else {
+            return seqNo;
+        }
     }
 
     T* ingress;
@@ -551,7 +561,8 @@ protected:
     int nRanks;
     ssize_t workElems;
     int rank;
-    uint32_t* seqNo;
+    uint32_t* seqNoPtr;
+    uint32_t seqNo;
     bool p2p;
 
     ringPtr scatterSink;

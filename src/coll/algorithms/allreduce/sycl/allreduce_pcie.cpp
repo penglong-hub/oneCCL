@@ -5,7 +5,7 @@
 #include "coll/algorithms/allreduce/sycl/allreduce_pcie.hpp"
 #endif // CCL_ENABLE_SYCL
 
-template <template <typename, template <typename, int> class, int> class Transmit>
+template <template <typename, template <typename, int> class, bool, int> class Transmit>
 ccl::event allreduce_ll(const void *src,
                         void *dst,
                         size_t count,
@@ -54,7 +54,7 @@ ccl::event allreduce_ll(const void *src,
             ipcbuf0 = (T *)local_tmp_buf;
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
-        sycl::event e = AllReduce<T, Proto, Transmit>::launch(
+        sycl::event e = AllReduce<T, Proto, Transmit, true>::launch(
             comm->get_node_comm()->get_pattern_data(),
             NRanks,
             (T *)src,
@@ -62,7 +62,7 @@ ccl::event allreduce_ll(const void *src,
             ipcbuf0,
             ipcbuf1,
             // TODO it can also be a two-shot transmit !
-            RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T),
+            RingTransmit<int, Rt64_128_PCIE, true>::ringSize / sizeof(T),
             peerbuf0,
             peerbuf1,
             count,

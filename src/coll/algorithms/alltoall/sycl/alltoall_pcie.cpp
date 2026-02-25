@@ -52,7 +52,7 @@ ccl::event alltoall_ll(const void *send_buf,
             ipcbuf0 = (T *)local_tmp_buf;
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
-        sycl::event e = AllToAll<T, Proto, RingTransmit>::launch(
+        sycl::event e = AllToAll<T, Proto, RingTransmit, true>::launch(
             comm->get_node_comm()->get_pattern_data(),
             NRanks,
             (T *)send_buf,
@@ -60,7 +60,7 @@ ccl::event alltoall_ll(const void *send_buf,
             offs,
             ipcbuf0,
             ipcbuf1,
-            RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T),
+            RingTransmit<int, Rt64_128_PCIE, true>::ringSize / sizeof(T),
             peerbuf1,
             send_count,
             comm_rank,
