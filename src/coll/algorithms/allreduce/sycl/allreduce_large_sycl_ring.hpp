@@ -679,6 +679,7 @@ sycl::event allreduce_large_su_ring(const void *send_buf,
 
     const bool use_memcpy = ccl::global_data::env().sycl_copy_engine;
     const bool use_single_kernel = ccl::global_data::env().sycl_simple_single_kernel;
+    const bool read_algo = ccl::global_data::env().sycl_allreduce_simple_read;
 
     // Query the maximum work-group size
     sycl::device device = q.get_device();
@@ -694,8 +695,7 @@ sycl::event allreduce_large_su_ring(const void *send_buf,
     std::vector<sycl::event> dep_events = get_sycl_events(deps);
     sycl::event work_event;
 
-    if (ccl::global_data::env().reduce_scatter_topo_read &&
-        ccl::global_data::env().allgatherv_topo_read) {
+    if (read_algo) {
         invoke_barrier(node_comm, q, dep_events, is_cpu_barrier);
 
         // reduce_scatter
@@ -740,8 +740,7 @@ sycl::event allreduce_large_su_ring(const void *send_buf,
             s = (s + 1) % N;
         }
     }
-    else if (!ccl::global_data::env().reduce_scatter_topo_read &&
-             !ccl::global_data::env().allgatherv_topo_read) {
+    else {
         if (!use_memcpy && use_single_kernel) {
             allreduce_large_su_ring_write_single_kernel<T>(
                 send_buf, recv_buf, count, dtype, reduction, comm, global_stream, sycl_ptrs, deps);

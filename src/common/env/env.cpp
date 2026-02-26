@@ -178,6 +178,7 @@ env_data::env_data()
           sycl_enable_arc_allreduce(0),
           sycl_allreduce_ll_threshold(4096),
           sycl_allreduce_simple_threshold(4194304),
+          sycl_allreduce_simple_read(0),
           sycl_allreduce_chunking_threshold(0),
           sycl_allreduce_ll_algo("ring"),
 
@@ -588,6 +589,7 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_ALLREDUCE_ARC, sycl_enable_arc_allreduce);
     p.env_2_type(CCL_SYCL_ALLREDUCE_LL_THRESHOLD, sycl_allreduce_ll_threshold);
     p.env_2_type(CCL_SYCL_ALLREDUCE_SIMPLE_THRESHOLD, sycl_allreduce_simple_threshold);
+    p.env_2_type(CCL_SYCL_ALLREDUCE_SIMPLE_READ, sycl_allreduce_simple_read);
     p.env_2_type(CCL_SYCL_ALLREDUCE_CHUNKING_THRESHOLD, sycl_allreduce_chunking_threshold);
     p.env_2_type(CCL_SYCL_ALLREDUCE_LL, sycl_allreduce_ll_algo);
 
@@ -1098,6 +1100,7 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_ARC, ": ", sycl_enable_arc_allreduce);
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_LL_THRESHOLD, ": ", sycl_allreduce_ll_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_SIMPLE_THRESHOLD, ": ", sycl_allreduce_simple_threshold);
+    LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_SIMPLE_READ, ": ", sycl_allreduce_simple_read);
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_CHUNKING_THRESHOLD, ": ", sycl_allreduce_chunking_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_LL, ": ", (!sycl_allreduce_ll_algo.empty()) ? sycl_allreduce_ll_algo : CCL_ENV_STR_NOT_SPECIFIED);
 
