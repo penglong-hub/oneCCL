@@ -710,6 +710,34 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
             evs.clear();
             evs.push_back(std::move(ev));
         }
+        else if (reduce_has_pre_operation) {
+            ccl_reduction_data reduction_op = make_reduction_operation(reduction);
+            std::vector<sycl::event> sycl_evs = get_sycl_events(evs);
+            sycl::event sycl_e;
+            if (send_buf != recv_buf) {
+                sycl_e = q.submit([=](sycl::handler& h) {
+                    h.depends_on(sycl_evs);
+                    h.memcpy((char*)recv_buf + displ,
+                             (char*)send_buf + displ,
+                             scaleout_counts * ccl_dtype.size());
+                });
+            }
+
+            auto lambda = [&]<typename T>() {
+                sycl_e = pre_operation_invoke<T, 1, 32>(q,
+                                                        (char*)recv_buf + displ,
+                                                        scaleout_counts,
+                                                        false,
+                                                        nullptr,
+                                                        reduction_op,
+                                                        { sycl_e });
+
+                return ccl::event::create_from_native(sycl_e);
+            };
+            ev = invoke_collective(lambda, dtype);
+            evs.clear();
+            evs.push_back(std::move(ev));
+        }
 
         // scaleout allreduce phase
         {
@@ -729,8 +757,17 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                       " of nchunks: ",
                       nchunks,
                       " - allreduce_scaleout_sycl");
-            void* scaleout_send_ptr =
-                node_comm->size() > 1 ? recv_rank_ptr : (char*)send_buf + displ;
+
+            void* scaleout_send_ptr;
+            if (node_comm->size() > 1) {
+                scaleout_send_ptr = recv_rank_ptr;
+            }
+            else if (reduce_has_pre_operation) {
+                scaleout_send_ptr = (char*)recv_buf + displ;
+            }
+            else {
+                scaleout_send_ptr = (char*)send_buf + displ;
+            }
             bool original_deps = node_comm->size() == 1 ? (evs.size() == 0) : false;
 #ifdef PRINT_TIMING
             ctimer.start(0);
