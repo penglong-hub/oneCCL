@@ -12,6 +12,22 @@ struct sycl_ptrs_type {
     std::array<void *, MAX_NODE_RANKS> node_ptrs_rd, node_ptrs_wr;
 };
 
+inline bool use_recording_path(const sycl::queue &q) {
+    return ccl::global_data::env().sycl_force_recording_path ||
+           q.ext_oneapi_get_state() == sycl::ext::oneapi::experimental::queue_state::recording;
+}
+
+inline bool use_recording_path(const ccl_stream *stream) {
+    if (stream) {
+        return use_recording_path(stream->get_native_stream());
+    }
+    if (ccl::global_data::env().sycl_force_recording_path) {
+        // LOG_WARN("trying to force recording on null stream; falling back to non-recording");
+        CCL_THROW("recording null stream"); // TODO WARN or THROW ?
+    }
+    return false;
+}
+
 class ccl_kernel_barrier_data {
 public:
     static constexpr int slots = 3;

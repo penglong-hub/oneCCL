@@ -37,7 +37,7 @@ ccl::event send_ll(const void *send_buf,
         T *ipcbuf0 = (T *)get_tmp_buf(0, comm);
         T *ipcbuf1 = (T *)get_tmp_buf(1, comm);
         sycl::event e = Send<T, Proto, RingTransmit, true>::launch(
-            comm->get_node_comm()->get_pattern_data(),
+            comm->get_node_comm()->get_pattern_data_auto(q),
             NRanks,
             (T *)send_buf,
             ipcbuf0,

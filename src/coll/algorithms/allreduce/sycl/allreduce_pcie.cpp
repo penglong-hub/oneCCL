@@ -55,7 +55,7 @@ ccl::event allreduce_ll(const void *src,
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
         sycl::event e = AllReduce<T, Proto, Transmit, true>::launch(
-            comm->get_node_comm()->get_pattern_data(),
+            comm->get_node_comm()->get_pattern_data_auto(q),
             NRanks,
             (T *)src,
             (T *)dst,

@@ -20,6 +20,14 @@ class oneccl_allreduce_pcie {};
 template <typename T,
           template <typename, int>
           class Proto,
+          int SubGroupSize,
+          template <typename, template <typename, int> class, bool, int>
+          class Transmit>
+class oneccl_allreduce_counter_pcie {};
+
+template <typename T,
+          template <typename, int>
+          class Proto,
           template <typename, template <typename, int> class, bool, int>
           class Transmit,
           bool loadSeqNoInRuntime,
@@ -113,55 +121,88 @@ struct AllReduce {
                               bool& done) {
         sycl::event e1, e2;
 
-        AllReduce offload(nranks,
-                          input,
-                          output,
-                          nelems,
-                          rank,
-                          &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter,
-                          0, // TODO update seqNo to actual CPU value
-                          ipcbuf0,
-                          ipcbuf1,
-                          peerbuf0,
-                          peerbuf1,
-                          p2p);
         done = true;
 
-        auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
-        ccl_comm_barrier_data barrier_data = comm->barrier_data();
+        if (use_recording_path(queue)) {
+            AllReduce offload(nranks,
+                              input,
+                              output,
+                              nelems,
+                              rank,
+                              ll_pattern_data.get_tmp_pattern_ptr(),
+                              0, // unused; cannot dereference
+                              ipcbuf0,
+                              ipcbuf1,
+                              peerbuf0,
+                              peerbuf1,
+                              p2p);
 
-        e1 = queue.submit([&](sycl::handler& h) { // TODO add deps ?
-            h.parallel_for(sycl::nd_range<1>({ 16 }, 16),
-                           [ll_pattern_data,
-                            barrier_data,
-                            ipcbuf0,
-                            ipcbuf1,
-                            tmp_buf_size,
-                            type,
-                            global_current_id,
-                            rank,
-                            peer_rank,
-                            n_steps](sycl::nd_item<1> it) {
-                               ll_pattern_data.process_update(it,
-                                                              barrier_data,
-                                                              ipcbuf0,
-                                                              ipcbuf1,
-                                                              tmp_buf_size,
-                                                              type,
-                                                              global_current_id,
-                                                              rank,
-                                                              peer_rank,
-                                                              n_steps);
-                           });
-        });
+            auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+            ccl_comm_barrier_data barrier_data = comm->barrier_data();
 
-        e2 = queue.submit([&](sycl::handler& cgh) {
-            cgh.parallel_for<class oneccl_allreduce_pcie<T, Proto, SubGroupSize, Transmit>>(
-                ndrange, offload);
-        });
+            e1 = queue.submit([&](sycl::handler& h) { // TODO add deps ?
+                h.parallel_for<class oneccl_allreduce_counter_pcie<T, Proto, SubGroupSize, Transmit>>(
+                    sycl::nd_range<1>({ 16 }, 16),
+                    [ll_pattern_data,
+                    barrier_data,
+                    ipcbuf0,
+                    ipcbuf1,
+                    tmp_buf_size,
+                    type,
+                    global_current_id,
+                    rank,
+                    peer_rank,
+                    n_steps](sycl::nd_item<1> it) {
+                        if (it.get_global_linear_id() == 0) {
+                            ll_pattern_data.process_update(type,
+                                                           global_current_id,
+                                                           rank,
+                                                           peer_rank,
+                                                           n_steps);
+                        }
+                        check_zero_buffers_gpu(ll_pattern_data,
+                                               it,
+                                               barrier_data,
+                                               ipcbuf0,
+                                               ipcbuf1,
+                                               tmp_buf_size);
+                    });
+            });
 
-        if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
-            e1.wait();
+            e2 = queue.submit([&](sycl::handler& cgh) {
+                cgh.parallel_for<class oneccl_allreduce_pcie<T, Proto, SubGroupSize, Transmit>>(
+                    ndrange, offload);
+            });
+        } else {
+            ll_pattern_data.calc_rt_pattern(type,
+                                            rank,
+                                            peer_rank);
+
+            AllReduce offload(nranks,
+                              input,
+                              output,
+                              nelems,
+                              rank,
+                              nullptr, // ptr is unused
+                              ll_pattern_data.get_tmp_pattern(),
+                              ipcbuf0,
+                              ipcbuf1,
+                              peerbuf0,
+                              peerbuf1,
+                              p2p);
+
+            auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+            ll_pattern_data.update_rt_pattern(type, peer_rank, n_steps);
+            check_zero_buffers_cpu(ll_pattern_data, comm, queue, ipcbuf0, ipcbuf1, tmp_buf_size);
+
+            e2 = queue.submit([&](sycl::handler& cgh) {
+                cgh.parallel_for<class oneccl_allreduce_pcie<T, Proto, SubGroupSize, Transmit>>(
+                    ndrange, offload);
+            });
+
+            // if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
+            //     e1.wait();
+            // }
         }
 
         return e2;

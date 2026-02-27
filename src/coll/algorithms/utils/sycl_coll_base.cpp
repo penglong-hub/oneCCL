@@ -214,24 +214,6 @@ static void create_copy_engine_queues(sycl::queue q) {
     q_me = create_sycl_queue(q, 1, 0);
 }
 
-static void comm_barrier(const std::shared_ptr<ccl_comm> comm) {
-    // based on atl invocation from allreduce_scaleout_sycl
-    // call ccl::wrapper for MPI/OFI.
-    int ep_idx = 0; // TODO: instead of "0", use atl_ep->idx, or sched->bin->get_atl_ep()
-    atl_req_t req;
-    std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
-    ATL_CALL_THROW_IF_ERROR(atl_comm->barrier(ep_idx, req));
-
-    ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, req));
-    if (!req.is_completed) {
-        // We do not want to call check() in a loop (because we would call MPI_Test repeatedly). Call MPI_Wait() instead.
-        ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, req));
-    }
-    else {
-        // The operation was probably blocking, since it finished really quickly
-    }
-}
-
 static inline size_t roundup_2MB(size_t s) {
     return (s + 2097152 - 1) / 2097152 * 2097152;
 }
@@ -1020,39 +1002,6 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
         }
     }
     return ret;
-}
-
-// Kernel name template for comm_barrier
-class oneccl_invoke_barrier {};
-
-// invoke the global communication barrier kernel
-sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
-                           sycl::queue q,
-                           const std::vector<sycl::event> &dep_events,
-                           bool use_cpu) {
-    bool gpu_increment = use_recording_path(q);
-    sycl::event e;
-    if (use_cpu) {
-        e = q.submit([=](sycl::handler &h) {
-            h.depends_on(dep_events);
-            h.host_task([comm]() {
-                comm_barrier(comm);
-            });
-        });
-    }
-    else {
-        ccl_comm_barrier_data barrier_data =
-            gpu_increment ? comm->barrier_data() : comm->barrier_inc();
-        e = q.submit([=](sycl::handler &h) {
-            h.depends_on(dep_events);
-            h.parallel_for<oneccl_invoke_barrier>(
-                sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),
-                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
-                    comm_barrier(barrier_data, it, true, gpu_increment);
-                });
-        });
-    }
-    return e;
 }
 
 int get_num_lce() {

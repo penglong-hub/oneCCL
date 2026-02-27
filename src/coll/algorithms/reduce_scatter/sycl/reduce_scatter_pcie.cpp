@@ -50,25 +50,25 @@ ccl::event reduce_scatter_rt_ring(const void *src,
             ipcbuf0 = (T *)local_tmp_buf;
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
-        sycl::event e =
-            ReduceScatter<T, Proto, RingTransmit, true>::launch(comm->get_node_comm()->get_pattern_data(),
-                                                          NRanks,
-                                                          (T *)src,
-                                                          (T *)dst,
-                                                          ipcbuf0,
-                                                          ipcbuf1,
-                                                          RingTransmit<int, Rt64_128_PCIE, true>::ringSize / sizeof(T),
-                                                          peerbuf0,
-                                                          peerbuf1,
-                                                          recv_count,
-                                                          comm_rank,
-                                                          -1,
-                                                          comm->global_current_id,
-                                                          q,
-                                                          pattern_type::collective,
-                                                          node_comm,
-                                                          p2p,
-                                                          done);
+        sycl::event e = ReduceScatter<T, Proto, RingTransmit, true>::launch(
+            comm->get_node_comm()->get_pattern_data_auto(q),
+            NRanks,
+            (T *)src,
+            (T *)dst,
+            ipcbuf0,
+            ipcbuf1,
+            RingTransmit<int, Rt64_128_PCIE, true>::ringSize / sizeof(T),
+            peerbuf0,
+            peerbuf1,
+            recv_count,
+            comm_rank,
+            -1,
+            comm->global_current_id,
+            q,
+            pattern_type::collective,
+            node_comm,
+            p2p,
+            done);
         return e;
     };
 

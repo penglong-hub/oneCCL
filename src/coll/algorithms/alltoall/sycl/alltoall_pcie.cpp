@@ -53,7 +53,7 @@ ccl::event alltoall_ll(const void *send_buf,
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
         sycl::event e = AllToAll<T, Proto, RingTransmit, true>::launch(
-            comm->get_node_comm()->get_pattern_data(),
+            comm->get_node_comm()->get_pattern_data_auto(q),
             NRanks,
             (T *)send_buf,
             (T *)recv_buf,

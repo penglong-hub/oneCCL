@@ -10,6 +10,9 @@
 template <typename T, template <typename, int> class Proto, int SubGroupSize>
 class oneccl_reduce_scatter_pcie {};
 
+template <typename T, template <typename, int> class Proto, int SubGroupSize>
+class oneccl_reduce_scatter_counter_pcie {};
+
 template <typename T,
           template <typename, int>
           class Proto,
@@ -101,61 +104,97 @@ struct ReduceScatter {
                               bool& done) {
         sycl::event e1, e2;
 
-        ReduceScatter offload(nranks,
-                              input,
-                              output,
-                              nelems,
-                              rank,
-                              &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter,
-                              0, // TODO update seqNo to actual CPU value
-                              ipcbuf0,
-                              ipcbuf1,
-                              peerbuf0,
-                              peerbuf1,
-                              p2p);
-        done = true;
+        if (use_recording_path(queue)) {
+            ReduceScatter offload(nranks,
+                                  input,
+                                  output,
+                                  nelems,
+                                  rank,
+                                  ll_pattern_data.get_tmp_pattern_ptr(),
+                                  0, // unused; cannot dereference
+                                  ipcbuf0,
+                                  ipcbuf1,
+                                  peerbuf0,
+                                  peerbuf1,
+                                  p2p);
+            done = true;
 
-        auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+            // TODO the returned event - we are relying on in-order queues
+            // there should be implicit dependency between the calls
+            auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+            ccl_comm_barrier_data barrier_data = comm->barrier_data();
 
-        // TODO the returned event - we are relying on in-order queues
-        // there should be implicit dependency between the calls
-        ccl_comm_barrier_data barrier_data = comm->barrier_data();
-        e1 = queue.submit([&](auto& h) { // TODO add deps ?
-            h.parallel_for(sycl::nd_range<1>({ 16 }, 16),
-                           [ll_pattern_data,
-                            barrier_data,
-                            ipcbuf0,
-                            ipcbuf1,
-                            tmp_buf_size,
-                            type,
-                            global_current_id,
-                            rank,
-                            peer_rank,
-                            n_steps](sycl::nd_item<1> it) {
-                               ll_pattern_data.process_update(it,
-                                                              barrier_data,
-                                                              ipcbuf0,
-                                                              ipcbuf1,
-                                                              tmp_buf_size,
-                                                              type,
-                                                              global_current_id,
-                                                              rank,
-                                                              peer_rank,
-                                                              n_steps);
-                           });
-        });
+            e1 = queue.submit([&](auto& h) { // TODO add deps ?
+                // why does the compiler complain here but not elsewhere ?
+                h.template parallel_for<class oneccl_reduce_scatter_counter_pcie<T, Proto, SubGroupSize>>(
+                    sycl::nd_range<1>({ 16 }, 16),
+                    [ll_pattern_data,
+                    barrier_data,
+                    ipcbuf0,
+                    ipcbuf1,
+                    tmp_buf_size,
+                    type,
+                    global_current_id,
+                    rank,
+                    peer_rank,
+                    n_steps](sycl::nd_item<1> it) {
+                        if (it.get_global_linear_id() == 0) {
+                            ll_pattern_data.process_update(type,
+                                                           global_current_id,
+                                                           rank,
+                                                           peer_rank,
+                                                           n_steps);
+                        }
+                        check_zero_buffers_gpu(ll_pattern_data,
+                                               it,
+                                               barrier_data,
+                                               ipcbuf0,
+                                               ipcbuf1,
+                                               tmp_buf_size);
+                    });
+            });
 
-        if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
-            e1.wait();
+            size_t global_range_size = ndrange.get_global_range()[0];
+            size_t nWires = global_range_size / SubGroupSize;
+            auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
+            CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
+            e2 = queue.submit([&](sycl::handler& cgh) {
+                cgh.parallel_for<class oneccl_reduce_scatter_pcie<T, Proto, SubGroupSize>>(ndrange, offload);
+            });
+        } else {
+            ll_pattern_data.calc_rt_pattern(type,
+                                           rank,
+                                           peer_rank);
+
+            ReduceScatter offload(nranks,
+                                  input,
+                                  output,
+                                  nelems,
+                                  rank,
+                                  nullptr, // ptr is unused
+                                  ll_pattern_data.get_tmp_pattern(),
+                                  ipcbuf0,
+                                  ipcbuf1,
+                                  peerbuf0,
+                                  peerbuf1,
+                                  p2p);
+            done = true;
+            // if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
+            //     e1.wait();
+            // }
+
+            auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+            ll_pattern_data.update_rt_pattern(type, peer_rank, n_steps);
+            check_zero_buffers_cpu(ll_pattern_data, comm, queue, ipcbuf0, ipcbuf1, tmp_buf_size);
+
+            size_t global_range_size = ndrange.get_global_range()[0];
+            size_t nWires = global_range_size / SubGroupSize;
+            auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
+            CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
+            e2 = queue.submit([&](sycl::handler& cgh) {
+                cgh.parallel_for<class oneccl_reduce_scatter_pcie<T, Proto, SubGroupSize>>(ndrange, offload);
+            });
         }
-
-        size_t global_range_size = ndrange.get_global_range()[0];
-        size_t nWires = global_range_size / SubGroupSize;
-        auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
-        CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
-        e2 = queue.submit([&](sycl::handler& cgh) {
-            cgh.parallel_for<class oneccl_reduce_scatter_pcie<T, Proto, SubGroupSize>>(ndrange, offload);
-        });
 
         return e2;
     }

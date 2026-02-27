@@ -66,6 +66,13 @@ class kvs_interface;
 }
 } // namespace ccl
 
+void comm_barrier(const std::shared_ptr<ccl_comm> comm);
+
+sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
+                           sycl::queue q,
+                           const std::vector<sycl::event> &dep_events,
+                           bool use_cpu);
+
 // comm-specific environment
 // based on global environment
 // and adjusted according to comm parameters
@@ -106,6 +113,7 @@ struct LLPatternDataInternal {
     ll_pattern_t tmp_pattern_counter{}; // tb used by the kernel, val before inc
     int32_t pattern_reset_due = 0;
     size_t buf_count;
+    bool zero_now;
 };
 
 struct LLPatternData {
@@ -120,35 +128,49 @@ struct LLPatternData {
         ll_pattern_data_internal->pattern_reset_due = 0;
         ll_pattern_data_internal->buf_count = buf_count;
     }
-    template <typename T>
-    void process_update(const sycl::nd_item<1> it,
-                        ccl_comm_barrier_data barrier_data,
-                        T* ipcbuf0,
-                        T* ipcbuf1,
-                        size_t tmp_buf_size,
-                        pattern_type type,
+
+    // This function can be called either from kernel or from CPU
+    // but the data placement of ll_pattern_data_internal
+    // should correspond to 
+    // it should be called from a single thread, regardless
+    // if it's cpu or gpu
+    // once the function finishes, users can query `should_zero_now`
+    void process_update(pattern_type type,
                         uint32_t global_current_id,
                         uint32_t own_rank,
                         uint32_t peer_rank,
                         uint32_t nSteps) const {
         // should be compatible with device-side code
-        ll_pattern_t tmp = get_rt_pattern(type, own_rank, peer_rank);
+        calc_rt_pattern(type, own_rank, peer_rank);
         // sycl::ext::oneapi::experimental::printf(
         //     "type %u, own_rank: %u, peer_rank: %u, nSteps: %u, tmp: %ld\n",
         //  type, own_rank, peer_rank, nSteps, tmp);
 
-        if (it.get_global_linear_id() == 0) {
-            ll_pattern_data_internal->tmp_pattern_counter = tmp;
-        }
-        update_rt_pattern(
-            it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size, type, peer_rank, tmp, nSteps);
+        update_rt_pattern(type, peer_rank, nSteps);
     }
 
-private:
+    // can be called from cpu or gpu, any number of threads
+    // if threre are multiple threads, make sure that all finished
+    // the `process_update` function - either a kernel barrier
+    // or it.barrier() wth single workgroup is required
+    bool should_zero_now() {
+        return ll_pattern_data_internal->zero_now;
+    }
+
+    uint32_t get_tmp_pattern() {
+        return this->ll_pattern_data_internal->tmp_pattern_counter;
+    }
+
+    // this function can be called from both: cpu and gpu
+    // regardless od data placement
+    uint32_t* get_tmp_pattern_ptr() {
+        return &this->ll_pattern_data_internal->tmp_pattern_counter;
+    }
+
     // pattern: XYYY xxxx xxxx xxxx
     // X: 1 is collective, 0 is pt2pt
     // YYY: is the source rank of the pt2pt
-    ll_pattern_t get_rt_pattern(pattern_type type, uint32_t own_rank, uint32_t peer_rank) const {
+    void calc_rt_pattern(pattern_type type, uint32_t own_rank, uint32_t peer_rank) const {
         uint32_t pattern{};
         if (type == pattern_type::collective) {
             const uint32_t mask = (1U << (32 - 1)) - 1;
@@ -167,19 +189,14 @@ private:
             pattern = (counter & mask) | src_rank << (32 - 1 - pof2);
         }
 
-        return pattern;
+        ll_pattern_data_internal->tmp_pattern_counter = pattern;
     }
 
-    template <typename T>
-    void update_rt_pattern(const sycl::nd_item<1> it,
-                           ccl_comm_barrier_data barrier_data,
-                           T* ipcbuf0,
-                           T* ipcbuf1,
-                           size_t tmp_buf_size,
-                           pattern_type type,
+    void update_rt_pattern(pattern_type type,
                            int peer_rank,
-                           uint32_t pattern,
                            uint32_t nSteps) const {
+        uint32_t pattern = ll_pattern_data_internal->tmp_pattern_counter;
+
         uint32_t new_pattern{};
         if (type == pattern_type::collective) {
             const uint32_t mask = (1U << (32 - 1)) - 1;
@@ -190,9 +207,7 @@ private:
             // only one thread should handle the pattern
             // this only works because we have a single subgroup:
             // one subgroup -> no races between subgroups
-            if (it.get_global_linear_id() == 0) {
-                ll_pattern_data_internal->pattern_array[ARC_MAX_NUM] = counter;
-            }
+            ll_pattern_data_internal->pattern_array[ARC_MAX_NUM] = counter;
             new_pattern = (counter & mask) | (1U << (32 - 1));
         }
         else if (type == pattern_type::send || type == pattern_type::recv) {
@@ -206,14 +221,13 @@ private:
             // only one thread should handle the pattern
             // this only works because we have a single subgroup:
             // one subgroup -> no races between subgroups
-            if (it.get_global_linear_id() == 0) {
-                ll_pattern_data_internal->pattern_array[peer_rank] = counter;
-            }
+            ll_pattern_data_internal->pattern_array[peer_rank] = counter;
             new_pattern = (counter & mask) | (1U << (32 - 1));
         }
-        rt_check_pattern(it, barrier_data, pattern, new_pattern, ipcbuf0, ipcbuf1, tmp_buf_size);
+        rt_check_pattern(pattern, new_pattern);
     }
 
+private:
     void pattern_reset_set_due() const {
         ll_pattern_data_internal->pattern_reset_due = ll_pattern_data_internal->buf_count;
     }
@@ -226,31 +240,52 @@ private:
         ll_pattern_data_internal->pattern_reset_due--;
     }
 
-    template <typename T>
-    inline void rt_check_pattern(const sycl::nd_item<1> it,
-                                 ccl_comm_barrier_data barrier_data,
-                                 uint32_t seqNo,
-                                 uint32_t newSeqNo,
-                                 T* ipcbuf0,
-                                 T* ipcbuf1,
-                                 size_t tmp_buf_size) const {
+    inline void rt_check_pattern(uint32_t seqNo,
+                                 uint32_t newSeqNo) const {
         if (newSeqNo < seqNo || pattern_reset_is_due()) {
-            if (it.get_global_linear_id() == 0) {
-                if (newSeqNo < seqNo) {
-                    pattern_reset_set_due();
-                }
-                pattern_reset_performed();
+            if (newSeqNo < seqNo) {
+                pattern_reset_set_due();
             }
-            size_t per_item_count = tmp_buf_size / it.get_global_range()[0];
-            size_t offset = per_item_count * it.get_global_linear_id();
-            for (size_t i = offset; i < offset + per_item_count; ++i) {
-                ipcbuf0[i] = 0;
-                ipcbuf1[i] = 0;
-            }
-            comm_barrier(barrier_data, it, true, true);
+            pattern_reset_performed();
+            this->ll_pattern_data_internal->zero_now = true;
+        } else {
+            this->ll_pattern_data_internal->zero_now = false;
         }
     }
 };
+
+template <typename T>
+void check_zero_buffers_cpu(LLPatternData ll_pattern_data,
+                            const std::shared_ptr<ccl_comm> comm,
+                            sycl::queue q,
+                            T* ipcbuf0,
+                            T* ipcbuf1,
+                            size_t tmp_buf_size) {
+    if (ll_pattern_data.should_zero_now()) {
+        q.fill(ipcbuf0, 0, tmp_buf_size);
+        q.fill(ipcbuf1, 0, tmp_buf_size);
+        invoke_barrier(comm, q, {}, true);
+    }
+}
+
+template <typename T>
+void check_zero_buffers_gpu(LLPatternData ll_pattern_data,
+                            const sycl::nd_item<1> it,
+                            ccl_comm_barrier_data barrier_data,
+                            T* ipcbuf0,
+                            T* ipcbuf1,
+                            size_t tmp_buf_size) {
+    it.barrier();
+    if (ll_pattern_data.should_zero_now()) {
+        size_t per_item_count = tmp_buf_size / it.get_global_range()[0];
+        size_t offset = per_item_count * it.get_global_linear_id();
+        for (size_t i = offset; i < offset + per_item_count; ++i) {
+            ipcbuf0[i] = 0;
+            ipcbuf1[i] = 0;
+        }
+        comm_barrier(barrier_data, it, true, true);
+    }
+}
 
 struct alignas(CACHELINE_SIZE) ccl_large_tmp_bufs {
     // three tmp buffers - 1: work_buf, 2: tmp_send_buf, 3: tmp_recv_buf
@@ -300,8 +335,8 @@ public:
                     umf_free(tmp_bufs_gpu_index);
                 if (tmp_bufs_gpu_secondary_index)
                     umf_free(tmp_bufs_gpu_secondary_index);
-                if (gpu_pattern_data.ll_pattern_data_internal)
-                    umf_free(gpu_pattern_data.ll_pattern_data_internal);
+                if (pattern_data.ll_pattern_data_internal)
+                    umf_free(pattern_data.ll_pattern_data_internal);
             }
             else
 #endif
@@ -311,7 +346,7 @@ public:
                 sycl::free(tmp_bufs_gpu[0], free_q_ref);
                 sycl::free(tmp_bufs_gpu_index, free_q_ref);
                 sycl::free(tmp_bufs_gpu_secondary_index, free_q_ref);
-                sycl::free(gpu_pattern_data.ll_pattern_data_internal, free_q_ref);
+                sycl::free(pattern_data.ll_pattern_data_internal, free_q_ref);
             }
             set_ptrs_to_null();
         }
@@ -385,24 +420,27 @@ public:
 
 #ifdef CCL_ENABLE_UMF
         if (umf_enable) {
-            this->gpu_pattern_data.ll_pattern_data_internal = static_cast<LLPatternDataInternal*>(
+            this->pattern_data.ll_pattern_data_internal = static_cast<LLPatternDataInternal*>(
                 umf_alloc_device(q_ref, sizeof(LLPatternDataInternal)));
         }
         else
 #endif
         {
-            this->gpu_pattern_data.ll_pattern_data_internal =
+            this->pattern_data.ll_pattern_data_internal =
                 sycl::malloc_device<LLPatternDataInternal>(1, q_ref);
         }
-        LLPatternData temp_gpu_pattern_data = this->gpu_pattern_data;
+        LLPatternData temp_pattern_data = this->pattern_data;
 
         q_ref
             .submit([&](auto& h) { // TODO add deps ?
-                h.single_task([temp_gpu_pattern_data]() {
-                    temp_gpu_pattern_data.init(buf_count);
+                h.single_task([temp_pattern_data]() {
+                    temp_pattern_data.init(buf_count);
                 });
             })
             .wait();
+        this->pattern_data_gpu.ll_pattern_data_internal =
+            &this->pattern_data_internal_cpu;
+        this->pattern_data_gpu.init(buf_count);
 
         this->tmp_bufs_gpu_index = tmp_bufs_gpu_index;
         this->tmp_bufs_gpu_secondary_index = tmp_bufs_gpu_secondary_index;
@@ -414,7 +452,6 @@ public:
             this->tmp_bufs[i] = tmp_buf_ptr;
             this->tmp_bufs_gpu[i] = tmp_buf_ptr_gpu;
         }
-        (void)get_pattern_data();
     }
 
     void set_remote_tmp_bufs(std::array<void*, MAX_NODE_RANKS> ptrs, int idx) {
@@ -456,7 +493,19 @@ public:
     }
 
     LLPatternData get_pattern_data() {
-        return this->gpu_pattern_data;
+        return this->pattern_data;
+    }
+
+    LLPatternData get_pattern_data_gpu() {
+        return this->pattern_data_gpu;
+    }
+
+    LLPatternData get_pattern_data_auto(sycl::queue &q) {
+        if (use_recording_path(q)) {
+            return this->pattern_data_gpu;
+        } else {
+            return this->pattern_data;
+        }
     }
 
 private:
@@ -467,7 +516,7 @@ private:
         }
         tmp_bufs_gpu_index = NULL;
         tmp_bufs_gpu_secondary_index = NULL;
-        gpu_pattern_data.ll_pattern_data_internal = NULL;
+        pattern_data.ll_pattern_data_internal = NULL;
     }
 
     std::shared_ptr<sycl::queue> free_q;
@@ -476,7 +525,9 @@ private:
     int *tmp_bufs_gpu_index, *tmp_bufs_gpu_secondary_index;
     void* tmp_bufs_gpu[buf_count];
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs_gpu[buf_count];
-    LLPatternData gpu_pattern_data;
+    LLPatternData pattern_data;
+    LLPatternData pattern_data_gpu; // TODO initialize
+    LLPatternDataInternal pattern_data_internal_cpu;
 
     int index = 0;
     bool umf_allocated = false;
@@ -708,6 +759,14 @@ public:
 
     LLPatternData get_pattern_data() {
         return m_tmp_buf.get_pattern_data();
+    }
+
+    LLPatternData get_pattern_data_gpu() {
+        return m_tmp_buf.get_pattern_data_gpu();
+    }
+
+    LLPatternData get_pattern_data_auto(sycl::queue &q) {
+        return m_tmp_buf.get_pattern_data_auto(q);
     }
 
 #endif // CCL_ENABLE_SYCL
@@ -1193,6 +1252,14 @@ public:
 
     LLPatternData get_pattern_data() {
         return comm_impl->get_pattern_data();
+    }
+
+    LLPatternData get_pattern_data_gpu() {
+        return comm_impl->get_pattern_data_gpu();
+    }
+
+    LLPatternData get_pattern_data_auto(sycl::queue &q) {
+        return comm_impl->get_pattern_data_auto(q);
     }
 
 #endif // CCL_ENABLE_SYCL

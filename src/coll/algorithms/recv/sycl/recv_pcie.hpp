@@ -92,70 +92,100 @@ struct Recv {
                               bool& done) {
         sycl::event e1, e2;
 
-        Recv offload(nranks,
-                     output,
-                     nelems,
-                     my_rank,
-                     peer_rank,
-                     &ll_pattern_data.ll_pattern_data_internal->tmp_pattern_counter,
-                     0, // TODO update seqNo to actual CPU value
-                     ipcbuf0,
-                     ipcbuf1,
-                     peerbuf0,
-                     peerbuf1,
-                     p2p);
-        if (offload.workSize == 0) {
-            done = false;
-            return e1;
-        }
-        done = true;
 
         // peer_rank is actual rank minus 1 because the ringTransmit calculate
         // next neighbor by rank plus 1
 
-        auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
-        ccl_comm_barrier_data barrier_data = comm->barrier_data();
+        if (use_recording_path(queue)) {
+            Recv offload(nranks,
+                         output,
+                         nelems,
+                         my_rank,
+                         peer_rank,
+                         ll_pattern_data.get_tmp_pattern_ptr(),
+                         0, // unused; cannot dereference
+                         ipcbuf0,
+                         ipcbuf1,
+                         peerbuf0,
+                         peerbuf1,
+                         p2p);
+            done = true;
 
-        e1 = queue.submit([&](auto& h) { // TODO add deps ?
-            h.parallel_for(sycl::nd_range<1>({ 16 }, 16),
-                           [ll_pattern_data,
-                            barrier_data,
-                            ipcbuf0,
-                            ipcbuf1,
-                            tmp_buf_size,
-                            type,
-                            global_current_id,
-                            my_rank,
-                            peer_rank,
-                            n_steps](sycl::nd_item<1> it) {
-                               ll_pattern_data.process_update(it,
-                                                              barrier_data,
-                                                              ipcbuf0,
-                                                              ipcbuf1,
-                                                              tmp_buf_size,
-                                                              type,
-                                                              global_current_id,
-                                                              my_rank,
-                                                              peer_rank,
-                                                              n_steps);
-                           });
-        });
+            auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+            ccl_comm_barrier_data barrier_data = comm->barrier_data();
 
-        if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
-            e1.wait();
-        }
+            e1 = queue.submit([&](auto& h) { // TODO add deps ?
+                h.parallel_for(sycl::nd_range<1>({ 16 }, 16),
+                               [ll_pattern_data,
+                                barrier_data,
+                                ipcbuf0,
+                                ipcbuf1,
+                                tmp_buf_size,
+                                type,
+                                global_current_id,
+                                my_rank,
+                                peer_rank,
+                                n_steps](sycl::nd_item<1> it) {
+                                    if (it.get_global_linear_id() == 0) {
+                                        ll_pattern_data.process_update(type,
+                                                                       global_current_id,
+                                                                       my_rank,
+                                                                       peer_rank,
+                                                                       n_steps);
+                                    }
+                                    check_zero_buffers_gpu(ll_pattern_data,
+                                                           it,
+                                                           barrier_data,
+                                                           ipcbuf0,
+                                                           ipcbuf1,
+                                                           tmp_buf_size);
+                               });
+            });
 
-        size_t global_range_size = ndrange.get_global_range()[0];
-        size_t nWires = global_range_size / SubGroupSize;
-        auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
-        CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
-        e2 = queue.submit([&](sycl::handler& cgh) {
-            cgh.depends_on(dep_events);
-            cgh.parallel_for(ndrange, offload);
-        });
+            size_t global_range_size = ndrange.get_global_range()[0];
+            size_t nWires = global_range_size / SubGroupSize;
+            auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
+            CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
+            e2 = queue.submit([&](sycl::handler& cgh) {
+                cgh.depends_on(dep_events);
+                cgh.parallel_for(ndrange, offload);
+            });
+        } else {
+            ll_pattern_data.calc_rt_pattern(type,
+                                            my_rank,
+                                            peer_rank);
 
-        if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
-            e2.wait();
+            Recv offload(nranks,
+                         output,
+                         nelems,
+                         my_rank,
+                         peer_rank,
+                         nullptr, // ptr is unused
+                         ll_pattern_data.get_tmp_pattern(),
+                         ipcbuf0,
+                         ipcbuf1,
+                         peerbuf0,
+                         peerbuf1,
+                         p2p);
+            done = true;
+
+            auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+            ll_pattern_data.update_rt_pattern(type, peer_rank, n_steps);
+            check_zero_buffers_cpu(ll_pattern_data, comm, queue, ipcbuf0, ipcbuf1, tmp_buf_size);
+
+
+            size_t global_range_size = ndrange.get_global_range()[0];
+            size_t nWires = global_range_size / SubGroupSize;
+            auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
+            CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
+            e2 = queue.submit([&](sycl::handler& cgh) {
+                cgh.depends_on(dep_events);
+                cgh.parallel_for(ndrange, offload);
+            });
+
+            // if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"
+            //     e2.wait();
+            // }
         }
 
         return e2;

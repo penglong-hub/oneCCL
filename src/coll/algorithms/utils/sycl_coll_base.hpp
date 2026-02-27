@@ -388,11 +388,6 @@ size_t get_tmp_buf_size_per_rank();
 
 std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &deps);
 
-sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
-                           sycl::queue q,
-                           const std::vector<sycl::event> &dep_events,
-                           bool use_cpu);
-
 int get_num_lce();
 
 sycl::queue get_mce_queue(sycl::queue q);
@@ -679,23 +674,6 @@ inline bool can_use_full_vector(const void *send_buf,
                                 const int alignment = 4) {
     return dsize >= 4 || is_aligned(send_buf, recv_buf, count, dsize, alignment) &&
                              ccl::global_data::env().sycl_full_vector;
-}
-
-// TODO remove ?
-inline bool use_recording_path(const sycl::queue &q) {
-    return ccl::global_data::env().sycl_force_recording_path ||
-           q.ext_oneapi_get_state() == sycl::ext::oneapi::experimental::queue_state::recording;
-}
-
-inline bool use_recording_path(const ccl_stream *stream) {
-    if (stream) {
-        return use_recording_path(stream->get_native_stream());
-    }
-    if (ccl::global_data::env().sycl_force_recording_path) {
-        // LOG_WARN("trying to force recording on null stream; falling back to non-recording");
-        CCL_THROW("recording null stream"); // TODO WARN or THROW ?
-    }
-    return false;
 }
 
 inline sycl::event get_last_event(const sycl::queue &q) {
