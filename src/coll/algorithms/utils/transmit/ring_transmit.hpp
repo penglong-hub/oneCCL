@@ -9,7 +9,11 @@
 // or PCIE connection without switch (remote polling).
 //
 
-template <typename T, template <typename, int> class Proto, bool loadSeqNoInRuntime, int SubGroupSize = 16>
+template <typename T,
+          template <typename, int>
+          class Proto,
+          bool LoadSeqNoInRuntime,
+          int SubGroupSize = 16>
 class RingTransmit {
 protected:
     using ProtoT = Proto<T, SubGroupSize>;
@@ -39,13 +43,14 @@ public:
                  int rank,
                  uint32_t* seqNoPtr, // Serves as gpu-based flag (sycl graph)
                  uint32_t seqNo, // Serves as const flag for checking (not recording)
+                 // bool LoadSeqNoInRuntime,
                  bool p2p)
             : nRanks(nranks),
               parallel_sg(1),
               workElems(workSize / sizeof(T)),
               rank(rank),
               seqNoPtr(seqNoPtr),
-              seqNo(seqNo),
+              seqNo_(seqNo),
               p2p(p2p) {
         auto next = (rank + 1) % nRanks;
         ingress = input;
@@ -71,13 +76,14 @@ public:
                  int rank,
                  uint32_t* seqNoPtr, // Serves as gpu-based flag (sycl graph)
                  uint32_t seqNo, // Serves as const flag for checking (not recording)
+                 // bool LoadSeqNoInRuntime,
                  bool p2p)
             : nRanks(nranks),
               parallel_sg(1),
               workElems(workSize / sizeof(T)),
               rank(rank),
               seqNoPtr(seqNoPtr),
-              seqNo(seqNo),
+              seqNo_(seqNo),
               p2p(p2p) {
         auto next = (rank + 1) % nRanks;
         ingress = input;
@@ -140,9 +146,11 @@ public:
         // volatile size_t temp = *seqNo;
         // if (sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) == 0)
         //     sycl::ext::oneapi::experimental::printf(
-        //         "seqNo: %p, *seqNo: %ld\n",
-        //         (void*)seqNo,
-        //         *seqNo);
+        //         "seqNo: %ld\n", seqNo);
+        // sycl::ext::oneapi::experimental::printf(
+        //     "seqNo: %p, *seqNo: %ld\n",
+        //     (void*)seqNo,
+        //     *seqNo);
 
         // TODO eof
         size_t* offset_ptr = has_offsets ? offsets : NULL;
@@ -545,14 +553,14 @@ public:
     }
 
 protected:
-
     inline int getSeqNo() {
         // the variable is a template parameter
         // should be optimized out
-        if (loadSeqNoInRuntime) {
+        if (LoadSeqNoInRuntime) {
             return *seqNoPtr;
-        } else {
-            return seqNo;
+        }
+        else {
+            return seqNo_;
         }
     }
 
@@ -565,7 +573,7 @@ protected:
     ssize_t workElems;
     int rank;
     uint32_t* seqNoPtr;
-    uint32_t seqNo;
+    uint32_t seqNo_;
     bool p2p;
 
     ringPtr scatterSink;

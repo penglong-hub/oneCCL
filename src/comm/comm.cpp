@@ -64,12 +64,12 @@ void comm_barrier(const std::shared_ptr<ccl_comm> comm) {
 // invoke the global communication barrier kernel
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
-                           const std::vector<sycl::event> &dep_events,
+                           const std::vector<sycl::event>& dep_events,
                            bool use_cpu) {
     bool gpu_increment = use_recording_path(q);
     sycl::event e;
     if (use_cpu) {
-        e = q.submit([=](sycl::handler &h) {
+        e = q.submit([=](sycl::handler& h) {
             h.depends_on(dep_events);
             h.host_task([comm]() {
                 comm_barrier(comm);
@@ -79,7 +79,7 @@ sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
     else {
         ccl_comm_barrier_data barrier_data =
             gpu_increment ? comm->barrier_data() : comm->barrier_inc();
-        e = q.submit([=](sycl::handler &h) {
+        e = q.submit([=](sycl::handler& h) {
             h.depends_on(dep_events);
             h.parallel_for<oneccl_invoke_barrier>(
                 sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),

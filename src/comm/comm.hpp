@@ -70,7 +70,7 @@ void comm_barrier(const std::shared_ptr<ccl_comm> comm);
 
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
-                           const std::vector<sycl::event> &dep_events,
+                           const std::vector<sycl::event>& dep_events,
                            bool use_cpu);
 
 // comm-specific environment
@@ -117,7 +117,7 @@ struct LLPatternDataInternal {
 };
 
 struct LLPatternData {
-    LLPatternDataInternal* ll_pattern_data_internal;
+    LLPatternDataInternal* ll_pattern_data_internal = nullptr;
     // WARNING this class only stores `LLPatternDataInternal`
     // the memory has to be managed externally !
     void init(size_t buf_count) const {
@@ -131,7 +131,7 @@ struct LLPatternData {
 
     // This function can be called either from kernel or from CPU
     // but the data placement of ll_pattern_data_internal
-    // should correspond to 
+    // should correspond to
     // it should be called from a single thread, regardless
     // if it's cpu or gpu
     // once the function finishes, users can query `should_zero_now`
@@ -192,9 +192,7 @@ struct LLPatternData {
         ll_pattern_data_internal->tmp_pattern_counter = pattern;
     }
 
-    void update_rt_pattern(pattern_type type,
-                           int peer_rank,
-                           uint32_t nSteps) const {
+    void update_rt_pattern(pattern_type type, int peer_rank, uint32_t nSteps) const {
         uint32_t pattern = ll_pattern_data_internal->tmp_pattern_counter;
 
         uint32_t new_pattern{};
@@ -240,15 +238,15 @@ private:
         ll_pattern_data_internal->pattern_reset_due--;
     }
 
-    inline void rt_check_pattern(uint32_t seqNo,
-                                 uint32_t newSeqNo) const {
+    inline void rt_check_pattern(uint32_t seqNo, uint32_t newSeqNo) const {
         if (newSeqNo < seqNo || pattern_reset_is_due()) {
             if (newSeqNo < seqNo) {
                 pattern_reset_set_due();
             }
             pattern_reset_performed();
             this->ll_pattern_data_internal->zero_now = true;
-        } else {
+        }
+        else {
             this->ll_pattern_data_internal->zero_now = false;
         }
     }
@@ -335,8 +333,8 @@ public:
                     umf_free(tmp_bufs_gpu_index);
                 if (tmp_bufs_gpu_secondary_index)
                     umf_free(tmp_bufs_gpu_secondary_index);
-                if (pattern_data.ll_pattern_data_internal)
-                    umf_free(pattern_data.ll_pattern_data_internal);
+                if (pattern_data_gpu.ll_pattern_data_internal)
+                    umf_free(pattern_data_gpu.ll_pattern_data_internal);
             }
             else
 #endif
@@ -346,7 +344,7 @@ public:
                 sycl::free(tmp_bufs_gpu[0], free_q_ref);
                 sycl::free(tmp_bufs_gpu_index, free_q_ref);
                 sycl::free(tmp_bufs_gpu_secondary_index, free_q_ref);
-                sycl::free(pattern_data.ll_pattern_data_internal, free_q_ref);
+                sycl::free(pattern_data_gpu.ll_pattern_data_internal, free_q_ref);
             }
             set_ptrs_to_null();
         }
@@ -420,16 +418,16 @@ public:
 
 #ifdef CCL_ENABLE_UMF
         if (umf_enable) {
-            this->pattern_data.ll_pattern_data_internal = static_cast<LLPatternDataInternal*>(
+            this->pattern_data_gpu.ll_pattern_data_internal = static_cast<LLPatternDataInternal*>(
                 umf_alloc_device(q_ref, sizeof(LLPatternDataInternal)));
         }
         else
 #endif
         {
-            this->pattern_data.ll_pattern_data_internal =
+            this->pattern_data_gpu.ll_pattern_data_internal =
                 sycl::malloc_device<LLPatternDataInternal>(1, q_ref);
         }
-        LLPatternData temp_pattern_data = this->pattern_data;
+        LLPatternData temp_pattern_data = this->pattern_data_gpu;
 
         q_ref
             .submit([&](auto& h) { // TODO add deps ?
@@ -438,9 +436,8 @@ public:
                 });
             })
             .wait();
-        this->pattern_data_gpu.ll_pattern_data_internal =
-            &this->pattern_data_internal_cpu;
-        this->pattern_data_gpu.init(buf_count);
+        this->pattern_data.ll_pattern_data_internal = &this->pattern_data_internal_cpu;
+        this->pattern_data.init(buf_count);
 
         this->tmp_bufs_gpu_index = tmp_bufs_gpu_index;
         this->tmp_bufs_gpu_secondary_index = tmp_bufs_gpu_secondary_index;
@@ -500,10 +497,11 @@ public:
         return this->pattern_data_gpu;
     }
 
-    LLPatternData get_pattern_data_auto(sycl::queue &q) {
+    LLPatternData get_pattern_data_auto(sycl::queue& q) {
         if (use_recording_path(q)) {
             return this->pattern_data_gpu;
-        } else {
+        }
+        else {
             return this->pattern_data;
         }
     }
@@ -516,7 +514,7 @@ private:
         }
         tmp_bufs_gpu_index = NULL;
         tmp_bufs_gpu_secondary_index = NULL;
-        pattern_data.ll_pattern_data_internal = NULL;
+        pattern_data_gpu.ll_pattern_data_internal = NULL;
     }
 
     std::shared_ptr<sycl::queue> free_q;
@@ -526,7 +524,7 @@ private:
     void* tmp_bufs_gpu[buf_count];
     std::array<void*, MAX_NODE_RANKS> remote_tmp_bufs_gpu[buf_count];
     LLPatternData pattern_data;
-    LLPatternData pattern_data_gpu; // TODO initialize
+    LLPatternData pattern_data_gpu;
     LLPatternDataInternal pattern_data_internal_cpu;
 
     int index = 0;
@@ -765,7 +763,7 @@ public:
         return m_tmp_buf.get_pattern_data_gpu();
     }
 
-    LLPatternData get_pattern_data_auto(sycl::queue &q) {
+    LLPatternData get_pattern_data_auto(sycl::queue& q) {
         return m_tmp_buf.get_pattern_data_auto(q);
     }
 
@@ -1258,7 +1256,7 @@ public:
         return comm_impl->get_pattern_data_gpu();
     }
 
-    LLPatternData get_pattern_data_auto(sycl::queue &q) {
+    LLPatternData get_pattern_data_auto(sycl::queue& q) {
         return comm_impl->get_pattern_data_auto(q);
     }
 

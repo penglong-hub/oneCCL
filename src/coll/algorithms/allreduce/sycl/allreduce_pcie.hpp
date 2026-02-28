@@ -12,6 +12,7 @@
 template <typename T,
           template <typename, int>
           class Proto,
+          bool LoadSeqNoInRuntime,
           int SubGroupSize,
           template <typename, template <typename, int> class, bool, int>
           class Transmit>
@@ -20,6 +21,7 @@ class oneccl_allreduce_pcie {};
 template <typename T,
           template <typename, int>
           class Proto,
+          bool LoadSeqNoInRuntime,
           int SubGroupSize,
           template <typename, template <typename, int> class, bool, int>
           class Transmit>
@@ -30,10 +32,10 @@ template <typename T,
           class Proto,
           template <typename, template <typename, int> class, bool, int>
           class Transmit,
-          bool loadSeqNoInRuntime,
+          bool LoadSeqNoInRuntime,
           int SubGroupSize = 16>
 struct AllReduce {
-    using TransmitT = Transmit<T, Proto, loadSeqNoInRuntime, SubGroupSize>;
+    using TransmitT = Transmit<T, Proto, LoadSeqNoInRuntime, SubGroupSize>;
     using ProtoT = Proto<T, SubGroupSize>;
     using message_t = typename ProtoT::message_t;
     using WorkSizeDataT = WorkSizeData<message_t>;
@@ -45,6 +47,7 @@ struct AllReduce {
               int rank,
               uint32_t* seqNoPtr,
               uint32_t seqNo,
+              // bool LoadSeqNoInRuntime,
               T* scatterBuf,
               T* gatherBuf,
               T* const peerBuf0[],
@@ -66,6 +69,7 @@ struct AllReduce {
                        rank,
                        seqNoPtr,
                        seqNo,
+                       // LoadSeqNoInRuntime,
                        p2p) {}
 
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
@@ -90,7 +94,7 @@ struct AllReduce {
         size_t nSS = divUp(nWire, wirePerSS);
         auto actualSS = std::min(nSS, maxSS);
         auto nSteps = divUp(nWire, actualSS * wirePerSS);
-        auto nSlot = Transmit<T, Proto, loadSeqNoInRuntime, SubGroupSize>::nSlot;
+        auto nSlot = Transmit<T, Proto, LoadSeqNoInRuntime, SubGroupSize>::nSlot;
         nSteps = (nSteps + nSlot - 1) / nSlot;
         // XXX: we over updated sequence number. Should be nSteps / nSlot
         // No harm, but not nice.
@@ -118,12 +122,13 @@ struct AllReduce {
                               pattern_type type,
                               const std::shared_ptr<ccl_comm> comm,
                               bool p2p,
+                              bool recording,
                               bool& done) {
         sycl::event e1, e2;
 
         done = true;
 
-        if (use_recording_path(queue)) {
+        if (recording) {
             AllReduce offload(nranks,
                               input,
                               output,
@@ -141,7 +146,7 @@ struct AllReduce {
             ccl_comm_barrier_data barrier_data = comm->barrier_data();
 
             e1 = queue.submit([&](sycl::handler& h) { // TODO add deps ?
-                h.parallel_for<class oneccl_allreduce_counter_pcie<T, Proto, SubGroupSize, Transmit>>(
+                h.parallel_for<class oneccl_allreduce_counter_pcie<T, Proto, LoadSeqNoInRuntime, SubGroupSize, Transmit>>(
                     sycl::nd_range<1>({ 16 }, 16),
                     [ll_pattern_data,
                     barrier_data,
@@ -153,30 +158,29 @@ struct AllReduce {
                     rank,
                     peer_rank,
                     n_steps](sycl::nd_item<1> it) {
-                        if (it.get_global_linear_id() == 0) {
-                            ll_pattern_data.process_update(type,
-                                                           global_current_id,
-                                                           rank,
-                                                           peer_rank,
-                                                           n_steps);
-                        }
-                        check_zero_buffers_gpu(ll_pattern_data,
-                                               it,
-                                               barrier_data,
-                                               ipcbuf0,
-                                               ipcbuf1,
-                                               tmp_buf_size);
+                    if (it.get_global_linear_id() == 0) {
+                        ll_pattern_data.process_update(
+                            type, global_current_id, rank, peer_rank, n_steps);
+                    }
+                    check_zero_buffers_gpu(ll_pattern_data,
+                                           it,
+                                           barrier_data,
+                                           ipcbuf0,
+                                           ipcbuf1,
+                                           tmp_buf_size);
                     });
             });
 
             e2 = queue.submit([&](sycl::handler& cgh) {
-                cgh.parallel_for<class oneccl_allreduce_pcie<T, Proto, SubGroupSize, Transmit>>(
-                    ndrange, offload);
+                cgh.parallel_for<class oneccl_allreduce_pcie<T,
+                                                             Proto,
+                                                             LoadSeqNoInRuntime,
+                                                             SubGroupSize,
+                                                             Transmit>>(ndrange, offload);
             });
-        } else {
-            ll_pattern_data.calc_rt_pattern(type,
-                                            rank,
-                                            peer_rank);
+        }
+        else {
+            ll_pattern_data.calc_rt_pattern(type, rank, peer_rank);
 
             AllReduce offload(nranks,
                               input,
@@ -196,8 +200,11 @@ struct AllReduce {
             check_zero_buffers_cpu(ll_pattern_data, comm, queue, ipcbuf0, ipcbuf1, tmp_buf_size);
 
             e2 = queue.submit([&](sycl::handler& cgh) {
-                cgh.parallel_for<class oneccl_allreduce_pcie<T, Proto, SubGroupSize, Transmit>>(
-                    ndrange, offload);
+                cgh.parallel_for<class oneccl_allreduce_pcie<T,
+                                                             Proto,
+                                                             LoadSeqNoInRuntime,
+                                                             SubGroupSize,
+                                                             Transmit>>(ndrange, offload);
             });
 
             // if (!use_recording_path(queue)) { // TODO rename to "is_workaround_required"

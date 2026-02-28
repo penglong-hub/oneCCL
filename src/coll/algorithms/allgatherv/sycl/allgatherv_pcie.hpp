@@ -5,10 +5,10 @@
 #include "coll/algorithms/utils/tvisa/include/gen_visa_templates.hpp"
 #include "coll/algorithms/utils/transmit/transmit.hpp"
 
-template <typename T, template <typename, int> class Proto, int SubGroupSize>
+template <typename T, template <typename, int> class Proto, bool LoadSeqNoInRuntime, int SubGroupSize>
 class oneccl_allgatherv_pcie {};
 
-template <typename T, template <typename, int> class Proto, int SubGroupSize>
+template <typename T, template <typename, int> class Proto, bool LoadSeqNoInRuntime, int SubGroupSize>
 class oneccl_allgatherv_counter_pcie {};
 
 template <typename T,
@@ -16,10 +16,10 @@ template <typename T,
           class Proto,
           template <typename, template <typename, int> class, bool, int>
           class Transmit,
-          bool loadSeqNoInRuntime,
+          bool LoadSeqNoInRuntime,
           int SubGroupSize = 16>
 struct AllGather {
-    using TransmitT = Transmit<T, Proto, loadSeqNoInRuntime, SubGroupSize>;
+    using TransmitT = Transmit<T, Proto, LoadSeqNoInRuntime, SubGroupSize>;
     using ProtoT = Proto<T, SubGroupSize>;
     using message_t = typename ProtoT::message_t;
 
@@ -31,6 +31,7 @@ struct AllGather {
               int rank,
               uint32_t* seqNoPtr,
               uint32_t seqNo,
+              // bool LoadSeqNoInRuntime,
               T* scatterBuf,
               T* gatherBuf,
               T* const peerBuf0[],
@@ -49,6 +50,7 @@ struct AllGather {
                        rank,
                        seqNoPtr,
                        seqNo,
+                       // LoadSeqNoInRuntime,
                        p2p) {}
 
     std::pair<sycl::nd_range<1>, uint64_t> getLaunchParam(sycl::queue q,
@@ -69,7 +71,7 @@ struct AllGather {
         size_t nSS = divUp(nWire, wirePerSS);
         auto actualSS = std::min(nSS, maxSS);
         auto nSteps = divUp(nWire, actualSS * wirePerSS);
-        auto nSlot = Transmit<T, Proto, loadSeqNoInRuntime, SubGroupSize>::nSlot;
+        auto nSlot = Transmit<T, Proto, LoadSeqNoInRuntime, SubGroupSize>::nSlot;
         nSteps = (nSteps + nSlot - 1) / nSlot;
         // XXX: we over updated sequence number. Should be nSteps / nSlot
         // No harm, but not nice.
@@ -100,7 +102,7 @@ struct AllGather {
                               bool& done) {
         sycl::event e1, e2;
 
-        if (use_recording_path(queue)) {
+        if (LoadSeqNoInRuntime) {
             AllGather offload(nranks,
                               input,
                               output,
@@ -124,31 +126,23 @@ struct AllGather {
             ccl_comm_barrier_data barrier_data = comm->barrier_data();
 
             e1 = queue.submit([&](auto& h) {
-                h.parallel_for(sycl::nd_range<1>({ 16 }, 16),
-                               [ll_pattern_data,
-                                barrier_data,
-                                ipcbuf0,
-                                ipcbuf1,
-                                tmp_buf_size,
-                                type,
-                                global_current_id,
-                                rank,
-                                peer_rank,
-                                n_steps](sycl::nd_item<1> it) {
-                                    if (it.get_global_linear_id() == 0) {
-                                        ll_pattern_data.process_update(type,
-                                                                       global_current_id,
-                                                                       rank,
-                                                                       peer_rank,
-                                                                       n_steps);
-                                    }
-                                    check_zero_buffers_gpu(ll_pattern_data,
-                                                           it,
-                                                           barrier_data,
-                                                           ipcbuf0,
-                                                           ipcbuf1,
-                                                           tmp_buf_size);
-                               });
+                h.parallel_for(
+                    sycl::nd_range<1>({ 16 }, 16),
+                    [ll_pattern_data,
+                     barrier_data,
+                     ipcbuf0,
+                     ipcbuf1,
+                     tmp_buf_size,
+                     type,
+                     global_current_id,
+                     rank,
+                     peer_rank,
+                     n_steps](sycl::nd_item<1> it) {
+                        if (it.get_global_linear_id() == 0) {
+                            ll_pattern_data.process_update(type, global_current_id, rank, peer_rank, n_steps);
+                        }
+                        check_zero_buffers_gpu(ll_pattern_data, it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size);
+                    });
             });
 
             size_t global_range_size = ndrange.get_global_range()[0];
@@ -156,12 +150,12 @@ struct AllGather {
             auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
             CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
             e2 = queue.submit([&](sycl::handler& cgh) {
-                cgh.parallel_for<class oneccl_allgatherv_pcie<T, Proto, SubGroupSize>>(ndrange, offload);
+                cgh.parallel_for<class oneccl_allgatherv_pcie<T, Proto, LoadSeqNoInRuntime, SubGroupSize>>(
+                    ndrange, offload);
             });
-        } else {
-            ll_pattern_data.calc_rt_pattern(type,
-                                           rank,
-                                           peer_rank);
+        }
+        else {
+            ll_pattern_data.calc_rt_pattern(type, rank, peer_rank);
 
             AllGather offload(nranks,
                               input,
@@ -195,7 +189,8 @@ struct AllGather {
             auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
             CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
             e2 = queue.submit([&](sycl::handler& cgh) {
-                cgh.parallel_for<class oneccl_allgatherv_pcie<T, Proto, SubGroupSize>>(ndrange, offload);
+                cgh.parallel_for<class oneccl_allgatherv_pcie<T, Proto, LoadSeqNoInRuntime, SubGroupSize>>(
+                    ndrange, offload);
             });
             // TODO
         }

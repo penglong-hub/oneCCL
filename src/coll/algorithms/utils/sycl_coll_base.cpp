@@ -223,8 +223,8 @@ static size_t calculate_ll_buf_size(sycl::queue q) {
     // ringSize is RingTransmit's  static variable
     // the ringSize is  regardless of protocol, and
     // ringSize is per peer rank, and it is rounded up to 2MB
-    size_t mem_used_1 =
-        ccl::global_data::get().get_local_proc_count() * RingTransmit<int, Rt64_128_PCIE, true>::ringSize;
+    size_t mem_used_1 = ccl::global_data::get().get_local_proc_count() *
+                        RingTransmit<int, Rt64_128_PCIE, true>::ringSize;
     mem_used_1 = roundup_2MB(mem_used_1);
     LOG_DEBUG("Allocate LL ring buffer of ringSize: ",
               RingTransmit<int, Rt64_128_PCIE, true>::ringSize,
