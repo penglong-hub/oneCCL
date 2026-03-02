@@ -520,8 +520,14 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                 sycl::event sycl_e;
 
                 auto lambda = [&]<typename T>() {
-                    sycl_e = pre_operation_invoke<T, 1, 32>(
-                        q, scaleup_buf, pack_count * r2r_comm->size(), false, nullptr, reduction_op, { sycl_e });
+                    sycl_e = pre_operation_invoke<T, 1, 32>(q,
+                                                            scaleup_buf,
+                                                            pack_count * r2r_comm->size(),
+                                                            false,
+                                                            nullptr,
+                                                            reduction_op,
+                                                            ccl_tmp_bufs::buf_size,
+                                                            { sycl_e });
 
                     return ccl::event::create_from_native(sycl_e);
                 };

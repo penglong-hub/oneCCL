@@ -736,6 +736,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                                         false,
                                                         nullptr,
                                                         reduction_op,
+                                                        ccl_tmp_bufs::buf_size,
                                                         { sycl_e });
 
                 return ccl::event::create_from_native(sycl_e);
