@@ -17,7 +17,7 @@ foreach(src ${sources})
     add_executable(${executable} ${src})
 
     target_include_directories(${executable} PRIVATE ${EXAMPLES_INC_DIRS})
-    target_link_libraries(${executable} PRIVATE ccl)
+    target_link_libraries(${executable} PRIVATE -l:libccl.so.1)
     target_link_libraries(${executable} PUBLIC pthread)
     target_link_libraries(${executable} PUBLIC rt)
     target_link_libraries(${executable} PUBLIC m)
