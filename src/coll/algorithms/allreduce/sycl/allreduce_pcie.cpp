@@ -79,7 +79,6 @@ ccl::event allreduce_ll(const void *src,
                 pattern_type::collective,
                 node_comm,
                 p2p,
-                recording,
                 done);
         }
         else {
@@ -102,7 +101,6 @@ ccl::event allreduce_ll(const void *src,
                 pattern_type::collective,
                 node_comm,
                 p2p,
-                recording,
                 done);
         }
 

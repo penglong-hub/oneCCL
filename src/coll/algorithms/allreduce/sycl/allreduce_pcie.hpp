@@ -120,13 +120,12 @@ struct AllReduce {
                               pattern_type type,
                               const std::shared_ptr<ccl_comm> comm,
                               bool p2p,
-                              bool recording,
                               bool& done) {
         sycl::event e1, e2;
 
         done = true;
 
-        if (recording) {
+        if (LoadSeqNoInRuntime) {
             AllReduce offload(nranks,
                               input,
                               output,
