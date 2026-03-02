@@ -43,7 +43,6 @@ public:
                  int rank,
                  uint32_t* seqNoPtr, // Serves as gpu-based flag (sycl graph)
                  uint32_t seqNo, // Serves as const flag for checking (not recording)
-                 // bool LoadSeqNoInRuntime,
                  bool p2p)
             : nRanks(nranks),
               parallel_sg(1),
@@ -76,7 +75,6 @@ public:
                  int rank,
                  uint32_t* seqNoPtr, // Serves as gpu-based flag (sycl graph)
                  uint32_t seqNo, // Serves as const flag for checking (not recording)
-                 // bool LoadSeqNoInRuntime,
                  bool p2p)
             : nRanks(nranks),
               parallel_sg(1),
@@ -115,7 +113,6 @@ public:
                              ssize_t workLeft,
                              WorkSizeData<message_t> workSizeData,
                              AccessGranularity gr) {
-        // return; // TODO only temporary works with this one
         if (workLeft <= 0) {
             // threads without work paticipate in exactly same number of
             // barrier as those threads with actual work
@@ -141,18 +138,7 @@ public:
         uint32_t seqNo = getSeqNo();
         size_t flag = seqNo + tStep / nSlot;
         size_t slot = (seqNo + tStep) % nSlot;
-        // size_t flag = 0 + tStep / nSlot;
-        // size_t slot = (0 + tStep) % nSlot;
-        // volatile size_t temp = *seqNo;
-        // if (sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) == 0)
-        //     sycl::ext::oneapi::experimental::printf(
-        //         "seqNo: %ld\n", seqNo);
-        // sycl::ext::oneapi::experimental::printf(
-        //     "seqNo: %p, *seqNo: %ld\n",
-        //     (void*)seqNo,
-        //     *seqNo);
 
-        // TODO eof
         size_t* offset_ptr = has_offsets ? offsets : NULL;
 
         uint32_t p_idx = 0;
@@ -348,8 +334,6 @@ public:
         uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
-        // auto flag = 0 + tStep / nSlot;
-        // auto slot = (0 + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
 
         int p_idx = -1;

@@ -24,7 +24,6 @@ struct Send {
          int peer_rank,
          uint32_t* seqNoPtr,
          uint32_t seqNo,
-         // bool LoadSeqNoInRuntime,
          T* scatterBuf,
          T* gatherBuf,
          T* const peerBuf0[],
@@ -44,7 +43,6 @@ struct Send {
                        peer_rank - 1,
                        seqNoPtr,
                        seqNo,
-                       // LoadSeqNoInRuntime,
                        p2p) {}
 
     std::pair<sycl::nd_range<1>, uint64_t> getLaunchParam(sycl::queue q,

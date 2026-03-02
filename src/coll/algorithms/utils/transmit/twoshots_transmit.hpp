@@ -35,7 +35,6 @@ public:
                      int rank,
                      uint32_t* seqNoPtr, // Serve as flag for checking
                      uint32_t seqNo, // Serve as flag for checking
-                     // bool LoadSeqNoInRuntime,
                      bool p2p)
             : NRanks(nranks),
               parallel_sg(nranks),

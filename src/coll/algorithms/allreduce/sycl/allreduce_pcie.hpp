@@ -47,7 +47,6 @@ struct AllReduce {
               int rank,
               uint32_t* seqNoPtr,
               uint32_t seqNo,
-              // bool LoadSeqNoInRuntime,
               T* scatterBuf,
               T* gatherBuf,
               T* const peerBuf0[],
@@ -69,7 +68,6 @@ struct AllReduce {
                        rank,
                        seqNoPtr,
                        seqNo,
-                       // LoadSeqNoInRuntime,
                        p2p) {}
 
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);

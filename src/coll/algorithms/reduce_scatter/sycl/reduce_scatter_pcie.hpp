@@ -32,7 +32,6 @@ struct ReduceScatter {
                   int rank,
                   uint32_t* seqNoPtr,
                   uint32_t seqNo,
-                  // bool LoadSeqNoInRuntime,
                   T* scatterBuf,
                   T* gatherBuf,
                   T* const peerBuf0[],
@@ -52,7 +51,6 @@ struct ReduceScatter {
                        rank,
                        seqNoPtr,
                        seqNo,
-                       // LoadSeqNoInRuntime,
                        p2p) {}
 
     static int scatterVerify(uint32_t* host, int rank, uint32_t flag, size_t nWorkElemsInInt);

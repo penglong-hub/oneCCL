@@ -43,7 +43,6 @@ struct AllToAll {
              int rank,
              uint32_t* seqNoPtr,
              uint32_t seqNo,
-             // bool LoadSeqNoInRuntime,
              T* scatterBuf,
              T* gatherBuf,
              T* const peerBuf[],
