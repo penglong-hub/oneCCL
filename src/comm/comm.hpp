@@ -68,10 +68,12 @@ class kvs_interface;
 
 void comm_barrier(const std::shared_ptr<ccl_comm> comm);
 
+#ifdef CCL_ENABLE_SYCL
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
                            const std::vector<sycl::event>& dep_events,
                            bool use_cpu);
+#endif
 
 // comm-specific environment
 // based on global environment

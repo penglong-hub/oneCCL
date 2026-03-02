@@ -61,6 +61,7 @@ void comm_barrier(const std::shared_ptr<ccl_comm> comm) {
     }
 }
 
+#ifdef CCL_ENABLE_SYCL
 // invoke the global communication barrier kernel
 sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
                            sycl::queue q,
@@ -90,6 +91,7 @@ sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
     }
     return e;
 }
+#endif
 
 // Helper function to get global ranks string for a sub-communicator
 static std::string get_global_ranks_str(const std::shared_ptr<ccl_comm>& node_comm,
