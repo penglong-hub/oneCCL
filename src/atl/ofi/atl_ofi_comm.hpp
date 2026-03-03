@@ -124,9 +124,7 @@ public:
                                 size_t recv_len,
                                 atl_datatype_t dtype,
                                 atl_reduction_t op,
-                                atl_req_t& req) override {
-        return ATL_STATUS_UNSUPPORTED;
-    }
+                                atl_req_t& req) override;
 
     atl_status_t read(size_t ep_idx,
                       void* buf,
@@ -170,4 +168,5 @@ private:
     uint64_t tag_counter = 0;
     uint64_t tag_counter_barrier = 0;
     uint64_t tag_counter_allreduce = 0;
+    uint64_t tag_counter_reduce_scatter = 0;
 };
