@@ -602,3 +602,49 @@ size_t allgatherv_select_chunk_size(allgatherv_scaleout_algo algo, size_t size, 
     // error protection
     return std::min(auto_pipeline_chunk_size, max_pipeline_chunk_size);
 }
+
+// alltoall
+static sycl_alltoall_tune_attr alltoall_auto_select_tune_attr(size_t size,
+                                                              size_t comm_size,
+                                                              ccl_datatype ccl_dtype) {
+    if (ccl::global_data::env().sycl_enable_direct_gpu_rdma) {
+        // for BMG
+        if (size <= 256 * 1024 * 1024)
+            return { alltoall_scaleout_algo::scatter };
+        else
+            return { alltoall_scaleout_algo::gdr_only_pairwise };
+    }
+
+    if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+        return { alltoall_scaleout_algo::direct };
+    }
+
+    return { alltoall_scaleout_algo::fallback };
+}
+
+sycl_alltoall_tune_attr alltoall_select_tune_attr(size_t size,
+                                                  size_t comm_size,
+                                                  ccl_datatype ccl_dtype) {
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "auto") {
+        return alltoall_auto_select_tune_attr(size, comm_size, ccl_dtype);
+    }
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "direct") {
+        return { alltoall_scaleout_algo::direct };
+    }
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "pairwise") {
+        return { alltoall_scaleout_algo::pairwise };
+    }
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "scatter") {
+        return { alltoall_scaleout_algo::scatter };
+    }
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "gdr-only-pairwise") {
+        return { alltoall_scaleout_algo::gdr_only_pairwise };
+    }
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "numa-gdr-only") {
+        return { alltoall_scaleout_algo::numa_gdr_only };
+    }
+    if (ccl::global_data::env().sycl_alltoall_scaleout_algo == "numa-gdr-split") {
+        return { alltoall_scaleout_algo::numa_gdr_split };
+    }
+    CCL_THROW("unsupported selection");
+}

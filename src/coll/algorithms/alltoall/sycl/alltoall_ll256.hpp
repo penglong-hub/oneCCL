@@ -57,12 +57,27 @@ sycl::event arc_ll256_alltoall(const void *src,
                                size_t count,
                                ccl::datatype dtype,
                                ccl_comm *comm,
+                               bool is_numa_comm,
+                               int numa_split_count,
                                ccl_stream *global_stream) {
     sycl::event sycl_e;
 
-    std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
-    const int comm_size = node_comm->size();
-    const int comm_rank = node_comm->rank();
+    int comm_size, comm_rank, numa_size, numa_rank;
+    std::shared_ptr<ccl_comm> subcomm;
+
+    bool split_numa = ccl::global_data::env().sycl_split_numa;
+    if (!is_numa_comm) {
+        subcomm = comm->get_node_comm();
+    }
+    else {
+        subcomm = numa_split_count ? comm->get_node_comm() : comm->get_numa_comm();
+        if (numa_split_count) {
+            numa_size = comm->get_numa_comm()->size();
+            numa_rank = comm->get_numa_comm()->rank();
+        }
+    }
+    comm_size = subcomm->size();
+    comm_rank = subcomm->rank();
 
     //std::cout << "enter " << __func__ << ", rank: " << comm_rank <<  ", count: " << count << std::endl;
 
@@ -138,7 +153,12 @@ sycl::event arc_ll256_alltoall(const void *src,
 
             // use large kernel persistent buffers
             for (int i = 0; i < local_world_size; i++) {
-                local_peer_bufs[i] = (char *)get_remote_node_tmp_buf(0, comm)[i];
+                if (!is_numa_comm || numa_split_count) {
+                    local_peer_bufs[i] = (char *)get_remote_node_tmp_buf(0, comm)[i];
+                }
+                else {
+                    local_peer_bufs[i] = (char *)get_remote_numa_tmp_buf(0, comm)[i];
+                }
             }
             //char *local_tmp_buf = local_peer_bufs[local_world_rank];
             char *local_tmp_buf = (char *)get_tmp_buf(0, comm);
@@ -244,7 +264,26 @@ sycl::event arc_ll256_alltoall(const void *src,
                         }
 
                         if (group_id < req_workgroups) {
-                            for (int k = 1; k < local_world_size; k++) {
+                            int end;
+                            if (is_numa_comm && numa_split_count) {
+                                // if split_numa, only the first numa_split_count
+                                // ranks will do exchange in memory semantics
+                                // with extra numa_split_count ranks with the
+                                // other numa
+                                // if not split_numa, each rank will do extra
+                                // numa_split_count exchange, and the rest
+                                // steps is network semantics. The load is
+                                // balanced
+                                end = numa_size;
+                                if (!split_numa)
+                                    end += numa_split_count;
+                                else if (numa_rank < numa_split_count)
+                                    end += numa_split_count;
+                            }
+                            else {
+                                end = local_world_size;
+                            }
+                            for (int k = 1; k < end; k++) {
                                 pattern_t pattern = pattern_prefix + (i << 8) + k;
 
                                 int next_rank = local_world_rank ^ k;
@@ -306,8 +345,11 @@ ccl::event arc_alltoall(const void *src,
                         size_t count,
                         ccl::datatype dtype,
                         ccl_comm *comm,
+                        bool is_numa_comm,
+                        int numa_split_count,
                         ccl_stream *global_stream) {
-    auto e = arc_ll256_alltoall(src, dst, count, dtype, comm, global_stream);
+    auto e = arc_ll256_alltoall(
+        src, dst, count, dtype, comm, is_numa_comm, numa_split_count, global_stream);
 
     return ccl::event::create_from_native(e);
 }
