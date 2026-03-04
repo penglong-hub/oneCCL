@@ -181,9 +181,8 @@ void ccl_comm::init(int comm_id,
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
         // init of fd manager is based on node comm,
         // it initializes for every creation of comm in multi comms case
-        if (node_comm) {
-            init_ipc_exchange_mode(node_comm);
-        }
+        CCL_ASSERT(node_comm, "no node_comm");
+        init_ipc_exchange_mode(node_comm);
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
     }
     else {
