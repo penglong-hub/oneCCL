@@ -271,7 +271,10 @@ atl_status_t atl_ofi_comm::allreduce(size_t ep_idx,
     void* tmp_buf = malloc(total_size);
     CCL_THROW_IF_NOT(tmp_buf, "malloc failed");
 
-    int pof2 = ccl::utils::pof2(size);
+    size_t pof2_size_t = ccl::utils::pof2(size);
+    CCL_THROW_IF_NOT(pof2_size_t <= static_cast<size_t>(std::numeric_limits<int>::max()),
+                     "pof2 value exceeds int range");
+    int pof2 = static_cast<int>(pof2_size_t);
     int rem = size - pof2;
 
     if (rank < 2 * rem) {
