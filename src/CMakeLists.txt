@@ -80,6 +80,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/utils/sycl_pipe_send.cpp
         coll/algorithms/utils/sycl_selection.cpp
         coll/algorithms/utils/sycl_ll256.cpp
+        coll/algorithms/utils/simple_ipc.cpp
     )
     if (ENABLE_ESIMD)
         list(APPEND EXTENSIONS_SRC
@@ -192,6 +193,7 @@ set(CCL_SRC
     comm/mt_comm.cpp
     comm/comm.cpp
     comm/comm_selector.cpp
+    comm/windows.cpp
 
     common/context/context.cpp
     common/datatype/datatype.cpp
@@ -284,6 +286,7 @@ set(CCL_SRC
     ccl_cpp_environment.cpp
     ccl_cpp_kvs.cpp
     ccl_cpp_stream.cpp
+    ccl_cpp_window.cpp
     ccl_cpp_utils.cpp
     ccl_empty_attr.cpp
     ccl_empty_coll_attr.cpp
@@ -292,6 +295,8 @@ set(CCL_SRC
     ccl_empty_init_attr.cpp
     ccl_empty_kvs_attr.cpp
     ccl_empty_stream.cpp
+
+    common/window/window_impl.cpp
 
     ${EXTENSIONS_SRC})
 

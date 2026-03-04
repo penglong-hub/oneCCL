@@ -1,16 +1,16 @@
 #include "coll/algorithms/allgatherv/sycl/allgatherv_sycl.hpp"
 #include "coll/algorithms/allgatherv/sycl/allgatherv_large_sycl_impl.hpp"
 
-ccl::event allgatherv_large(sycl::queue& q,
-                            const void* send_buf,
+ccl::event allgatherv_large(sycl::queue &q,
+                            const void *send_buf,
                             size_t send_count,
-                            void* recv_buf,
-                            const ccl::vector_class<size_t>& recv_counts,
-                            const ccl::vector_class<size_t>& offsets,
+                            void *recv_buf,
+                            const ccl::vector_class<size_t> &recv_counts,
+                            const ccl::vector_class<size_t> &offsets,
                             ccl::datatype dtype,
-                            ccl_comm* comm,
-                            ccl_stream* global_stream,
-                            const ccl::vector_class<ccl::event>& deps,
+                            ccl_comm *comm,
+                            ccl_stream *global_stream,
+                            const ccl::vector_class<ccl::event> &deps,
                             sycl_coll_scaleup_attr coll_attr) {
     if (comm->is_multi_thread_instance() == true) {
         LOG_DEBUG("invoking MT allgatherv_large");
@@ -23,8 +23,11 @@ ccl::event allgatherv_large(sycl::queue& q,
     }
     sycl_ptrs_type sycl_ptrs;
 
+    std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
+
+    const size_t comm_size = node_comm->size();
 
     const size_t dsize = ccl::global_data::get().dtypes->get(dtype).size();
     // use full vector (>= 8 bytes) if buffers and data size are 4 byte aligned
@@ -62,28 +65,53 @@ ccl::event allgatherv_large(sycl::queue& q,
         // with an MPI call (allgather) in ipc exchange
         if (coll_attr.wait_on_deps) {
             std::vector<sycl::event> dep_events = get_sycl_events(deps);
-            for (auto& dep : dep_events) {
+            for (auto &dep : dep_events) {
                 dep.wait();
             }
         }
 
         if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()))) {
             // only need output buffer
-            std::vector<void*> ptrs{ recv_buf }; // index 0
-            auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
+            std::vector<void *> registered_recv_ptrs =
+                node_comm->get_registered_ptrs(recv_buf, send_count * comm_size * dsize);
+            if (registered_recv_ptrs.size()) {
+                LOG_DEBUG("allgatherv pointers are registered \n");
+                sycl_ptrs.node_ptrs_wr =
+                    get_ipc_ptrs<void, MAX_NODE_RANKS>(registered_recv_ptrs, comm, node_comm, (void *)recv_buf);
+            }
+            else {
+                std::vector<void *> ptrs{ recv_buf }; // index 0
+                auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
 
-            std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
-            sycl_ptrs.node_ptrs_wr = get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm, 0, recv_buf, sched);
+                sycl_ptrs.node_ptrs_wr = get_ipc_ptrs<void, MAX_NODE_RANKS>(node_comm, 0, recv_buf, sched);
 
-            delete exchange_entry;
-            delete sched;
+                delete exchange_entry;
+                delete sched;
+            }
         }
         else {
-            std::vector<void*> ptrs{ (void*)send_buf, recv_buf }; // index 0 and 1
-            auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
+            ccl_sched *sched = NULL;
+            ze_handle_exchange_entry *exchange_entry = NULL;
+            std::vector<void *> registered_send_ptrs =
+                node_comm->get_registered_ptrs(send_buf, send_count * dsize);
+            std::vector<void *> registered_recv_ptrs =
+                node_comm->get_registered_ptrs(recv_buf, send_count * comm_size * dsize);
+            if (registered_recv_ptrs.size() && registered_send_ptrs.size()) {
+                LOG_DEBUG("allgather pointers are registered \n");
+                sycl_ptrs.xelink_ptrs_rd =
+                    get_ipc_ptrs<void, MAX_GPUS>(registered_send_ptrs, comm, even_comm, (void *)send_buf);
+                sycl_ptrs.xelink_ptrs_wr =
+                    get_ipc_ptrs<void, MAX_GPUS>(registered_recv_ptrs, comm, even_comm, (void *)recv_buf);
+            }
+            else {
+                std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
+                auto p = do_ipc_exchange(comm, global_stream, ptrs);
+                sched = p.first;
+                exchange_entry = p.second;
 
-            sycl_ptrs.xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void*)send_buf, sched);
-            sycl_ptrs.xelink_ptrs_wr = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 1, recv_buf, sched);
+                sycl_ptrs.xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void *)send_buf, sched);
+                sycl_ptrs.xelink_ptrs_wr = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 1, recv_buf, sched);
+            }
             // use full vector (>= 8 bytes) if remote buffers and data size are 4 byte aligned
             use_full_vector =
                 use_full_vector &&
@@ -93,15 +121,22 @@ ccl::event allgatherv_large(sycl::queue& q,
             if (pair_comm->size() > 1) {
                 assert(pair_comm->size() == MAX_TILES);
                 int peer_pair_rank = pair_comm->rank() ? 0 : 1;
-                sycl_ptrs.mdfi_ptr_rd =
-                    get_ipc_ptrs<void, MAX_TILES>(pair_comm, 0, (void*)send_buf, sched)[peer_pair_rank];
-                sycl_ptrs.mdfi_ptr_wr =
-                    get_ipc_ptrs<void, MAX_TILES>(pair_comm, 1, recv_buf, sched)[peer_pair_rank];
+                if (registered_recv_ptrs.size() && registered_send_ptrs.size()) {
+                    sycl_ptrs.mdfi_ptr_rd = get_ipc_ptrs<void, MAX_TILES>(
+                        registered_send_ptrs, comm, pair_comm, (void *)send_buf)[peer_pair_rank];
+                    sycl_ptrs.mdfi_ptr_wr = get_ipc_ptrs<void, MAX_TILES>(
+                        registered_recv_ptrs, comm, pair_comm, (void *)recv_buf)[peer_pair_rank];
+                }
+                else {
+                    sycl_ptrs.mdfi_ptr_rd =
+                        get_ipc_ptrs<void, MAX_TILES>(pair_comm, 0, (void *)send_buf, sched)[peer_pair_rank];
+                    sycl_ptrs.mdfi_ptr_wr =
+                        get_ipc_ptrs<void, MAX_TILES>(pair_comm, 1, recv_buf, sched)[peer_pair_rank];
+                }
                 use_full_vector = use_full_vector &&
                                   all_aligned(&sycl_ptrs.mdfi_ptr_rd, 1, send_count, dsize, 4) &&
                                   all_aligned(&sycl_ptrs.mdfi_ptr_wr, 1, send_count, dsize, 4);
             }
-
             delete exchange_entry;
             delete sched;
         }
