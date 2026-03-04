@@ -459,7 +459,8 @@ void mem_handle_cache::handle_desc::close_handle() const {
         CCL_THROW("error at zeMemCloseIpcHandle, code: ", to_string(res));
     }
 
-    if (ccl::global_data::env().ze_ipc_exchange != ccl::ze::ipc_exchange_mode::sockets) {
+    if (ccl::global_data::env().ze_ipc_exchange != ccl::ze::ipc_exchange_mode::sockets &&
+        ccl::global_data::env().ze_ipc_exchange != ccl::ze::ipc_exchange_mode::none) {
         close_handle_fd(handle);
     }
 }

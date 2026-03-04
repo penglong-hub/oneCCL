@@ -88,6 +88,7 @@ ccl::event reduce_scatter_large(const void *send_buf,
     }
 
     sycl_ptrs_type sycl_ptrs;
+    std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
     std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
     std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
 
@@ -126,10 +127,27 @@ ccl::event reduce_scatter_large(const void *send_buf,
     }
 
     if (!is_tmp_used) {
-        std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
-        auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
+        ccl_sched *sched = NULL;
+        ze_handle_exchange_entry *exchange_entry = NULL;
+        const size_t comm_size = node_comm->size();
 
-        sycl_ptrs.xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void *)send_buf, sched);
+        std::vector<void *> registered_send_ptrs =
+            node_comm->get_registered_ptrs(send_buf, recv_count * dsize * comm_size);
+
+        if (registered_send_ptrs.size()) {
+            LOG_DEBUG("reduce_scatter pointers are registered \n");
+            sycl_ptrs.xelink_ptrs_rd =
+                get_ipc_ptrs<void, MAX_GPUS>(registered_send_ptrs, comm, even_comm, (void *)send_buf);
+        }
+        else {
+            std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
+            auto p = do_ipc_exchange(comm, global_stream, ptrs);
+            sched = p.first;
+            exchange_entry = p.second;
+
+            sycl_ptrs.xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void *)send_buf, sched);
+        }
+
         // use full vector (>= 8 bytes) if remote buffers and data size are 4 byte aligned
         use_full_vector = use_full_vector &&
                           all_aligned(sycl_ptrs.xelink_ptrs_rd.data(), even_comm->size(), recv_count, dsize, 4);
@@ -137,8 +155,14 @@ ccl::event reduce_scatter_large(const void *send_buf,
         if (pair_comm->size() > 1) {
             assert(pair_comm->size() == MAX_TILES);
             int peer_pair_rank = pair_comm->rank() ? 0 : 1;
-            sycl_ptrs.mdfi_ptr_rd =
-                get_ipc_ptrs<void, MAX_TILES>(pair_comm, 0, (void *)send_buf, sched)[peer_pair_rank];
+            if (registered_send_ptrs.size()) {
+                sycl_ptrs.mdfi_ptr_rd = get_ipc_ptrs<void, MAX_TILES>(
+                    registered_send_ptrs, comm, pair_comm, (void *)send_buf)[peer_pair_rank];
+            }
+            else {
+                sycl_ptrs.mdfi_ptr_rd =
+                    get_ipc_ptrs<void, MAX_TILES>(pair_comm, 0, (void *)send_buf, sched)[peer_pair_rank];
+            }
             use_full_vector = use_full_vector && all_aligned(&sycl_ptrs.mdfi_ptr_rd, 1, recv_count, dsize, 4);
         }
         delete exchange_entry;

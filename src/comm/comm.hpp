@@ -30,6 +30,7 @@
 #include "sched/entry/ze/ze_handle_exchange_entry.hpp"
 #include "coll/algorithms/utils/sycl_kernels.hpp"
 #include "coll/algorithms/utils/consts.hpp"
+#include "comm/windows.hpp"
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 #ifdef CCL_ENABLE_UMF
 #include "umf/ipc.hpp"
@@ -769,6 +770,30 @@ public:
         return m_tmp_buf.get_pattern_data_auto(q);
     }
 
+    ccl_window* window_register(ccl_comm* comm, void* ptr, size_t size) {
+        ccl_window* window = new ccl_window(comm);
+        window->register_buf(ptr, size);
+        windows.push_back(window);
+        return window;
+    }
+
+    void window_deregister(ccl_window* window) {
+        window->deregister_buf();
+        windows.erase(std::remove(windows.begin(), windows.end(), window), windows.end());
+        delete window;
+    }
+
+    std::vector<void*> get_registered_ptrs(const void* ptr, size_t size) {
+        std::vector<void*> ptrs;
+        size_t offset;
+        for (auto window : windows) {
+            if (window->is_registered(ptr, size, offset)) {
+                ptrs = window->get_ptrs(offset);
+                break;
+            }
+        }
+        return ptrs;
+    }
 #endif // CCL_ENABLE_SYCL
 
     std::shared_ptr<atl_base_comm> atl_comm;
@@ -792,6 +817,8 @@ private:
 
     std::vector<group_send_request> group_send_requests;
     std::vector<group_recv_request> group_recv_requests;
+
+    std::vector<ccl_window*> windows;
 #endif // CCL_ENABLE_SYCL
 };
 
@@ -1185,6 +1212,18 @@ public:
 
     LLPatternData get_pattern_data() {
         return comm_impl->get_pattern_data();
+    }
+
+    ccl_window* window_register(void* ptr, size_t size) {
+        return comm_impl->window_register(this, ptr, size);
+    }
+
+    void window_deregister(ccl_window* window) {
+        comm_impl->window_deregister(window);
+    }
+
+    std::vector<void*> get_registered_ptrs(const void* ptr, size_t size) {
+        return comm_impl->get_registered_ptrs(ptr, size);
     }
 
     LLPatternData get_pattern_data_gpu() {

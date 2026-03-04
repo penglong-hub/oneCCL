@@ -77,6 +77,7 @@ private:
     std::vector<ccl::ze::device_bdf_info> physical_devices;
 
     struct payload_t {
+        ze_ipc_mem_handle_t ipc_handle;
         int mem_handle{ ccl::utils::invalid_mem_handle };
         ccl::ze::ipc_mem_type mem_type{};
         size_t handle_id{ ccl::utils::initial_handle_id_value };

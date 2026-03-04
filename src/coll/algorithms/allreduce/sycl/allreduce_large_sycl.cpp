@@ -125,34 +125,66 @@ ccl::event allreduce_large(const void *send_buf,
     }
 
     if (!is_use_tmp) {
-        std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
-        // UMF: umf doesn't support user's allocation through the sycl yet.
-        //      Once it is supported, we can use  UMF as exchnage mechanism for allreduce_large
-        auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
+        auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+        std::vector<void *> registered_send_ptrs =
+            comm->get_registered_ptrs(send_buf, count * ccl_dtype.size());
+        std::vector<void *> registered_recv_ptrs =
+            comm->get_registered_ptrs(recv_buf, count * ccl_dtype.size());
+        if (registered_send_ptrs.size() && registered_recv_ptrs.size()) {
+            fprintf(stderr, "allreduce pointers are registered \n");
+            sycl_ptrs.xelink_ptrs_rd = get_ipc_ptrs<void, MAX_GPUS>(
+                registered_send_ptrs, comm, even_comm, (void *)send_buf);
+            sycl_ptrs.xelink_ptrs_wr = get_ipc_ptrs<void, MAX_GPUS>(
+                registered_recv_ptrs, comm, even_comm, (void *)recv_buf);
+            // use full vector (>= 8 bytes) if remote buffers are 4 byte aligned
+            use_full_vector =
+                use_full_vector &&
+                all_aligned(sycl_ptrs.xelink_ptrs_rd.data(), even_comm->size(), 0, 0, 4) &&
+                all_aligned(sycl_ptrs.xelink_ptrs_wr.data(), even_comm->size(), 0, 0, 4);
 
-        sycl_ptrs.xelink_ptrs_rd =
-            get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void *)send_buf, sched);
-        sycl_ptrs.xelink_ptrs_wr =
-            get_ipc_ptrs<void, MAX_GPUS>(even_comm, 1, (void *)recv_buf, sched);
-        // use full vector (>= 8 bytes) if remote buffers are 4 byte aligned
-        use_full_vector =
-            use_full_vector &&
-            all_aligned(sycl_ptrs.xelink_ptrs_rd.data(), even_comm->size(), 0, 0, 4) &&
-            all_aligned(sycl_ptrs.xelink_ptrs_wr.data(), even_comm->size(), 0, 0, 4);
-
-        if (pair_comm->size() > 1) {
-            assert(pair_comm->size() == MAX_TILES);
-            int peer_pair_rank = pair_comm->rank() ? 0 : 1;
-            sycl_ptrs.mdfi_ptr_rd = get_ipc_ptrs<void, MAX_TILES>(
-                pair_comm, 0, (void *)send_buf, sched)[peer_pair_rank];
-            sycl_ptrs.mdfi_ptr_wr = get_ipc_ptrs<void, MAX_TILES>(
-                pair_comm, 1, (void *)recv_buf, sched)[peer_pair_rank];
-            use_full_vector = use_full_vector && all_aligned(&sycl_ptrs.mdfi_ptr_rd, 1, 0, 0, 4) &&
-                              all_aligned(&sycl_ptrs.mdfi_ptr_wr, 1, 0, 0, 4);
+            if (pair_comm->size() > 1) {
+                assert(pair_comm->size() == MAX_TILES);
+                int peer_pair_rank = pair_comm->rank() ? 0 : 1;
+                sycl_ptrs.mdfi_ptr_rd = get_ipc_ptrs<void, MAX_TILES>(
+                    registered_send_ptrs, comm, pair_comm, (void *)send_buf)[peer_pair_rank];
+                sycl_ptrs.mdfi_ptr_wr = get_ipc_ptrs<void, MAX_TILES>(
+                    registered_recv_ptrs, comm, pair_comm, (void *)recv_buf)[peer_pair_rank];
+                use_full_vector = use_full_vector &&
+                                  all_aligned(&sycl_ptrs.mdfi_ptr_rd, 1, 0, 0, 4) &&
+                                  all_aligned(&sycl_ptrs.mdfi_ptr_wr, 1, 0, 0, 4);
+            }
         }
+        else {
+            std::vector<void *> ptrs{ (void *)send_buf, recv_buf }; // index 0 and 1
+            // UMF: umf doesn't support user's allocation through the sycl yet.
+            //      Once it is supported, we can use  UMF as exchnage mechanism for allreduce_large
+            auto [sched, exchange_entry] = do_ipc_exchange(comm, global_stream, ptrs);
 
-        delete exchange_entry;
-        delete sched;
+            sycl_ptrs.xelink_ptrs_rd =
+                get_ipc_ptrs<void, MAX_GPUS>(even_comm, 0, (void *)send_buf, sched);
+            sycl_ptrs.xelink_ptrs_wr =
+                get_ipc_ptrs<void, MAX_GPUS>(even_comm, 1, (void *)recv_buf, sched);
+            // use full vector (>= 8 bytes) if remote buffers are 4 byte aligned
+            use_full_vector =
+                use_full_vector &&
+                all_aligned(sycl_ptrs.xelink_ptrs_rd.data(), even_comm->size(), 0, 0, 4) &&
+                all_aligned(sycl_ptrs.xelink_ptrs_wr.data(), even_comm->size(), 0, 0, 4);
+
+            if (pair_comm->size() > 1) {
+                assert(pair_comm->size() == MAX_TILES);
+                int peer_pair_rank = pair_comm->rank() ? 0 : 1;
+                sycl_ptrs.mdfi_ptr_rd = get_ipc_ptrs<void, MAX_TILES>(
+                    pair_comm, 0, (void *)send_buf, sched)[peer_pair_rank];
+                sycl_ptrs.mdfi_ptr_wr = get_ipc_ptrs<void, MAX_TILES>(
+                    pair_comm, 1, (void *)recv_buf, sched)[peer_pair_rank];
+                use_full_vector = use_full_vector &&
+                                  all_aligned(&sycl_ptrs.mdfi_ptr_rd, 1, 0, 0, 4) &&
+                                  all_aligned(&sycl_ptrs.mdfi_ptr_wr, 1, 0, 0, 4);
+            }
+
+            delete exchange_entry;
+            delete sched;
+        }
     }
     else {
         // 0 index is used for tmp work buffer and

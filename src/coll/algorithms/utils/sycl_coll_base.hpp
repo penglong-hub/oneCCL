@@ -446,6 +446,39 @@ std::array<T *, N> get_ipc_ptrs(std::shared_ptr<ccl_comm> comm,
         std::move(comm), handle_index, local_ptr, sched, q, dummy_copy, to_cache);
 }
 
+/* for window registration */
+
+template <typename T, int N>
+std::array<T *, N> get_ipc_ptrs(std::vector<void *> &registered_ptrs,
+                                ccl_comm *comm,
+                                std::shared_ptr<ccl_comm> subcomm,
+                                void *local_ptr) {
+    std::array<T *, N> remote_ptrs;
+
+    ccl_comm *node_comm = comm->get_node_comm().get();
+    const int rank = subcomm->rank();
+    const int size = subcomm->size();
+    remote_ptrs[rank] = (T *)local_ptr;
+
+    std::unordered_map<int, int> rank_map{};
+    if (node_comm->id() != subcomm->id()) {
+        for (int idx = 0; idx < node_comm->size(); idx++) {
+            rank_map.insert({ node_comm->get_global_rank(idx), idx });
+        }
+    }
+    for (int i = 1; i < subcomm->size(); i++) {
+        int peer_rank = (rank + i) % subcomm->size();
+        int map_rank = peer_rank;
+        if (node_comm->id() != subcomm->id()) {
+            map_rank = subcomm->get_global_rank(peer_rank);
+            auto rank_it = rank_map.find(map_rank);
+            map_rank = rank_it->second;
+        }
+        remote_ptrs[peer_rank] = (T *)registered_ptrs[map_rank];
+    }
+    return remote_ptrs;
+}
+
 /* invokers used as a wrapper for sycl::parallel_for */
 
 template <typename Lambda>
