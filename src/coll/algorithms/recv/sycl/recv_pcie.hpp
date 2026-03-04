@@ -104,7 +104,7 @@ struct Recv {
                          my_rank,
                          peer_rank,
                          ll_pattern_data.get_tmp_pattern_ptr(),
-                         0, // unused; cannot dereference
+                         0,
                          ipcbuf0,
                          ipcbuf1,
                          peerbuf0,
@@ -114,7 +114,7 @@ struct Recv {
             auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
             ccl_comm_barrier_data barrier_data = comm->barrier_data();
 
-            e1 = queue.submit([&](auto& h) { // TODO add deps ?
+            e1 = queue.submit([&](auto& h) { // TODO port to sycl free functions
                 h.parallel_for(
                     sycl::nd_range<1>({ 16 }, 16),
                     [ll_pattern_data,

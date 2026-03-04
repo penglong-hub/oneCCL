@@ -132,7 +132,7 @@ struct AllReduce {
                               nelems,
                               rank,
                               ll_pattern_data.get_tmp_pattern_ptr(),
-                              0, // unused; cannot dereference
+                              0,
                               ipcbuf0,
                               ipcbuf1,
                               peerbuf0,
@@ -142,7 +142,7 @@ struct AllReduce {
             auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
             ccl_comm_barrier_data barrier_data = comm->barrier_data();
 
-            e1 = queue.submit([&](sycl::handler& h) { // TODO add deps ?
+            e1 = queue.submit([&](sycl::handler& h) { // TODO port to sycl free functions
                 h.parallel_for<class oneccl_allreduce_counter_pcie<T, Proto, LoadSeqNoInRuntime, SubGroupSize, Transmit>>(
                     sycl::nd_range<1>({ 16 }, 16),
                     [ll_pattern_data,

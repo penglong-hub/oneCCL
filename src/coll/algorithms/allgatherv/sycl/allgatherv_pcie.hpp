@@ -115,7 +115,7 @@ struct AllGather {
                               nelems,
                               rank,
                               ll_pattern_data.get_tmp_pattern_ptr(),
-                              0, // unused; cannot dereference
+                              0,
                               ipcbuf0,
                               ipcbuf1,
                               peerbuf0,
