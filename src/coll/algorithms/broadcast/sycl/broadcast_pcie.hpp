@@ -32,7 +32,8 @@ struct Broadcast {
               T* const peerBuf1[],
               bool p2p)
             : root(root),
-              workSize(calcWorkSize(input, output, nelems * sizeof(T), nranks)),
+              gr(calcAccessGranularity(input, output, nelems)),
+              workSize(nelems * sizeof(T)),
               transmit(nranks,
                        input,
                        output,
@@ -41,7 +42,7 @@ struct Broadcast {
                        gatherBuf,
                        peerBuf0,
                        peerBuf1,
-                       calcWorkSize(input, output, nelems * sizeof(T), nranks),
+                       workSize,
                        rank,
                        seqNoPtr,
                        seqNo,
@@ -208,23 +209,22 @@ struct Broadcast {
     }
 
 private:
-    // TODO: buffer plan and start point calc
-    static size_t calcWorkSize(T* input, T* output, size_t size, int NRanks) {
-        // Input must be message size align
-        if ((uintptr_t)input % sizeof(message_t) != 0 || (uintptr_t)output % sizeof(message_t) != 0)
-            throw std::logic_error("We only support aligned pointer for now");
-
-        auto msgSize = divUp(size, sizeof(message_t));
-
-        if (msgSize * sizeof(message_t) != size) {
-            //throw std::logic_error("We don't support non-even divide yet");
-            return 0;
+    static AccessGranularity calcAccessGranularity(T* input, T* output, size_t count) {
+        if ((uintptr_t)input % sizeof(message_t) == 0 &&
+            (uintptr_t)output % sizeof(message_t) == 0) {
+            // aligned on message_t read by vector
+            return AccessGranularity::Vector;
         }
-
-        // TODO: Production logic needs every rank chunk
-        return msgSize * sizeof(message_t);
+        else if ((uintptr_t)input % sizeof(T) == 0 && (uintptr_t)output % sizeof(T) == 0) {
+            // aligned on underlying type, read by item
+            return AccessGranularity::Item;
+        }
+        // unaligned, read by byte
+        return AccessGranularity::Byte;
     }
 
+
+    AccessGranularity gr;
     ssize_t workSize;
     int root;
     TransmitT transmit;
