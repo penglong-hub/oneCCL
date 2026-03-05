@@ -122,7 +122,7 @@ int broadcast_test(sycl::queue &q,
     // Allocate device buffers
     uint8_t *send_buf = nullptr;
     if (rank == root_rank) {
-         send_buf = sycl::aligned_alloc_device<uint8_t>(4 * 1024, allocation_size, q);
+        send_buf = sycl::aligned_alloc_device<uint8_t>(4 * 1024, allocation_size, q);
     }
     uint8_t *recv_buf = sycl::aligned_alloc_device<uint8_t>(4 * 1024, allocation_size, q);
 
@@ -156,8 +156,7 @@ int broadcast_test(sycl::queue &q,
         size_t current_offset = canary_offset + i;
 
         if (canary_idx < sizeof(send_canary) / sizeof(send_canary[0])) {
-            write_by_byte<int32_t>(
-                send_buf_cpu.data(), send_canary[canary_idx], current_offset);
+            write_by_byte<int32_t>(send_buf_cpu.data(), send_canary[canary_idx], current_offset);
             write_by_byte<int32_t>(
                 expected_recv_cpu.data(), recv_canary[canary_idx], current_offset);
         }

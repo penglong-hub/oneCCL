@@ -96,7 +96,6 @@ void tests_of_tests() {
     assert(cc == 0x22334455);
 }
 
-
 int alltoall_test(size_t element_count,
                   size_t offset_bytes,
                   queue &q,
@@ -104,14 +103,10 @@ int alltoall_test(size_t element_count,
                   ccl::stream &stream,
                   int comm_size,
                   int rank) {
-    int32_t send_canary[] = { 0x7FFF, 0x6DDD, 0x5BBB, 0x4999,
-                              0x3777, 0x2555, 0x1444, 0x0222,
-                              0x7FFF, 0x6DDD, 0x5BBB, 0x4999,
-                              0x3777, 0x2555, 0x1444, 0x0222 };
-    int32_t recv_canary[] = { 0x6EEE, 0x5CCC, 0x4AAA, 0x3888,
-                              0x2666, 0x1444, 0x0333, 0x0111,
-                              0x6EEE, 0x5CCC, 0x4AAA, 0x3888,
-                              0x2666, 0x1444, 0x0333, 0x0111 };
+    int32_t send_canary[] = { 0x7FFF, 0x6DDD, 0x5BBB, 0x4999, 0x3777, 0x2555, 0x1444, 0x0222,
+                              0x7FFF, 0x6DDD, 0x5BBB, 0x4999, 0x3777, 0x2555, 0x1444, 0x0222 };
+    int32_t recv_canary[] = { 0x6EEE, 0x5CCC, 0x4AAA, 0x3888, 0x2666, 0x1444, 0x0333, 0x0111,
+                              0x6EEE, 0x5CCC, 0x4AAA, 0x3888, 0x2666, 0x1444, 0x0333, 0x0111 };
 
     size_t canary_count = sizeof(send_canary) / sizeof(send_canary[0]);
     size_t canary_size_bytes = canary_count * sizeof(int32_t);
@@ -124,10 +119,9 @@ int alltoall_test(size_t element_count,
     std::vector<uint8_t> expected_recv_cpu(allocation_size, 0);
 
     // Allocate device buffers
-    uint8_t *send_buf = sycl::aligned_alloc_device<uint8_t>(4 * 1024, 
-        allocation_size, q);  // +1 for safety
-    uint8_t *recv_buf = sycl::aligned_alloc_device<uint8_t>(4 * 1024, 
-        allocation_size, q);
+    uint8_t *send_buf =
+        sycl::aligned_alloc_device<uint8_t>(4 * 1024, allocation_size, q); // +1 for safety
+    uint8_t *recv_buf = sycl::aligned_alloc_device<uint8_t>(4 * 1024, allocation_size, q);
 
     // Initialize front canary
     for (size_t i = 0; i < offset_bytes; ++i) {
@@ -136,20 +130,19 @@ int alltoall_test(size_t element_count,
     }
 
     // Debug: Print initialization info
-    std::cout << "Rank " << rank << ": element_count=" << element_count 
-              << ", offset_bytes=" << offset_bytes 
-              << ", element_count=" << element_count
-	          << ", comm_size=" << comm_size
-              << ", allocation_size=" << allocation_size << std::endl;
+    std::cout << "Rank " << rank << ": element_count=" << element_count
+              << ", offset_bytes=" << offset_bytes << ", element_count=" << element_count
+              << ", comm_size=" << comm_size << ", allocation_size=" << allocation_size
+              << std::endl;
 
     // Initialize send data: each rank sends different data to each destination
     // Data for src is: (rank * element_count + element_index)
     for (size_t i = 0; i < total_element_count; ++i) {
         size_t t_offset_bytes = i * sizeof(int32_t) + offset_bytes;
         write_by_byte<int32_t>(send_buf_cpu.data(), rank * total_element_count + i, t_offset_bytes);
-        
+
         size_t target_rank = i / element_count;
-        size_t local_index = i % element_count;   
+        size_t local_index = i % element_count;
 
         size_t expected_recv = 0;
         expected_recv = target_rank * total_element_count + rank * element_count + local_index;
@@ -163,33 +156,35 @@ int alltoall_test(size_t element_count,
     for (size_t i = 0; i < canary_size_bytes; i += sizeof(int32_t)) {
         size_t canary_idx = i / sizeof(int32_t);
         size_t current_offset = canary_offset + i;
-        
+
         if (canary_idx < sizeof(send_canary) / sizeof(send_canary[0])) {
             write_by_byte<int32_t>(send_buf_cpu.data(), send_canary[canary_idx], current_offset);
-            write_by_byte<int32_t>(expected_recv_cpu.data(), recv_canary[canary_idx], current_offset);
+            write_by_byte<int32_t>(
+                expected_recv_cpu.data(), recv_canary[canary_idx], current_offset);
         }
     }
-    
+
     // Copy data to device
     q.memcpy(send_buf, send_buf_cpu.data(), send_buf_cpu.size()).wait();
     q.memset(recv_buf, static_cast<uint8_t>(0x00), allocation_size).wait();
-    q.memset(recv_buf, static_cast<uint8_t>(0xFF), offset_bytes).wait(); // Initialize front canary with 0xFF
-    q.memcpy(recv_buf + offset_bytes+ main_data_bytes, recv_canary, canary_size_bytes).wait();
+    q.memset(recv_buf, static_cast<uint8_t>(0xFF), offset_bytes)
+        .wait(); // Initialize front canary with 0xFF
+    q.memcpy(recv_buf + offset_bytes + main_data_bytes, recv_canary, canary_size_bytes).wait();
 
     // Execute alltoall
     auto attr = ccl::create_operation_attr<ccl::alltoall_attr>();
-    
+
     std::cout << "Rank " << rank << ": alltoall start" << std::endl;
-    
-    ccl::alltoall(
-        (void *)(send_buf + offset_bytes),
-        (void *)(recv_buf + offset_bytes),
-        element_count,
-        ccl::datatype::int32,
-        comm,
-        stream,
-        attr).wait();
-    
+
+    ccl::alltoall((void *)(send_buf + offset_bytes),
+                  (void *)(recv_buf + offset_bytes),
+                  element_count,
+                  ccl::datatype::int32,
+                  comm,
+                  stream,
+                  attr)
+        .wait();
+
     std::cout << "Rank " << rank << ": alltoall completed" << std::endl;
 
     // Copy result back to host
@@ -198,16 +193,16 @@ int alltoall_test(size_t element_count,
     // Verify results
     int ret = 0;
     bool has_error = false;
-   {
+    {
         size_t i;
         for (i = 0; i < allocation_size; ++i) {
             int32_t received = recv_buf_cpu[i];
             int32_t expected = expected_recv_cpu[i];
-            if(received != expected){
+            if (received != expected) {
                 std::cout << "Size " << element_count << ", offset bytes " << offset_bytes
-                            << " failure at idx [" << i << "], element [" << i / sizeof(int32_t)
-                            << "]; found [" << std::hex << received << "] instead of [" << expected
-                            << "]" << std::endl;
+                          << " failure at idx [" << i << "], element [" << i / sizeof(int32_t)
+                          << "]; found [" << std::hex << received << "] instead of [" << expected
+                          << "]" << std::endl;
                 has_error = true;
                 ret = 1;
                 break;
@@ -224,16 +219,19 @@ int alltoall_test(size_t element_count,
                 std::cout << std::hex << (int)recv_buf_cpu[t] << " ";
             }
             std::cout << std::endl;
-        } 
+        }
     }
-
 
     if (!has_error) {
-        std::cout << "element_count " << element_count << ", offset bytes " << offset_bytes << " PASSED\n" << std::endl;
-    } else {
-        std::cout << "element_count " << element_count << ", offset bytes " << offset_bytes << " FAILED\n" << std::endl;
+        std::cout << "element_count " << element_count << ", offset bytes " << offset_bytes
+                  << " PASSED\n"
+                  << std::endl;
     }
-
+    else {
+        std::cout << "element_count " << element_count << ", offset bytes " << offset_bytes
+                  << " FAILED\n"
+                  << std::endl;
+    }
 
     sycl::free(send_buf, q);
     sycl::free(recv_buf, q);
@@ -242,7 +240,6 @@ int alltoall_test(size_t element_count,
 }
 
 int main(int argc, char *argv[]) {
-
     tests_of_tests();
     int comm_size = 0;
     int rank = 0;
@@ -257,8 +254,8 @@ int main(int argc, char *argv[]) {
 
     auto devices = select_devices();
     if (devices.size() < static_cast<size_t>(comm_size)) {
-        std::cerr << "Error: Not enough GPUs available. Need " << comm_size 
-                  << ", found " << devices.size() << std::endl;
+        std::cerr << "Error: Not enough GPUs available. Need " << comm_size << ", found "
+                  << devices.size() << std::endl;
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
 
@@ -272,7 +269,8 @@ int main(int argc, char *argv[]) {
         kvs = ccl::create_main_kvs();
         main_addr = kvs->get_address();
         MPI_Bcast((void *)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
-    } else {
+    }
+    else {
         MPI_Bcast((void *)main_addr.data(), main_addr.size(), MPI_BYTE, 0, MPI_COMM_WORLD);
         kvs = ccl::create_kvs(main_addr);
     }
@@ -288,9 +286,10 @@ int main(int argc, char *argv[]) {
     // Run alltoall tests
     int ret = 0;
     //Front canary offset, now unimplement rt front unaligment , so default set 0
-    std::vector<size_t> offsets{0, sizeof(int32_t), 1, 2, 3, 4, 5, 6, 7, 8};
+    std::vector<size_t> offsets{ 0, sizeof(int32_t), 1, 2, 3, 4, 5, 6, 7, 8 };
     // alltoall elment count
-    std::vector<size_t> element_counts{1, 3, 5, 7, 8, 15, 16, 31, 32, 56, 57, 58, 59, 63, 64, 4095, 4096, 4097, 10240, 10241};
+    std::vector<size_t> element_counts{ 1,  3,  5,  7,  8,  15,   16,   31,   32,    56,
+                                        57, 58, 59, 63, 64, 4095, 4096, 4097, 10240, 10241 };
 
     if (rank == 0) {
         std::cout << "\n=== Starting Alltoall Tests ===" << std::endl;
@@ -302,20 +301,21 @@ int main(int argc, char *argv[]) {
     for (size_t offset_bytes : offsets) {
         for (size_t element_count : element_counts) {
             if (rank == 0) {
-                std::cout << "\n=== Testing: element_count=" << element_count << ", comm_size=" << comm_size
-                          << ", offset_bytes=" << offset_bytes << " ===" << std::endl;
+                std::cout << "\n=== Testing: element_count=" << element_count
+                          << ", comm_size=" << comm_size << ", offset_bytes=" << offset_bytes
+                          << " ===" << std::endl;
             }
-            
+
             MPI_Barrier(MPI_COMM_WORLD);
-            
-            int local_ret = alltoall_test(element_count, offset_bytes, q, comm, stream, comm_size, rank);
-            
+
+            int local_ret =
+                alltoall_test(element_count, offset_bytes, q, comm, stream, comm_size, rank);
+
             if (local_ret != 0) {
                 ret = local_ret;
             }
-            
+
             MPI_Barrier(MPI_COMM_WORLD);
-            
         }
     }
 
@@ -323,7 +323,8 @@ int main(int argc, char *argv[]) {
     if (rank == 0) {
         if (ret == 0) {
             std::cout << "\n=== All tests PASSED ===" << std::endl;
-        } else {
+        }
+        else {
             std::cout << "\n=== Some tests FAILED ===" << std::endl;
         }
     }

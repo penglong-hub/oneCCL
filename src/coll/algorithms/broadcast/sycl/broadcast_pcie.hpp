@@ -223,7 +223,6 @@ private:
         return AccessGranularity::Byte;
     }
 
-
     AccessGranularity gr;
     ssize_t workSize;
     int root;

@@ -551,8 +551,8 @@ public:
         ProtoT::storeOutput(ptr, v, nelems, gr);
     }
 
-    inline void runAllToAll(size_t inputOffset, 
-                            size_t tStep, 
+    inline void runAllToAll(size_t inputOffset,
+                            size_t tStep,
                             ssize_t workLeft,
                             AccessGranularity gr) {
         if (workLeft <= 0) {
