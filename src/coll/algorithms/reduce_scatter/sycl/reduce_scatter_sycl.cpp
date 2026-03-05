@@ -65,7 +65,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
     // for ARC GPUs to do ring RT256
     if (is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()))) {
 #ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_begin("reduce_scatter_rt_ring", "recv_size", recv_count * ccl_dtype.size());
+        ccl::profile::itt::task_begin(
+            "reduce_scatter_rt_ring", "recv_size", recv_count * ccl_dtype.size(), comm->unique_id());
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("invoking reduce_scatter RT256 kernel reduce_scatter_rt_ring, recv_count:",
                   recv_count,
@@ -89,7 +90,7 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         if (recv_count * world * ccl_dtype.size() <= ccl::global_data::env().sycl_reduce_scatter_small_threshold) {
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_begin(
-                "reduce_scatter_small", "send_size", recv_count * world * ccl_dtype.size());
+                "reduce_scatter_small", "send_size", recv_count * world * ccl_dtype.size(), comm->unique_id());
 #endif // CCL_ENABLE_ITT
             LOG_DEBUG("invoking small reduce_scatter: recv_count:", recv_count, " datatype: ", dtype);
             e = reduce_scatter_small(
@@ -102,7 +103,7 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         else {
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_begin(
-                "reduce_scatter_large", "send_size", recv_count * world * ccl_dtype.size());
+                "reduce_scatter_large", "send_size", recv_count * world * ccl_dtype.size(), comm->unique_id());
 #endif // CCL_ENABLE_ITT
             LOG_DEBUG("invoking large reduce_scatter: recv_count:", recv_count, " datatype: ", dtype);
             e = reduce_scatter_large(
@@ -123,7 +124,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         init_reduce_scatter_small(dtype, q, comm, global_stream, rank, world);
 
 #ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_begin("reduce_scatter_small", "send_size", recv_count * world * ccl_dtype.size());
+        ccl::profile::itt::task_begin(
+            "reduce_scatter_small", "send_size", recv_count * world * ccl_dtype.size(), comm->unique_id());
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects small kernel, recv_count:", recv_count, " datatype: ", dtype);
         e = run_reduce_scatter_small(dtype, q, send_buf, recv_buf, recv_count, reduction, deps, done);
@@ -143,7 +145,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         init_reduce_scatter_medium(dtype, q, comm, global_stream, rank, world);
 
 #ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_begin("reduce_scatter_medium", "send_size", recv_count * world * ccl_dtype.size());
+        ccl::profile::itt::task_begin(
+            "reduce_scatter_medium", "send_size", recv_count * world * ccl_dtype.size(), comm->unique_id());
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects medium kernel: count:", recv_count, " datatype: ", dtype);
         e = run_reduce_scatter_medium(dtype, q, send_buf, recv_buf, recv_count, reduction, deps, done);
@@ -157,7 +160,8 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         init_reduce_scatter_large(dtype, q, comm, global_stream, rank, world);
 
 #ifdef CCL_ENABLE_ITT
-        ccl::profile::itt::task_begin("reduce_scatter_large", "send_size", recv_count * world * ccl_dtype.size());
+        ccl::profile::itt::task_begin(
+            "reduce_scatter_large", "send_size", recv_count * world * ccl_dtype.size(), comm->unique_id());
 #endif // CCL_ENABLE_ITT
         LOG_DEBUG("|CCL_SYCL| reduce_scatter selects large kernel: count:", recv_count, " datatype: ", dtype);
         e = run_reduce_scatter_large(dtype, q, send_buf, recv_buf, recv_count, reduction, deps, done);

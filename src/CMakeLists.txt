@@ -196,6 +196,7 @@ set(CCL_SRC
     comm/atl_tag.cpp
     comm/mt_comm.cpp
     comm/comm.cpp
+    comm/comm_id_allocator.cpp
     comm/comm_selector.cpp
     comm/windows.cpp
 

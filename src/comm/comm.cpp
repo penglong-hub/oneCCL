@@ -5,6 +5,7 @@
 #include "coll/attr/ccl_common_op_attrs.hpp"
 #include "coll/group/group.hpp"
 #include "comm/comm.hpp"
+#include "comm/comm_id_allocator.hpp"
 #include "comm/comm_impl.hpp"
 #include "common/global/global.hpp"
 #include "common/event/impls/host_event.hpp"
@@ -155,6 +156,7 @@ void ccl_comm::init(int comm_id,
 
     comm_rank = atl_comm->get_rank();
     comm_size = atl_comm->get_size();
+    unique_comm_id = comm_id;
 
     next_sched_id_internal = atl_comm->tag_creator->get_max_sched_count() / 2;
     next_sched_id_external = 0;
@@ -503,12 +505,44 @@ ccl_comm* ccl_comm::create_subcomm(int color, int key) const {
 ccl_comm* ccl_comm::create_subcomm_split_independent(int color, int key) {
     std::shared_ptr<atl_base_comm> new_atl_comm = get_atl_comm()->comm_split(color, key);
 
+    // Compute unique comm_id using split signature
+    // The signature is based on parent comm_id, color, and the membership (global ranks)
+    // Note: 'key' is NOT included because it only affects rank ordering, not membership
+    // This ensures all ranks in the same sub-communicator get the same comm_id,
+    // and different sub-communicators get different comm_ids.
+    int parent_comm_id = get_atl_comm()->get_comm_id();
+    std::vector<int> global_ranks = new_atl_comm->get_rank2rank_map();
+
+    // Sort the ranks to ensure deterministic signature computation across all processes
+    std::vector<int> sorted_ranks = global_ranks;
+    std::sort(sorted_ranks.begin(), sorted_ranks.end());
+
+    // Compute the split signature (without key - it only affects ordering, not membership)
+    uint64_t signature =
+        ccl::comm_id_allocator::compute_split_signature(parent_comm_id, color, sorted_ranks);
+
+    // Collect base used comm_ids (parent and global if different)
+    std::set<int> base_used = ccl::comm_id_allocator::collect_base_used_comm_ids(parent_comm_id);
+
+    // Get or allocate unique comm_id from the registry
+    int unique_comm_id =
+        ccl::split_comm_id_registry::instance().get_or_allocate(signature, base_used);
+
+    LOG_DEBUG("parent_comm_id=",
+              parent_comm_id,
+              ", color=",
+              color,
+              ", key=",
+              key,
+              ", signature=",
+              signature,
+              ", unique_comm_id=",
+              unique_comm_id);
+
     // Create communicator with is_sub_communicator=true initially so that init()
     // doesn't try to initialize topo_manager with nullptr device_ptr
-    ccl_comm* comm = new ccl_comm(new_atl_comm->get_comm_id(),
-                                  new_atl_comm,
-                                  true /*share_resources*/,
-                                  true /*is_sub_communicator*/);
+    ccl_comm* comm = new ccl_comm(
+        unique_comm_id, new_atl_comm, true /*share_resources*/, true /*is_sub_communicator*/);
 
     // Copy device and context pointers from parent
     comm->device_ptr = this->device_ptr;
