@@ -210,10 +210,12 @@ env_data::env_data()
           sycl_broadcast_scaleout_threshold(4294967296),
           sycl_allgatherv_chunking_threshold(0),
 
+          sycl_alltoall_scaleout_algo("auto"),
           sycl_enable_arc_alltoall_ll(0),
           sycl_alltoall_tmp_buf(0),
           sycl_alltoall_ll_threshold(2048),
           sycl_alltoall_chunking_threshold(0),
+          sycl_alltoall_single_node_algorithm(1),
 
           enable_sycl_kernels(1),
 
@@ -240,6 +242,8 @@ env_data::env_data()
           sycl_max_pipeline_chunk_size(32 * 1024 * 1024),
           sycl_pipeline_chunk_size(CCL_ENV_SIZET_NOT_SPECIFIED),
           sycl_numa_nodes(1),
+          sycl_numa_nodes_split(0),
+          sycl_split_numa(0),
           sycl_enable_pipeline_gpu_rdma(0),
           sycl_enable_direct_gpu_rdma(0),
           sycl_pipeline_gpu_rdma(0),
@@ -603,10 +607,12 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD, sycl_broadcast_scaleout_threshold);
     p.env_2_type(CCL_SYCL_ALLGATHERV_CHUNKING_THRESHOLD, sycl_allgatherv_chunking_threshold);
 
+    p.env_2_type(CCL_SYCL_ALLTOALL_SCALEOUT, sycl_alltoall_scaleout_algo);
     p.env_2_type(CCL_SYCL_ALLTOALL_ARC_LL, sycl_enable_arc_alltoall_ll);
     p.env_2_type(CCL_SYCL_ALLTOALL_TMP_BUF, sycl_alltoall_tmp_buf);
     p.env_2_type(CCL_SYCL_ALLTOALL_LL_THRESHOLD, sycl_alltoall_ll_threshold);
     p.env_2_type(CCL_SYCL_ALLTOALL_CHUNKING_THRESHOLD, sycl_alltoall_chunking_threshold);
+    p.env_2_type(CCL_SYCL_ALLTOALL_SINGLE_NODE_ALGORITHM, sycl_alltoall_single_node_algorithm);
 
     p.env_2_type(CCL_ENABLE_SYCL_KERNELS, enable_sycl_kernels);
 
@@ -633,6 +639,8 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_MAX_PIPELINE_CHUNK_SIZE, sycl_max_pipeline_chunk_size);
     p.env_2_type(CCL_SYCL_PIPELINE_CHUNK_SIZE, (size_t&)sycl_pipeline_chunk_size);
     p.env_2_type(CCL_SYCL_NUMA_NODES, sycl_numa_nodes);
+    p.env_2_type(CCL_SYCL_NUMA_NODES_SPLIT, sycl_numa_nodes_split);
+    p.env_2_type(CCL_SYCL_SPLIT_NUMA, sycl_split_numa);
     p.env_2_type(CCL_SYCL_ENABLE_PIPELINE_GPU_RDMA, sycl_enable_pipeline_gpu_rdma);
     p.env_2_type(CCL_SYCL_ENABLE_DIRECT_GPU_RDMA, sycl_enable_direct_gpu_rdma);
     p.env_2_type(CCL_SYCL_PIPELINE_GPU_RDMA, sycl_pipeline_gpu_rdma);
@@ -1101,10 +1109,12 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_BROADCAST_SMALL_THRESHOLD, ": ", sycl_broadcast_small_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_BROADCAST_SCALEOUT_THRESHOLD, ": ", sycl_broadcast_scaleout_threshold);
 
+    LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_SCALEOUT, ": ", (!sycl_alltoall_scaleout_algo.empty()) ? sycl_alltoall_scaleout_algo : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_ARC_LL, ": ", sycl_enable_arc_alltoall_ll);
     LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_TMP_BUF, ":", sycl_alltoall_tmp_buf);
     LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_LL_THRESHOLD, ":", sycl_alltoall_ll_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_CHUNKING_THRESHOLD, ":", sycl_alltoall_chunking_threshold);
+    LOG_INFO_PROFILED(CCL_SYCL_ALLTOALL_SINGLE_NODE_ALGORITHM, ": ", sycl_alltoall_single_node_algorithm);
 
     LOG_INFO_PROFILED(CCL_ENABLE_SYCL_KERNELS, ": ", enable_sycl_kernels);
 

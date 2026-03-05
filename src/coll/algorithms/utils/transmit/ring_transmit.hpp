@@ -388,6 +388,72 @@ public:
                                       gr);
     }
 
+    inline void runBroadcast(int root, size_t inputOffset, size_t tStep, ssize_t workLeft) {
+        if (workLeft <= 0) {
+            return;
+        }
+
+        auto wireId =
+            sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
+
+        auto inputOffInType = inputOffset / sizeof(T);
+        uint32_t seqNo = getSeqNo();
+        auto flag = seqNo + tStep;
+        auto slot = (seqNo + tStep) % nSlot;
+        auto nelems = workLeft / sizeof(T);
+
+        message_t v;
+
+        int peer = (rank + 1) % nRanks;
+
+        if (rank == root) {
+            // recv
+            if (tStep >= nSlot) {
+                // halt to wait for previous step
+                auto prev_flag = seqNo + tStep - nSlot;
+                auto prev_slot = (seqNo + tStep - nSlot) % nSlot;
+                bool retry;
+                do {
+                    retry = false;
+                    retry |= ProtoT::recvMessages(
+                        v, localGatherSink[rank][prev_slot][wireId], prev_flag);
+                } while (
+                    sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
+            }
+
+            auto* ptr = ingress + inputOffInType;
+            ProtoT::loadInput(v, ptr, nelems);
+
+            auto* o_ptr = egress + inputOffInType;
+            if (ptr != o_ptr)
+                ProtoT::storeOutput(o_ptr, v, nelems);
+
+            ProtoT::shuffleData(v);
+            ProtoT::insertFlags(v, flag);
+            ProtoT::sendMessages(scatterSink[peer][slot][wireId], v);
+        }
+        else {
+            // recv
+            bool retry;
+            do {
+                retry = false;
+                retry |= ProtoT::recvMessages(v, localScatterSink[rank][slot][wireId], flag);
+            } while (sycl::any_of_group(sycl::ext::oneapi::this_work_item::get_sub_group(), retry));
+
+            // forward
+            if (peer != root) {
+                ProtoT::sendMessages(scatterSink[peer][slot][wireId], v);
+            }
+            else {
+                ProtoT::sendMessages(gatherSink[peer][slot][wireId], v);
+            }
+
+            ProtoT::restoreData(v);
+            auto* ptr = egress + inputOffInType;
+            ProtoT::storeOutput(ptr, v, nelems);
+        }
+    }
+
     inline void runSendStart(int my_rank, int peer_rank) {
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;

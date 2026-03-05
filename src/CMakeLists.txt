@@ -52,6 +52,7 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/alltoall/sycl/alltoall_sycl.cpp
         coll/algorithms/alltoall/sycl/alltoall_pcie.cpp
         coll/algorithms/alltoall/sycl/alltoall_large_sycl.cpp
+        coll/algorithms/alltoall/sycl/alltoall_scaleout_sycl.cpp
 
         coll/algorithms/allreduce/sycl/allreduce_small_sycl.cpp
         coll/algorithms/allreduce/sycl/allreduce_large_sycl.cpp
@@ -70,6 +71,9 @@ if (CCL_ENABLE_SYCL AND CCL_ENABLE_ZE)
         coll/algorithms/broadcast/sycl/broadcast_small_sycl.cpp
         coll/algorithms/broadcast/sycl/broadcast_large_sycl.cpp
         coll/algorithms/broadcast/sycl/broadcast_scaleout_sycl.cpp
+        coll/algorithms/broadcast/sycl/broadcast_pcie.cpp
+
+        coll/algorithms/barrier/sycl/barrier_sycl.cpp
 
         coll/algorithms/recv/sycl/recv_sycl.cpp
         coll/algorithms/recv/sycl/recv_pcie.cpp
