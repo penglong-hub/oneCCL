@@ -51,9 +51,9 @@ struct Broadcast {
     static int stage2Verify(T* host, int rank, uint32_t flag, size_t nWorkElemsInInt);
 
     std::pair<sycl::nd_range<1>, uint64_t> getLaunchParam(sycl::queue q,
-                                     const std::shared_ptr<ccl_comm> comm,
-                                     T* ipcbuf0,
-                                     T* ipcbuf1) const {
+                                                          const std::shared_ptr<ccl_comm> comm,
+                                                          T* ipcbuf0,
+                                                          T* ipcbuf1) const {
         constexpr uint32_t nThreads = 64; /* TODO: get EU/thread config */
 // TODO: can be queried
 #if defined(CCL_SYCL_ENABLE_PVC)
@@ -75,8 +75,9 @@ struct Broadcast {
         // No harm, but not nice.
         //
 
-        return std::make_pair(sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize),
-                              nSteps);
+        return std::make_pair(
+            sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize),
+            nSteps);
     }
 
     static sycl::event launch(LLPatternData ll_pattern_data,
@@ -133,20 +134,19 @@ struct Broadcast {
                      rank,
                      n_steps](sycl::nd_item<1> it) {
                         if (it.get_global_linear_id() == 0) {
-                            ll_pattern_data.process_update(pattern_type::collective,
-                                                           global_current_id,
-                                                           rank,
-                                                           -1,
-                                                           n_steps);
+                            ll_pattern_data.process_update(
+                                pattern_type::collective, global_current_id, rank, -1, n_steps);
                         }
-                        check_zero_buffers_gpu(ll_pattern_data, it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size);
+                        check_zero_buffers_gpu(
+                            ll_pattern_data, it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size);
                     });
             });
 
             e2 = queue.submit([&](sycl::handler& cgh) {
                 cgh.parallel_for(ndrange, offload);
             });
-        } else {
+        }
+        else {
             ll_pattern_data.calc_rt_pattern(pattern_type::collective, rank, -1);
 
             Broadcast offload(nranks,

@@ -71,7 +71,8 @@ ccl::event broadcast_rt_ring(const void *src,
                 node_comm,
                 p2p,
                 done);
-        } else {
+        }
+        else {
             e = Broadcast<T, Proto, RingTransmit, false>::launch(
                 comm->get_node_comm()->get_pattern_data(),
                 NRanks,
