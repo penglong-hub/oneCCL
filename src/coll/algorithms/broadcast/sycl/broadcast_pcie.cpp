@@ -1,0 +1,81 @@
+#include "common/global/global.hpp"
+
+#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+#include "coll/algorithms/utils/sycl_coll_base.hpp"
+#include "coll/algorithms/broadcast/sycl/broadcast_pcie.hpp"
+#endif // CCL_ENABLE_SYCL
+
+ccl::event broadcast_rt_ring(const void *src,
+                             void *dst,
+                             size_t count,
+                             ccl::datatype dtype,
+                             int root,
+                             ccl_comm *comm,
+                             ccl_stream *global_stream,
+                             bool &done) {
+    sycl::event sycl_e;
+    sycl::queue q = global_stream->get_native_stream();
+    std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+    const int comm_size = node_comm->size();
+    const int comm_rank = node_comm->rank();
+
+    auto ccl_dtype = ccl::global_data::get().dtypes->get(dtype);
+    size_t dt_sz = ccl_dtype.size();
+
+    bool p2p = node_comm->get_topo_manager().has_p2p_access();
+    uint32_t pattern = node_comm->get_rt_pattern(pattern_type::collective, -1);
+
+    auto lambda = [&]<typename T, template <typename, int> class Proto>(int NRanks) {
+        T *peerbuf0[NRanks];
+        T *peerbuf1[NRanks];
+        T *ipcbuf0;
+        T *ipcbuf1;
+        if (ccl::global_data::env().sycl_ll_buffer_global) {
+            // large buffer
+            for (int i = 0; i < NRanks; i++) {
+                peerbuf0[i] = (T *)get_remote_node_tmp_buf(0, comm)[i];
+                peerbuf1[i] = (T *)get_remote_node_tmp_buf(1, comm)[i];
+            }
+            ipcbuf0 = (T *)get_tmp_buf(0, comm);
+            ipcbuf1 = (T *)get_tmp_buf(1, comm);
+        }
+        else {
+            // small buffer
+            auto [local_tmp_buf, remote_ptrs] = node_comm->get_all_tmp_bufs(true);
+            for (int i = 0; i < NRanks; i++) {
+                peerbuf0[i] = (T *)remote_ptrs[i];
+                peerbuf1[i] = (T *)((char *)remote_ptrs[i] + ccl_tmp_bufs::buf_size / 2);
+            }
+            ipcbuf0 = (T *)local_tmp_buf;
+            ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
+        }
+        sycl::event e = Broadcast<T, Proto, RingTransmit>::launch(NRanks,
+                                                                  (T *)src,
+                                                                  (T *)dst,
+                                                                  ipcbuf0,
+                                                                  ipcbuf1,
+                                                                  peerbuf0,
+                                                                  peerbuf1,
+                                                                  count,
+                                                                  root,
+                                                                  comm_rank,
+                                                                  pattern,
+                                                                  q,
+                                                                  node_comm,
+                                                                  p2p,
+                                                                  done);
+        return e;
+    };
+
+    const bool is_cpu_barrier = ccl::global_data::env().sycl_ccl_barrier;
+    if (ccl::global_data::env().sycl_ll_buffer_global) {
+        sycl::event barrier_event = invoke_barrier(node_comm, q, {}, is_cpu_barrier);
+    }
+
+    sycl_e = invoke_pcie_type<Rt64_128_PCIE>(lambda, comm_size, dtype);
+
+    // barrier to make sure all GPUs are done
+    sycl_e = invoke_barrier(node_comm, q, { sycl_e }, is_cpu_barrier);
+
+    return ccl::event::create_from_native(sycl_e);
+}
