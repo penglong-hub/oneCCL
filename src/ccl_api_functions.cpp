@@ -3,6 +3,7 @@
 #include "oneapi/ccl/api_functions.hpp"
 #include "comm/comm.hpp"
 #include "oneapi/ccl/exception.hpp"
+#include "coll/group/group.hpp"
 #include "common/window/window_impl.hpp"
 
 #if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)

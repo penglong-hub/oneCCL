@@ -250,8 +250,15 @@ ccl::event allgatherv_small_impl(sycl::queue& q,
     auto memcpy_gather = [=, &q]<int VS>() {
         sycl::event memcpy_event;
         if (is_recording) {
-            memcpy_event =
-                kernel_memcpy(q, send_buf, local_tmp_buf, nullptr, tmp_buf_idx, send_count, dsize, dep_events);
+            memcpy_event = kernel_memcpy(q,
+                                         send_buf,
+                                         local_tmp_buf,
+                                         nullptr,
+                                         tmp_buf_idx,
+                                         send_count,
+                                         dsize,
+                                         ccl_tmp_bufs::buf_size,
+                                         dep_events);
         }
         else {
             memcpy_event = q.submit([=](sycl::handler& h) {

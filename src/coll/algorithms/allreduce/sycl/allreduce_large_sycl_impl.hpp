@@ -579,8 +579,15 @@ ccl::event allreduce_large_impl(const void *send_buf,
             });
             if (reduce_has_pre_operation) {
                 // apply user defined pre-operation on each copied data element
-                work_event = pre_operation_invoke<T, vec_size, work_group_size>(
-                    q, l_send_ptrs_rem[0], rem_count, false, nullptr, reduction_op, { work_event });
+                work_event =
+                    pre_operation_invoke<T, vec_size, work_group_size>(q,
+                                                                       l_send_ptrs_rem[0],
+                                                                       rem_count,
+                                                                       false,
+                                                                       nullptr,
+                                                                       reduction_op,
+                                                                       ccl_tmp_bufs::buf_size,
+                                                                       { work_event });
             }
         }
 

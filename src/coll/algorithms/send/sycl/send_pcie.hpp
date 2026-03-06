@@ -8,11 +8,12 @@
 template <typename T,
           template <typename, int>
           class Proto,
-          template <typename, template <typename, int> class, int>
+          template <typename, template <typename, int> class, bool, int>
           class Transmit,
+          bool LoadSeqNoInRuntime,
           int SubGroupSize = 16>
 struct Send {
-    using TransmitT = Transmit<T, Proto, SubGroupSize>;
+    using TransmitT = Transmit<T, Proto, LoadSeqNoInRuntime, SubGroupSize>;
     using ProtoT = Proto<T, SubGroupSize>;
     using message_t = typename ProtoT::message_t;
 
@@ -21,6 +22,7 @@ struct Send {
          size_t nelems,
          int my_rank,
          int peer_rank,
+         uint32_t* seqNoPtr,
          uint32_t seqNo,
          T* scatterBuf,
          T* gatherBuf,
@@ -39,14 +41,14 @@ struct Send {
                        peerBuf1,
                        workSize,
                        peer_rank - 1,
+                       seqNoPtr,
                        seqNo,
                        p2p) {}
 
-    sycl::nd_range<1> getLaunchParam(sycl::queue q,
-                                     const std::shared_ptr<ccl_comm> comm,
-                                     T* ipcbuf0,
-                                     T* ipcbuf1,
-                                     uint32_t& updateSeqNo) const {
+    std::pair<sycl::nd_range<1>, uint64_t> getLaunchParam(sycl::queue q,
+                                                          const std::shared_ptr<ccl_comm> comm,
+                                                          T* ipcbuf0,
+                                                          T* ipcbuf1) const {
         constexpr uint32_t nThreads = 64; /* TODO: get EU/thread config */
 #if defined(CCL_SYCL_ENABLE_PVC)
         constexpr size_t maxSS = 64;
@@ -61,75 +63,123 @@ struct Send {
         size_t nSS = divUp(nWire, wirePerSS);
         auto actualSS = std::min(nSS, maxSS);
         auto nSteps = divUp(nWire, actualSS * wirePerSS);
-        //auto nSlot = Transmit<T, Proto, SubGroupSize>::nSlot;
-        //nSteps = (nSteps + nSlot - 1) / nSlot;
-        auto newSeqNo =
-            comm->increase_rt_pattern(pattern_type::send, peer_rank, updateSeqNo, nSteps);
-        // check for pattern wraparound
-        rt_check_pattern<T>(q,
-                            comm,
-                            updateSeqNo,
-                            newSeqNo,
-                            ipcbuf0,
-                            ipcbuf1,
-                            RingTransmit<int, Rt64_128_PCIE>::ringSize / sizeof(T));
-        updateSeqNo = newSeqNo;
-        //
         // XXX: we over updated sequence number. Should be nSteps / nSlot
         // No harm, but not nice.
         //
 
-        return sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize);
+        return std::make_pair(
+            sycl::nd_range<1>(actualSS * wirePerSS * w * SubGroupSize, nThreads * SubGroupSize),
+            nSteps);
     }
 
-    static sycl::event launch(int nranks,
+    static sycl::event launch(LLPatternData ll_pattern_data,
+                              int nranks,
                               T* input,
                               T* ipcbuf0,
                               T* ipcbuf1,
+                              size_t tmp_buf_size,
                               T* const peerbuf0[],
                               T* const peerbuf1[],
                               size_t nelems,
                               int my_rank,
                               int peer_rank,
-                              uint32_t& step,
+                              int global_current_id,
                               sycl::queue queue,
+                              pattern_type type,
                               const std::shared_ptr<ccl_comm> comm,
                               std::vector<sycl::event>& dep_events,
                               bool p2p,
                               bool& done) {
-        sycl::event e;
-        Send offload(nranks,
-                     input,
-                     nelems,
-                     my_rank,
-                     peer_rank,
-                     step,
-                     ipcbuf0,
-                     ipcbuf1,
-                     peerbuf0,
-                     peerbuf1,
-                     p2p);
-        if (offload.workSize == 0) {
-            done = false;
-            return e;
-        }
+        sycl::event e1, e2;
+
         done = true;
 
         // peer_rank is actual rank minus 1 because the ringTransmit calculate
         // next neighbor by rank plus 1
-        const sycl::nd_range<1> ndrange =
-            offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1, step);
-        size_t global_range_size = ndrange.get_global_range()[0];
-        size_t nWires = global_range_size / SubGroupSize;
-        auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
-        CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
-        e = queue.submit([&](sycl::handler& cgh) {
-            cgh.depends_on(dep_events);
-            cgh.parallel_for(ndrange, offload);
-        });
+
+        if (LoadSeqNoInRuntime) {
+            Send offload(nranks,
+                         input,
+                         nelems,
+                         my_rank,
+                         peer_rank,
+                         ll_pattern_data.get_tmp_pattern_ptr(),
+                         0,
+                         ipcbuf0,
+                         ipcbuf1,
+                         peerbuf0,
+                         peerbuf1,
+                         p2p);
+
+            auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+            ccl_comm_barrier_data barrier_data = comm->barrier_data();
+
+            e1 = queue.submit([&](auto& h) { // port to sycl free functions
+                h.parallel_for(
+                    sycl::nd_range<1>({ 16 }, 16),
+                    [ll_pattern_data,
+                     barrier_data,
+                     ipcbuf0,
+                     ipcbuf1,
+                     tmp_buf_size,
+                     type,
+                     global_current_id,
+                     my_rank,
+                     peer_rank,
+                     n_steps](sycl::nd_item<1> it) {
+                        if (it.get_global_linear_id() == 0) {
+                            ll_pattern_data.process_update(
+                                type, global_current_id, my_rank, peer_rank, n_steps);
+                        }
+                        check_zero_buffers_gpu(
+                            ll_pattern_data, it, barrier_data, ipcbuf0, ipcbuf1, tmp_buf_size);
+                    });
+            });
+
+            size_t global_range_size = ndrange.get_global_range()[0];
+            size_t nWires = global_range_size / SubGroupSize;
+            auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
+            CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
+            e2 = queue.submit([&](sycl::handler& cgh) {
+                cgh.depends_on(dep_events);
+                cgh.parallel_for(ndrange, offload);
+            });
+        }
+        else {
+            ll_pattern_data.calc_rt_pattern(type, my_rank, peer_rank);
+
+            Send offload(nranks,
+                         input,
+                         nelems,
+                         my_rank,
+                         peer_rank,
+                         nullptr, // ptr is unused
+                         ll_pattern_data.get_tmp_pattern(),
+                         ipcbuf0,
+                         ipcbuf1,
+                         peerbuf0,
+                         peerbuf1,
+                         p2p);
+
+            auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
+            ll_pattern_data.update_rt_pattern(type, peer_rank, n_steps);
+            check_zero_buffers_cpu(ll_pattern_data, comm, queue, ipcbuf0, ipcbuf1, tmp_buf_size);
+
+            size_t global_range_size = ndrange.get_global_range()[0];
+            size_t nWires = global_range_size / SubGroupSize;
+            auto loopSize = nWires * ProtoT::wireCapacity / offload.transmit.parallel_sg;
+            CCL_THROW_IF_NOT(loopSize > 0, "loopSize must be greater than 0");
+            e2 = queue.submit([&](sycl::handler& cgh) {
+                cgh.depends_on(dep_events);
+                cgh.parallel_for(ndrange, offload);
+            });
+            // TODO
+        }
+
         // FIXME: work-around
-        e.wait();
-        return e;
+        // e2.wait();
+
+        return e2;
     }
     //
     // Found this analogy fascinating:

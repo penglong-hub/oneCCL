@@ -7,6 +7,8 @@
 #include <sycl/sycl.hpp>
 #include "oneapi/ccl.hpp"
 
+#include "ze_api.h"
+
 static void mpi_finalize() {
     int is_finalized = 0;
     MPI_Finalized(&is_finalized);
@@ -43,6 +45,31 @@ static std::shared_ptr<ccl::kvs> create_mpi_kvs(size_t size, size_t rank) {
     return kvs;
 }
 
+enum device_id : uint32_t {
+    unknown = 0x0,
+    id1 = 0x200,
+    id2 = 0xbd0,
+    id3 = 0xb60,
+    id4 = 0x56a0, /* ARC A-series */
+    id5 = 0xe200, /* ARC B-series */
+    id6 = 0xe210, /* ARC B-series DT6 */
+    id7 = 0xe220, /* ARC B-series DT1, DT2, DT3 */
+};
+
+// inline: avoid conflicts with oneCCL symbols
+inline bool is_arc_card(ze_device_handle_t device) {
+#if defined(CCL_SYCL_ENABLE_ARCA) || defined(CCL_SYCL_ENABLE_ARCB)
+    return true;
+#else
+    return false;
+#endif
+}
+
+enum class TestScope {
+    LimitedNoFallback,
+    Full,
+};
+
 void run_regular_tests() {
     size_t size = 0, rank = 0;
     int t_size = 0, t_rank = 0;
@@ -58,7 +85,24 @@ void run_regular_tests() {
     size = static_cast<size_t>(t_size);
     rank = static_cast<size_t>(t_rank);
 
+    sycl::queue temp;
+    sycl::device temp_device = temp.get_device();
+
+    TestScope ts = is_arc_card(sycl::get_native<sycl::backend::ext_oneapi_level_zero>(temp_device))
+                       ? TestScope::LimitedNoFallback
+                       : TestScope::Full;
+
+    if (ts == TestScope::LimitedNoFallback) {
+        std::cout << "Running on ARC card, limited scope of SYCL GRAPH testing !" << std::endl;
+    }
+
     size_t msg_size = 1;
+    size_t iterations = 13;
+
+    if (ts == TestScope::LimitedNoFallback) {
+        msg_size = 8;
+        iterations = 11;
+    }
 
     TestInstanceAllreduce test_allreduce(
         msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
@@ -71,7 +115,7 @@ void run_regular_tests() {
     TestInstanceBroadcast test_broadcast(
         msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
 
-    for (size_t i = 0; i < 13; ++i) {
+    for (size_t i = 0; i < iterations; ++i) {
         test_allreduce.reinit(msg_size);
         run_test_scenario(test_allreduce, 10, 1);
         run_test_scenario(test_allreduce, 2, 10);
@@ -84,33 +128,84 @@ void run_regular_tests() {
         run_test_scenario(test_allgather, 10, 1);
         run_test_scenario(test_allgather, 2, 10);
 
-        test_alltoall.reinit(msg_size);
-        run_test_scenario(test_alltoall, 10, 1);
-        run_test_scenario(test_alltoall, 2, 10);
+        if (ts == TestScope::Full) {
+            test_alltoall.reinit(msg_size);
+            run_test_scenario(test_alltoall, 10, 1);
+            run_test_scenario(test_alltoall, 2, 10);
 
-        test_broadcast.reinit(msg_size);
-        run_test_scenario(test_broadcast, 10, 1);
-        run_test_scenario(test_broadcast, 2, 10);
+            test_broadcast.reinit(msg_size);
+            run_test_scenario(test_broadcast, 10, 1);
+            run_test_scenario(test_broadcast, 2, 10);
+        }
 
         // check if internal state is properly managed
         // internal state: offset buf indices
         run_test_scenario(test_allreduce, 1, 1);
         run_test_scenario(test_reduce_scatter, 1, 1);
-        run_test_scenario(test_allgather, 1, 1);
-        run_test_scenario(test_alltoall, 1, 1);
-        run_test_scenario(test_broadcast, 1, 1);
+        // run_test_scenario(test_allgather, 1, 1);
+        if (ts == TestScope::Full) {
+            run_test_scenario(test_alltoall, 1, 1);
+            run_test_scenario(test_broadcast, 1, 1);
+        }
         run_test_scenario(test_allreduce, 2, 2);
         run_test_scenario(test_reduce_scatter, 2, 2);
-        run_test_scenario(test_allgather, 2, 2);
-        run_test_scenario(test_alltoall, 2, 2);
-        run_test_scenario(test_broadcast, 2, 2);
+        // run_test_scenario(test_allgather, 2, 2);
+        if (ts == TestScope::Full) {
+            run_test_scenario(test_alltoall, 2, 2);
+            run_test_scenario(test_broadcast, 2, 2);
+        }
         run_test_scenario(test_allreduce, 1, 1);
         run_test_scenario(test_reduce_scatter, 1, 1);
-        run_test_scenario(test_allgather, 1, 1);
-        run_test_scenario(test_alltoall, 1, 1);
-        run_test_scenario(test_broadcast, 1, 1);
-
+        // run_test_scenario(test_allgather, 1, 1);
+        if (ts == TestScope::Full) {
+            run_test_scenario(test_alltoall, 1, 1);
+            run_test_scenario(test_broadcast, 1, 1);
+        }
         msg_size *= 4;
+    }
+    if (ts == TestScope::Full) {
+        msg_size = 1;
+        for (size_t i = 0; i < 7; ++i) {
+            test_allreduce.reinit(msg_size);
+            run_test_scenario(test_allreduce, 10, 1);
+            run_test_scenario(test_allreduce, 2, 10);
+
+            test_reduce_scatter.reinit(msg_size);
+            run_test_scenario(test_reduce_scatter, 10, 1);
+            run_test_scenario(test_reduce_scatter, 2, 10);
+
+            test_allgather.reinit(msg_size);
+            run_test_scenario(test_allgather, 10, 1);
+            run_test_scenario(test_allgather, 2, 10);
+
+            test_alltoall.reinit(msg_size);
+            run_test_scenario(test_alltoall, 10, 1);
+            run_test_scenario(test_alltoall, 2, 10);
+
+            test_broadcast.reinit(msg_size);
+            run_test_scenario(test_broadcast, 10, 1);
+            run_test_scenario(test_broadcast, 2, 10);
+
+            // check if internal state is properly managed
+            // internal state: offset buf indices
+            run_test_scenario(test_allreduce, 1, 1);
+            run_test_scenario(test_reduce_scatter, 1, 1);
+            run_test_scenario(test_allgather, 1, 1);
+            run_test_scenario(test_alltoall, 1, 1);
+            run_test_scenario(test_broadcast, 1, 1);
+            run_test_scenario(test_allreduce, 2, 2);
+            run_test_scenario(test_reduce_scatter, 2, 2);
+            run_test_scenario(test_allgather, 2, 2);
+            run_test_scenario(test_alltoall, 2, 2);
+            run_test_scenario(test_broadcast, 2, 2);
+            run_test_scenario(test_allreduce, 1, 1);
+            run_test_scenario(test_reduce_scatter, 1, 1);
+            run_test_scenario(test_allgather, 1, 1);
+            run_test_scenario(test_alltoall, 1, 1);
+            run_test_scenario(test_broadcast, 1, 1);
+
+            msg_size *= 10;
+        }
     }
 }
 

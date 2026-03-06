@@ -5,7 +5,7 @@
 #include "coll/algorithms/allreduce/sycl/allreduce_pcie.hpp"
 #endif // CCL_ENABLE_SYCL
 
-template <template <typename, template <typename, int> class, int> class Transmit>
+template <template <typename, template <typename, int> class, bool, int> class Transmit>
 ccl::event allreduce_ll(const void *src,
                         void *dst,
                         size_t count,
@@ -17,6 +17,7 @@ ccl::event allreduce_ll(const void *src,
     sycl::event sycl_e;
     sycl::queue q = global_stream->get_native_stream();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+    bool recording = use_recording_path(q);
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
 
@@ -24,7 +25,6 @@ ccl::event allreduce_ll(const void *src,
     size_t dt_sz = ccl_dtype.size();
 
     bool p2p = node_comm->get_topo_manager().has_p2p_access();
-    uint32_t pattern = node_comm->get_rt_pattern(pattern_type::collective, -1);
 
     if (comm->is_multi_thread_instance() == true) {
         pthread_barrier_wait(
@@ -47,7 +47,8 @@ ccl::event allreduce_ll(const void *src,
         }
         else {
             // small buffer
-            auto [local_tmp_buf, remote_ptrs] = node_comm->get_all_tmp_bufs(true);
+            auto [local_tmp_buf, remote_ptrs] = recording ? node_comm->get_all_tmp_bufs_gpu(true)
+                                                          : node_comm->get_all_tmp_bufs(true);
             for (int i = 0; i < NRanks; i++) {
                 peerbuf0[i] = (T *)remote_ptrs[i];
                 peerbuf1[i] = (T *)((char *)remote_ptrs[i] + ccl_tmp_bufs::buf_size / 2);
@@ -55,20 +56,54 @@ ccl::event allreduce_ll(const void *src,
             ipcbuf0 = (T *)local_tmp_buf;
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
-        sycl::event e = AllReduce<T, Proto, Transmit>::launch(NRanks,
-                                                              (T *)src,
-                                                              (T *)dst,
-                                                              ipcbuf0,
-                                                              ipcbuf1,
-                                                              peerbuf0,
-                                                              peerbuf1,
-                                                              count,
-                                                              comm_rank,
-                                                              pattern,
-                                                              q,
-                                                              node_comm,
-                                                              p2p,
-                                                              done);
+
+        sycl::event e;
+
+        if (recording) {
+            e = AllReduce<T, Proto, Transmit, true>::launch(
+                comm->get_node_comm()->get_pattern_data_gpu(),
+                NRanks,
+                (T *)src,
+                (T *)dst,
+                ipcbuf0,
+                ipcbuf1,
+                // TODO it can also be a two-shot transmit !
+                RingTransmit<int, Rt64_128_PCIE, true>::ringSize / sizeof(T),
+                peerbuf0,
+                peerbuf1,
+                count,
+                comm_rank,
+                -1,
+                comm->global_current_id,
+                q,
+                pattern_type::collective,
+                node_comm,
+                p2p,
+                done);
+        }
+        else {
+            e = AllReduce<T, Proto, Transmit, false>::launch(
+                comm->get_node_comm()->get_pattern_data(),
+                NRanks,
+                (T *)src,
+                (T *)dst,
+                ipcbuf0,
+                ipcbuf1,
+                // TODO it can also be a two-shot transmit !
+                RingTransmit<int, Rt64_128_PCIE, false>::ringSize / sizeof(T),
+                peerbuf0,
+                peerbuf1,
+                count,
+                comm_rank,
+                -1,
+                comm->global_current_id,
+                q,
+                pattern_type::collective,
+                node_comm,
+                p2p,
+                done);
+        }
+
         return e;
     };
 

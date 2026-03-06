@@ -139,3 +139,14 @@ private:
     int get_remote_physical_device_fd(const ssize_t remote_device_id);
     int get_handle_idx(ccl_coll_type ctype, int rank_arg);
 };
+
+class HandleExchangeData {
+public:
+    HandleExchangeData(std::shared_ptr<ze_handle_exchange_entry> exchange_entry,
+                       std::shared_ptr<ccl_sched> sched)
+            : exchange_entry(exchange_entry),
+              sched(sched) {}
+
+    std::shared_ptr<ze_handle_exchange_entry> exchange_entry;
+    std::shared_ptr<ccl_sched> sched;
+};

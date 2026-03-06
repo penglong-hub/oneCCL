@@ -9,7 +9,11 @@
 // or PCIE connection without switch (remote polling).
 //
 
-template <typename T, template <typename, int> class Proto, int SubGroupSize = 16>
+template <typename T,
+          template <typename, int>
+          class Proto,
+          bool LoadSeqNoInRuntime,
+          int SubGroupSize = 16>
 class RingTransmit {
 protected:
     using ProtoT = Proto<T, SubGroupSize>;
@@ -37,13 +41,15 @@ public:
                  T* const peerBuf1[],
                  ssize_t workSize,
                  int rank,
-                 uint32_t seqNo, // Serve as flag for checking
+                 uint32_t* seqNoPtr, // Serves as gpu-based flag (sycl graph)
+                 uint32_t seqNo, // Serves as const flag for checking (not recording)
                  bool p2p)
             : nRanks(nranks),
               parallel_sg(1),
               workElems(workSize / sizeof(T)),
               rank(rank),
-              seqNo(seqNo),
+              seqNoPtr(seqNoPtr),
+              seqNo_(seqNo),
               p2p(p2p) {
         auto next = (rank + 1) % nRanks;
         ingress = input;
@@ -67,13 +73,15 @@ public:
                  T* const peerBuf1[],
                  ssize_t workSize,
                  int rank,
-                 uint32_t seqNo, // Serve as flag for checking
+                 uint32_t* seqNoPtr, // Serves as gpu-based flag (sycl graph)
+                 uint32_t seqNo, // Serves as const flag for checking (not recording)
                  bool p2p)
             : nRanks(nranks),
               parallel_sg(1),
               workElems(workSize / sizeof(T)),
               rank(rank),
-              seqNo(seqNo),
+              seqNoPtr(seqNoPtr),
+              seqNo_(seqNo),
               p2p(p2p) {
         auto next = (rank + 1) % nRanks;
         ingress = input;
@@ -127,8 +135,10 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         size_t offset = inputOffset / sizeof(T);
+        uint32_t seqNo = getSeqNo();
         size_t flag = seqNo + tStep / nSlot;
         size_t slot = (seqNo + tStep) % nSlot;
+
         size_t* offset_ptr = has_offsets ? offsets : NULL;
 
         uint32_t p_idx = 0;
@@ -237,6 +247,7 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto offset = inputOffset / sizeof(T);
+        uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
@@ -320,6 +331,7 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto offset = inputOffset / sizeof(T);
+        uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
@@ -385,6 +397,7 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto inputOffInType = inputOffset / sizeof(T);
+        uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep;
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
@@ -445,6 +458,7 @@ public:
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
+        uint32_t seqNo = getSeqNo();
         auto flag = seqNo;
         auto slot = seqNo % nSlot;
 
@@ -470,6 +484,7 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto inputOffInType = inputOffset / sizeof(T);
+        uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
@@ -493,6 +508,7 @@ public:
     inline void runRecvStart(int my_rank, int peer_rank) {
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
+        uint32_t seqNo = getSeqNo();
         auto flag = seqNo;
         auto slot = seqNo % nSlot;
         message_t v;
@@ -513,6 +529,7 @@ public:
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
         auto offset = outputOffset / sizeof(T);
+        uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
@@ -534,7 +551,10 @@ public:
         ProtoT::storeOutput(ptr, v, nelems, gr);
     }
 
-    inline void runAllToAll(size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runAllToAll(size_t inputOffset,
+                            size_t tStep,
+                            ssize_t workLeft,
+                            AccessGranularity gr) {
         if (workLeft <= 0) {
             for (int step = 1; step < nRanks; step++) {
                 ProtoT::sbarrier_signal_compat(p2p);
@@ -546,7 +566,8 @@ public:
         auto wireId =
             sycl::ext::oneapi::this_work_item::get_nd_item<1>().get_global_id(0) / SubGroupSize;
 
-        auto inputOffInType = inputOffset / sizeof(T);
+        auto offset = inputOffset / sizeof(T);
+        uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep / nSlot;
         auto slot = (seqNo + tStep) % nSlot;
         auto nelems = workLeft / sizeof(T);
@@ -558,12 +579,12 @@ public:
             int recv_peer = (rank + nRanks - step) % nRanks;
             gatherSink = reinterpret_cast<ringPtr>((uintptr_t)gatherSinkArray[send_peer]);
 
-            auto* ptr = ingress + inputOffInType;
+            auto* ptr = ingress + offset;
             if (has_offsets)
                 ptr = (T*)((char*)ptr + offsets[send_peer]);
             else
                 ptr = ptr + send_peer * workElems;
-            ProtoT::loadInput(v, ptr, nelems);
+            ProtoT::loadInput(v, ptr, nelems, gr);
             ProtoT::shuffleData(v);
             ProtoT::insertFlags(v, flag);
             ProtoT::sendMessages(gatherSink[rank][slot][wireId], v);
@@ -580,16 +601,27 @@ public:
 
             ProtoT::restoreData(v);
 
-            ptr = egress + inputOffInType;
+            ptr = egress + offset;
             if (has_offsets)
                 ptr = (T*)((char*)ptr + offsets[recv_peer]);
             else
                 ptr = ptr + recv_peer * workElems;
-            ProtoT::storeOutput(ptr, v, nelems);
+            ProtoT::storeOutput(ptr, v, nelems, gr);
         }
     }
 
 protected:
+    inline int getSeqNo() {
+        // the variable is a template parameter
+        // should be optimized out
+        if (LoadSeqNoInRuntime) {
+            return *seqNoPtr;
+        }
+        else {
+            return seqNo_;
+        }
+    }
+
     T* ingress;
     T* egress;
     size_t offsets[ARC_MAX_NUM];
@@ -598,7 +630,8 @@ protected:
     int nRanks;
     ssize_t workElems;
     int rank;
-    uint32_t seqNo;
+    uint32_t* seqNoPtr;
+    uint32_t seqNo_;
     bool p2p;
 
     ringPtr scatterSink;

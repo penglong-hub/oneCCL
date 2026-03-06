@@ -4,7 +4,11 @@
 
 // sub-group level two-shots transmit, minimum latency expected
 
-template <typename T, template <typename, int> class Proto, int SubGroupSize = 16>
+template <typename T,
+          template <typename, int>
+          class Proto,
+          bool LoadSeqNoInRuntime,
+          int SubGroupSize = 16>
 class TwoShotsTransmit {
 protected:
     using ProtoT = Proto<T, SubGroupSize>;
@@ -29,13 +33,15 @@ public:
                      T* const peerBuf1[],
                      ssize_t workSize,
                      int rank,
+                     uint32_t* seqNoPtr, // Serve as flag for checking
                      uint32_t seqNo, // Serve as flag for checking
                      bool p2p)
             : NRanks(nranks),
               parallel_sg(nranks),
               workElems(workSize / sizeof(T)),
               rank(rank),
-              seqNo(seqNo),
+              seqNoPtr(seqNoPtr),
+              seqNo_(seqNo),
               p2p(p2p) {
         ingress = input;
         egress = output;
@@ -62,6 +68,7 @@ public:
                              ssize_t workLeft,
                              WorkSizeData<message_t> workSizeData,
                              AccessGranularity gr) {
+        // return; // TODO only temporary
         if (workLeft <= 0) {
             return;
         }
@@ -73,6 +80,7 @@ public:
         auto x_id = wireId / NRanks * NRanks;
 
         auto inputOffInType = inputOffset / sizeof(T);
+        uint32_t seqNo = getSeqNo();
         auto flag = seqNo + tStep / nSlot;
         auto nelems = workSizeData.GetNElems(y_id) - inputOffInType;
 
@@ -125,13 +133,25 @@ public:
     }
 
 protected:
+    inline int getSeqNo() {
+        // the variable is a template parameter
+        // should be optimized out
+        if (LoadSeqNoInRuntime) {
+            return *seqNoPtr;
+        }
+        else {
+            return seqNo_;
+        }
+    }
+
     T* ingress;
     T* egress;
 
     int NRanks;
     ssize_t workElems;
     int rank;
-    uint32_t seqNo;
+    uint32_t* seqNoPtr;
+    uint32_t seqNo_;
     bool p2p;
 
     twoshotsPtr scatterSinks[ARC_MAX_NUM];

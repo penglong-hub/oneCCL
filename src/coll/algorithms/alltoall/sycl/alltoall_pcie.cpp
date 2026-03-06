@@ -17,6 +17,7 @@ ccl::event alltoall_ll(const void *send_buf,
     sycl::event sycl_e;
     sycl::queue q = global_stream->get_native_stream();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+    bool recording = use_recording_path(q);
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
 
@@ -25,7 +26,6 @@ ccl::event alltoall_ll(const void *send_buf,
     size_t send_size = send_count * ccl_dtype.size();
 
     bool p2p = node_comm->get_topo_manager().has_p2p_access();
-    uint32_t pattern = node_comm->get_rt_pattern(pattern_type::collective, -1);
 
     auto lambda = [&]<typename T, template <typename, int> class Proto>(int NRanks) {
         const size_t *offs = offsets.empty() ? NULL : offsets.data();
@@ -45,7 +45,8 @@ ccl::event alltoall_ll(const void *send_buf,
         }
         else {
             // small buffer
-            auto [local_tmp_buf, remote_ptrs] = node_comm->get_all_tmp_bufs(true);
+            auto [local_tmp_buf, remote_ptrs] = recording ? node_comm->get_all_tmp_bufs_gpu(true)
+                                                          : node_comm->get_all_tmp_bufs(true);
             for (int i = 0; i < NRanks; i++) {
                 peerbuf0[i] = (T *)remote_ptrs[i];
                 peerbuf1[i] = (T *)((char *)remote_ptrs[i] + ccl_tmp_bufs::buf_size / 2);
@@ -53,20 +54,52 @@ ccl::event alltoall_ll(const void *send_buf,
             ipcbuf0 = (T *)local_tmp_buf;
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
-        sycl::event e = AllToAll<T, Proto, RingTransmit>::launch(NRanks,
-                                                                 (T *)send_buf,
-                                                                 (T *)recv_buf,
-                                                                 offs,
-                                                                 ipcbuf0,
-                                                                 ipcbuf1,
-                                                                 peerbuf1,
-                                                                 send_count,
-                                                                 comm_rank,
-                                                                 pattern,
-                                                                 q,
-                                                                 node_comm,
-                                                                 p2p,
-                                                                 done);
+
+        sycl::event e;
+
+        if (recording) {
+            e = AllToAll<T, Proto, RingTransmit, true>::launch(
+                comm->get_node_comm()->get_pattern_data_gpu(),
+                NRanks,
+                (T *)send_buf,
+                (T *)recv_buf,
+                offs,
+                ipcbuf0,
+                ipcbuf1,
+                RingTransmit<int, Rt64_128_PCIE, true>::ringSize / sizeof(T),
+                peerbuf1,
+                send_count,
+                comm_rank,
+                -1,
+                comm->global_current_id,
+                q,
+                pattern_type::collective,
+                node_comm,
+                p2p,
+                done);
+        }
+        else {
+            e = AllToAll<T, Proto, RingTransmit, false>::launch(
+                comm->get_node_comm()->get_pattern_data(),
+                NRanks,
+                (T *)send_buf,
+                (T *)recv_buf,
+                offs,
+                ipcbuf0,
+                ipcbuf1,
+                RingTransmit<int, Rt64_128_PCIE, false>::ringSize / sizeof(T),
+                peerbuf1,
+                send_count,
+                comm_rank,
+                -1,
+                comm->global_current_id,
+                q,
+                pattern_type::collective,
+                node_comm,
+                p2p,
+                done);
+        }
+
         return e;
     };
 

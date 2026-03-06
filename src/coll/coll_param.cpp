@@ -3,6 +3,7 @@
 #include "coll/coll_util.hpp"
 #include "coll/coll_param.hpp"
 #include "common/global/global.hpp"
+#include "coll/group/group.hpp"
 
 #ifdef CCL_ENABLE_SYCL
 #include "common/utils/sycl_utils.hpp"

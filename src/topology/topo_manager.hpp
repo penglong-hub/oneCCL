@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/utils/utils.hpp"
+#include "coll/algorithms/utils/consts.hpp"
 #include "oneapi/ccl/config.h"
 
 #include <algorithm>
@@ -104,8 +105,8 @@ public:
 
     static constexpr int max_hostname_len = 256;
     static constexpr int max_ranks_per_host = 1000;
-    static constexpr int max_ranks_per_card = 2;
-    static constexpr int max_ranks_per_plane = 8;
+    static constexpr int max_ranks_per_card = MAX_RANKS_PER_CARD;
+    static constexpr int max_ranks_per_plane = MAX_RANKS_PER_PLANE;
     static constexpr int max_domain_count = 2;
     static constexpr size_t invalid_device_uuids_count = 0;
     // to determine the type1 system, 12 number of ports

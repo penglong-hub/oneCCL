@@ -56,8 +56,14 @@ ccl::event allreduce_sycl_single_node(sycl::queue& q,
         if (ccl_reduction_type_storage::is_custom(reduction)) {
             ccl_reduction_data reduction_op = make_reduction_operation(reduction);
             auto lambda = [&]<typename T>() {
-                sycl_e = pre_operation_invoke<T, 1, 32>(
-                    sycl_q, recv_buf, count, false, nullptr, reduction_op, { sycl_e });
+                sycl_e = pre_operation_invoke<T, 1, 32>(sycl_q,
+                                                        recv_buf,
+                                                        count,
+                                                        false,
+                                                        nullptr,
+                                                        reduction_op,
+                                                        ccl_tmp_bufs::buf_size,
+                                                        { sycl_e });
 
                 return ccl::event::create_from_native(sycl_e);
             };
@@ -730,6 +736,7 @@ ccl::event allreduce_sycl_multi_node(sycl::queue& q,
                                                         false,
                                                         nullptr,
                                                         reduction_op,
+                                                        ccl_tmp_bufs::buf_size,
                                                         { sycl_e });
 
                 return ccl::event::create_from_native(sycl_e);
@@ -877,6 +884,7 @@ event allreduce_sycl(sycl::queue q,
                      const vector_class<event>& deps,
                      bool& done) {
     done = true;
+
     bool is_single_node = false;
     if (ccl::global_data::env().backend == backend_mode::native) {
         const ccl::topo_manager& topo_manager = global_comm->get_topo_manager();

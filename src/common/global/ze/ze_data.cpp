@@ -1,5 +1,6 @@
 #include "common/global/global.hpp"
 #include "common/api_wrapper/ze_api_wrapper.hpp"
+#include "umf/ipc.hpp"
 
 #include <sys/prctl.h>
 #include <sys/types.h>

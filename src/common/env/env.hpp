@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "oneapi/ccl/types.hpp"
-#include "coll/coll.hpp"
 #include "common/framework/framework.hpp"
 #include "common/log/log.hpp"
 #include "common/utils/utils.hpp"

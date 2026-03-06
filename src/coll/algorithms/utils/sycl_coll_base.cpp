@@ -83,6 +83,24 @@ std::pair<ccl_sched *, ze_handle_exchange_entry *> do_ipc_exchange(ccl_comm *com
     return { sched, exchange_entry };
 }
 
+void do_ipc_exchangeExt(
+    ccl_comm *comm,
+    std::unordered_map<int, pthread_barrier_t> &barrier_waits,
+    std::unordered_map<int, std::unordered_map<int, std::vector<void *>>> &hash_table,
+    ccl_stream *stream,
+    std::vector<void *> ptrs,
+    int exchange_id,
+    bool is_pt2pt) {
+    {
+        static std::mutex hash_table_mutex;
+        std::lock_guard<std::mutex> guard(hash_table_mutex);
+        hash_table[exchange_id][comm->rank()] = ptrs;
+    }
+    if (!is_pt2pt) {
+        pthread_barrier_wait(&barrier_waits[comm->global_current_id]);
+    }
+}
+
 static int get_num_queues(sycl::queue q, int ordinal) {
     sycl::device dev = q.get_device();
     ze_device_handle_t ze_dev = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(dev);
@@ -196,24 +214,6 @@ static void create_copy_engine_queues(sycl::queue q) {
     q_me = create_sycl_queue(q, 1, 0);
 }
 
-static void comm_barrier(const std::shared_ptr<ccl_comm> comm) {
-    // based on atl invocation from allreduce_scaleout_sycl
-    // call ccl::wrapper for MPI/OFI.
-    int ep_idx = 0; // TODO: instead of "0", use atl_ep->idx, or sched->bin->get_atl_ep()
-    atl_req_t req;
-    std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
-    ATL_CALL_THROW_IF_ERROR(atl_comm->barrier(ep_idx, req));
-
-    ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, req));
-    if (!req.is_completed) {
-        // We do not want to call check() in a loop (because we would call MPI_Test repeatedly). Call MPI_Wait() instead.
-        ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, req));
-    }
-    else {
-        // The operation was probably blocking, since it finished really quickly
-    }
-}
-
 static inline size_t roundup_2MB(size_t s) {
     return (s + 2097152 - 1) / 2097152 * 2097152;
 }
@@ -223,11 +223,11 @@ static size_t calculate_ll_buf_size(sycl::queue q) {
     // ringSize is RingTransmit's  static variable
     // the ringSize is  regardless of protocol, and
     // ringSize is per peer rank, and it is rounded up to 2MB
-    size_t mem_used_1 =
-        ccl::global_data::get().get_local_proc_count() * RingTransmit<int, Rt64_128_PCIE>::ringSize;
+    size_t mem_used_1 = ccl::global_data::get().get_local_proc_count() *
+                        RingTransmit<int, Rt64_128_PCIE, true>::ringSize;
     mem_used_1 = roundup_2MB(mem_used_1);
     LOG_DEBUG("Allocate LL ring buffer of ringSize: ",
-              RingTransmit<int, Rt64_128_PCIE>::ringSize,
+              RingTransmit<int, Rt64_128_PCIE, true>::ringSize,
               ", mem_used_1: ",
               mem_used_1);
 
@@ -321,7 +321,6 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         }
 
         bool is_arc = is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()));
-
         // do one time initializations
         if (is_initial_invocation) {
             is_initial_invocation = false;
@@ -640,9 +639,9 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             q_worker.wait();
 
-            comm->set_handle_exchange_data(
+            comm->set_handle_exchange_data(std::make_shared<HandleExchangeData>(
                 std::shared_ptr<ze_handle_exchange_entry>(exchange_entry),
-                std::shared_ptr<ccl_sched>(sched));
+                std::shared_ptr<ccl_sched>(sched)));
 
 #ifdef CCL_ENABLE_UMF
         }
@@ -824,8 +823,12 @@ void coll_initExt(ccl_comm *comm,
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
 
-        ccl::global_data::get().shared_data->do_ipc_exchangeExt(
-            comm, hash_table, global_stream, ipc_ptrs, comm->global_current_id);
+        do_ipc_exchangeExt(comm,
+                           ccl::global_data::get().shared_data->barrier_waits,
+                           hash_table,
+                           global_stream,
+                           ipc_ptrs,
+                           comm->global_current_id);
 
         // add comm_barrier sync pointers to each communicator
         size_t sub_comms_size = sub_comms.size();
@@ -843,25 +846,25 @@ void coll_initExt(ccl_comm *comm,
             size_t ptrs0_idx = i;
             size_t ptrs1_idx = j;
             auto remote_ptrs0 =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
-                    sub_comms[i],
-                    hash_table,
-                    i,
-                    ptrs0_idx,
-                    ipc_ptrs[ptrs0_idx],
-                    comm->global_current_id,
-                    even_comm,
-                    pair_comm);
+                get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(*ccl::global_data::get().shared_data.get(),
+                                                        sub_comms[i],
+                                                        hash_table,
+                                                        i,
+                                                        ptrs0_idx,
+                                                        ipc_ptrs[ptrs0_idx],
+                                                        comm->global_current_id,
+                                                        even_comm,
+                                                        pair_comm);
             auto remote_ptrs1 =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(
-                    sub_comms[i],
-                    hash_table,
-                    i,
-                    ptrs1_idx,
-                    ipc_ptrs[ptrs1_idx],
-                    comm->global_current_id,
-                    even_comm,
-                    pair_comm);
+                get_ipc_ptrsExt<size_t, MAX_NODE_RANKS>(*ccl::global_data::get().shared_data.get(),
+                                                        sub_comms[i],
+                                                        hash_table,
+                                                        i,
+                                                        ptrs1_idx,
+                                                        ipc_ptrs[ptrs1_idx],
+                                                        comm->global_current_id,
+                                                        even_comm,
+                                                        pair_comm);
             // TODO: sycl graph are not supported for MT
             // sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
             sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, nullptr);
@@ -871,15 +874,15 @@ void coll_initExt(ccl_comm *comm,
         // get ipc pointers for small tmp buffers and add them to node_comm
         for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
             auto remote_ptrs =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
-                    node_comm,
-                    hash_table,
-                    0 /*node*/,
-                    j,
-                    ipc_ptrs[j],
-                    comm->global_current_id,
-                    even_comm,
-                    pair_comm);
+                get_ipc_ptrsExt<void, MAX_NODE_RANKS>(*ccl::global_data::get().shared_data.get(),
+                                                      node_comm,
+                                                      hash_table,
+                                                      0 /*node*/,
+                                                      j,
+                                                      ipc_ptrs[j],
+                                                      comm->global_current_id,
+                                                      even_comm,
+                                                      pair_comm);
             node_comm->set_remote_tmp_bufs(remote_ptrs, i);
         }
 
@@ -888,15 +891,15 @@ void coll_initExt(ccl_comm *comm,
         // get ipc pointers for small tmp gpu buffers and add them to node_comm
         for (size_t i = 0, j = small_buf_ipc_gpu_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
             auto remote_ptrs =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
-                    node_comm,
-                    hash_table,
-                    0 /*node*/,
-                    j,
-                    ipc_ptrs[j],
-                    comm->global_current_id,
-                    even_comm,
-                    pair_comm);
+                get_ipc_ptrsExt<void, MAX_NODE_RANKS>(*ccl::global_data::get().shared_data.get(),
+                                                      node_comm,
+                                                      hash_table,
+                                                      0 /*node*/,
+                                                      j,
+                                                      ipc_ptrs[j],
+                                                      comm->global_current_id,
+                                                      even_comm,
+                                                      pair_comm);
             node_comm->set_remote_tmp_bufs_gpu(remote_ptrs, i); // TODO this crashes
         }
 
@@ -905,35 +908,35 @@ void coll_initExt(ccl_comm *comm,
         // get ipc pointers for large tmp_buffers
         for (size_t i = 0, j = large_buf_ipc_idx; i < tmp_bufs.size(); i++, j++) {
             comm_large_tmp_bufs.remote_tmp_bufs[i] =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_NODE_RANKS>(
-                    node_comm,
-                    hash_table,
-                    0 /*node*/,
-                    j,
-                    ipc_ptrs[j],
-                    comm->global_current_id,
-                    even_comm,
-                    pair_comm);
+                get_ipc_ptrsExt<void, MAX_NODE_RANKS>(*ccl::global_data::get().shared_data.get(),
+                                                      node_comm,
+                                                      hash_table,
+                                                      0 /*node*/,
+                                                      j,
+                                                      ipc_ptrs[j],
+                                                      comm->global_current_id,
+                                                      even_comm,
+                                                      pair_comm);
             comm_large_tmp_bufs.remote_even_tmp_bufs[i] =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, MAX_GPUS>(
-                    even_comm,
-                    hash_table,
-                    1 /*even*/,
-                    j,
-                    ipc_ptrs[j],
-                    comm->global_current_id,
-                    even_comm,
-                    pair_comm);
+                get_ipc_ptrsExt<void, MAX_GPUS>(*ccl::global_data::get().shared_data.get(),
+                                                even_comm,
+                                                hash_table,
+                                                1 /*even*/,
+                                                j,
+                                                ipc_ptrs[j],
+                                                comm->global_current_id,
+                                                even_comm,
+                                                pair_comm);
             comm_large_tmp_bufs.remote_pair_tmp_bufs[i] =
-                ccl::global_data::get().shared_data->get_ipc_ptrsExt<void, 2>(
-                    pair_comm,
-                    hash_table,
-                    2 /*pair*/,
-                    j,
-                    ipc_ptrs[j],
-                    comm->global_current_id,
-                    even_comm,
-                    pair_comm);
+                get_ipc_ptrsExt<void, 2>(*ccl::global_data::get().shared_data.get(),
+                                         pair_comm,
+                                         hash_table,
+                                         2 /*pair*/,
+                                         j,
+                                         ipc_ptrs[j],
+                                         comm->global_current_id,
+                                         even_comm,
+                                         pair_comm);
         }
         pthread_barrier_wait(
             &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);
@@ -989,39 +992,6 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
         }
     }
     return ret;
-}
-
-// Kernel name template for comm_barrier
-class oneccl_invoke_barrier {};
-
-// invoke the global communication barrier kernel
-sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
-                           sycl::queue q,
-                           const std::vector<sycl::event> &dep_events,
-                           bool use_cpu) {
-    bool gpu_increment = use_recording_path(q);
-    sycl::event e;
-    if (use_cpu) {
-        e = q.submit([=](sycl::handler &h) {
-            h.depends_on(dep_events);
-            h.host_task([comm]() {
-                comm_barrier(comm);
-            });
-        });
-    }
-    else {
-        ccl_comm_barrier_data barrier_data =
-            gpu_increment ? comm->barrier_data() : comm->barrier_inc();
-        e = q.submit([=](sycl::handler &h) {
-            h.depends_on(dep_events);
-            h.parallel_for<oneccl_invoke_barrier>(
-                sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),
-                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
-                    comm_barrier(barrier_data, it, true, gpu_increment);
-                });
-        });
-    }
-    return e;
 }
 
 int get_num_lce() {

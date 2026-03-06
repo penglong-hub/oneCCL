@@ -137,6 +137,7 @@ ccl::event broadcast_small_impl(const void* send_buf,
                                              nullptr,
                                              count,
                                              dsize,
+                                             ccl_tmp_bufs::buf_size,
                                              dep_events);
             }
             else {

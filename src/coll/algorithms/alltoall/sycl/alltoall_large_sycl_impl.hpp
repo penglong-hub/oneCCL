@@ -787,31 +787,31 @@ ccl::event alltoall_large_impl(const void *send_buf,
     std::array<T *, MAX_NODE_RANKS> send_pointers;
     std::array<T *, MAX_NODE_RANKS> recv_pointers;
 
+    auto &g = ccl::global_data::get().shared_data;
+
     if (comm->is_multi_thread_instance() == true) {
-        ccl::global_data::get().shared_data->do_ipc_exchangeExt(
-            comm,
-            ccl::global_data::get().shared_data->hash_table,
-            global_stream,
-            ptrs,
-            comm->global_current_id);
-        send_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, MAX_NODE_RANKS>(
-            node_comm,
-            ccl::global_data::get().shared_data->hash_table,
-            0,
-            0,
-            (void *)send_buf,
-            comm->global_current_id,
-            comm->get_even_comm(),
-            comm->get_pair_comm());
-        recv_pointers = ccl::global_data::get().shared_data->get_ipc_ptrsExt<T, MAX_NODE_RANKS>(
-            node_comm,
-            ccl::global_data::get().shared_data->hash_table,
-            0,
-            1,
-            (void *)recv_buf,
-            comm->global_current_id,
-            comm->get_even_comm(),
-            comm->get_pair_comm());
+        do_ipc_exchangeExt(
+            comm, g->barrier_waits, g->hash_table, global_stream, ptrs, comm->global_current_id);
+        send_pointers = get_ipc_ptrsExt<T, MAX_NODE_RANKS>(*g.get(),
+                                                           node_comm,
+                                                           // g->barrier_waits,
+                                                           g->hash_table,
+                                                           0,
+                                                           0,
+                                                           (void *)send_buf,
+                                                           comm->global_current_id,
+                                                           comm->get_even_comm(),
+                                                           comm->get_pair_comm());
+        recv_pointers = get_ipc_ptrsExt<T, MAX_NODE_RANKS>(*g.get(),
+                                                           node_comm,
+                                                           // g->barrier_waits,
+                                                           g->hash_table,
+                                                           0,
+                                                           1,
+                                                           (void *)recv_buf,
+                                                           comm->global_current_id,
+                                                           comm->get_even_comm(),
+                                                           comm->get_pair_comm());
         if (comm->is_multi_thread_instance()) {
             pthread_barrier_wait(
                 &ccl::global_data::get().shared_data->barrier_waits[comm->global_current_id]);

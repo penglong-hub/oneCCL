@@ -47,8 +47,14 @@ ccl::event reduce_scatter_sycl_single_node(sycl::queue& q,
         if (ccl_reduction_type_storage::is_custom(reduction)) {
             ccl_reduction_data reduction_op = make_reduction_operation(reduction);
             auto lambda = [&]<typename T>() {
-                sycl_e = pre_operation_invoke<T, 1, 32>(
-                    sycl_q, recv_buf, recv_count, false, nullptr, reduction_op, { sycl_e });
+                sycl_e = pre_operation_invoke<T, 1, 32>(sycl_q,
+                                                        recv_buf,
+                                                        recv_count,
+                                                        false,
+                                                        nullptr,
+                                                        reduction_op,
+                                                        ccl_tmp_bufs::buf_size,
+                                                        { sycl_e });
 
                 return ccl::event::create_from_native(sycl_e);
             };
@@ -532,8 +538,14 @@ ccl::event reduce_scatter_sycl_multi_node(sycl::queue& q,
                 sycl::event sycl_e;
 
                 auto lambda = [&]<typename T>() {
-                    sycl_e = pre_operation_invoke<T, 1, 32>(
-                        q, scaleup_buf, pack_count * r2r_comm->size(), false, nullptr, reduction_op, { sycl_e });
+                    sycl_e = pre_operation_invoke<T, 1, 32>(q,
+                                                            scaleup_buf,
+                                                            pack_count * r2r_comm->size(),
+                                                            false,
+                                                            nullptr,
+                                                            reduction_op,
+                                                            ccl_tmp_bufs::buf_size,
+                                                            { sycl_e });
 
                     return ccl::event::create_from_native(sycl_e);
                 };

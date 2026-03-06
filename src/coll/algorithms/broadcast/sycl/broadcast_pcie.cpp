@@ -16,6 +16,7 @@ ccl::event broadcast_rt_ring(const void *src,
     sycl::event sycl_e;
     sycl::queue q = global_stream->get_native_stream();
     std::shared_ptr<ccl_comm> node_comm = comm->get_node_comm();
+    bool recording = use_recording_path(q);
     const int comm_size = node_comm->size();
     const int comm_rank = node_comm->rank();
 
@@ -23,7 +24,6 @@ ccl::event broadcast_rt_ring(const void *src,
     size_t dt_sz = ccl_dtype.size();
 
     bool p2p = node_comm->get_topo_manager().has_p2p_access();
-    uint32_t pattern = node_comm->get_rt_pattern(pattern_type::collective, -1);
 
     auto lambda = [&]<typename T, template <typename, int> class Proto>(int NRanks) {
         T *peerbuf0[NRanks];
@@ -49,21 +49,50 @@ ccl::event broadcast_rt_ring(const void *src,
             ipcbuf0 = (T *)local_tmp_buf;
             ipcbuf1 = (T *)((char *)local_tmp_buf + ccl_tmp_bufs::buf_size / 2);
         }
-        sycl::event e = Broadcast<T, Proto, RingTransmit>::launch(NRanks,
-                                                                  (T *)src,
-                                                                  (T *)dst,
-                                                                  ipcbuf0,
-                                                                  ipcbuf1,
-                                                                  peerbuf0,
-                                                                  peerbuf1,
-                                                                  count,
-                                                                  root,
-                                                                  comm_rank,
-                                                                  pattern,
-                                                                  q,
-                                                                  node_comm,
-                                                                  p2p,
-                                                                  done);
+
+        sycl::event e;
+
+        if (recording) {
+            e = Broadcast<T, Proto, RingTransmit, true>::launch(
+                comm->get_node_comm()->get_pattern_data_gpu(),
+                NRanks,
+                (T *)src,
+                (T *)dst,
+                ipcbuf0,
+                ipcbuf1,
+                RingTransmit<int, Rt64_128_PCIE, true>::ringSize / sizeof(T),
+                peerbuf0,
+                peerbuf1,
+                count,
+                root,
+                comm_rank,
+                comm->global_current_id,
+                q,
+                node_comm,
+                p2p,
+                done);
+        }
+        else {
+            e = Broadcast<T, Proto, RingTransmit, false>::launch(
+                comm->get_node_comm()->get_pattern_data(),
+                NRanks,
+                (T *)src,
+                (T *)dst,
+                ipcbuf0,
+                ipcbuf1,
+                RingTransmit<int, Rt64_128_PCIE, false>::ringSize / sizeof(T),
+                peerbuf0,
+                peerbuf1,
+                count,
+                root,
+                comm_rank,
+                comm->global_current_id,
+                q,
+                node_comm,
+                p2p,
+                done);
+        }
+
         return e;
     };
 

@@ -40,6 +40,59 @@ struct impl_dispatch {
 size_t ccl_tmp_bufs::buf_size = 2097152;
 #endif // CCL_ENABLE_SYCL
 
+// Kernel name template for comm_barrier
+class oneccl_invoke_barrier {};
+
+void comm_barrier(const std::shared_ptr<ccl_comm> comm) {
+    // based on atl invocation from allreduce_scaleout_sycl
+    // call ccl::wrapper for MPI/OFI.
+    int ep_idx = 0; // TODO: instead of "0", use atl_ep->idx, or sched->bin->get_atl_ep()
+    atl_req_t req;
+    std::shared_ptr<atl_base_comm> atl_comm = comm->get_atl_comm();
+    ATL_CALL_THROW_IF_ERROR(atl_comm->barrier(ep_idx, req));
+
+    ATL_CALL_THROW_IF_ERROR(atl_comm->check(ep_idx, req));
+    if (!req.is_completed) {
+        // We do not want to call check() in a loop (because we would call MPI_Test repeatedly). Call MPI_Wait() instead.
+        ATL_CALL_THROW_IF_ERROR(atl_comm->wait(ep_idx, req));
+    }
+    else {
+        // The operation was probably blocking, since it finished really quickly
+    }
+}
+
+#ifdef CCL_ENABLE_SYCL
+// invoke the global communication barrier kernel
+sycl::event invoke_barrier(const std::shared_ptr<ccl_comm> comm,
+                           sycl::queue q,
+                           const std::vector<sycl::event>& dep_events,
+                           bool use_cpu) {
+    bool gpu_increment = use_recording_path(q);
+    sycl::event e;
+    if (use_cpu) {
+        e = q.submit([=](sycl::handler& h) {
+            h.depends_on(dep_events);
+            h.host_task([comm]() {
+                comm_barrier(comm);
+            });
+        });
+    }
+    else {
+        ccl_comm_barrier_data barrier_data =
+            gpu_increment ? comm->barrier_data() : comm->barrier_inc();
+        e = q.submit([=](sycl::handler& h) {
+            h.depends_on(dep_events);
+            h.parallel_for<oneccl_invoke_barrier>(
+                sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),
+                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
+                    comm_barrier(barrier_data, it, true, gpu_increment);
+                });
+        });
+    }
+    return e;
+}
+#endif
+
 // Helper function to get global ranks string for a sub-communicator
 static std::string get_global_ranks_str(const std::shared_ptr<ccl_comm>& node_comm,
                                         int node_size,
@@ -196,9 +249,6 @@ void ccl_comm::init(int comm_id,
     }
 
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
-    for (int i = 0; i < ARC_MAX_NUM + 1; i++)
-        pattern_counter[i] = 0xa770;
-
     if (ccl::global_data::env().enable_sycl_kernels && device_ptr != NULL) {
         sycl::queue q(device_ptr->get_native());
         if (q.get_context().get_backend() == sycl::backend::ext_oneapi_level_zero) {
@@ -526,11 +576,6 @@ ccl_comm* ccl_comm::create_subcomm_split_independent(int color, int key) {
     // Initialize IPC exchange mode based on new node_comm
     if (comm->node_comm) {
         comm->init_ipc_exchange_mode(comm->node_comm);
-    }
-
-    // Initialize pattern_counter for SYCL kernels
-    for (int i = 0; i < ARC_MAX_NUM + 1; i++) {
-        comm->pattern_counter[i] = 0xa770;
     }
 
     // Initialize SYCL kernel buffers and do IPC exchange for the split communicator
