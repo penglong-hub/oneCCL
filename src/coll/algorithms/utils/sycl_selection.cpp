@@ -466,32 +466,32 @@ static sycl_reduce_scatter_tune_attr reduce_scatter_auto_select_tune_attr(size_t
     // small message size
     // direct is the best option based on the latest perf results
     // and message/comm size ranges
-    if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
-        if (ccl_dtype == ccl::datatype::float16) {
-            // half precision data types: fp16
-            if (comm_size <= 8 && size <= 1024 * 1024) {
-                return { reduce_scatter_scaleout_algo::direct };
-            }
-            if (comm_size > 8 && size <= 1024 * 1024) {
-                return { reduce_scatter_scaleout_algo::direct };
-            }
+    //    if (ccl::global_data::env().atl_transport != ccl_atl_ofi) {
+    if (ccl_dtype == ccl::datatype::float16) {
+        // half precision data types: fp16
+        if (comm_size <= 8 && size <= 1024 * 1024) {
+            return { reduce_scatter_scaleout_algo::direct };
         }
-        else if (ccl_dtype == ccl::datatype::bfloat16) {
-            // half precision data types: bf16
-            if (comm_size <= 8 && size <= 1024 * 1024) {
-                return { reduce_scatter_scaleout_algo::direct };
-            }
-            if (comm_size > 8 && size <= 1 * 1024 * 1024) {
-                return { reduce_scatter_scaleout_algo::direct };
-            }
-        }
-        else {
-            // full precision data types and other
-            if (size <= 1 * 1024 * 1024) {
-                return { reduce_scatter_scaleout_algo::direct };
-            }
+        if (comm_size > 8 && size <= 1024 * 1024) {
+            return { reduce_scatter_scaleout_algo::direct };
         }
     }
+    else if (ccl_dtype == ccl::datatype::bfloat16) {
+        // half precision data types: bf16
+        if (comm_size <= 8 && size <= 1024 * 1024) {
+            return { reduce_scatter_scaleout_algo::direct };
+        }
+        if (comm_size > 8 && size <= 1 * 1024 * 1024) {
+            return { reduce_scatter_scaleout_algo::direct };
+        }
+    }
+    else {
+        // full precision data types and other
+        if (size <= 1 * 1024 * 1024) {
+            return { reduce_scatter_scaleout_algo::direct };
+        }
+    }
+    //    }
     // medium/large message size
     if (comm_size <= 64) {
         return reduce_scatter_select_large_algorithm(size, comm_size);

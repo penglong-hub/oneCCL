@@ -365,10 +365,13 @@ static sycl::event rearrange(sycl::queue& q,
 
 static bool do_fallback_to_scheduler(size_t size) {
     bool is_above_threshold = size > ccl::global_data::env().sycl_reduce_scatter_scaleout_threshold;
+    /*
     bool exception_cases = (ccl::global_data::env().atl_transport == ccl_atl_ofi &&
                             (ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "auto" ||
                              ccl::global_data::env().sycl_reduce_scatter_scaleout_algo == "direct"));
+			     */
 
+    bool exception_cases = false;
     return is_above_threshold || exception_cases;
 }
 
