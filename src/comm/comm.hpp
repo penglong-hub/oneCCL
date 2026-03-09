@@ -1097,6 +1097,13 @@ public:
         return get_comm_id();
     }
 
+    int unique_id() const noexcept {
+        if (parent_comm) {
+            return parent_comm->unique_id();
+        }
+        return unique_comm_id;
+    }
+
     const ccl_double_tree& dtree() const {
         return comm_impl->dtree();
     }
@@ -1252,6 +1259,7 @@ public:
     COMM_IMPL_DECLARATION;
     COMM_IMPL_CLASS_DECLARATION
     int global_current_id = invalid_id;
+    int unique_comm_id = invalid_id;
 
 private:
     // this is an internal part of the communicator

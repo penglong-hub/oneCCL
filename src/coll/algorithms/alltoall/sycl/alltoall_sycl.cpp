@@ -83,7 +83,7 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
                 }
 #ifdef CCL_ENABLE_ITT
                 ccl::profile::itt::task_begin(
-                    "alltoall_ll", "send_size", pack_count * ccl_dtype.size());
+                    "alltoall_ll", "send_size", pack_count * ccl_dtype.size(), comm->unique_id());
 #endif // CCL_ENABLE_ITT
                 LOG_DEBUG("invoking alltoall LL256 kernel alltoall_ll, count:",
                           pack_count,
@@ -115,7 +115,8 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
         if (((count * dt_sz) % LS_SZ == 0) && ((world & (world - 1)) == 0)) {
             done = true;
 #ifdef CCL_ENABLE_ITT
-            ccl::profile::itt::task_begin("arc_alltoall", "send_size", count * ccl_dtype.size());
+            ccl::profile::itt::task_begin(
+                "arc_alltoall", "send_size", count * ccl_dtype.size(), comm->unique_id());
 #endif // CCL_ENABLE_ITT
             LOG_DEBUG(
                 "|CCL_SYCL| alltoall selects arc_alltoall, count: ", count, " datatype: ", dtype);
@@ -151,7 +152,7 @@ ccl::event alltoall_sycl_single_node(sycl::queue& q,
             size_t pack_count = (iter < nchunks - 1) ? max_pack_count : count - offset;
 #ifdef CCL_ENABLE_ITT
             ccl::profile::itt::task_begin(
-                "alltoall_large", "send_size", pack_count * ccl_dtype.size());
+                "alltoall_large", "send_size", pack_count * ccl_dtype.size(), comm->unique_id());
 #endif // CCL_ENABLE_ITT
             LOG_DEBUG("|CCL_SYCL| alltoall selects large kernel, count: ",
                       pack_count,
