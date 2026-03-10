@@ -271,7 +271,9 @@ done
 popd
 
 algo_names=("ring" "twoshots")
-test_names=("sycl_allreduce_buffer_overflow_test" "sycl_reduce_scatter_buffer_overflow_test" "sycl_pt2pt_buffer_overflow_test" "sycl_allgather_buffer_overflow_test")
+# TODO add sycl_broadcast_buffer_overflow_test
+# it currently randomly hangs, so it needs to be fixed first
+test_names=("sycl_allreduce_buffer_overflow_test" "sycl_reduce_scatter_buffer_overflow_test" "sycl_pt2pt_buffer_overflow_test" "sycl_allgather_buffer_overflow_test" "sycl_alltoall_buffer_overflow_test")
 ppns=(2 4)
 thresholds=(0 1000000000)
 

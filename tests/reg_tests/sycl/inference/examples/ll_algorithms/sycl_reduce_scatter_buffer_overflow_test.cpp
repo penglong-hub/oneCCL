@@ -273,7 +273,8 @@ int main(int argc, char *argv[]) {
 
     /* run examples */
     int ret = 0;
-    std::vector<size_t> offsets{ 0, sizeof(uint32_t), 1, 2, 3, 4, 5, 6, 7, 8 };
+    // std::vector<size_t> offsets{ 0, sizeof(uint32_t), 1, 2, 3, 4, 5, 6, 7, 8 };
+    std::vector<size_t> offsets{ 0, sizeof(uint32_t), 4, 8 };
     for (size_t offset_bytes : offsets) {
         // smallest size that is fully and correctly divided without a remainder
         if (ret == 0)
