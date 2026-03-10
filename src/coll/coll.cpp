@@ -102,6 +102,14 @@ ccl_request* exec_single_rank_inplace_coll(const ccl_coll_param& param) {
 }
 #endif // CCL_ENABLE_SYCL && CCL_ENABLE_ZE
 
+bool is_using_arc_card(const ccl_stream* stream) {
+#if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
+    return is_arc_card(ccl::ze::get_device_family(stream->get_ze_device()));
+#else
+    return false;
+#endif
+}
+
 ccl_request* exec_single_rank_coll(const ccl_coll_param& param) {
 #if defined(CCL_ENABLE_SYCL) && defined(CCL_ENABLE_ZE)
     if (param.is_inplace()) {
@@ -2092,7 +2100,10 @@ ccl::event ccl_recv(void* recv_buf,
         comm, "recv", ccl::reduction::none, dtype, count, comm_event_session);
 #endif
 
-    CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_recv does not support sycl_graph recording");
+    if (!is_using_arc_card(stream)) {
+        CCL_THROW_RECORDING(stream,
+                            "|CCL_SYCL| ccl_recv does not support sycl_graph recording on PVC");
+    }
     std::function<ccl::event()> recv_operation =
         [recv_buf, count, dtype, peer, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_recv_impl(recv_buf, count, dtype, peer, attr, comm, stream, deps);
@@ -2196,7 +2207,10 @@ ccl::event ccl_send(const void* send_buf,
         comm, "send", ccl::reduction::none, dtype, send_count, comm_event_session);
 #endif
 
-    CCL_THROW_RECORDING(stream, "|CCL_SYCL| ccl_send does not support sycl_graph recording");
+    if (!is_using_arc_card(stream)) {
+        CCL_THROW_RECORDING(stream,
+                            "|CCL_SYCL| ccl_send does not support sycl_graph recording on PVC");
+    }
     std::function<ccl::event()> send_operation =
         [send_buf, send_count, dtype, peer_rank, attr, comm, stream, &deps]() -> ccl::event {
         auto req = ccl_send_impl(send_buf, send_count, dtype, peer_rank, attr, comm, stream, deps);
