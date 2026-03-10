@@ -472,6 +472,13 @@ std::array<T *, N> get_ipc_ptrs(std::vector<void *> &registered_ptrs,
         if (node_comm->id() != subcomm->id()) {
             map_rank = subcomm->get_global_rank(peer_rank);
             auto rank_it = rank_map.find(map_rank);
+            CCL_THROW_IF_NOT(rank_it != rank_map.end(),
+                             "rank mapping is missing for global rank ",
+                             map_rank,
+                             ", node_comm id: ",
+                             node_comm->id(),
+                             ", subcomm id: ",
+                             subcomm->id());
             map_rank = rank_it->second;
         }
         remote_ptrs[peer_rank] = (T *)registered_ptrs[map_rank];
