@@ -7,7 +7,7 @@
 #include "atl/ofi/atl_comp.hpp"
 #include "exec/exec.hpp"
 
-enum ofi_op_tag { allgatherv = 0, barrier, allreduce, reduce_scatter };
+enum ofi_op_tag { allgatherv_tag = 0, barrier_tag, allreduce_tag, reduce_scatter_tag };
 
 static inline void ofi_send(void* sendbuf,
                             size_t len,
@@ -116,7 +116,7 @@ atl_status_t atl_ofi_comm::barrier(size_t ep_idx, atl_req_t& req) {
         dst = (rank + mask) % size;
         src = (rank + size - mask) % size;
         atl_req send_req, recv_req;
-        uint64_t op_tag = tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::barrier);
+        uint64_t op_tag = tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::barrier_tag);
         do {
             ret = send(ep_idx, sendbuf, len, dst, op_tag, send_req);
             CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "send failed");
@@ -124,7 +124,7 @@ atl_status_t atl_ofi_comm::barrier(size_t ep_idx, atl_req_t& req) {
                 ccl_yield(ccl::global_data::env().yield_type);
             }
         } while (ret == ATL_STATUS_AGAIN);
-        op_tag = tag_creator->create(src, tag_comm_id, tagc, ofi_op_tag::barrier);
+        op_tag = tag_creator->create(src, tag_comm_id, tagc, ofi_op_tag::barrier_tag);
         do {
             ret = recv(ep_idx, recvbuf, len, src, op_tag, recv_req);
             CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "recv failed");
@@ -330,7 +330,8 @@ atl_status_t atl_ofi_comm::allreduce(size_t ep_idx,
     if (rank < 2 * rem) {
         if (rank % 2 == 0) { /* even */
             atl_req send_req;
-            uint64_t op_tag = tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::allreduce);
+            uint64_t op_tag =
+                tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::allreduce_tag);
             do {
                 ret = send(ep_idx, recv_buf, total_size, rank + 1, op_tag, send_req);
                 CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "send failed");
@@ -354,7 +355,7 @@ atl_status_t atl_ofi_comm::allreduce(size_t ep_idx,
         else { /* odd */
             atl_req recv_req;
             uint64_t op_tag =
-                tag_creator->create(rank - 1, tag_comm_id, tagc, ofi_op_tag::allreduce);
+                tag_creator->create(rank - 1, tag_comm_id, tagc, ofi_op_tag::allreduce_tag);
             do {
                 ret = recv(ep_idx, tmp_buf, total_size, rank - 1, op_tag, recv_req);
                 CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "recv failed");
@@ -395,7 +396,8 @@ atl_status_t atl_ofi_comm::allreduce(size_t ep_idx,
             /* Send the most current data, which is in recvbuf. Recv
              * into tmp_buf */
             atl_req send_req, recv_req;
-            uint64_t op_tag = tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::allreduce);
+            uint64_t op_tag =
+                tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::allreduce_tag);
             do {
                 ret = send(ep_idx, recv_buf, total_size, dst, op_tag, send_req);
                 CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "send failed");
@@ -403,7 +405,7 @@ atl_status_t atl_ofi_comm::allreduce(size_t ep_idx,
                     ccl_yield(ccl::global_data::env().yield_type);
                 }
             } while (ret == ATL_STATUS_AGAIN);
-            op_tag = tag_creator->create(dst, tag_comm_id, tagc, ofi_op_tag::allreduce);
+            op_tag = tag_creator->create(dst, tag_comm_id, tagc, ofi_op_tag::allreduce_tag);
             do {
                 ret = recv(ep_idx, tmp_buf, total_size, dst, op_tag, recv_req);
                 CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "recv failed");
@@ -437,7 +439,8 @@ atl_status_t atl_ofi_comm::allreduce(size_t ep_idx,
     if (rank < 2 * rem) {
         if (rank % 2) { /* odd */
             atl_req send_req;
-            uint64_t op_tag = tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::allreduce);
+            uint64_t op_tag =
+                tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::allreduce_tag);
             do {
                 ret = send(ep_idx, recv_buf, total_size, rank - 1, op_tag, send_req);
                 CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "send failed");
@@ -456,7 +459,7 @@ atl_status_t atl_ofi_comm::allreduce(size_t ep_idx,
         else { /* even */
             atl_req recv_req;
             uint64_t op_tag =
-                tag_creator->create(rank + 1, tag_comm_id, tagc, ofi_op_tag::allreduce);
+                tag_creator->create(rank + 1, tag_comm_id, tagc, ofi_op_tag::allreduce_tag);
             do {
                 ret = recv(ep_idx, recv_buf, total_size, rank + 1, op_tag, recv_req);
                 CCL_THROW_IF_NOT(ret != ATL_STATUS_FAILURE, "recv failed");
@@ -553,7 +556,7 @@ atl_status_t atl_ofi_comm::reduce_scatter(size_t ep_idx,
     if (rank < 2 * rem) {
         if (rank % 2 == 0) { /* even */
             uint64_t op_tag =
-                tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::reduce_scatter);
+                tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::reduce_scatter_tag);
             ofi_send(tmp_results, total_size, rank + 1, this, ep_idx, op_tag);
 
             /* set the newrank to -1 to not to participate
@@ -562,7 +565,7 @@ atl_status_t atl_ofi_comm::reduce_scatter(size_t ep_idx,
         }
         else { /* odd */
             uint64_t op_tag =
-                tag_creator->create(rank - 1, tag_comm_id, tagc, ofi_op_tag::reduce_scatter);
+                tag_creator->create(rank - 1, tag_comm_id, tagc, ofi_op_tag::reduce_scatter_tag);
             ofi_recv(tmp_recvbuf, total_size, rank - 1, this, ep_idx, op_tag);
 
             size_t out_count;
@@ -624,7 +627,7 @@ atl_status_t atl_ofi_comm::reduce_scatter(size_t ep_idx,
             if ((send_cnt != 0) && (recv_cnt != 0)) {
                 atl_req send_req, recv_req;
                 uint64_t op_tag =
-                    tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::reduce_scatter);
+                    tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::reduce_scatter_tag);
                 do {
                     ret = send(ep_idx,
                                (char*)tmp_results + newdisps[send_idx] * dsize,
@@ -637,7 +640,8 @@ atl_status_t atl_ofi_comm::reduce_scatter(size_t ep_idx,
                         ccl_yield(ccl::global_data::env().yield_type);
                     }
                 } while (ret == ATL_STATUS_AGAIN);
-                op_tag = tag_creator->create(dst, tag_comm_id, tagc, ofi_op_tag::reduce_scatter);
+                op_tag =
+                    tag_creator->create(dst, tag_comm_id, tagc, ofi_op_tag::reduce_scatter_tag);
                 do {
                     ret = recv(ep_idx,
                                (char*)tmp_recvbuf + newdisps[recv_idx] * dsize,
@@ -664,7 +668,7 @@ atl_status_t atl_ofi_comm::reduce_scatter(size_t ep_idx,
             }
             else if ((send_cnt == 0) && (recv_cnt != 0)) {
                 uint64_t op_tag =
-                    tag_creator->create(dst, tag_comm_id, tagc, ofi_op_tag::reduce_scatter);
+                    tag_creator->create(dst, tag_comm_id, tagc, ofi_op_tag::reduce_scatter_tag);
                 ofi_recv((char*)tmp_recvbuf + newdisps[recv_idx] * dsize,
                          recv_cnt * dsize,
                          dst,
@@ -674,7 +678,7 @@ atl_status_t atl_ofi_comm::reduce_scatter(size_t ep_idx,
             }
             else if ((recv_cnt == 0) && (send_cnt != 0)) {
                 uint64_t op_tag =
-                    tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::reduce_scatter);
+                    tag_creator->create(rank, tag_comm_id, tagc, ofi_op_tag::reduce_scatter_tag);
                 ofi_send((char*)tmp_results + newdisps[send_idx] * dsize,
                          send_cnt * dsize,
                          dst,
@@ -722,8 +726,8 @@ atl_status_t atl_ofi_comm::reduce_scatter(size_t ep_idx,
         }
         else { /* even */
             if (recv_len) {
-                uint64_t op_tag =
-                    tag_creator->create(rank + 1, tag_comm_id, tagc, ofi_op_tag::reduce_scatter);
+                uint64_t op_tag = tag_creator->create(
+                    rank + 1, tag_comm_id, tagc, ofi_op_tag::reduce_scatter_tag);
                 ofi_recv(recv_buf, recv_len * dsize, rank + 1, this, ep_idx, op_tag);
             }
         }
