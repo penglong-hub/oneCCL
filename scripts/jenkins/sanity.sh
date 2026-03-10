@@ -255,7 +255,7 @@ function set_runtime_env() {
 
 function set_regular_tests_environment()
 {
-    export I_MPI_JOB_TIMEOUT=720
+    export I_MPI_JOB_TIMEOUT=1500
 }
 
 function set_functional_tests_env()

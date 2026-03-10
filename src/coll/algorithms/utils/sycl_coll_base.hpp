@@ -23,6 +23,10 @@
 #include "common/api_wrapper/mpi_api_wrapper.hpp"
 #include "MT/shared_resource.hpp"
 
+namespace syclext = sycl::ext::oneapi;
+namespace syclexp = sycl::ext::oneapi::experimental;
+namespace sycliexp = sycl::ext::intel::experimental;
+
 // TODO: timers can re used, but place in more general place
 class timer {
 public:
@@ -388,6 +392,10 @@ size_t get_tmp_buf_size_per_rank();
 
 std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &deps);
 
+sycl::event invoke_p2p_barrier(const std::shared_ptr<ccl_comm> comm,
+                               sycl::queue q,
+                               const std::vector<sycl::event> &dep_events,
+                               bool use_cpu);
 int get_num_lce();
 
 sycl::queue get_mce_queue(sycl::queue q);
@@ -528,6 +536,40 @@ void static_for_each_gpu(Lambda &&lambda, const int GPUS) {
 template <typename L>
 ccl::event invoke_collective(L lambda, ccl::datatype dtype) {
     ccl::event e;
+    switch (dtype) {
+        case ccl::datatype::int16: e = lambda.template operator()<short>(); break;
+        case ccl::datatype::float16:
+#ifdef CCL_SYCL_VEC_SUPPORT_FP16
+            e = lambda.template operator()<sycl::half>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with float16, please switch to ESIMD kernels, or build oneCCL with the latest version of cmake and oneAPI compiler");
+#endif
+            break;
+        case ccl::datatype::bfloat16:
+#ifdef CCL_SYCL_VEC_SUPPORT_BF16
+            e = lambda.template operator()<sycl::ext::oneapi::bfloat16>();
+#else
+            CCL_THROW(
+                "The Sycl compilers do not support Sycl::vec kernels with bfloat16, please switch to ESIMD kernels, or build oneCCL with oneAPI compiler that is newer than 2024.2.0");
+#endif
+            break;
+        case ccl::datatype::int8: e = lambda.template operator()<int8_t>(); break;
+        case ccl::datatype::uint8: e = lambda.template operator()<uint8_t>(); break;
+        case ccl::datatype::float32: e = lambda.template operator()<float>(); break;
+        case ccl::datatype::float64: e = lambda.template operator()<double>(); break;
+        case ccl::datatype::int32: e = lambda.template operator()<int>(); break;
+        case ccl::datatype::int64: e = lambda.template operator()<int64_t>(); break;
+        case ccl::datatype::uint64: e = lambda.template operator()<uint64_t>(); break;
+        case ccl::datatype::uint32: e = lambda.template operator()<uint32_t>(); break;
+        default: CCL_THROW("unsupported datatype ", dtype); break;
+    }
+    return e;
+}
+
+template <typename L>
+sycl::event invoke_collective_sycl(L lambda, ccl::datatype dtype) {
+    sycl::event e;
     switch (dtype) {
         case ccl::datatype::int16: e = lambda.template operator()<short>(); break;
         case ccl::datatype::float16:

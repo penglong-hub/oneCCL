@@ -177,6 +177,8 @@ env_data::env_data()
           sycl_allreduce_scaleout_algo("auto"),
           sycl_enable_arc_allreduce(0),
           sycl_allreduce_ll_threshold(4096),
+          sycl_allreduce_simple_threshold(4194304),
+          sycl_allreduce_simple_read(0),
           sycl_allreduce_chunking_threshold(0),
           sycl_allreduce_ll_algo("ring"),
 
@@ -186,6 +188,7 @@ env_data::env_data()
           sycl_reduce_scatter_scaleout_threshold(4294967296),
           sycl_reduce_scatter_scaleout_algo("auto"),
           sycl_reduce_scatter_ll_threshold(512),
+          sycl_reduce_scatter_simple_threshold(8388608),
 
           sycl_allgatherv_tmp_buf(0),
           sycl_allgatherv_small_threshold(131072),
@@ -194,6 +197,7 @@ env_data::env_data()
           sycl_allgatherv_scaleout_algo("auto"),
           sycl_allgatherv_ll_threshold(2048),
           sycl_allgatherv_ll_enable(1),
+          sycl_allgatherv_simple_threshold(1048576),
           sycl_allgatherv_scaleout_overlap(1),
           // sycl_allgatherv_scaleout_comm_size sets the maximum size of scaleout communicator
           // this variable is introduced for development reasons
@@ -232,7 +236,7 @@ env_data::env_data()
           sycl_full_vector(1),
           sycl_force_recording_path(0),
           sycl_kernel_memcpy_upsize(0),
-          sycl_tmp_buf_size(3 * 128 * 1024 * 1024),
+          sycl_tmp_buf_size(ccl_large_tmp_bufs::buf_count * 128 * 1024 * 1024),
           sycl_scaleout_host_buf_size(1024 * 1024 * 1024),
           sycl_scaleout_device_buf_size(1024 * 1024 * 1024),
           sycl_kernels_line_size(128),
@@ -250,6 +254,9 @@ env_data::env_data()
           sycl_sub_communicator(1),
           sycl_force_pcie(0),
           sycl_ll_buffer_global(0),
+          sycl_simple_single_kernel(0),
+          sycl_num_threads(0),
+          sycl_work_group_size(64),
 #endif // CCL_ENABLE_SYCL
 
           allreduce_nreduce_buffering(0),
@@ -581,6 +588,8 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_ALLREDUCE_SCALEOUT, sycl_allreduce_scaleout_algo);
     p.env_2_type(CCL_SYCL_ALLREDUCE_ARC, sycl_enable_arc_allreduce);
     p.env_2_type(CCL_SYCL_ALLREDUCE_LL_THRESHOLD, sycl_allreduce_ll_threshold);
+    p.env_2_type(CCL_SYCL_ALLREDUCE_SIMPLE_THRESHOLD, sycl_allreduce_simple_threshold);
+    p.env_2_type(CCL_SYCL_ALLREDUCE_SIMPLE_READ, sycl_allreduce_simple_read);
     p.env_2_type(CCL_SYCL_ALLREDUCE_CHUNKING_THRESHOLD, sycl_allreduce_chunking_threshold);
     p.env_2_type(CCL_SYCL_ALLREDUCE_LL, sycl_allreduce_ll_algo);
 
@@ -590,6 +599,7 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD, sycl_reduce_scatter_scaleout_threshold);
     p.env_2_type(CCL_SYCL_REDUCE_SCATTER_SCALEOUT, sycl_reduce_scatter_scaleout_algo);
     p.env_2_type(CCL_SYCL_REDUCE_SCATTER_LL_THRESHOLD, sycl_reduce_scatter_ll_threshold);
+    p.env_2_type(CCL_SYCL_REDUCE_SCATTER_SIMPLE_THRESHOLD, sycl_reduce_scatter_simple_threshold);
 
     p.env_2_type(CCL_SYCL_ALLGATHERV_TMP_BUF, sycl_allgatherv_tmp_buf);
     p.env_2_type(CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD, sycl_allgatherv_small_threshold);
@@ -598,6 +608,7 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT, sycl_allgatherv_scaleout_algo);
     p.env_2_type(CCL_SYCL_ALLGATHERV_LL_THRESHOLD, sycl_allgatherv_ll_threshold);
     p.env_2_type(CCL_SYCL_ALLGATHERV_LL_ENABLE, sycl_allgatherv_ll_enable);
+    p.env_2_type(CCL_SYCL_ALLGATHERV_SIMPLE_THRESHOLD, sycl_allgatherv_simple_threshold);
     p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT_OVERLAP, sycl_allgatherv_scaleout_overlap);
     p.env_2_type(CCL_SYCL_ALLGATHERV_SCALEOUT_COMM_SIZE, sycl_allgatherv_scaleout_comm_size);
     p.env_2_type(CCL_SYCL_ALLGATHERV_OVERLAP_BUF_SIZE, sycl_allgatherv_overlap_buf_size);
@@ -647,6 +658,9 @@ void env_data::parse() {
     p.env_2_type(CCL_SYCL_SUB_COMMUICATOR, sycl_sub_communicator);
     p.env_2_type(CCL_SYCL_FORCE_PCIE, sycl_force_pcie);
     p.env_2_type(CCL_SYCL_LL_BUFFER_GLOBAL, sycl_ll_buffer_global);
+    p.env_2_type(CCL_SYCL_SIMPLE_SINGLE_KERNEL, sycl_simple_single_kernel);
+    p.env_2_type(CCL_SYCL_NUM_THREADS, sycl_num_threads);
+    p.env_2_type(CCL_SYCL_WORK_GROUP_SIZE, sycl_work_group_size);
 #endif // CCL_ENABLE_SYCL
 
     p.env_2_type(CCL_ALLREDUCE_NREDUCE_BUFFERING, allreduce_nreduce_buffering);
@@ -1085,6 +1099,8 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_SCALEOUT, ": ", (!sycl_allreduce_scaleout_algo.empty()) ? sycl_allreduce_scaleout_algo : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_ARC, ": ", sycl_enable_arc_allreduce);
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_LL_THRESHOLD, ": ", sycl_allreduce_ll_threshold);
+    LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_SIMPLE_THRESHOLD, ": ", sycl_allreduce_simple_threshold);
+    LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_SIMPLE_READ, ": ", sycl_allreduce_simple_read);
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_CHUNKING_THRESHOLD, ": ", sycl_allreduce_chunking_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_ALLREDUCE_LL, ": ", (!sycl_allreduce_ll_algo.empty()) ? sycl_allreduce_ll_algo : CCL_ENV_STR_NOT_SPECIFIED);
 
@@ -1094,6 +1110,7 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_REDUCE_SCATTER_SCALEOUT_THRESHOLD, ": ", sycl_reduce_scatter_scaleout_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_REDUCE_SCATTER_SCALEOUT, ": ", (!sycl_reduce_scatter_scaleout_algo.empty()) ? sycl_reduce_scatter_scaleout_algo : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO_PROFILED(CCL_SYCL_REDUCE_SCATTER_LL_THRESHOLD, ": ", sycl_reduce_scatter_ll_threshold);
+    LOG_INFO_PROFILED(CCL_SYCL_REDUCE_SCATTER_SIMPLE_THRESHOLD, ": ", sycl_reduce_scatter_simple_threshold);
 
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_TMP_BUF, ": ", sycl_allgatherv_tmp_buf);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SMALL_THRESHOLD, ": ", sycl_allgatherv_small_threshold);
@@ -1102,6 +1119,7 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SCALEOUT, ": ", (!sycl_allgatherv_scaleout_algo.empty()) ? sycl_allgatherv_scaleout_algo : CCL_ENV_STR_NOT_SPECIFIED);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_LL_THRESHOLD, ": ", sycl_allgatherv_ll_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_LL_ENABLE, ": ", sycl_allgatherv_ll_enable);
+    LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SIMPLE_THRESHOLD, ": ", sycl_allgatherv_simple_threshold);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_SCALEOUT_OVERLAP, ": ", sycl_allgatherv_scaleout_overlap);
     LOG_INFO_PROFILED(CCL_SYCL_ALLGATHERV_CHUNKING_THRESHOLD, ": ", sycl_allgatherv_chunking_threshold);
 
@@ -1145,6 +1163,9 @@ void env_data::print(int rank, bool is_profile_mode, bool is_mt_enabled) {
     LOG_INFO_PROFILED(CCL_SYCL_SUB_COMMUICATOR, ": ", sycl_sub_communicator);
     LOG_INFO_PROFILED(CCL_SYCL_FORCE_PCIE, ": ", sycl_force_pcie);
     LOG_INFO_PROFILED(CCL_SYCL_LL_BUFFER_GLOBAL, ": ", sycl_ll_buffer_global);
+    LOG_INFO_PROFILED(CCL_SYCL_SIMPLE_SINGLE_KERNEL, ": ", sycl_simple_single_kernel);
+    LOG_INFO_PROFILED(CCL_SYCL_NUM_THREADS, ": ", sycl_num_threads);
+    LOG_INFO_PROFILED(CCL_SYCL_WORK_GROUP_SIZE, ": ", sycl_work_group_size);
 #endif // CCL_ENABLE_SYCL
 
     LOG_INFO_PROFILED(CCL_ALLREDUCE_NREDUCE_BUFFERING, ": ", allreduce_nreduce_buffering);

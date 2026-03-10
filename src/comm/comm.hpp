@@ -648,6 +648,14 @@ public:
     void reset(int rank, int size);
 
 #ifdef CCL_ENABLE_SYCL
+    bool use_remote_atomics() const {
+        return m_barrier_data.use_remote_atomics();
+    }
+
+    void set_remote_atomics(bool use_remote_atomics) {
+        m_barrier_data.set_remote_atomics(use_remote_atomics);
+    }
+
     ccl_comm_barrier_data barrier_data() const {
         return m_barrier_data;
     }
@@ -662,6 +670,15 @@ public:
                           size_t* count) {
         m_barrier_data.set_remote_ptrs(ptrs0, ptrs1);
         m_barrier_data.set_count_gpu(count);
+    }
+
+    ccl_comm_flag_data flag_data() const {
+        return m_flag_data;
+    }
+
+    void set_flag_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs, size_t* count) {
+        m_flag_data.set_remote_ptrs(ptrs);
+        m_flag_data.set_count(count);
     }
 
     void* get_tmp_buf(int idx) const {
@@ -807,6 +824,7 @@ private:
     ccl_double_tree m_dtree;
 #ifdef CCL_ENABLE_SYCL
     ccl_comm_barrier_data m_barrier_data;
+    ccl_comm_flag_data m_flag_data;
     ccl_tmp_bufs m_tmp_buf;
     ccl_large_tmp_bufs m_large_tmp_buf{};
     ccl_scaleout_host_bufs m_scaleout_host_bufs;
@@ -1109,6 +1127,14 @@ public:
     }
 
 #ifdef CCL_ENABLE_SYCL
+    bool use_remote_atomics() const {
+        return comm_impl->use_remote_atomics();
+    }
+
+    void set_remote_atomics(bool use_remote_atomics) {
+        comm_impl->set_remote_atomics(use_remote_atomics);
+    }
+
     ccl_comm_barrier_data barrier_data() const {
         return comm_impl->barrier_data();
     }
@@ -1121,6 +1147,14 @@ public:
                           std::array<size_t*, MAX_NODE_RANKS> ptrs1,
                           size_t* count) {
         comm_impl->set_barrier_ptrs(ptrs0, ptrs1, count);
+    }
+
+    ccl_comm_flag_data flag_data() const {
+        return comm_impl->flag_data();
+    }
+
+    void set_flag_ptrs(std::array<size_t*, MAX_NODE_RANKS> ptrs, size_t* count) {
+        comm_impl->set_flag_ptrs(ptrs, count);
     }
 
     void allocate_buffers(sycl::queue& q, bool tmp_in_device, bool umf_enable = false) {

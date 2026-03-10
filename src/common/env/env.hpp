@@ -229,6 +229,8 @@ public:
     std::string sycl_allreduce_scaleout_algo;
     bool sycl_enable_arc_allreduce;
     size_t sycl_allreduce_ll_threshold;
+    size_t sycl_allreduce_simple_threshold;
+    bool sycl_allreduce_simple_read;
     size_t sycl_allreduce_chunking_threshold;
     std::string sycl_allreduce_ll_algo;
 
@@ -238,6 +240,7 @@ public:
     size_t sycl_reduce_scatter_scaleout_threshold;
     std::string sycl_reduce_scatter_scaleout_algo;
     size_t sycl_reduce_scatter_ll_threshold;
+    size_t sycl_reduce_scatter_simple_threshold;
 
     bool sycl_allgatherv_tmp_buf;
     size_t sycl_allgatherv_small_threshold;
@@ -246,6 +249,7 @@ public:
     std::string sycl_allgatherv_scaleout_algo;
     size_t sycl_allgatherv_ll_threshold;
     bool sycl_allgatherv_ll_enable;
+    size_t sycl_allgatherv_simple_threshold;
     bool sycl_allgatherv_scaleout_overlap;
     size_t sycl_allgatherv_scaleout_comm_size;
     size_t sycl_allgatherv_overlap_buf_size;
@@ -295,6 +299,9 @@ public:
     ccl::utils::alloc_mode sycl_scaleout_buf_alloc_mode;
     bool sycl_pt2pt_read;
     bool sycl_pt2pt_enable;
+    bool sycl_simple_single_kernel;
+    size_t sycl_num_threads;
+    size_t sycl_work_group_size;
 #endif // CCL_ENABLE_SYCL
 
     bool allreduce_nreduce_buffering;

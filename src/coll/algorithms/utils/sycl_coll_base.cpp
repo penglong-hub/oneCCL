@@ -15,7 +15,7 @@ static ccl_kernel_barrier_data kernel_barrier_data;
 static ccl_kernel_barrier_data thread_kernel_barrier_data;
 
 // three tmp buffers - 1: work_buf, 2: tmp_send_buf, 3: tmp_recv_buf
-constexpr int tmp_bufs_count = 3;
+constexpr int tmp_bufs_count = ccl_large_tmp_bufs::buf_count;
 // tmp_bufs are used as work buf and to copy input/output
 static std::array<void *, tmp_bufs_count> tmp_bufs;
 
@@ -265,9 +265,14 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
     sycl::queue q = global_stream->get_native_stream();
 
+    bool is_arc = is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()));
+
     // if communicator is used for first time then do ipc exchage
     // to get remote ptrs used for barrier counting and remote tmp bufs
     if (!bd.is_set()) {
+        // set atomics capability, this does not seem to work on CI machine
+        node_comm->set_remote_atomics(node_comm->get_topo_manager().has_p2p_atomics());
+
         std::shared_ptr<ccl_comm> numa_comm = comm->get_numa_comm();
         std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
         std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
@@ -279,9 +284,19 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
         sycl::queue q = global_stream->get_native_stream();
         sycl::queue q_worker(q.get_context(), q.get_device());
 
-        // alloc sync pointers to be used for global comm_barrier across ranks
+        // alloc sync pointers to be used for global comm_barrier
+        // and p2p_barrier across ranks.
+        // each comm_barrier requires maxcimum of node_comm->size()
+        // long integer in case remote atomics is not supported.
+        // and there is num_slots of this, on top of that each
+        // subcomm also have a comm_barrier.
+        // Following comm_barrier is the flag data for p2p_barrier.
+        // It has only one long integer with a numer of slots, and
+        // for each subcomm.
         constexpr int num_slots = ccl_comm_barrier_data::slots;
-        const size_t ptr_count = num_slots * sub_comms.size();
+        const size_t ptr_count_comm = node_comm->size() * num_slots;
+        const size_t ptr_count_flag = ccl_comm_flag_data::slots * sub_comms.size();
+        const size_t ptr_count = ptr_count_comm * sub_comms.size() + ptr_count_flag;
         size_t *ptrs0;
 #ifdef CCL_ENABLE_UMF
         if (ccl::global_data::env().umf_enable && node_comm->get_topo_manager().has_p2p_access()) {
@@ -314,23 +329,21 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
         std::vector<void *> ipc_ptrs;
         for (int i = 0; i < sub_comms.size(); i++) {
-            ipc_ptrs.push_back(ptrs0 + i * num_slots);
+            ipc_ptrs.push_back(ptrs0 + i * ptr_count_comm);
         }
         for (int i = 0; i < sub_comms.size(); i++) {
-            ipc_ptrs.push_back(ptrs1 + i * num_slots);
+            ipc_ptrs.push_back(ptrs1 + i * ptr_count_comm);
+        }
+        size_t *ptrs_flag = ptrs1 + ptr_count_comm * sub_comms.size();
+        for (int i = 0; i < sub_comms.size(); i++) {
+            ipc_ptrs.push_back(ptrs_flag + i * ccl_comm_flag_data::slots);
         }
 
-        bool is_arc = is_arc_card(ccl::ze::get_device_family(global_stream->get_ze_device()));
         // do one time initializations
         if (is_initial_invocation) {
             is_initial_invocation = false;
 
             create_copy_engine_queues(q);
-
-            if (is_arc) {
-                //avoid using atomics: not supported for Arc
-                ccl::global_data::env().sycl_ccl_barrier = 1;
-            }
 
             // allocate sync_ptrs for local kernel barrier
             size_t *sync_ptrs;
@@ -357,19 +370,27 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             //set up temp buf to be used for large collectives
             // WA : use smaller tmp buffer for client GPUs
-            if (is_arc && ccl::global_data::env().sycl_tmp_buf_size == 3 * 128 * 1024 * 1024) {
+            if (is_arc &&
+                ccl::global_data::env().sycl_tmp_buf_size == tmp_bufs_count * 128 * 1024 * 1024) {
                 ccl::global_data::env().sycl_tmp_buf_size =
                     tmp_bufs_count * calculate_ll_buf_size(q);
                 LOG_DEBUG("Allocate LL ring buffer of size: ",
                           ccl::global_data::env().sycl_tmp_buf_size);
             }
-            const size_t tmp_buf_size = ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count;
+            const size_t tmp_buf_size =
+                ccl::global_data::env().sycl_tmp_buf_size / tmp_bufs_count / 4096 * 4096;
+            // make sure sycl_tmp_buf_size can be divided by buf_count
+            ccl::global_data::env().sycl_tmp_buf_size = tmp_buf_size * tmp_bufs_count;
             const size_t tmp_buf_size_per_rank_orig =
                 tmp_buf_size / ccl::global_data::get().get_local_proc_count();
 
             // adjust tmp_buf_size_per_rank to align in all ranks
             const size_t align_bytes = ccl::global_data::env().kernel_mem_align;
             tmp_buf_size_per_rank = (tmp_buf_size_per_rank_orig / align_bytes) * align_bytes;
+            LOG_DEBUG("Adjusted large temp buf size: ",
+                      ccl::global_data::env().sycl_tmp_buf_size,
+                      ", tmp_buf_size_per_rank: ",
+                      tmp_buf_size_per_rank);
 
             char *tmp_buf;
 #ifdef CCL_ENABLE_UMF
@@ -434,11 +455,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             // add comm_barrier sync pointers to each communicator
             size_t sub_comms_size = sub_comms.size();
-            size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
+            size_t *counter = sycl::malloc_device<size_t>(sub_comms_size * 2, q);
             q.fill((void *)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
+            size_t *counter_flag = counter + sub_comms_size;
+            q.fill(counter_flag, static_cast<size_t>(ccl_comm_flag_data::slots - 1), sub_comms_size)
+                .wait();
             for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
                 size_t ptrs0_idx = i;
                 size_t ptrs1_idx = j;
+                size_t ptrs2_idx = j + sub_comms_size;
                 auto remote_ptrs0 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
                                                                          ptrs0_idx,
                                                                          ipc_ptrs[ptrs0_idx],
@@ -453,7 +478,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                                                                          q_worker,
                                                                          q.get_device(),
                                                                          1);
+                auto remote_ptrs2 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
+                                                                         ptrs2_idx,
+                                                                         ipc_ptrs[ptrs2_idx],
+                                                                         ipc_handle_map,
+                                                                         q_worker,
+                                                                         q.get_device(),
+                                                                         1);
                 sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
+                sub_comms[i]->set_flag_ptrs(remote_ptrs2, counter_flag + i);
             }
 
             // get ipc pointers for small tmp buffers and add them to node_comm
@@ -541,11 +574,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
 
             // add comm_barrier sync pointers to each communicator
             size_t sub_comms_size = sub_comms.size();
-            size_t *counter = sycl::malloc_device<size_t>(sub_comms_size, q);
+            size_t *counter = sycl::malloc_device<size_t>(sub_comms_size * 2, q);
             q.fill((void *)counter, static_cast<size_t>(num_slots - 1), sub_comms_size).wait();
+            size_t *counter_flag = counter + sub_comms_size;
+            q.fill(counter_flag, static_cast<size_t>(ccl_comm_flag_data::slots - 1), sub_comms_size)
+                .wait();
             for (size_t i = 0, j = sub_comms_size; i < sub_comms.size(); i++, j++) {
                 size_t ptrs0_idx = i;
                 size_t ptrs1_idx = j;
+                size_t ptrs2_idx = j + sub_comms_size;
                 auto remote_ptrs0 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
                                                                          ptrs0_idx,
                                                                          ipc_ptrs[ptrs0_idx],
@@ -560,7 +597,15 @@ void coll_init(ccl_comm *comm, ccl_stream *global_stream) {
                                                                          q_worker,
                                                                          1,
                                                                          false /* to_cache */);
+                auto remote_ptrs2 = get_ipc_ptrs<size_t, MAX_NODE_RANKS>(sub_comms[i],
+                                                                         ptrs2_idx,
+                                                                         ipc_ptrs[ptrs2_idx],
+                                                                         sched,
+                                                                         q_worker,
+                                                                         1,
+                                                                         false /* to_cache */);
                 sub_comms[i]->set_barrier_ptrs(remote_ptrs0, remote_ptrs1, counter + i);
+                sub_comms[i]->set_flag_ptrs(remote_ptrs2, counter_flag + i);
             }
             // get ipc pointers for small tmp buffers and add them to node_comm
             for (size_t i = 0, j = small_buf_ipc_idx; i < ccl_tmp_bufs::buf_count; i++, j++) {
@@ -670,6 +715,9 @@ void coll_initExt(ccl_comm *comm,
     // if communicator is used for the first time then do ipc exchange
     // to get remote pointers used for barrier counting and remote tmp bufs
     if (!bd.is_set()) {
+        // set atomics capability
+        node_comm->set_remote_atomics(node_comm->get_topo_manager().has_p2p_atomics());
+
         std::shared_ptr<ccl_comm> even_comm = comm->get_even_comm();
         std::shared_ptr<ccl_comm> pair_comm = comm->get_pair_comm();
         std::vector<std::shared_ptr<ccl_comm>> sub_comms{ node_comm, even_comm, pair_comm };
@@ -724,11 +772,6 @@ void coll_initExt(ccl_comm *comm,
         // do one-time initializations
         if (is_thread_initial_invocation) {
             is_thread_initial_invocation = false;
-
-            if (is_arc) {
-                //avoid using atomics: not supported for Arc
-                ccl::global_data::env().sycl_ccl_barrier = 1;
-            }
 
             // allocate sync_ptrs for local kernel barrier
             size_t *sync_ptrs;
@@ -992,6 +1035,34 @@ std::vector<sycl::event> get_sycl_events(const ccl::vector_class<ccl::event> &de
         }
     }
     return ret;
+}
+
+// invoke the point to point communication barrier kernel
+sycl::event invoke_p2p_barrier(const std::shared_ptr<ccl_comm> comm,
+                               sycl::queue q,
+                               const std::vector<sycl::event> &dep_events,
+                               bool use_cpu) {
+    sycl::event e;
+    if (use_cpu) {
+        // host code path uses mpi_comm_barrier rather than point to point
+        e = q.submit([=](sycl::handler &h) {
+            h.depends_on(dep_events);
+            h.host_task([comm]() {
+                comm_barrier(comm);
+            });
+        });
+    }
+    else {
+        ccl_comm_flag_data flag_data = comm->flag_data();
+        e = q.submit([=](sycl::handler &h) {
+            h.depends_on(dep_events);
+            h.parallel_for(
+                sycl::nd_range<1>(MAX_NODE_RANKS, MAX_NODE_RANKS),
+                [=](sycl::nd_item<1> it)
+                    [[sycl::reqd_sub_group_size(16)]] { p2p_barrier(flag_data, it); });
+        });
+    }
+    return e;
 }
 
 int get_num_lce() {
