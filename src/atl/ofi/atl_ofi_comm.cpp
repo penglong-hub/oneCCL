@@ -322,6 +322,7 @@ atl_status_t atl_ofi_comm::allreduce(size_t ep_idx,
     CCL_THROW_IF_NOT(tmp_buf, "malloc failed");
 
     size_t pof2_size_t = ccl::utils::pof2(size);
+    // coverity fix: overflowed constant
     CCL_THROW_IF_NOT(pof2_size_t <= static_cast<size_t>(std::numeric_limits<int>::max()),
                      "pof2 value exceeds int range");
     int pof2 = static_cast<int>(pof2_size_t);
@@ -499,6 +500,7 @@ atl_status_t atl_ofi_comm::reduce_scatter(size_t ep_idx,
     size_t *newcnts = NULL, *newdisps = NULL;
     void *tmp_recvbuf = NULL, *tmp_results = NULL;
     int mask, dst, pof2, rem;
+    size_t pof2_size_t;
     int newdst, send_idx, recv_idx, last_idx;
     int newrank;
     int dsize = get_atl_datatype_size(dtype);
@@ -547,7 +549,11 @@ atl_status_t atl_ofi_comm::reduce_scatter(size_t ep_idx,
         memcpy(tmp_results, recv_buf, total_size);
     }
 
-    pof2 = ccl::utils::pof2(size);
+    pof2_size_t = ccl::utils::pof2(size);
+    // coverity fix: overflowed constant
+    CCL_THROW_IF_NOT(pof2_size_t <= static_cast<size_t>(std::numeric_limits<int>::max()),
+                     "pof2 value exceeds int range");
+    pof2 = static_cast<int>(pof2_size_t);
     rem = size - pof2;
 
     if (rank < 2 * rem) {
