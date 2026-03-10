@@ -11,13 +11,20 @@
 namespace ccl {
 namespace ze {
 
-enum class ipc_exchange_mode : int { sockets, drmfd, pidfd, none };
+enum class ipc_exchange_mode : int { sockets, drmfd, pidfd,
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    pcie_switch,
+#endif // CCL_ENABLE_PCIE_SWITCH
+    none };
 static std::map<ipc_exchange_mode, std::string> ipc_exchange_names = {
     std::make_pair(ipc_exchange_mode::sockets, "sockets"),
 #ifdef CCL_ENABLE_DRM
     std::make_pair(ipc_exchange_mode::drmfd, "drmfd"),
 #endif // CCL_ENABLE_DRM
     std::make_pair(ipc_exchange_mode::pidfd, "pidfd"),
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    std::make_pair(ipc_exchange_mode::pcie_switch, "pcie_switch"),
+#endif // CCL_ENABLE_PCIE_SWITCH
     std::make_pair(ipc_exchange_mode::none, "none"),
 };
 

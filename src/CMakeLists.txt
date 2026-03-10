@@ -384,6 +384,17 @@ list(APPEND SRC_LINK_LIBS
      ${HWLOC_LIB_DIR}/libhwloc.a
      ${ITT_LIB_DIR}/libittnotify.a)
 
+
+if (ENABLE_PCIE_SWITCH)
+    set(SRC_C_FLAGS "${SRC_C_FLAGS} -DCCL_ENABLE_PCIE_SWITCH")
+    set(SRC_CXX_FLAGS "${SRC_CXX_FLAGS} -DCCL_ENABLE_PCIE_SWITCH")
+    list(APPEND SRC_INCLUDE_DIRS
+         ${PCIE_SWITCH_ROOT}/umd/bmemlink/include
+         ${PCIE_SWITCH_ROOT}/umd/vmem/include)
+    list(APPEND SRC_LINK_LIBS
+         ${PCIE_SWITCH_ROOT}/umd/bmemlink/libbmemlink.a
+         ${PCIE_SWITCH_ROOT}/umd/vmem/libvmem.a)
+endif()
 if (ENABLE_MPI)
     set(SRC_C_FLAGS "${SRC_C_FLAGS} -DCCL_ENABLE_MPI")
     set(SRC_CXX_FLAGS "${SRC_CXX_FLAGS} -DCCL_ENABLE_MPI")

@@ -636,6 +636,11 @@ void ccl_comm::init_ipc_exchange_mode(std::shared_ptr<ccl_comm> comm) {
             LOG_DEBUG("drmfd exchange mode is verified successfully");
         }
 #endif // CCL_ENABLE_DRM
+#ifdef CCL_ENABLE_PCIE_SWITCH
+        else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pcie_switch) {
+            LOG_DEBUG("pcie_switch exchange mode is verified successfully");
+        }
+#endif // CCL_ENABLE_PCIE_SWITCH
         else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::none) {
             ccl::global_data::env().ze_ipc_exchange = ccl::ze::ipc_exchange_mode::none;
             LOG_DEBUG("auto ipc mode is selected");
