@@ -894,11 +894,10 @@ public:
         const size_t l_rank = comm_rank;
         auto attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
         if (l_rank == 0) {
-            return ccl::send(
-                send_buf, count, ccl::datatype::int32, 1, comm, stream, attr, deps);
-        } else if (l_rank == 1) {
-            return ccl::recv(
-                recv_buf, count, ccl::datatype::int32, 0, comm, stream, attr, deps);
+            return ccl::send(send_buf, count, ccl::datatype::int32, 1, comm, stream, attr, deps);
+        }
+        else if (l_rank == 1) {
+            return ccl::recv(recv_buf, count, ccl::datatype::int32, 0, comm, stream, attr, deps);
         }
 
         // else: the rank does not participate, return empty event

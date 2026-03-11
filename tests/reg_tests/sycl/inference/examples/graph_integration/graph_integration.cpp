@@ -116,8 +116,7 @@ void run_regular_tests() {
         msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
     TestInstanceBroadcast test_broadcast(
         msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
-    TestInstancePt2Pt test_pt2pt(
-        msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
+    TestInstancePt2Pt test_pt2pt(msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
 
     for (size_t i = 0; i < iterations; ++i) {
         test_allreduce.reinit(msg_size);
