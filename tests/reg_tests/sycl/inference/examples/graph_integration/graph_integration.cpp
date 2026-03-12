@@ -7,8 +7,6 @@
 #include <sycl/sycl.hpp>
 #include "oneapi/ccl.hpp"
 
-#include "ze_api.h"
-
 static void mpi_finalize() {
     int is_finalized = 0;
     MPI_Finalized(&is_finalized);

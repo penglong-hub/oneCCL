@@ -286,8 +286,7 @@ int main(int argc, char *argv[]) {
     // Run alltoall tests
     int ret = 0;
     //Front canary offset, now unimplement rt front unaligment , so default set 0
-    // std::vector<size_t> offsets{ 0, sizeof(int32_t), 1, 2, 3, 4, 5, 6, 7, 8 };
-    std::vector<size_t> offsets{ 0, sizeof(uint32_t), 4, 8 };
+    std::vector<size_t> offsets{ 0, sizeof(int32_t), 1, 2, 3, 4, 5, 6, 7, 8 };
     // alltoall elment count
     std::vector<size_t> element_counts{ 1,  3,  5,  7,  8,  15,   16,   31,   32,    56,
                                         57, 58, 59, 63, 64, 4095, 4096, 4097, 10240, 10241 };
