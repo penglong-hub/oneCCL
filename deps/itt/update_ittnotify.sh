@@ -5,7 +5,7 @@
 # any incompatibility issues
 
 repo=https://github.com/intel/ittapi.git
-tag="v3.26.3"
+tag="v3.26.7"
 
 install_path_root=`pwd`
 
