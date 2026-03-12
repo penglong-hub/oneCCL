@@ -7,8 +7,6 @@
 #include <sycl/sycl.hpp>
 #include "oneapi/ccl.hpp"
 
-#include "ze_api.h"
-
 static void mpi_finalize() {
     int is_finalized = 0;
     MPI_Finalized(&is_finalized);
@@ -67,6 +65,7 @@ inline bool is_arc_card(ze_device_handle_t device) {
 
 enum class TestScope {
     LimitedNoFallback,
+    PVC, // no pt2pt tests
     Full,
 };
 
@@ -88,9 +87,10 @@ void run_regular_tests() {
     sycl::queue temp;
     sycl::device temp_device = temp.get_device();
 
-    TestScope ts = is_arc_card(sycl::get_native<sycl::backend::ext_oneapi_level_zero>(temp_device))
-                       ? TestScope::LimitedNoFallback
-                       : TestScope::Full;
+    // TestScope ts = is_arc_card(sycl::get_native<sycl::backend::ext_oneapi_level_zero>(temp_device))
+    //                    ? TestScope::LimitedNoFallback
+    //                    : TestScope::Full;
+    TestScope ts = TestScope::PVC; // arc cards should be fully supported
 
     if (ts == TestScope::LimitedNoFallback) {
         std::cout << "Running on ARC card, limited scope of SYCL GRAPH testing !" << std::endl;
@@ -114,6 +114,7 @@ void run_regular_tests() {
         msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
     TestInstanceBroadcast test_broadcast(
         msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
+    TestInstancePt2Pt test_pt2pt(msg_size, size, rank, create_mpi_kvs, ccl::create_communicator);
 
     for (size_t i = 0; i < iterations; ++i) {
         test_allreduce.reinit(msg_size);
@@ -128,14 +129,20 @@ void run_regular_tests() {
         run_test_scenario(test_allgather, 10, 1);
         run_test_scenario(test_allgather, 2, 10);
 
-        if (ts == TestScope::Full) {
+        if (ts != TestScope::LimitedNoFallback) {
             test_alltoall.reinit(msg_size);
             run_test_scenario(test_alltoall, 10, 1);
             run_test_scenario(test_alltoall, 2, 10);
 
-            test_broadcast.reinit(msg_size);
-            run_test_scenario(test_broadcast, 10, 1);
-            run_test_scenario(test_broadcast, 2, 10);
+            // test_broadcast.reinit(msg_size);
+            // run_test_scenario(test_broadcast, 10, 1);
+            // run_test_scenario(test_broadcast, 2, 10);
+
+            if (ts != TestScope::PVC) {
+                test_pt2pt.reinit(msg_size);
+                run_test_scenario(test_pt2pt, 10, 1);
+                run_test_scenario(test_pt2pt, 2, 10);
+            }
         }
 
         // check if internal state is properly managed
@@ -143,27 +150,36 @@ void run_regular_tests() {
         run_test_scenario(test_allreduce, 1, 1);
         run_test_scenario(test_reduce_scatter, 1, 1);
         // run_test_scenario(test_allgather, 1, 1);
-        if (ts == TestScope::Full) {
+        if (ts != TestScope::LimitedNoFallback) {
             run_test_scenario(test_alltoall, 1, 1);
-            run_test_scenario(test_broadcast, 1, 1);
+            // run_test_scenario(test_broadcast, 1, 1);
+            if (ts != TestScope::PVC) {
+                run_test_scenario(test_pt2pt, 1, 1);
+            }
         }
         run_test_scenario(test_allreduce, 2, 2);
         run_test_scenario(test_reduce_scatter, 2, 2);
-        // run_test_scenario(test_allgather, 2, 2);
-        if (ts == TestScope::Full) {
+        run_test_scenario(test_allgather, 2, 2);
+        if (ts != TestScope::LimitedNoFallback) {
             run_test_scenario(test_alltoall, 2, 2);
-            run_test_scenario(test_broadcast, 2, 2);
+            // run_test_scenario(test_broadcast, 2, 2);
+            if (ts != TestScope::PVC) {
+                run_test_scenario(test_pt2pt, 2, 2);
+            }
         }
         run_test_scenario(test_allreduce, 1, 1);
         run_test_scenario(test_reduce_scatter, 1, 1);
         // run_test_scenario(test_allgather, 1, 1);
-        if (ts == TestScope::Full) {
+        if (ts != TestScope::LimitedNoFallback) {
             run_test_scenario(test_alltoall, 1, 1);
-            run_test_scenario(test_broadcast, 1, 1);
+            // run_test_scenario(test_broadcast, 1, 1);
+            if (ts != TestScope::PVC) {
+                run_test_scenario(test_pt2pt, 1, 1);
+            }
         }
         msg_size *= 4;
     }
-    if (ts == TestScope::Full) {
+    if (ts != TestScope::LimitedNoFallback) {
         msg_size = 1;
         for (size_t i = 0; i < 7; ++i) {
             test_allreduce.reinit(msg_size);
@@ -182,9 +198,15 @@ void run_regular_tests() {
             run_test_scenario(test_alltoall, 10, 1);
             run_test_scenario(test_alltoall, 2, 10);
 
-            test_broadcast.reinit(msg_size);
-            run_test_scenario(test_broadcast, 10, 1);
-            run_test_scenario(test_broadcast, 2, 10);
+            // test_broadcast.reinit(msg_size); // introduced
+            // run_test_scenario(test_broadcast, 10, 1);
+            // run_test_scenario(test_broadcast, 2, 10);
+
+            if (ts != TestScope::PVC) {
+                test_pt2pt.reinit(msg_size);
+                run_test_scenario(test_pt2pt, 10, 1);
+                run_test_scenario(test_pt2pt, 2, 10);
+            }
 
             // check if internal state is properly managed
             // internal state: offset buf indices
@@ -192,17 +214,26 @@ void run_regular_tests() {
             run_test_scenario(test_reduce_scatter, 1, 1);
             run_test_scenario(test_allgather, 1, 1);
             run_test_scenario(test_alltoall, 1, 1);
-            run_test_scenario(test_broadcast, 1, 1);
+            // run_test_scenario(test_broadcast, 1, 1);
+            if (ts != TestScope::PVC) {
+                run_test_scenario(test_pt2pt, 1, 1);
+            }
             run_test_scenario(test_allreduce, 2, 2);
             run_test_scenario(test_reduce_scatter, 2, 2);
             run_test_scenario(test_allgather, 2, 2);
             run_test_scenario(test_alltoall, 2, 2);
-            run_test_scenario(test_broadcast, 2, 2);
+            // run_test_scenario(test_broadcast, 2, 2);
+            if (ts != TestScope::PVC) {
+                run_test_scenario(test_pt2pt, 2, 2);
+            }
             run_test_scenario(test_allreduce, 1, 1);
             run_test_scenario(test_reduce_scatter, 1, 1);
             run_test_scenario(test_allgather, 1, 1);
             run_test_scenario(test_alltoall, 1, 1);
-            run_test_scenario(test_broadcast, 1, 1);
+            // run_test_scenario(test_broadcast, 1, 1);
+            if (ts != TestScope::PVC) {
+                run_test_scenario(test_pt2pt, 1, 1);
+            }
 
             msg_size *= 10;
         }

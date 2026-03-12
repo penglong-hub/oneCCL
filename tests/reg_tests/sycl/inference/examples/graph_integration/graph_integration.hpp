@@ -834,6 +834,140 @@ public:
     }
 };
 
+class TestInstancePt2Pt : public TestInstance {
+public:
+    TestInstancePt2Pt(size_t count,
+                      size_t comm_size,
+                      size_t comm_rank,
+                      create_kvs_function create_kvs,
+                      create_comm_function create_comm = ccl::create_communicator)
+            : TestInstance(std::string("pt2pt"),
+                           count,
+                           count,
+                           count,
+                           comm_size,
+                           comm_rank,
+                           create_kvs,
+                           create_comm) {}
+
+    void init_clear_buffers() {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t captured_count = this->count;
+
+        q.submit([&](auto& h) {
+            h.parallel_for(count, [=](auto id) {
+                recv_buf[id] = -3;
+                send_buf[id] = -2;
+            });
+        });
+        std::cout << "clear init requested" << std::endl;
+        q.wait_and_throw();
+        std::cout << "clear init completed" << std::endl;
+    }
+
+    std::vector<ccl::event> pre_run(const std::vector<ccl::event>& deps) {
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t l_rank = comm_rank;
+
+        auto e = q.submit([&](auto& h) {
+            h.depends_on(get_sycl_events(deps));
+            h.parallel_for(count, [=](auto id) {
+                // rank 0:  [1, 2, 3, 4]
+                // rank 1:  [2, 3, 4, 5]
+                // rank 2:  [3, 4, 5, 6]
+                // rank 3:  [4, 5, 6, 7]
+                // broadcasted - rank 1:
+                //          [2, 3, 4, 5]
+                send_buf[id] = l_rank + id + 1;
+                recv_buf[id] = -1;
+            });
+        });
+
+        std::vector<ccl::event> ret;
+        ret.push_back(ccl::event::create_from_native(e));
+
+        return ret;
+    }
+    ccl::event run_test(const std::vector<ccl::event>& deps) {
+        const size_t l_rank = comm_rank;
+        auto attr = ccl::create_operation_attr<ccl::pt2pt_attr>();
+        if (l_rank == 0) {
+            return ccl::send(send_buf, count, ccl::datatype::int32, 1, comm, stream, attr, deps);
+        }
+        else if (l_rank == 1) {
+            return ccl::recv(recv_buf, count, ccl::datatype::int32, 0, comm, stream, attr, deps);
+        }
+
+        // else: the rank does not participate, return empty event
+        return ccl::event();
+    }
+
+    void check_test() {
+        const size_t captured_count = this->count;
+
+        int* send_buf = this->send_buf;
+        int* recv_buf = this->recv_buf;
+        const size_t l_rank = comm_rank;
+        const size_t l_size = comm_size;
+
+        /* open recv_buf and check its correctness on the device side */
+        sycl::buffer<int> check_buf(count);
+        sycl::buffer<int> rbuf(count);
+        sycl::buffer<int> sbuf(count);
+
+        int c_rank = comm_rank;
+        std::cout << "check_test: submitting, count: " << count << std::endl;
+        q.submit([&](auto& h) {
+            sycl::accessor check_buf_acc(check_buf, h, sycl::write_only);
+            sycl::accessor rbuf_acc(rbuf, h, sycl::write_only);
+            sycl::accessor sbuf_acc(sbuf, h, sycl::write_only);
+            h.parallel_for(count, [=](auto id) {
+                rbuf_acc[id] = recv_buf[id];
+                sbuf_acc[id] = send_buf[id];
+                int expected = static_cast<int>(id) + 1;
+                if (l_rank == 1 && recv_buf[id] != expected) {
+                    check_buf_acc[id] = -1;
+                }
+                else {
+                    check_buf_acc[id] = 0;
+                }
+            });
+        });
+
+        std::cout << "check_test: waiting" << std::endl;
+        q.wait();
+        std::cout << "check_test: waited" << std::endl;
+
+        /* print out the result of the test on the host side */
+        {
+            size_t i;
+            sycl::host_accessor check_buf_acc(check_buf, sycl::read_only);
+            sycl::host_accessor rbuf_acc(rbuf, sycl::read_only);
+            sycl::host_accessor sbuf_acc(sbuf, sycl::read_only);
+            bool passed = true;
+            for (i = 0; i < count; i++) {
+                if (check_buf_acc[i] == -1) {
+                    int expected = static_cast<int>(i) + 2;
+                    std::cout << "FAILED\n";
+                    std::cout << "i, sbuf[i], rbuf[i], check_buf_acc[i], expected: " << i << ", "
+                              << sbuf_acc[i] << ", " << rbuf_acc[i] << ", " << check_buf_acc[i]
+                              << ", " << expected << std::endl;
+                    passed = false;
+                    break;
+                }
+            }
+            if (passed) {
+                std::cout << "PASSED\n";
+            }
+        }
+    }
+    void reinit(size_t new_count) {
+        TestInstance::reinit(new_count, new_count, new_count);
+    }
+};
+
 // test runner code ------------------------------------------
 
 static void run_test_scenario(TestInstance& test_instance,
