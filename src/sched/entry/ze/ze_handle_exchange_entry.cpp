@@ -67,7 +67,10 @@ ze_handle_exchange_entry::ze_handle_exchange_entry(
         local_bdf.fn = static_cast<uint8_t>(pci_props.address.function);
         bmemlink_set_local_device(bml_ctx, &local_bdf);
 
-        // Register all visible GPUs as peers (UUID → local BDF)
+        // Register all visible GPUs as peers (UUID → local BDF).
+        // Same-node peers hit this registry in pin_remote (level 1 fallback).
+        // Cross-node peers miss here and fall through to the vFE route table
+        // (level 2 fallback: BMEMLINK_VFE_ROUTES env var or real Astera vFE).
         uint32_t driver_count = 0;
         ZE_CALL(zeDriverGet, (&driver_count, nullptr));
         std::vector<ze_driver_handle_t> drivers(driver_count);
