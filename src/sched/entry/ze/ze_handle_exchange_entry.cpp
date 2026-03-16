@@ -637,60 +637,48 @@ int ze_handle_exchange_entry::sockets_mode_exchange() {
 
 #ifdef CCL_ENABLE_PCIE_SWITCH
 void ze_handle_exchange_entry::pcie_switch_mode_exchange() {
-    // Step 1: allgather fixed-size payloads (metadata)
-    std::vector<payload_t> local_payloads(in_buffers.size());
-    for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
-        payload_t payload{};
-        fill_payload(payload, buf_idx);
-        local_payloads[buf_idx] = payload;
-    }
+    // Combined payload: metadata + bmemlink handle per buffer (single allgather)
+    struct pcie_switch_combined_t {
+        payload_t payload;
+        bmemlink_handle_t bml_handle;
+    };
 
-    std::vector<payload_t> all_payloads(comm_size * in_buffers.size());
-    if (!(ccl::utils::allgather(comm->get_atl_comm(),
-                                local_payloads.data(),
-                                all_payloads.data(),
-                                sizeof(payload_t) * in_buffers.size()))) {
-        CCL_THROW("pcie_switch: allgather payloads failed");
-    }
+    size_t buf_count = in_buffers.size();
 
-    // Step 2: allgather opaque bmemlink handles (fixed 32 bytes per buffer)
-    size_t per_rank_bytes = sizeof(bmemlink_handle_t) * in_buffers.size();
-
-    std::vector<uint8_t> local_handles_buf(per_rank_bytes, 0);
-    for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
+    // Pack local data
+    std::vector<pcie_switch_combined_t> local_combined(buf_count);
+    for (size_t buf_idx = 0; buf_idx < buf_count; buf_idx++) {
+        fill_payload(local_combined[buf_idx].payload, buf_idx);
+        memset(&local_combined[buf_idx].bml_handle, 0, sizeof(bmemlink_handle_t));
         if (buf_idx < pcie_switch_handles.size()) {
-            memcpy(local_handles_buf.data() + buf_idx * sizeof(bmemlink_handle_t),
-                   &pcie_switch_handles[buf_idx],
-                   sizeof(bmemlink_handle_t));
+            local_combined[buf_idx].bml_handle = pcie_switch_handles[buf_idx];
         }
     }
 
-    std::vector<uint8_t> all_handles_buf(comm_size * per_rank_bytes, 0);
+    // Single allgather: exchange both metadata and bmemlink handles at once
+    std::vector<pcie_switch_combined_t> all_combined(comm_size * buf_count);
     if (!(ccl::utils::allgather(comm->get_atl_comm(),
-                                local_handles_buf.data(),
-                                all_handles_buf.data(),
-                                per_rank_bytes))) {
-        CCL_THROW("pcie_switch: allgather handles failed");
+                                local_combined.data(),
+                                all_combined.data(),
+                                sizeof(pcie_switch_combined_t) * buf_count))) {
+        CCL_THROW("pcie_switch: allgather failed");
     }
 
-    // Step 3: For each remote rank, import each buffer via bmemlink_import_handle
+    // For each remote rank, import each buffer via bmemlink_import_handle
     for (int rank_idx = 0; rank_idx < comm_size; rank_idx++) {
         if (rank_idx == rank) continue;
 
-        for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
-            int payload_idx = rank_idx * in_buffers.size() + buf_idx;
-            size_t handle_off = rank_idx * per_rank_bytes + buf_idx * sizeof(bmemlink_handle_t);
-            const bmemlink_handle_t* remote_handle =
-                reinterpret_cast<const bmemlink_handle_t*>(all_handles_buf.data() + handle_off);
+        for (size_t buf_idx = 0; buf_idx < buf_count; buf_idx++) {
+            const auto& remote = all_combined[rank_idx * buf_count + buf_idx];
 
             // Check if handle is non-zero (has valid export)
             bmemlink_handle_t zero_handle{};
-            bool non_empty = (memcmp(remote_handle, &zero_handle, sizeof(zero_handle)) != 0);
+            bool non_empty = (memcmp(&remote.bml_handle, &zero_handle, sizeof(zero_handle)) != 0);
 
             ze_ipc_mem_handle_t imported_handle{};
             if (non_empty) {
                 int imported_fd = -1;
-                int ret = bmemlink_import_handle(bml_ctx, remote_handle, &imported_fd);
+                int ret = bmemlink_import_handle(bml_ctx, &remote.bml_handle, &imported_fd);
                 CCL_THROW_IF_NOT(ret == 0,
                                  "pcie_switch: bmemlink_import_handle failed: ", ret,
                                  ", rank_idx=", rank_idx, ", buf_idx=", buf_idx);
@@ -702,7 +690,7 @@ void ze_handle_exchange_entry::pcie_switch_mode_exchange() {
                           ", buf_idx=", buf_idx, ", fd=", imported_fd);
             }
 
-            fill_remote_handle(all_payloads[payload_idx], imported_handle, rank_idx, buf_idx);
+            fill_remote_handle(remote.payload, imported_handle, rank_idx, buf_idx);
         }
     }
 
