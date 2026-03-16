@@ -21,6 +21,18 @@ cp $install_path_root/level-zero/include/layers/zel_tracing_register_cb.h $insta
 
 rm -rf $install_path_root/level-zero
 
+git apply < remove_cpp_incompatibilities.diff
+
+apply_successful=$?
+
+if [[ ((${apply_successful} == 0)) ]] ; then
+  echo "compat patch applied successfully"
+else
+  echo "compat patch failed with the following error: [${apply_successful}]"
+  echo "script FAILED, please fix remove_cpp_incompatibilities.diff and reapply"
+  exit ${apply_successful}
+fi
+
 git add $install_path_root/include
 msg="deps: updated level zero library to ${commit_name}"
 git commit -m "${msg}"
