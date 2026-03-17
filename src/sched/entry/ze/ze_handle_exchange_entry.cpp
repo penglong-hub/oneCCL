@@ -9,7 +9,7 @@
 #include <sys/socket.h>
 
 #ifdef CCL_ENABLE_PCIE_SWITCH
-#include "bmemlink.h"
+#include <dlfcn.h>
 #endif // CCL_ENABLE_PCIE_SWITCH
 
 static void cast_pool_to_mem_handle(ze_ipc_mem_handle_t* mem,
@@ -51,7 +51,23 @@ ze_handle_exchange_entry::ze_handle_exchange_entry(
     }
 #ifdef CCL_ENABLE_PCIE_SWITCH
     if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pcie_switch) {
-        int ret = bmemlink_open(&bml_ctx);
+        // dlopen libbmemlink.so at runtime
+        const char* bml_path = getenv("CCL_BMEMLINK_LIB_PATH");
+        if (!bml_path) bml_path = "libbmemlink.so";
+        bml_lib_handle = dlopen(bml_path, RTLD_LAZY | RTLD_LOCAL);
+        CCL_THROW_IF_NOT(bml_lib_handle, "dlopen(", bml_path, ") failed: ", dlerror());
+
+        bml_open = reinterpret_cast<bmemlink_open_fn>(dlsym(bml_lib_handle, "bmemlink_open"));
+        bml_close = reinterpret_cast<bmemlink_close_fn>(dlsym(bml_lib_handle, "bmemlink_close"));
+        bml_set_local_device = reinterpret_cast<bmemlink_set_local_device_fn>(dlsym(bml_lib_handle, "bmemlink_set_local_device"));
+        bml_register_peer = reinterpret_cast<bmemlink_register_peer_fn>(dlsym(bml_lib_handle, "bmemlink_register_peer"));
+        bml_export_handle = reinterpret_cast<bmemlink_export_handle_fn>(dlsym(bml_lib_handle, "bmemlink_export_handle"));
+        bml_import_handle = reinterpret_cast<bmemlink_import_handle_fn>(dlsym(bml_lib_handle, "bmemlink_import_handle"));
+        CCL_THROW_IF_NOT(bml_open && bml_close && bml_set_local_device &&
+                         bml_register_peer && bml_export_handle && bml_import_handle,
+                         "dlsym failed for bmemlink symbols: ", dlerror());
+
+        int ret = bml_open(&bml_ctx);
         CCL_THROW_IF_NOT(ret == 0, "bmemlink_open failed: ", ret);
 
         // Set local device BDF from the stream's L0 device
@@ -65,7 +81,7 @@ ze_handle_exchange_entry::ze_handle_exchange_entry(
         local_bdf.bus = static_cast<uint8_t>(pci_props.address.bus);
         local_bdf.dev = static_cast<uint8_t>(pci_props.address.device);
         local_bdf.fn = static_cast<uint8_t>(pci_props.address.function);
-        bmemlink_set_local_device(bml_ctx, &local_bdf);
+        bml_set_local_device(bml_ctx, &local_bdf);
 
         // Register all visible GPUs as peers (UUID → local BDF).
         // Same-node peers hit this registry in pin_remote (level 1 fallback).
@@ -92,7 +108,7 @@ ze_handle_exchange_entry::ze_handle_exchange_entry(
                 peer.bus = static_cast<uint8_t>(pp.address.bus);
                 peer.dev = static_cast<uint8_t>(pp.address.device);
                 peer.fn = static_cast<uint8_t>(pp.address.function);
-                bmemlink_register_peer(bml_ctx, dp.uuid.id, &peer);
+                bml_register_peer(bml_ctx, dp.uuid.id, &peer);
             }
         }
 
@@ -122,8 +138,12 @@ ze_handle_exchange_entry::~ze_handle_exchange_entry() {
     }
     pcie_switch_imported_fds.clear();
     if (bml_ctx) {
-        bmemlink_close(bml_ctx);
+        bml_close(bml_ctx);
         bml_ctx = nullptr;
+    }
+    if (bml_lib_handle) {
+        dlclose(bml_lib_handle);
+        bml_lib_handle = nullptr;
     }
 #endif // CCL_ENABLE_PCIE_SWITCH
 }
@@ -272,8 +292,8 @@ void ze_handle_exchange_entry::create_local_ipc_handles() {
             sched->get_memory().handle_manager.get_address_range(mem_ptr, &base_ptr, &alloc_size);
 
             bmemlink_handle_t bml_handle{};
-            int ret = bmemlink_export_handle(bml_ctx, dma_buf_fd, alloc_size,
-                                             dev_props.uuid.id, &bml_handle);
+            int ret = bml_export_handle(bml_ctx, dma_buf_fd, alloc_size,
+                                        dev_props.uuid.id, &bml_handle);
             CCL_THROW_IF_NOT(ret == 0, "bmemlink_export_handle failed: ", ret);
             pcie_switch_handles[buf_idx] = bml_handle;
 
@@ -678,7 +698,7 @@ void ze_handle_exchange_entry::pcie_switch_mode_exchange() {
             ze_ipc_mem_handle_t imported_handle{};
             if (non_empty) {
                 int imported_fd = -1;
-                int ret = bmemlink_import_handle(bml_ctx, &remote.bml_handle, &imported_fd);
+                int ret = bml_import_handle(bml_ctx, &remote.bml_handle, &imported_fd);
                 CCL_THROW_IF_NOT(ret == 0,
                                  "pcie_switch: bmemlink_import_handle failed: ", ret,
                                  ", rank_idx=", rank_idx, ", buf_idx=", buf_idx);

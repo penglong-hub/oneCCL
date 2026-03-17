@@ -12,7 +12,27 @@
 #include <sys/un.h>
 
 #ifdef CCL_ENABLE_PCIE_SWITCH
-#include "bmemlink.h"
+#include <cstdint>
+#define BMEMLINK_HANDLE_SIZE 32
+#define BMEMLINK_UUID_SIZE   16
+struct bmemlink_ctx;
+typedef struct bmemlink_ctx bmemlink_ctx_t;
+typedef struct bmemlink_pci_addr {
+    uint16_t domain;
+    uint8_t  bus;
+    uint8_t  dev;
+    uint8_t  fn;
+    uint8_t  _pad[3];
+} bmemlink_pci_addr_t;
+typedef struct bmemlink_handle {
+    uint8_t opaque[BMEMLINK_HANDLE_SIZE];
+} bmemlink_handle_t;
+typedef int  (*bmemlink_open_fn)(bmemlink_ctx_t**);
+typedef void (*bmemlink_close_fn)(bmemlink_ctx_t*);
+typedef int  (*bmemlink_set_local_device_fn)(bmemlink_ctx_t*, const bmemlink_pci_addr_t*);
+typedef int  (*bmemlink_register_peer_fn)(bmemlink_ctx_t*, const uint8_t[BMEMLINK_UUID_SIZE], const bmemlink_pci_addr_t*);
+typedef int  (*bmemlink_export_handle_fn)(bmemlink_ctx_t*, int, uint64_t, const uint8_t[BMEMLINK_UUID_SIZE], bmemlink_handle_t*);
+typedef int  (*bmemlink_import_handle_fn)(bmemlink_ctx_t*, const bmemlink_handle_t*, int*);
 #endif // CCL_ENABLE_PCIE_SWITCH
 
 class ze_handle_exchange_entry : public sched_entry {
@@ -152,5 +172,14 @@ private:
     std::vector<bmemlink_handle_t> pcie_switch_handles;
     // imported dma-buf fds that need to be closed on destruction
     std::vector<int> pcie_switch_imported_fds;
+
+    // dlopen handle and function pointers for libbmemlink.so
+    void* bml_lib_handle = nullptr;
+    bmemlink_open_fn bml_open = nullptr;
+    bmemlink_close_fn bml_close = nullptr;
+    bmemlink_set_local_device_fn bml_set_local_device = nullptr;
+    bmemlink_register_peer_fn bml_register_peer = nullptr;
+    bmemlink_export_handle_fn bml_export_handle = nullptr;
+    bmemlink_import_handle_fn bml_import_handle = nullptr;
 #endif // CCL_ENABLE_PCIE_SWITCH
 };
