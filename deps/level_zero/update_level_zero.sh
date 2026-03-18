@@ -7,7 +7,7 @@ install_path_root=`pwd`
 git clone $REPO
 
 pushd $install_path_root/level-zero
-update_tag='v1.22.0'
+update_tag='v1.28.2'
 git checkout ${update_tag}
 commit_name=${update_tag}
 # If using the main branch, use this:
@@ -20,6 +20,18 @@ cp $install_path_root/level-zero/include/layers/zel_tracing_api.h $install_path_
 cp $install_path_root/level-zero/include/layers/zel_tracing_register_cb.h $install_path_root/include/layers
 
 rm -rf $install_path_root/level-zero
+
+git apply < remove_cpp_incompatibilities.diff
+
+apply_successful=$?
+
+if [[ ((${apply_successful} == 0)) ]] ; then
+  echo "compat patch applied successfully"
+else
+  echo "compat patch failed with the following error: [${apply_successful}]"
+  echo "script FAILED, please fix remove_cpp_incompatibilities.diff and reapply"
+  exit ${apply_successful}
+fi
 
 git add $install_path_root/include
 msg="deps: updated level zero library to ${commit_name}"
