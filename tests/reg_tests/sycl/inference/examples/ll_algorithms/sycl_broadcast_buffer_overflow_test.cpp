@@ -176,7 +176,9 @@ int broadcast_test(sycl::queue &q,
 
     std::cout << "Rank " << rank << ": broadcast start" << std::endl;
 
-    ccl::broadcast((void *)(send_buf + offset_bytes),
+    // don't offset nullptr
+    void *send_buf_ptr = (void *)(send_buf ? send_buf + offset_bytes : send_buf);
+    ccl::broadcast(send_buf_ptr,
                    (void *)(recv_buf + offset_bytes),
                    element_count,
                    ccl::datatype::int32,
