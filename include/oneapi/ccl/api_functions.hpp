@@ -492,6 +492,31 @@ void CCL_API mem_alloc(const stream& op_stream, size_t size, void** ptr);
 void CCL_API mem_free(const stream& op_stream, void* ptr);
 /** @} */ // end of memory
 
+/******************** Buffer Registration ********************/
+
+/** @defgroup registration
+ * @{
+ */
+
+/**
+ * \ingroup registration
+ * \brief Register a buffer with the communicator
+ * @param comm communicator to register the buffer with
+ * @param buffer pointer to the memory buffer
+ * @param size size of the buffer in bytes
+ * @return opaque handle
+ */
+void CCL_API comm_register(const communicator& comm, void* buffer, size_t size, void** handle);
+
+/**
+ * \ingroup registration
+ * \brief Deregister a previously registered buffer
+ * @param comm communicator the buffer was registered with
+ * @param buffer handle to deregister
+ */
+void CCL_API comm_deregister(const communicator& comm, void* handle);
+/** @} */ // end of registration
+
 /******************** WINDOW ********************/
 
 /** @defgroup window

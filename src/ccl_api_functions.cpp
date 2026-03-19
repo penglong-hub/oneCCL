@@ -158,6 +158,34 @@ void CCL_API mem_free(const stream& op_stream, void* ptr) {
 #endif
 }
 
+/******************** BUFFER REGISTRATION CALLS ********************/
+
+void comm_register(const communicator& comm, void* buffer, size_t size, void** handle) {
+    LOG_DEBUG("registering buffer: ", buffer, ", size: ", size);
+
+#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+    impl_dispatch disp;
+    // Get the underlying comm implementation to access the ccl_comm
+    auto& comm_impl = disp(comm);
+
+    static_cast<ccl_comm*>(comm_impl.get())->buffer_register(buffer, size, handle);
+#else
+    *handle = NULL;
+#endif
+}
+
+void comm_deregister(const communicator& comm, void* handle) {
+    LOG_DEBUG("deregistering buffer. handle:", handle);
+
+#if defined(CCL_ENABLE_ZE) || defined(CCL_ENABLE_SYCL)
+    impl_dispatch disp;
+    // Get the underlying comm implementation to access the ccl_comm
+    auto& comm_impl = disp(comm);
+
+    static_cast<ccl_comm*>(comm_impl.get())->buffer_deregister(handle);
+#endif
+}
+
 /******************** WINDOW REGISTRATION CALLS ********************/
 
 window comm_window_register(const communicator& comm, void* buffer, size_t size, int win_flags) {

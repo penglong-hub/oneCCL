@@ -800,6 +800,12 @@ public:
         delete window;
     }
 
+    void buffer_register(void* buffer, size_t size, void** handle) {
+        *handle = NULL;
+    }
+
+    void buffer_deregister(void* handle) {}
+
     std::vector<void*> get_registered_ptrs(const void* ptr, size_t size) {
         std::vector<void*> ptrs;
         size_t offset;
@@ -1261,6 +1267,14 @@ public:
 
     void window_deregister(ccl_window* window) {
         comm_impl->window_deregister(window);
+    }
+
+    void buffer_register(void* buffer, size_t size, void** handle) {
+        comm_impl->buffer_register(buffer, size, handle);
+    }
+
+    void buffer_deregister(void* handle) {
+        comm_impl->buffer_deregister(handle);
     }
 
     std::vector<void*> get_registered_ptrs(const void* ptr, size_t size) {
