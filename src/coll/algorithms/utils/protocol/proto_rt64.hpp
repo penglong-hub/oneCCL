@@ -76,7 +76,7 @@ struct Rt64_PCIE
     static inline void loadInput(message_t (&v)[unroll],
                                  T *src,
                                  ssize_t nElt,
-                                 AccessGranularity gr = AccessGranularity::Vector) {
+                                 AccessGranularity gr) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         ssize_t local_off = lid * sizeof(message_t) / 2 / sizeof(T);
@@ -92,10 +92,7 @@ struct Rt64_PCIE
         }
     }
 
-    static inline void loadInput(message_t &v,
-                                 T *src,
-                                 ssize_t nElt,
-                                 AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void loadInput(message_t &v, T *src, ssize_t nElt, AccessGranularity gr) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         ssize_t off = lid * sizeof(message_t) / 2 / sizeof(T);
@@ -179,7 +176,7 @@ struct Rt64_PCIE
     static inline void storeOutput(T *dst,
                                    message_t (&v)[unroll],
                                    ssize_t nElt,
-                                   AccessGranularity gr = AccessGranularity::Vector) {
+                                   AccessGranularity gr) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         ssize_t local_off = lid * sizeof(message_t) / 2 / sizeof(T);
@@ -194,10 +191,7 @@ struct Rt64_PCIE
         }
     }
 
-    static inline void storeOutput(T *dst,
-                                   message_t &v,
-                                   ssize_t nElt,
-                                   AccessGranularity gr = AccessGranularity::Vector) {
+    static inline void storeOutput(T *dst, message_t &v, ssize_t nElt, AccessGranularity gr) {
         auto sg = sycl::ext::oneapi::this_work_item::get_sub_group();
         auto lid = sg.get_local_id()[0];
         ssize_t off = lid * sizeof(message_t) / 2 / sizeof(T);
