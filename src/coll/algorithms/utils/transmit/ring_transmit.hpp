@@ -388,7 +388,11 @@ public:
                                       gr);
     }
 
-    inline void runBroadcast(int root, size_t inputOffset, size_t tStep, ssize_t workLeft) {
+    inline void runBroadcast(int root,
+                             size_t inputOffset,
+                             size_t tStep,
+                             ssize_t workLeft,
+                             AccessGranularity gr) {
         if (workLeft <= 0) {
             return;
         }
@@ -422,11 +426,11 @@ public:
             }
 
             auto* ptr = ingress + inputOffInType;
-            ProtoT::loadInput(v, ptr, nelems);
+            ProtoT::loadInput(v, ptr, nelems, gr);
 
             auto* o_ptr = egress + inputOffInType;
             if (ptr != o_ptr)
-                ProtoT::storeOutput(o_ptr, v, nelems);
+                ProtoT::storeOutput(o_ptr, v, nelems, gr);
 
             ProtoT::shuffleData(v);
             ProtoT::insertFlags(v, flag);
@@ -450,7 +454,7 @@ public:
 
             ProtoT::restoreData(v);
             auto* ptr = egress + inputOffInType;
-            ProtoT::storeOutput(ptr, v, nelems);
+            ProtoT::storeOutput(ptr, v, nelems, gr);
         }
     }
 

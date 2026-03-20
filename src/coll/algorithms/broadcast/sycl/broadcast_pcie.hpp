@@ -114,10 +114,6 @@ struct Broadcast {
                               peerbuf0,
                               peerbuf1,
                               p2p);
-            if (offload.workSize == 0) {
-                done = false;
-                return e1;
-            }
             done = true;
 
             auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
@@ -163,10 +159,6 @@ struct Broadcast {
                               peerbuf0,
                               peerbuf1,
                               p2p);
-            if (offload.workSize == 0) {
-                done = false;
-                return e1;
-            }
             done = true;
 
             auto [ndrange, n_steps] = offload.getLaunchParam(queue, comm, ipcbuf0, ipcbuf1);
@@ -204,7 +196,7 @@ struct Broadcast {
                 sycl::ext::oneapi::experimental::printf(
                     "wireOff %d, workLeft %ld, wireId %d\n", wireOff, workLeft, wireId_x);
 #endif
-            const_cast<TransmitT*>(&transmit)->runBroadcast(root, wireOff, tOff, workLeft);
+            const_cast<TransmitT*>(&transmit)->runBroadcast(root, wireOff, tOff, workLeft, gr);
         }
     }
 

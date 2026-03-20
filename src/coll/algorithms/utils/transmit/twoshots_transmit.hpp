@@ -68,7 +68,6 @@ public:
                              ssize_t workLeft,
                              WorkSizeData<message_t> workSizeData,
                              AccessGranularity gr) {
-        // return; // TODO only temporary
         if (workLeft <= 0) {
             return;
         }
@@ -92,7 +91,7 @@ public:
         auto* ptr = ingress + inputOffInType + workSizeData.GetOffset(y_id);
         auto* o_ptr = egress + inputOffInType + workSizeData.GetOffset(y_id);
 
-        ProtoT::loadInput(v[0], ptr, nelems);
+        ProtoT::loadInput(v[0], ptr, nelems, gr);
         ProtoT::shuffleData(v[0]);
 
         // scatter and gather
@@ -129,7 +128,7 @@ public:
         }
 
         ProtoT::restoreData(v[0]);
-        ProtoT::storeOutput(o_ptr, v[0], nelems);
+        ProtoT::storeOutput(o_ptr, v[0], nelems, gr);
     }
 
 protected:
