@@ -11,6 +11,16 @@
 #include <poll.h>
 #include <sys/un.h>
 
+#ifdef CCL_ENABLE_PCIE_SWITCH
+#include <cstdint>
+#define BMMLINK_MEMHANDLE_SIZE 128u
+typedef struct bmemlink_memhandle {
+    uint8_t bytes[BMMLINK_MEMHANDLE_SIZE];
+} bmemlink_memhandle_t;
+typedef int (*bmemlink_export_fn)(int dma_buf_fd, bmemlink_memhandle_t *handle);
+typedef int (*bmemlink_import_fn)(const bmemlink_memhandle_t *handle, int *dma_buf_fd_out);
+#endif // CCL_ENABLE_PCIE_SWITCH
+
 class ze_handle_exchange_entry : public sched_entry {
 public:
     using mem_desc_t = typename std::pair<void*, ccl::ze::ipc_mem_type>;
@@ -103,6 +113,9 @@ private:
     int sockets_mode_exchange();
     void common_fd_mode_exchange();
     void pt2pt_fd_mode_exchange();
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    void pcie_switch_mode_exchange();
+#endif // CCL_ENABLE_PCIE_SWITCH
 
     bool is_created{};
     bool is_connected{};
@@ -138,6 +151,14 @@ private:
     uint32_t get_remote_device_id(ccl::ze::device_info& info);
     int get_remote_physical_device_fd(const ssize_t remote_device_id);
     int get_handle_idx(ccl_coll_type ctype, int rank_arg);
+
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    std::vector<bmemlink_memhandle_t> pcie_switch_handles;
+    std::vector<int> pcie_switch_imported_fds;
+    void* bml_lib_handle = nullptr;
+    bmemlink_export_fn bml_export = nullptr;
+    bmemlink_import_fn bml_import = nullptr;
+#endif // CCL_ENABLE_PCIE_SWITCH
 };
 
 class HandleExchangeData {

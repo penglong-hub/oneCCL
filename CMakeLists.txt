@@ -102,6 +102,10 @@ add_definitions(-DCCL_C_COMPILER="${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERS
 add_definitions(-DCCL_CXX_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
 
 SET(CCL_ENABLE_ZE OFF CACHE BOOL "Enable Level Zero support")
+option(ENABLE_PCIE_SWITCH "Enable PCIe Switch cross-node GPU P2P via bmemlink" OFF)
+if (ENABLE_PCIE_SWITCH)
+    message(STATUS "PCIe Switch (bmemlink) support: ON")
+endif()
 
 set(CCL_COMMON_INSTALL_PREFIX "intel64")
 set(CMAKE_INSTALL_LIBDIR "lib")

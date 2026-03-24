@@ -8,6 +8,10 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 
+#ifdef CCL_ENABLE_PCIE_SWITCH
+#include <dlfcn.h>
+#endif // CCL_ENABLE_PCIE_SWITCH
+
 static void cast_pool_to_mem_handle(ze_ipc_mem_handle_t* mem,
                                     const ze_ipc_event_pool_handle_t* pool) {
     static_assert(sizeof(ze_ipc_mem_handle_t) == sizeof(ze_ipc_event_pool_handle_t));
@@ -45,6 +49,18 @@ ze_handle_exchange_entry::ze_handle_exchange_entry(
             "/tmp/ccl-handle-" + std::to_string((rank + 1) % comm_size) + "-" + unique_tag;
         left_peer_socket_name = "/tmp/ccl-handle-" + std::to_string(rank) + "-" + unique_tag;
     }
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pcie_switch) {
+        const char* bml_path = getenv("CCL_BMEMLINK_LIB_PATH");
+        if (!bml_path) bml_path = "libbmemlink_intel_lib.so";
+        bml_lib_handle = dlopen(bml_path, RTLD_LAZY | RTLD_LOCAL);
+        CCL_THROW_IF_NOT(bml_lib_handle, "dlopen(", bml_path, ") failed: ", dlerror());
+        bml_export = reinterpret_cast<bmemlink_export_fn>(dlsym(bml_lib_handle, "bmemlink_export"));
+        bml_import = reinterpret_cast<bmemlink_import_fn>(dlsym(bml_lib_handle, "bmemlink_import"));
+        CCL_THROW_IF_NOT(bml_export && bml_import, "dlsym failed for bmemlink symbols: ", dlerror());
+        LOG_DEBUG("pcie_switch: dlopen bmemlink lib OK");
+    }
+#endif // CCL_ENABLE_PCIE_SWITCH
     create_local_ipc_handles();
     LOG_DEBUG("init completed");
 }
@@ -58,6 +74,16 @@ ze_handle_exchange_entry::~ze_handle_exchange_entry() {
         }
         opened_sockets_fds.clear();
     }
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    for (int fd : pcie_switch_imported_fds) {
+        ccl::utils::close_fd(fd);
+    }
+    pcie_switch_imported_fds.clear();
+    if (bml_lib_handle) {
+        dlclose(bml_lib_handle);
+        bml_lib_handle = nullptr;
+    }
+#endif // CCL_ENABLE_PCIE_SWITCH
 }
 
 void ze_handle_exchange_entry::start() {
@@ -174,6 +200,28 @@ void ze_handle_exchange_entry::create_local_ipc_handles() {
                   mem_handle,
                   " }");
     }
+
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pcie_switch &&
+        rank != this->skip_rank) {
+        pcie_switch_handles.resize(in_buffers.size());
+        for (size_t buf_idx = 0; buf_idx < in_buffers.size(); buf_idx++) {
+            auto mem_ptr = in_buffers[buf_idx].first;
+            if (mem_ptr == nullptr ||
+                in_buffers[buf_idx].second != ccl::ze::ipc_mem_type::memory) {
+                memset(&pcie_switch_handles[buf_idx], 0, sizeof(bmemlink_memhandle_t));
+                continue;
+            }
+            int handle_idx = get_handle_idx(sched->coll_param.ctype, rank);
+            int dma_buf_fd = ccl::ze::get_fd_from_handle(handles[handle_idx][buf_idx].ipc_handle);
+            bmemlink_memhandle_t bml_handle{};
+            int ret = bml_export(dma_buf_fd, &bml_handle);
+            CCL_THROW_IF_NOT(ret == 0, "bmemlink_export failed: ", ret);
+            pcie_switch_handles[buf_idx] = bml_handle;
+            LOG_DEBUG("pcie_switch: exported buf_idx=", buf_idx, ", dma_buf_fd=", dma_buf_fd);
+        }
+    }
+#endif // CCL_ENABLE_PCIE_SWITCH
 }
 
 int ze_handle_exchange_entry::ipc_to_mem_handle(const ze_ipc_mem_handle_t& ipc_handle,
@@ -526,6 +574,52 @@ int ze_handle_exchange_entry::sockets_mode_exchange() {
     return 0;
 }
 
+#ifdef CCL_ENABLE_PCIE_SWITCH
+void ze_handle_exchange_entry::pcie_switch_mode_exchange() {
+    struct pcie_switch_combined_t {
+        payload_t payload;
+        bmemlink_memhandle_t bml_handle;
+    };
+    size_t buf_count = in_buffers.size();
+    std::vector<pcie_switch_combined_t> local_combined(buf_count);
+    for (size_t buf_idx = 0; buf_idx < buf_count; buf_idx++) {
+        fill_payload(local_combined[buf_idx].payload, buf_idx);
+        memset(&local_combined[buf_idx].bml_handle, 0, sizeof(bmemlink_memhandle_t));
+        if (buf_idx < pcie_switch_handles.size()) {
+            local_combined[buf_idx].bml_handle = pcie_switch_handles[buf_idx];
+        }
+    }
+    std::vector<pcie_switch_combined_t> all_combined(comm_size * buf_count);
+    if (!(ccl::utils::allgather(comm->get_atl_comm(),
+                                local_combined.data(),
+                                all_combined.data(),
+                                sizeof(pcie_switch_combined_t) * buf_count))) {
+        CCL_THROW("pcie_switch: allgather failed");
+    }
+    for (int rank_idx = 0; rank_idx < comm_size; rank_idx++) {
+        if (rank_idx == rank) continue;
+        for (size_t buf_idx = 0; buf_idx < buf_count; buf_idx++) {
+            const auto& remote = all_combined[rank_idx * buf_count + buf_idx];
+            bmemlink_memhandle_t zero_handle{};
+            bool non_empty = (memcmp(&remote.bml_handle, &zero_handle, sizeof(zero_handle)) != 0);
+            ze_ipc_mem_handle_t imported_handle{};
+            if (non_empty) {
+                int imported_fd = -1;
+                int ret = bml_import(&remote.bml_handle, &imported_fd);
+                CCL_THROW_IF_NOT(ret == 0, "pcie_switch: bmemlink_import failed: ", ret,
+                                 ", rank_idx=", rank_idx, ", buf_idx=", buf_idx);
+                imported_handle = ccl::ze::get_handle_from_fd(imported_fd);
+                pcie_switch_imported_fds.push_back(imported_fd);
+                LOG_DEBUG("pcie_switch: imported rank_idx=", rank_idx, ", buf_idx=", buf_idx, ", fd=", imported_fd);
+            }
+            fill_remote_handle(remote.payload, imported_handle, rank_idx, buf_idx);
+        }
+    }
+    LOG_DEBUG("pcie_switch mode completed, handles size: ", handles.size(), ", in_buffers size: ", in_buffers.size());
+    sched->get_memory().handle_manager.set(handles);
+}
+#endif // CCL_ENABLE_PCIE_SWITCH
+
 void ze_handle_exchange_entry::update() {
     if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::sockets) {
         if (sched->coll_param.ctype == ccl_coll_send || sched->coll_param.ctype == ccl_coll_recv) {
@@ -537,6 +631,14 @@ void ze_handle_exchange_entry::update() {
             return;
         }
     }
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pcie_switch) {
+        if (sched->coll_param.ctype == ccl_coll_send || sched->coll_param.ctype == ccl_coll_recv) {
+            CCL_THROW("pcie_switch does not support pt2pt operations yet");
+        }
+        pcie_switch_mode_exchange();
+    }
+#endif // CCL_ENABLE_PCIE_SWITCH
     else if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::drmfd ||
              ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pidfd ||
              ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::none) {
