@@ -336,6 +336,7 @@ if (ENABLE_LINKER_RUNPATH)
 endif()
 
 set(SRC_SHARED_LINKER_FLAGS "${SRC_SHARED_LINKER_FLAGS} -Wl,--version-script=${PROJECT_SOURCE_DIR}/ccl.map")
+set(SRC_SHARED_LINKER_FLAGS "${SRC_SHARED_LINKER_FLAGS} -Wl,-z,muldefs")
 
 if (${CMAKE_C_COMPILER_ID} STREQUAL "Intel" OR ${CMAKE_CXX_COMPILER_ID} STREQUAL "Intel")
     # To suppress for 'offsetof applied to non-POD (Plain Old Data) types is nonstandar'

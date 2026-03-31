@@ -1496,6 +1496,19 @@ void topo_manager::build_host_info() {
         std::all_of(host_info_vec.begin(), host_info_vec.end(), [this](const topo_host_info& info) {
             return (info.ranks.size() == host_info_vec.front().ranks.size());
         });
+
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    // In pcie_switch mode, treat all nodes as a single node for algorithm selection.
+    // PCIe Switch provides cross-node GPU P2P access, so the scale-out D2H/H2D path
+    // must be bypassed in favor of direct GPU P2P via IPC handle exchange.
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pcie_switch) {
+        if (!is_single_node) {
+            LOG_INFO("pcie_switch: overriding is_single_node to true (",
+                     host_info_vec.size(), " hosts detected, treating as single node)");
+            is_single_node = true;
+        }
+    }
+#endif // CCL_ENABLE_PCIE_SWITCH
 }
 
 void topo_manager::base_init(const std::shared_ptr<atl_base_comm>& atl_comm,

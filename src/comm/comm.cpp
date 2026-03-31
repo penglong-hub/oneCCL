@@ -473,7 +473,18 @@ int ccl_comm::detect_numa_nodes_from_gpu_topology(std::shared_ptr<ccl_comm> node
 void ccl_comm::create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm) {
     r2r_comm = std::shared_ptr<ccl_comm>(create_subcomm(atl_comm->get_r2r_color()));
 
-    ccl_comm* node_comm_ptr = create_subcomm(topo_manager.get_host_idx());
+    // In pcie_switch mode, all ranks (including cross-node) must join the same
+    // node_comm so that IPC handle exchange covers the entire communicator.
+    // PCIe Switch provides cross-node GPU P2P, so the "node" boundary is the
+    // switch fabric, not the OS hostname.
+    int node_color = topo_manager.get_host_idx();
+#ifdef CCL_ENABLE_PCIE_SWITCH
+    if (ccl::global_data::env().ze_ipc_exchange == ccl::ze::ipc_exchange_mode::pcie_switch) {
+        node_color = 0; // all ranks → same node_comm
+        LOG_DEBUG("pcie_switch: overriding node_comm color to 0 (all ranks as single node)");
+    }
+#endif // CCL_ENABLE_PCIE_SWITCH
+    ccl_comm* node_comm_ptr = create_subcomm(node_color);
     CCL_THROW_IF_NOT(node_comm_ptr, "Failed to create node communicator");
     node_comm = std::shared_ptr<ccl_comm>(node_comm_ptr);
 
@@ -525,7 +536,7 @@ void ccl_comm::create_topo_subcomms(std::shared_ptr<atl_base_comm> atl_comm) {
     else {
         // Single NUMA node case: build numa communicators same as node communicator
         numa_r2r_comm = std::shared_ptr<ccl_comm>(create_subcomm(atl_comm->get_r2r_color()));
-        numa_comm = std::shared_ptr<ccl_comm>(create_subcomm(topo_manager.get_host_idx()));
+        numa_comm = std::shared_ptr<ccl_comm>(create_subcomm(node_color));
 
         std::string node_ranks = get_global_ranks_str(
             node_comm, node_size, numa_nodes_per_host, ranks_per_numa, 0, true);
