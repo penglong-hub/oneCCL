@@ -57,7 +57,11 @@ ze_handle_exchange_entry::ze_handle_exchange_entry(
         CCL_THROW_IF_NOT(bml_lib_handle, "dlopen(", bml_path, ") failed: ", dlerror());
         bml_export = reinterpret_cast<bmemlink_export_fn>(dlsym(bml_lib_handle, "bmemlink_export"));
         bml_import = reinterpret_cast<bmemlink_import_fn>(dlsym(bml_lib_handle, "bmemlink_import"));
+        bml_close = reinterpret_cast<bmemlink_close_fn>(dlsym(bml_lib_handle, "bmemlink_close"));
+        bml_release = reinterpret_cast<bmemlink_release_fn>(dlsym(bml_lib_handle, "bmemlink_release"));
         CCL_THROW_IF_NOT(bml_export && bml_import, "dlsym failed for bmemlink symbols: ", dlerror());
+        if (!bml_close) LOG_DEBUG("pcie_switch: bmemlink_close not found (optional)");
+        if (!bml_release) LOG_DEBUG("pcie_switch: bmemlink_release not found (optional)");
         LOG_DEBUG("pcie_switch: dlopen bmemlink lib OK");
     }
 #endif // CCL_ENABLE_PCIE_SWITCH
@@ -75,6 +79,20 @@ ze_handle_exchange_entry::~ze_handle_exchange_entry() {
         opened_sockets_fds.clear();
     }
 #ifdef CCL_ENABLE_PCIE_SWITCH
+    /* Close imported handles (importer-side cleanup) */
+    if (bml_close) {
+        for (const auto& h : pcie_switch_imported_handles) {
+            bml_close(&h);
+        }
+    }
+    pcie_switch_imported_handles.clear();
+    /* Release exported handles (exporter-side cleanup + unpin) */
+    if (bml_release) {
+        for (const auto& h : pcie_switch_exported_handles) {
+            bml_release(&h);
+        }
+    }
+    pcie_switch_exported_handles.clear();
     for (int fd : pcie_switch_imported_fds) {
         ccl::utils::close_fd(fd);
     }
@@ -209,15 +227,29 @@ void ze_handle_exchange_entry::create_local_ipc_handles() {
             auto mem_ptr = in_buffers[buf_idx].first;
             if (mem_ptr == nullptr ||
                 in_buffers[buf_idx].second != ccl::ze::ipc_mem_type::memory) {
-                memset(&pcie_switch_handles[buf_idx], 0, sizeof(bmemlink_memhandle_t));
+                memset(&pcie_switch_handles[buf_idx], 0, sizeof(bmemlink_remote_handle_t));
                 continue;
             }
             int handle_idx = get_handle_idx(sched->coll_param.ctype, rank);
             int dma_buf_fd = ccl::ze::get_fd_from_handle(handles[handle_idx][buf_idx].ipc_handle);
-            bmemlink_memhandle_t bml_handle{};
-            int ret = bml_export(dma_buf_fd, &bml_handle);
+
+            /* Build export_handle with fd + BDF from device PCI properties */
+            bmemlink_export_handle_t export_handle{};
+            export_handle.dma_buf_fd = dma_buf_fd;
+            ze_device_handle_t ze_dev = sched->coll_param.stream->get_ze_device();
+            ze_pci_ext_properties_t pci_props{};
+            pci_props.stype = ZE_STRUCTURE_TYPE_PCI_EXT_PROPERTIES;
+            ZE_CALL(zeDevicePciGetPropertiesExt, (ze_dev, &pci_props));
+            export_handle.domain = static_cast<uint16_t>(pci_props.address.domain);
+            export_handle.bus = static_cast<uint8_t>(pci_props.address.bus);
+            export_handle.device = static_cast<uint8_t>(pci_props.address.device);
+            export_handle.function = static_cast<uint8_t>(pci_props.address.function);
+
+            bmemlink_remote_handle_t bml_handle{};
+            int ret = bml_export(&export_handle, &bml_handle);
             CCL_THROW_IF_NOT(ret == 0, "bmemlink_export failed: ", ret);
             pcie_switch_handles[buf_idx] = bml_handle;
+            pcie_switch_exported_handles.push_back(bml_handle);
             LOG_DEBUG("pcie_switch: exported buf_idx=", buf_idx, ", dma_buf_fd=", dma_buf_fd);
         }
     }
@@ -578,13 +610,13 @@ int ze_handle_exchange_entry::sockets_mode_exchange() {
 void ze_handle_exchange_entry::pcie_switch_mode_exchange() {
     struct pcie_switch_combined_t {
         payload_t payload;
-        bmemlink_memhandle_t bml_handle;
+        bmemlink_remote_handle_t bml_handle;
     };
     size_t buf_count = in_buffers.size();
     std::vector<pcie_switch_combined_t> local_combined(buf_count);
     for (size_t buf_idx = 0; buf_idx < buf_count; buf_idx++) {
         fill_payload(local_combined[buf_idx].payload, buf_idx);
-        memset(&local_combined[buf_idx].bml_handle, 0, sizeof(bmemlink_memhandle_t));
+        memset(&local_combined[buf_idx].bml_handle, 0, sizeof(bmemlink_remote_handle_t));
         if (buf_idx < pcie_switch_handles.size()) {
             local_combined[buf_idx].bml_handle = pcie_switch_handles[buf_idx];
         }
@@ -600,7 +632,7 @@ void ze_handle_exchange_entry::pcie_switch_mode_exchange() {
         if (rank_idx == rank) continue;
         for (size_t buf_idx = 0; buf_idx < buf_count; buf_idx++) {
             const auto& remote = all_combined[rank_idx * buf_count + buf_idx];
-            bmemlink_memhandle_t zero_handle{};
+            bmemlink_remote_handle_t zero_handle{};
             bool non_empty = (memcmp(&remote.bml_handle, &zero_handle, sizeof(zero_handle)) != 0);
             ze_ipc_mem_handle_t imported_handle{};
             if (non_empty) {
@@ -610,6 +642,7 @@ void ze_handle_exchange_entry::pcie_switch_mode_exchange() {
                                  ", rank_idx=", rank_idx, ", buf_idx=", buf_idx);
                 imported_handle = ccl::ze::get_handle_from_fd(imported_fd);
                 pcie_switch_imported_fds.push_back(imported_fd);
+                pcie_switch_imported_handles.push_back(remote.bml_handle);
                 LOG_DEBUG("pcie_switch: imported rank_idx=", rank_idx, ", buf_idx=", buf_idx, ", fd=", imported_fd);
             }
             fill_remote_handle(remote.payload, imported_handle, rank_idx, buf_idx);

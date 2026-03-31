@@ -13,12 +13,23 @@
 
 #ifdef CCL_ENABLE_PCIE_SWITCH
 #include <cstdint>
-#define BMMLINK_MEMHANDLE_SIZE 128u
-typedef struct bmemlink_memhandle {
-    uint8_t bytes[BMMLINK_MEMHANDLE_SIZE];
-} bmemlink_memhandle_t;
-typedef int (*bmemlink_export_fn)(int dma_buf_fd, bmemlink_memhandle_t *handle);
-typedef int (*bmemlink_import_fn)(const bmemlink_memhandle_t *handle, int *dma_buf_fd_out);
+#define BMEMLINK_REMOTE_HANDLE_SIZE 128u
+typedef struct bmemlink_remote_handle {
+    uint8_t bytes[BMEMLINK_REMOTE_HANDLE_SIZE];
+} bmemlink_remote_handle_t;
+typedef struct bmemlink_export_handle {
+    int      dma_buf_fd;
+    uint16_t domain;
+    uint8_t  bus;
+    uint8_t  device;
+    uint8_t  function;
+} bmemlink_export_handle_t;
+typedef int (*bmemlink_export_fn)(const bmemlink_export_handle_t *export_handle,
+                                  bmemlink_remote_handle_t *remote_handle);
+typedef int (*bmemlink_import_fn)(const bmemlink_remote_handle_t *remote_handle,
+                                  int *dma_buf_fd_out);
+typedef int (*bmemlink_close_fn)(const bmemlink_remote_handle_t *remote_handle);
+typedef int (*bmemlink_release_fn)(const bmemlink_remote_handle_t *remote_handle);
 #endif // CCL_ENABLE_PCIE_SWITCH
 
 class ze_handle_exchange_entry : public sched_entry {
@@ -153,11 +164,15 @@ private:
     int get_handle_idx(ccl_coll_type ctype, int rank_arg);
 
 #ifdef CCL_ENABLE_PCIE_SWITCH
-    std::vector<bmemlink_memhandle_t> pcie_switch_handles;
+    std::vector<bmemlink_remote_handle_t> pcie_switch_handles;
+    std::vector<bmemlink_remote_handle_t> pcie_switch_imported_handles;  // for bmemlink_close
+    std::vector<bmemlink_remote_handle_t> pcie_switch_exported_handles;  // for bmemlink_release
     std::vector<int> pcie_switch_imported_fds;
     void* bml_lib_handle = nullptr;
     bmemlink_export_fn bml_export = nullptr;
     bmemlink_import_fn bml_import = nullptr;
+    bmemlink_close_fn bml_close = nullptr;
+    bmemlink_release_fn bml_release = nullptr;
 #endif // CCL_ENABLE_PCIE_SWITCH
 };
 
